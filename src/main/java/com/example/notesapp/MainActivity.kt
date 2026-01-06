@@ -14,14 +14,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -32,9 +30,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 
-// OneNote-inspired colors
-val OneNotePurple = Color(0xFF7719AA)
-val OneNoteLightBackground = Color(0xFFF5F5F5)
+// Green Theme Colors
+val AppGreen = Color(0xFF2E7D32) // A nice dark green
+val AppLightBackground = Color(0xFFF1F8E9) // Very light green/white
 val NoteCardBackground = Color(0xFFFFFFFF)
 
 class MainActivity : ComponentActivity() {
@@ -45,9 +43,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(
                 colorScheme = lightColorScheme(
-                    primary = OneNotePurple,
+                    primary = AppGreen,
                     onPrimary = Color.White,
-                    background = OneNoteLightBackground,
+                    background = AppLightBackground,
                     surface = NoteCardBackground
                 )
             ) {
@@ -101,13 +99,13 @@ fun NotesScreen(viewModel: NotesViewModel, navController: NavController) {
             TopAppBar(
                 title = { 
                     Text(
-                        "All Notes", 
+                        "My Notes", 
                         fontWeight = FontWeight.Bold,
                         fontSize = 20.sp
                     ) 
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = OneNotePurple,
+                    containerColor = AppGreen,
                     titleContentColor = Color.White
                 )
             )
@@ -115,13 +113,13 @@ fun NotesScreen(viewModel: NotesViewModel, navController: NavController) {
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { navController.navigate("add") },
-                containerColor = OneNotePurple,
+                containerColor = AppGreen,
                 contentColor = Color.White
             ) {
                 Icon(Icons.Default.Add, contentDescription = "Add Page")
             }
         },
-        containerColor = OneNoteLightBackground
+        containerColor = AppLightBackground
     ) { padding ->
         if (notes.isEmpty()) {
             Box(
@@ -145,7 +143,7 @@ fun NotesScreen(viewModel: NotesViewModel, navController: NavController) {
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(notes) { note ->
-                    OneNoteItem(
+                    NoteListItem(
                         note = note, 
                         onClick = { navController.navigate("edit/${note.id}") },
                         onDelete = { viewModel.deleteNote(note) }
@@ -157,7 +155,7 @@ fun NotesScreen(viewModel: NotesViewModel, navController: NavController) {
 }
 
 @Composable
-fun OneNoteItem(note: Note, onClick: () -> Unit, onDelete: () -> Unit) {
+fun NoteListItem(note: Note, onClick: () -> Unit, onDelete: () -> Unit) {
     Card(
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         shape = RoundedCornerShape(8.dp),
@@ -170,12 +168,12 @@ fun OneNoteItem(note: Note, onClick: () -> Unit, onDelete: () -> Unit) {
         Row(
             modifier = Modifier.fillMaxSize()
         ) {
-            // Purple accent strip on the left
+            // Green accent strip on the left
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
                     .width(6.dp)
-                    .background(OneNotePurple)
+                    .background(AppGreen)
             )
             
             Column(
@@ -184,7 +182,7 @@ fun OneNoteItem(note: Note, onClick: () -> Unit, onDelete: () -> Unit) {
                     .padding(12.dp)
             ) {
                 Text(
-                    text = note.title.ifBlank { "Untitled Page" },
+                    text = note.title.ifBlank { "Untitled Note" },
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontWeight = FontWeight.Bold,
                         color = Color.Black
@@ -229,7 +227,7 @@ fun NoteEntryScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (initialTitle.isEmpty()) "Untitled Page" else title) },
+                title = { Text(if (initialTitle.isEmpty()) "Untitled Note" else title) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateUp) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Back")
@@ -241,7 +239,7 @@ fun NoteEntryScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = OneNotePurple,
+                    containerColor = AppGreen,
                     titleContentColor = Color.White,
                     navigationIconContentColor = Color.White
                 )
@@ -255,13 +253,12 @@ fun NoteEntryScreen(
                 .padding(padding)
                 .padding(horizontal = 20.dp, vertical = 10.dp)
         ) {
-            // Title input behaves like a header
             TextField(
                 value = title,
                 onValueChange = { title = it },
                 placeholder = { 
                     Text(
-                        "Page Title", 
+                        "Title", 
                         style = MaterialTheme.typography.headlineMedium.copy(color = Color.LightGray)
                     ) 
                 },
@@ -279,7 +276,6 @@ fun NoteEntryScreen(
             
             Divider(color = Color.LightGray.copy(alpha = 0.5f))
             
-            // Content input behaves like a document body
             TextField(
                 value = content,
                 onValueChange = { content = it },
