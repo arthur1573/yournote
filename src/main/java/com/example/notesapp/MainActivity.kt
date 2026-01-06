@@ -4,21 +4,27 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -26,13 +32,25 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 
+// OneNote-inspired colors
+val OneNotePurple = Color(0xFF7719AA)
+val OneNoteLightBackground = Color(0xFFF5F5F5)
+val NoteCardBackground = Color(0xFFFFFFFF)
+
 class MainActivity : ComponentActivity() {
     private val viewModel by viewModels<NotesViewModel>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme {
+            MaterialTheme(
+                colorScheme = lightColorScheme(
+                    primary = OneNotePurple,
+                    onPrimary = Color.White,
+                    background = OneNoteLightBackground,
+                    surface = NoteCardBackground
+                )
+            ) {
                 val navController = rememberNavController()
                 
                 NavHost(navController = navController, startDestination = "list") {
@@ -81,70 +99,117 @@ fun NotesScreen(viewModel: NotesViewModel, navController: NavController) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Notes") },
+                title = { 
+                    Text(
+                        "All Notes", 
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 20.sp
+                    ) 
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    containerColor = OneNotePurple,
+                    titleContentColor = Color.White
                 )
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { navController.navigate("add") }) {
-                Icon(Icons.Default.Add, contentDescription = "Add Note")
+            FloatingActionButton(
+                onClick = { navController.navigate("add") },
+                containerColor = OneNotePurple,
+                contentColor = Color.White
+            ) {
+                Icon(Icons.Default.Add, contentDescription = "Add Page")
             }
-        }
+        },
+        containerColor = OneNoteLightBackground
     ) { padding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(notes) { note ->
-                NoteItem(
-                    note = note, 
-                    onClick = { navController.navigate("edit/${note.id}") },
-                    onDelete = { viewModel.deleteNote(note) }
+        if (notes.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "No notes yet. Tap + to create one.",
+                    color = Color.Gray,
+                    style = MaterialTheme.typography.bodyLarge
                 )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentPadding = PaddingValues(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(notes) { note ->
+                    OneNoteItem(
+                        note = note, 
+                        onClick = { navController.navigate("edit/${note.id}") },
+                        onDelete = { viewModel.deleteNote(note) }
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-fun NoteItem(note: Note, onClick: () -> Unit, onDelete: () -> Unit) {
+fun OneNoteItem(note: Note, onClick: () -> Unit, onDelete: () -> Unit) {
     Card(
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        shape = RoundedCornerShape(8.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
         modifier = Modifier
             .fillMaxWidth()
-            .height(100.dp) // Fixed height for "quick look"
+            .height(110.dp) 
             .clickable(onClick = onClick)
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top // Align top since we have fixed height
+            modifier = Modifier.fillMaxSize()
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            // Purple accent strip on the left
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .width(6.dp)
+                    .background(OneNotePurple)
+            )
+            
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(12.dp)
+            ) {
                 Text(
-                    text = note.title, 
-                    style = MaterialTheme.typography.titleLarge,
+                    text = note.title.ifBlank { "Untitled Page" },
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Black
+                    ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = note.content, 
-                    style = MaterialTheme.typography.bodyLarge,
-                    maxLines = 3, // Limit lines to fit within fixed height
+                    text = note.content,
+                    style = MaterialTheme.typography.bodyMedium.copy(color = Color.DarkGray),
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Default.Delete, contentDescription = "Delete")
+            
+            IconButton(
+                onClick = onDelete,
+                modifier = Modifier.align(Alignment.CenterVertically)
+            ) {
+                Icon(
+                    Icons.Default.Delete, 
+                    contentDescription = "Delete",
+                    tint = Color.Gray
+                )
             }
         }
     }
@@ -164,50 +229,73 @@ fun NoteEntryScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (initialTitle.isEmpty()) "New Note" else "Edit Note") },
+                title = { Text(if (initialTitle.isEmpty()) "Untitled Page" else title) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateUp) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Back")
                     }
                 },
+                actions = {
+                    TextButton(onClick = { if (title.isNotBlank() || content.isNotBlank()) onSave(title, content) }) {
+                        Text("Done", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    containerColor = OneNotePurple,
+                    titleContentColor = Color.White,
+                    navigationIconContentColor = Color.White
                 )
             )
-        }
+        },
+        containerColor = Color.White
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 20.dp, vertical = 10.dp)
         ) {
-            OutlinedTextField(
+            // Title input behaves like a header
+            TextField(
                 value = title,
                 onValueChange = { title = it },
-                label = { Text("Title") },
+                placeholder = { 
+                    Text(
+                        "Page Title", 
+                        style = MaterialTheme.typography.headlineMedium.copy(color = Color.LightGray)
+                    ) 
+                },
                 modifier = Modifier.fillMaxWidth(),
+                textStyle = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
+                    disabledContainerColor = Color.Transparent,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent
+                ),
                 singleLine = true
             )
             
-            OutlinedTextField(
+            Divider(color = Color.LightGray.copy(alpha = 0.5f))
+            
+            // Content input behaves like a document body
+            TextField(
                 value = content,
                 onValueChange = { content = it },
-                label = { Text("Content") },
+                placeholder = { Text("Start typing...", style = MaterialTheme.typography.bodyLarge) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                textStyle = LocalTextStyle.current.copy(textAlign = TextAlign.Start)
+                textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
+                    disabledContainerColor = Color.Transparent,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent
+                )
             )
-
-            Button(
-                onClick = { if (title.isNotBlank()) onSave(title, content) },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Save")
-            }
         }
     }
 }
