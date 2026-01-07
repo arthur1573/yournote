@@ -40,6 +40,11 @@ import androidx.navigation.navArgument
 import kotlinx.coroutines.launch
 import java.io.BufferedReader
 import java.io.InputStreamReader
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import com.example.notesapp.NotesViewModel
+import com.example.notesapp.Note
 
 // Green Theme Colors
 val AppGreen = Color(0xFF2E7D32) 
@@ -160,7 +165,7 @@ fun NotesScreen(
             TopAppBar(
                 title = { 
                     Text(
-                        "My Notes", 
+                        "localnote", 
                         fontWeight = FontWeight.Bold,
                         fontSize = 20.sp
                     ) 
@@ -177,7 +182,9 @@ fun NotesScreen(
                             text = { Text("Backup Notes") },
                             onClick = { 
                                 showMenu = false
-                                exportLauncher.launch("backup.localnote")
+                                val dateFormat = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault())
+                                val fileName = "localnote_${dateFormat.format(Date())}.localnote"
+                                exportLauncher.launch(fileName)
                             }
                         )
                         DropdownMenuItem(
