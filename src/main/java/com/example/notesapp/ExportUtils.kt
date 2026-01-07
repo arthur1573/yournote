@@ -1,2 +1,2 @@
-// File content removed to avoid conflicts
+// Unused file
 package com.example.notesapp

@@ -95,14 +95,14 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             jsonArray.put(obj)
         }
         val jsonString = jsonArray.toString()
-        return EncryptionUtils.encrypt(jsonString) // Encrypt before returning
+        return EncryptionUtils.encrypt(jsonString)
     }
 
     fun importNotesFromJson(encryptedJson: String) {
         viewModelScope.launch {
             try {
-                val json = EncryptionUtils.decrypt(encryptedJson) // Decrypt first
-                val jsonArray = JSONArray(json as String) // Cast to String explicitly to avoid ambiguity
+                val json = EncryptionUtils.decrypt(encryptedJson)
+                val jsonArray = JSONArray(json as String)
                 for (i in 0 until jsonArray.length()) {
                     val obj = jsonArray.getJSONObject(i)
                     val uuid = obj.optString("uuid")
@@ -129,12 +129,10 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun upsertSyncedNote(syncedNote: Note) {
         val existing = dao.getNoteByUuid(syncedNote.uuid)
         if (existing != null) {
-            // Intelligent Merge: Only overwrite if imported note is newer
             if (syncedNote.timestamp > existing.timestamp) {
                 dao.updateNote(syncedNote.copy(id = existing.id))
             }
         } else {
-            // Insert new note (ID 0 lets Room auto-generate)
             dao.insertNote(syncedNote.copy(id = 0))
         }
     }
