@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -31,8 +32,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 
 // Green Theme Colors
-val AppGreen = Color(0xFF2E7D32) // A nice dark green
-val AppLightBackground = Color(0xFFF1F8E9) // Very light green/white
+val AppGreen = Color(0xFF2E7D32) 
+val AppLightBackground = Color(0xFFF1F8E9) 
 val NoteCardBackground = Color(0xFFFFFFFF)
 
 class MainActivity : ComponentActivity() {
@@ -56,11 +57,14 @@ class MainActivity : ComponentActivity() {
                         NotesScreen(viewModel, navController)
                     }
                     composable("add") {
+                        // Reset current ID for new note
+                        LaunchedEffect(Unit) {
+                            viewModel.setCurrentNoteId(0)
+                        }
                         NoteEntryScreen(
                             onNavigateUp = { navController.navigateUp() },
-                            onSave = { title, content ->
-                                viewModel.addNote(title, content)
-                                navController.popBackStack()
+                            onContentChange = { title, content ->
+                                viewModel.autoSaveNote(title, content)
                             }
                         )
                     }
@@ -68,17 +72,20 @@ class MainActivity : ComponentActivity() {
                         "edit/{noteId}",
                         arguments = listOf(navArgument("noteId") { type = NavType.IntType })
                     ) { backStackEntry ->
-                        val noteId = backStackEntry.arguments?.getInt("noteId")
-                        val note = viewModel.getNoteById(noteId ?: -1)
+                        val noteId = backStackEntry.arguments?.getInt("noteId") ?: 0
+                        val note = viewModel.getNoteById(noteId)
+                        
+                        LaunchedEffect(noteId) {
+                            viewModel.setCurrentNoteId(noteId)
+                        }
                         
                         if (note != null) {
                             NoteEntryScreen(
                                 initialTitle = note.title,
                                 initialContent = note.content,
                                 onNavigateUp = { navController.navigateUp() },
-                                onSave = { title, content ->
-                                    viewModel.updateNote(note.id, title, content)
-                                    navController.popBackStack()
+                                onContentChange = { title, content ->
+                                    viewModel.autoSaveNote(title, content)
                                 }
                             )
                         }
@@ -92,7 +99,9 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotesScreen(viewModel: NotesViewModel, navController: NavController) {
-    val notes by viewModel.notes.collectAsState()
+    val notes by viewModel.notes.collectAsStateWithLifecycle()
+    var noteToDelete by remember { mutableStateOf<Note?>(null) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -146,10 +155,42 @@ fun NotesScreen(viewModel: NotesViewModel, navController: NavController) {
                     NoteListItem(
                         note = note, 
                         onClick = { navController.navigate("edit/${note.id}") },
-                        onDelete = { viewModel.deleteNote(note) }
+                        onDelete = { 
+                            noteToDelete = note
+                            showDeleteDialog = true
+                        }
                     )
                 }
             }
+        }
+
+        if (showDeleteDialog && noteToDelete != null) {
+            AlertDialog(
+                onDismissRequest = { showDeleteDialog = false },
+                title = { Text("Delete Note") },
+                text = { Text("Are you sure you want to delete this note?") },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            noteToDelete?.let { viewModel.deleteNote(it) }
+                            showDeleteDialog = false
+                            noteToDelete = null
+                        }
+                    ) {
+                        Text("Delete", color = Color.Red)
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { 
+                            showDeleteDialog = false 
+                            noteToDelete = null
+                        }
+                    ) {
+                        Text("Cancel")
+                    }
+                }
+            )
         }
     }
 }
@@ -168,7 +209,6 @@ fun NoteListItem(note: Note, onClick: () -> Unit, onDelete: () -> Unit) {
         Row(
             modifier = Modifier.fillMaxSize()
         ) {
-            // Green accent strip on the left
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
@@ -219,24 +259,28 @@ fun NoteEntryScreen(
     initialTitle: String = "",
     initialContent: String = "",
     onNavigateUp: () -> Unit, 
-    onSave: (String, String) -> Unit
+    onContentChange: (String, String) -> Unit
 ) {
     var title by remember { mutableStateOf(initialTitle) }
     var content by remember { mutableStateOf(initialContent) }
 
+    // Trigger auto-save whenever title or content changes
+    LaunchedEffect(title, content) {
+        onContentChange(title, content)
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (initialTitle.isEmpty()) "Untitled Note" else title) },
+                title = { Text(if (title.isBlank()) "Untitled Note" else title) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateUp) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Back")
                     }
                 },
                 actions = {
-                    TextButton(onClick = { if (title.isNotBlank() || content.isNotBlank()) onSave(title, content) }) {
-                        Text("Done", color = Color.White, fontWeight = FontWeight.Bold)
-                    }
+                    // Removed "Done" button as it is auto-save now
+                    // We can show a small "Saved" indicator if we want, but for now cleanliness is key
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = AppGreen,
@@ -274,7 +318,7 @@ fun NoteEntryScreen(
                 singleLine = true
             )
             
-            Divider(color = Color.LightGray.copy(alpha = 0.5f))
+            HorizontalDivider(color = Color.LightGray.copy(alpha = 0.5f))
             
             TextField(
                 value = content,
