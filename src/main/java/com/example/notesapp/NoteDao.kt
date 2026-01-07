@@ -11,6 +11,12 @@ interface NoteDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertNote(note: Note): Long
 
+    @Query("SELECT * FROM notes WHERE uuid = :uuid LIMIT 1")
+    suspend fun getNoteByUuid(uuid: String): Note?
+
+    @Update
+    suspend fun updateNote(note: Note)
+
     @Delete
     suspend fun deleteNote(note: Note)
 }

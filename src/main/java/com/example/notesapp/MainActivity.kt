@@ -1,8 +1,12 @@
 package com.example.notesapp
 
+import android.net.Uri
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -14,22 +18,28 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import kotlinx.coroutines.launch
+import java.io.BufferedReader
+import java.io.InputStreamReader
 
 // Green Theme Colors
 val AppGreen = Color(0xFF2E7D32) 
@@ -57,7 +67,6 @@ class MainActivity : ComponentActivity() {
                         NotesScreen(viewModel, navController)
                     }
                     composable("add") {
-                        // Reset current ID for new note
                         LaunchedEffect(Unit) {
                             viewModel.setCurrentNoteId(0)
                         }
@@ -98,10 +107,53 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NotesScreen(viewModel: NotesViewModel, navController: NavController) {
+fun NotesScreen(
+    viewModel: NotesViewModel, 
+    navController: NavController
+) {
     val notes by viewModel.notes.collectAsStateWithLifecycle()
     var noteToDelete by remember { mutableStateOf<Note?>(null) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var showMenu by remember { mutableStateOf(false) }
+    
+    val context = LocalContext.current
+
+    // Export Launcher (Custom Extension)
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream"),
+        onResult = { uri ->
+            uri?.let {
+                try {
+                    val json = viewModel.exportNotesToJson()
+                    context.contentResolver.openOutputStream(it)?.use { stream ->
+                        stream.write(json.toByteArray())
+                    }
+                    Toast.makeText(context, "Backup saved!", Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    Toast.makeText(context, "Export failed", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    )
+
+    // Import Launcher
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent(),
+        onResult = { uri ->
+            uri?.let {
+                try {
+                    context.contentResolver.openInputStream(it)?.use { stream ->
+                        val reader = BufferedReader(InputStreamReader(stream))
+                        val json = reader.readText()
+                        viewModel.importNotesFromJson(json)
+                    }
+                    Toast.makeText(context, "Notes restored!", Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    Toast.makeText(context, "Import failed", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    )
 
     Scaffold(
         topBar = {
@@ -112,6 +164,30 @@ fun NotesScreen(viewModel: NotesViewModel, navController: NavController) {
                         fontWeight = FontWeight.Bold,
                         fontSize = 20.sp
                     ) 
+                },
+                actions = {
+                    IconButton(onClick = { showMenu = !showMenu }) {
+                        Icon(Icons.Default.MoreVert, contentDescription = "Menu")
+                    }
+                    DropdownMenu(
+                        expanded = showMenu,
+                        onDismissRequest = { showMenu = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Backup Notes") },
+                            onClick = { 
+                                showMenu = false
+                                exportLauncher.launch("backup.localnote")
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Restore Notes") },
+                            onClick = { 
+                                showMenu = false
+                                importLauncher.launch("*/*") 
+                            }
+                        )
+                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = AppGreen,
@@ -264,7 +340,6 @@ fun NoteEntryScreen(
     var title by remember { mutableStateOf(initialTitle) }
     var content by remember { mutableStateOf(initialContent) }
 
-    // Trigger auto-save whenever title or content changes
     LaunchedEffect(title, content) {
         onContentChange(title, content)
     }
@@ -279,8 +354,6 @@ fun NoteEntryScreen(
                     }
                 },
                 actions = {
-                    // Removed "Done" button as it is auto-save now
-                    // We can show a small "Saved" indicator if we want, but for now cleanliness is key
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = AppGreen,
