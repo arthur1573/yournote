@@ -1,4 +1,4 @@
-package com.example.notesapp
+package com.yournote.yournote
 
 import android.net.Uri
 import android.os.Bundle
@@ -48,12 +48,12 @@ import java.io.InputStreamReader
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import com.example.notesapp.NotesViewModel
-import com.example.notesapp.Note
+import com.yournote.yournote.NotesViewModel
+import com.yournote.yournote.Note
 
-// Green Theme Colors
-val AppGreen = Color(0xFF2E7D32) 
-val AppLightBackground = Color(0xFFF1F8E9) 
+// Dark Green Theme Colors
+val AppPrimary = Color(0xFF1B5E20) 
+val AppBackground = Color(0xFFF1F8E9) 
 val NoteCardBackground = Color(0xFFFFFFFF)
 
 class MainActivity : ComponentActivity() {
@@ -64,9 +64,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(
                 colorScheme = lightColorScheme(
-                    primary = AppGreen,
+                    primary = AppPrimary,
                     onPrimary = Color.White,
-                    background = AppLightBackground,
+                    background = AppBackground,
                     surface = NoteCardBackground
                 )
             ) {
@@ -168,7 +168,7 @@ fun NotesScreen(
             TopAppBar(
                 title = { 
                     Text(
-                        "localnote", 
+                        "yournote", 
                         fontWeight = FontWeight.Bold,
                         fontSize = 20.sp
                     ) 
@@ -186,7 +186,7 @@ fun NotesScreen(
                             onClick = { 
                                 showMenu = false
                                 val dateFormat = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault())
-                                val fileName = "localnote_${dateFormat.format(Date())}.localnote"
+                                val fileName = "yournote_${dateFormat.format(Date())}.yournote"
                                 exportLauncher.launch(fileName)
                             }
                         )
@@ -200,7 +200,7 @@ fun NotesScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = AppGreen,
+                    containerColor = AppPrimary,
                     titleContentColor = Color.White
                 )
             )
@@ -208,13 +208,13 @@ fun NotesScreen(
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { navController.navigate("add") },
-                containerColor = AppGreen,
+                containerColor = AppPrimary,
                 contentColor = Color.White
             ) {
                 Icon(Icons.Default.Add, contentDescription = "Add Page")
             }
         },
-        containerColor = AppLightBackground
+        containerColor = AppBackground
     ) { padding ->
         if (notes.isEmpty()) {
             Box(
@@ -299,7 +299,7 @@ fun NoteListItem(note: Note, onClick: () -> Unit, onDelete: () -> Unit) {
                 modifier = Modifier
                     .fillMaxHeight()
                     .width(6.dp)
-                    .background(AppGreen)
+                    .background(AppPrimary)
             )
             
             Column(
@@ -369,7 +369,7 @@ fun NoteEntryScreen(
                 actions = {
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = AppGreen,
+                    containerColor = AppPrimary,
                     titleContentColor = Color.White,
                     navigationIconContentColor = Color.White
                 )

@@ -1,4 +1,4 @@
-package com.example.notesapp
+package com.yournote.yournote
 
 import android.content.Context
 import androidx.room.Database

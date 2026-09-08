@@ -12,7 +12,7 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
-            android:name="com.example.notesapp.MainActivity"
+            android:name="com.yournote.yournote.MainActivity"
             android:exported="true"
             android:label="@string/app_name"
             android:theme="@android:style/Theme.Material.Light.NoActionBar">

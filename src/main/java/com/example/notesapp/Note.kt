@@ -1,4 +1,4 @@
-package com.example.notesapp
+package com.yournote.yournote
 
 import androidx.room.Entity
 import androidx.room.Index
