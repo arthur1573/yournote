@@ -11,6 +11,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -30,9 +31,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -317,10 +320,9 @@ fun NotesScreen(
                         )
                     } else {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Default.EventNote,
+                            Image(
+                                painter = painterResource(R.drawable.app_icon),
                                 contentDescription = null,
-                                tint = Color.White,
                                 modifier = Modifier.size(28.dp)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
@@ -417,11 +419,10 @@ fun NotesScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        Icons.Default.EventNote,
+                    Image(
+                        painter = painterResource(R.drawable.app_icon),
                         contentDescription = null,
-                        modifier = Modifier.size(80.dp),
-                        tint = subtextColor
+                        modifier = Modifier.size(80.dp)
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
@@ -853,6 +854,7 @@ fun SettingsScreen(
                 SettingsSectionCard(title = "About", icon = Icons.Default.Info, cardBg = cardBg, textColor = textColor) {
                     SettingsRow(
                         icon = Icons.Default.EventNote,
+                        iconPainter = painterResource(R.drawable.app_icon),
                         title = "yournote",
                         subtitle = "Version 0.0.6",
                         textColor = textColor,
@@ -931,6 +933,7 @@ fun SettingsRow(
     subtitle: String,
     textColor: Color,
     subtextColor: Color,
+    iconPainter: Painter? = null,
     trailing: @Composable () -> Unit
 ) {
     Row(
@@ -939,7 +942,11 @@ fun SettingsRow(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = null, tint = subtextColor, modifier = Modifier.size(22.dp))
+        if (iconPainter != null) {
+            Image(iconPainter, contentDescription = null, modifier = Modifier.size(22.dp))
+        } else {
+            Icon(icon, contentDescription = null, tint = subtextColor, modifier = Modifier.size(22.dp))
+        }
         Spacer(modifier = Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(title, color = textColor, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
