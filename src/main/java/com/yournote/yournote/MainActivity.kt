@@ -7,6 +7,8 @@ import android.os.Bundle
 import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -36,7 +38,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.painterResource
@@ -842,6 +846,22 @@ fun NoteEntryScreen(
                     fontWeight = FontWeight.Medium
                 )
             }
+
+            // Temporary keyboard diagnostic (remove after root cause found)
+            val density = LocalDensity.current
+            val imeBottomPx = WindowInsets.ime.getBottom(density)
+            val sysBottomPx = WindowInsets.systemBars.getBottom(density)
+            val rootView = LocalView.current
+            val imeVisible = ViewCompat.getRootWindowInsets(rootView)
+                ?.isVisible(WindowInsetsCompat.Type.ime()) ?: false
+            Text(
+                "diag: ime=${with(density) { imeBottomPx.toDp() }} " +
+                    "sys=${with(density) { sysBottomPx.toDp() }} " +
+                    "vis=$imeVisible viewH=${rootView.height}",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    color = subtextColor.copy(alpha = 0.7f)
+                )
+            )
         }
     }
 }
