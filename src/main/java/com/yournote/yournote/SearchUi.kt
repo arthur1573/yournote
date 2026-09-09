@@ -107,16 +107,17 @@ fun buildSnippets(text: String, query: String, highlight: Color, max: Int = 2): 
 fun SearchResultCard(
     note: Note,
     query: String,
+    strings: Strings,
     highlight: Color,
     textColor: Color,
     subtextColor: Color,
     cardBg: Color,
     onOpenMatch: (Int) -> Unit
 ) {
-    val titleText = note.title.ifBlank { "Untitled Note" }
+    val titleText = note.title.ifBlank { strings.untitledNote }
     val titleMatchCount = findMatches(titleText, query).size
     val snippets = buildSnippets(note.content, query, highlight, max = 2)
-    val dateFormat = remember { SimpleDateFormat("MMM dd, yyyy HH:mm", Locale.getDefault()) }
+    val dateFormat = remember(strings.datePattern) { SimpleDateFormat(strings.datePattern, Locale.getDefault()) }
     val dateStr = dateFormat.format(Date(note.timestamp))
 
     Card(
@@ -143,7 +144,7 @@ fun SearchResultCard(
             Spacer(modifier = Modifier.height(6.dp))
             if (snippets.isEmpty()) {
                 Text(
-                    text = "No content",
+                    text = strings.noContent,
                     style = MaterialTheme.typography.bodyMedium.copy(color = subtextColor)
                 )
             } else {
@@ -188,11 +189,12 @@ fun SearchResultScreen(
     onBack: () -> Unit,
     onEdit: () -> Unit
 ) {
+    val strings = resolveStrings(themeState.language)
     val bgColor = if (themeState.darkMode) DarkBg else LightBg
     val textColor = if (themeState.darkMode) DarkText else LightText
     val highlight = if (themeState.darkMode) Color(0x666E9EF5) else Color(0x40FFC107)
 
-    val titleText = note.title.ifBlank { "Untitled Note" }
+    val titleText = note.title.ifBlank { strings.untitledNote }
     val titleLen = titleText.length
 
     val allMatches = remember(note.id, query) {
@@ -236,13 +238,13 @@ fun SearchResultScreen(
             TopAppBar(
                 title = {
                     Text(
-                        if (matchCount > 0) "Match ${currentIndex + 1} of $matchCount" else "No matches",
+                        if (matchCount > 0) strings.matchXofY(currentIndex + 1, matchCount) else strings.noMatches,
                         color = textColor
                     )
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = textColor)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = textColor)
                     }
                 },
                 actions = {
@@ -250,16 +252,16 @@ fun SearchResultScreen(
                         IconButton(onClick = {
                             currentIndex = (currentIndex - 1 + matchCount) % matchCount
                         }) {
-                            Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Previous match", tint = textColor)
+                            Icon(Icons.Default.KeyboardArrowUp, contentDescription = strings.previousMatch, tint = textColor)
                         }
                         IconButton(onClick = {
                             currentIndex = (currentIndex + 1) % matchCount
                         }) {
-                            Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Next match", tint = textColor)
+                            Icon(Icons.Default.KeyboardArrowDown, contentDescription = strings.nextMatch, tint = textColor)
                         }
                     }
                     IconButton(onClick = onEdit) {
-                        Icon(Icons.Default.Edit, contentDescription = "Edit note", tint = textColor)
+                        Icon(Icons.Default.Edit, contentDescription = strings.editNote, tint = textColor)
                     }
                 },
                 colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(

@@ -22,7 +22,7 @@ object PdfExporter {
     private const val CONTENT_WIDTH = PAGE_WIDTH - 2 * MARGIN
     private const val LINE_SPACING = 1.4f
 
-    fun export(title: String, content: String, timestamp: Long, out: OutputStream) {
+    fun export(title: String, content: String, timestamp: Long, out: OutputStream, strings: Strings) {
         val document = PdfDocument()
         try {
             var pageIndex = 1
@@ -65,7 +65,7 @@ object PdfExporter {
             }
 
             // Title (wrapped, bold)
-            for (line in wrapText(title.ifBlank { "Untitled Note" }, titlePaint)) {
+            for (line in wrapText(title.ifBlank { strings.untitledNote }, titlePaint)) {
                 ensureSpace(titlePaint.textSize * LINE_SPACING)
                 canvas.drawText(line, MARGIN, y, titlePaint)
                 y += titlePaint.textSize * LINE_SPACING
@@ -76,7 +76,7 @@ object PdfExporter {
             val dateStr = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
                 .format(Date(timestamp))
             ensureSpace(metaPaint.textSize * 2f)
-            canvas.drawText("Saved: $dateStr", MARGIN, y, metaPaint)
+            canvas.drawText("${strings.pdfSaved}: $dateStr", MARGIN, y, metaPaint)
             y += metaPaint.textSize * 2f
 
             // Divider

@@ -61,6 +61,7 @@ fun TrashScreen(
     onNavigateUp: () -> Unit
 ) {
     val trashNotes by viewModel.trashNotes.collectAsStateWithLifecycle()
+    val strings = resolveStrings(themeState.language)
     val textColor = if (themeState.darkMode) DarkText else LightText
     val subtextColor = if (themeState.darkMode) DarkSubtext else LightSubtext
     val cardBg = if (themeState.darkMode) DarkCard else LightCard
@@ -74,16 +75,16 @@ fun TrashScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Trash", color = textColor) },
+                title = { Text(strings.trashTitle, color = textColor) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateUp) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = textColor)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = textColor)
                     }
                 },
                 actions = {
                     if (trashNotes.isNotEmpty()) {
                         IconButton(onClick = { showEmptyDialog = true }) {
-                            Icon(Icons.Default.DeleteSweep, contentDescription = "Empty trash", tint = textColor)
+                            Icon(Icons.Default.DeleteSweep, contentDescription = strings.emptyTrash, tint = textColor)
                         }
                     }
                 },
@@ -107,10 +108,10 @@ fun TrashScreen(
                         tint = subtextColor
                     )
                     Spacer(modifier = Modifier.height(16.dp))
-                    Text("Trash is empty", color = subtextColor, style = MaterialTheme.typography.bodyLarge)
+                    Text(strings.trashIsEmpty, color = subtextColor, style = MaterialTheme.typography.bodyLarge)
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        "Deleted notes stay here for 30 days",
+                        strings.trashRetention,
                         color = subtextColor,
                         style = MaterialTheme.typography.labelSmall
                     )
@@ -127,12 +128,13 @@ fun TrashScreen(
                 items(trashNotes, key = { it.id }) { note ->
                     TrashCard(
                         note = note,
+                        strings = strings,
                         textColor = textColor,
                         subtextColor = subtextColor,
                         cardBg = cardBg,
                         onRestore = {
                             viewModel.restoreNote(note)
-                            Toast.makeText(context, "Note restored", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, strings.noteRestored, Toast.LENGTH_SHORT).show()
                         },
                         onDeleteForever = {
                             noteToDelete = note
@@ -147,15 +149,15 @@ fun TrashScreen(
     if (showDeleteDialog && noteToDelete != null) {
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
-            title = { Text("Delete Forever?") },
-            text = { Text("This note will be permanently deleted and cannot be restored.") },
+            title = { Text(strings.deleteForeverTitle) },
+            text = { Text(strings.deleteForeverText) },
             confirmButton = {
                 TextButton(onClick = {
                     noteToDelete?.let { viewModel.deleteForever(it) }
                     showDeleteDialog = false
                     noteToDelete = null
                 }) {
-                    Text("Delete", color = Color.Red)
+                    Text(strings.delete, color = Color.Red)
                 }
             },
             dismissButton = {
@@ -163,7 +165,7 @@ fun TrashScreen(
                     showDeleteDialog = false
                     noteToDelete = null
                 }) {
-                    Text("Cancel")
+                    Text(strings.cancel)
                 }
             }
         )
@@ -172,20 +174,20 @@ fun TrashScreen(
     if (showEmptyDialog) {
         AlertDialog(
             onDismissRequest = { showEmptyDialog = false },
-            title = { Text("Empty Trash?") },
-            text = { Text("All ${trashNotes.size} notes in trash will be permanently deleted.") },
+            title = { Text(strings.emptyTrashTitle) },
+            text = { Text(strings.emptyTrashText(trashNotes.size)) },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.emptyTrash()
                     showEmptyDialog = false
-                    Toast.makeText(context, "Trash emptied", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, strings.trashEmptied, Toast.LENGTH_SHORT).show()
                 }) {
-                    Text("Empty", color = Color.Red)
+                    Text(strings.emptyTrash, color = Color.Red)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showEmptyDialog = false }) {
-                    Text("Cancel")
+                    Text(strings.cancel)
                 }
             }
         )
@@ -196,13 +198,14 @@ fun TrashScreen(
 @Composable
 fun TrashCard(
     note: Note,
+    strings: Strings,
     textColor: Color,
     subtextColor: Color,
     cardBg: Color,
     onRestore: () -> Unit,
     onDeleteForever: () -> Unit
 ) {
-    val dateFormat = remember { SimpleDateFormat("MMM dd, yyyy HH:mm", Locale.getDefault()) }
+    val dateFormat = remember(strings.datePattern) { SimpleDateFormat(strings.datePattern, Locale.getDefault()) }
     val deletedDate = note.deletedAt?.let { dateFormat.format(Date(it)) } ?: ""
 
     Card(
@@ -213,7 +216,7 @@ fun TrashCard(
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Text(
-                text = note.title.ifBlank { "Untitled Note" },
+                text = note.title.ifBlank { strings.untitledNote },
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.Bold,
                     color = textColor
@@ -223,12 +226,12 @@ fun TrashCard(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Deleted $deletedDate",
+                text = strings.deletedAt(deletedDate),
                 style = MaterialTheme.typography.labelSmall.copy(color = subtextColor)
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = note.content.ifBlank { "No content" },
+                text = note.content.ifBlank { strings.noContent },
                 style = MaterialTheme.typography.bodyMedium.copy(color = subtextColor),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -242,13 +245,13 @@ fun TrashCard(
                 TextButton(onClick = onRestore) {
                     Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Restore")
+                    Text(strings.restore)
                 }
                 Spacer(modifier = Modifier.width(4.dp))
                 TextButton(onClick = onDeleteForever) {
                     Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color.Red)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Delete", color = Color.Red)
+                    Text(strings.delete, color = Color.Red)
                 }
             }
         }

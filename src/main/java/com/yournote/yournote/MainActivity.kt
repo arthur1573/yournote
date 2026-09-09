@@ -89,12 +89,17 @@ class SettingsManager(context: Context) {
         get() = prefs.getFloat("font_size", 1.0f)
         set(value) = prefs.edit().putFloat("font_size", value).apply()
 
+    var language: String
+        get() = prefs.getString("language", "system") ?: "system"
+        set(value) = prefs.edit().putString("language", value).apply()
+
 }
 
 // ─── App Theme State ─────────────────────────────────────────
 class AppThemeState(settings: SettingsManager) {
     var darkMode by mutableStateOf(settings.darkMode)
     var fontSize by mutableStateOf(settings.fontSize)
+    var language by mutableStateOf(settings.language)
 }
 
 // ─── Main Activity ────────────────────────────────────────────
@@ -263,6 +268,7 @@ fun NotesScreen(
     val cardBg = if (themeState.darkMode) DarkCard else LightCard
     val subtextColor = if (themeState.darkMode) DarkSubtext else LightSubtext
     val textColor = if (themeState.darkMode) DarkText else LightText
+    val strings = resolveStrings(themeState.language)
 
     // Filter notes by search query
     val filteredNotes = if (searchQuery.isBlank()) {
@@ -283,9 +289,9 @@ fun NotesScreen(
                     context.contentResolver.openOutputStream(it)?.use { stream ->
                         stream.write(json.toByteArray())
                     }
-                    Toast.makeText(context, "Backup saved!", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, strings.backupSaved, Toast.LENGTH_SHORT).show()
                 } catch (e: Exception) {
-                    Toast.makeText(context, "Export failed", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, strings.exportFailed, Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -299,11 +305,7 @@ fun NotesScreen(
                     // 1) Reject files that are not yournote backups.
                     val displayName = queryDisplayName(context, it)
                     if (displayName != null && !displayName.endsWith(".yournote", ignoreCase = true)) {
-                        Toast.makeText(
-                            context,
-                            "Invalid file format: expected a .yournote backup",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        Toast.makeText(context, strings.invalidFileFormat, Toast.LENGTH_SHORT).show()
                         return@let
                     }
                     // 2) Read the encrypted payload.
@@ -312,24 +314,20 @@ fun NotesScreen(
                         reader.readText()
                     }
                     if (json.isNullOrBlank()) {
-                        Toast.makeText(context, "Import failed: empty file", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, strings.importFailedEmpty, Toast.LENGTH_SHORT).show()
                     } else {
                         // 3) Decrypt + validate inside the ViewModel; only then show success.
                         scope.launch {
                             val ok = viewModel.importNotesFromJson(json)
                             if (ok) {
-                                Toast.makeText(context, "Notes restored!", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, strings.notesRestored, Toast.LENGTH_SHORT).show()
                             } else {
-                                Toast.makeText(
-                                    context,
-                                    "Import failed: invalid or corrupted backup",
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                                Toast.makeText(context, strings.importFailedInvalid, Toast.LENGTH_SHORT).show()
                             }
                         }
                     }
                 } catch (e: Exception) {
-                    Toast.makeText(context, "Import failed", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, strings.importFailed, Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -344,7 +342,7 @@ fun NotesScreen(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
                             modifier = Modifier.focusRequester(searchFocusRequester),
-                            placeholder = { Text("Search notes...", color = Color.White, fontWeight = FontWeight.Medium) },
+                            placeholder = { Text(strings.searchNotesPlaceholder, color = Color.White, fontWeight = FontWeight.Medium) },
                             singleLine = true,
                             colors = TextFieldDefaults.colors(
                                 focusedContainerColor = Color.Transparent,
@@ -371,7 +369,7 @@ fun NotesScreen(
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                "yournote",
+                                strings.appName,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 22.sp,
                                 color = Color.White
@@ -385,21 +383,21 @@ fun NotesScreen(
                             isSearching = false
                             searchQuery = ""
                         }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Close search", tint = Color.White)
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.closeSearch, tint = Color.White)
                         }
                     }
                 },
                 actions = {
                     if (!isSearching) {
                         IconButton(onClick = { showMenu = !showMenu }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "Menu", tint = Color.White)
+                            Icon(Icons.Default.MoreVert, contentDescription = strings.searchNotes, tint = Color.White)
                         }
                         DropdownMenu(
                             expanded = showMenu,
                             onDismissRequest = { showMenu = false }
                         ) {
                             DropdownMenuItem(
-                                text = { Text("Search") },
+                                text = { Text(strings.searchNotes) },
                                 onClick = {
                                     showMenu = false
                                     isSearching = true
@@ -408,7 +406,7 @@ fun NotesScreen(
                                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }
                             )
                             DropdownMenuItem(
-                                text = { Text("Settings") },
+                                text = { Text(strings.settings) },
                                 onClick = {
                                     showMenu = false
                                     navController.navigate("settings")
@@ -416,7 +414,7 @@ fun NotesScreen(
                                 leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) }
                             )
                             DropdownMenuItem(
-                                text = { Text("Backup Notes") },
+                                text = { Text(strings.backupNotes) },
                                 onClick = {
                                     showMenu = false
                                     val dateFormat = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault())
@@ -426,7 +424,7 @@ fun NotesScreen(
                                 leadingIcon = { Icon(Icons.Default.Backup, contentDescription = null) }
                             )
                             DropdownMenuItem(
-                                text = { Text("Restore Notes") },
+                                text = { Text(strings.restoreNotes) },
                                 onClick = {
                                     showMenu = false
                                     importLauncher.launch("*/*")
@@ -434,7 +432,7 @@ fun NotesScreen(
                                 leadingIcon = { Icon(Icons.Default.Restore, contentDescription = null) }
                             )
                             DropdownMenuItem(
-                                text = { Text("Trash") },
+                                text = { Text(strings.trash) },
                                 onClick = {
                                     showMenu = false
                                     navController.navigate("trash")
@@ -459,7 +457,7 @@ fun NotesScreen(
                 containerColor = if (themeState.darkMode) AppAccent else AppPrimary,
                 contentColor = if (themeState.darkMode) Color.Black else Color.White
             ) {
-                Icon(Icons.Default.Add, contentDescription = "New Note")
+                Icon(Icons.Default.Add, contentDescription = strings.newNote)
             }
         },
         containerColor = if (themeState.darkMode) DarkBg else LightBg
@@ -481,7 +479,7 @@ fun NotesScreen(
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
-                        if (searchQuery.isNotBlank()) "No notes match \"$searchQuery\"" else "No notes yet. Tap + to create one.",
+                        if (searchQuery.isNotBlank()) strings.noNotesMatch(searchQuery) else strings.noNotesYet,
                         color = subtextColor,
                         style = MaterialTheme.typography.bodyLarge
                     )
@@ -500,6 +498,7 @@ fun NotesScreen(
                         SearchResultCard(
                             note = note,
                             query = searchQuery,
+                            strings = strings,
                             highlight = if (themeState.darkMode) Color(0x666E9EF5) else Color(0x40FFC107),
                             textColor = textColor,
                             subtextColor = subtextColor,
@@ -515,6 +514,7 @@ fun NotesScreen(
                     } else {
                         NoteCard(
                             note = note,
+                            strings = strings,
                             cardBg = cardBg,
                             textColor = textColor,
                             subtextColor = subtextColor,
@@ -532,15 +532,15 @@ fun NotesScreen(
         if (showDeleteDialog && noteToDelete != null) {
             AlertDialog(
                 onDismissRequest = { showDeleteDialog = false },
-                title = { Text("Move to Trash?") },
-                text = { Text("This note will be moved to the trash and permanently deleted after 30 days.") },
+                title = { Text(strings.moveToTrashTitle) },
+                text = { Text(strings.moveToTrashText) },
                 confirmButton = {
                     TextButton(onClick = {
                         noteToDelete?.let { viewModel.deleteNote(it) }
                         showDeleteDialog = false
                         noteToDelete = null
                     }) {
-                        Text("Delete", color = Color.Red)
+                        Text(strings.delete, color = Color.Red)
                     }
                 },
                 dismissButton = {
@@ -548,7 +548,7 @@ fun NotesScreen(
                         showDeleteDialog = false
                         noteToDelete = null
                     }) {
-                        Text("Cancel")
+                        Text(strings.cancel)
                     }
                 }
             )
@@ -560,13 +560,14 @@ fun NotesScreen(
 @Composable
 fun NoteCard(
     note: Note,
+    strings: Strings,
     cardBg: Color,
     textColor: Color,
     subtextColor: Color,
     onClick: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val dateFormat = remember { SimpleDateFormat("MMM dd, yyyy HH:mm", Locale.getDefault()) }
+    val dateFormat = remember(strings.datePattern) { SimpleDateFormat(strings.datePattern, Locale.getDefault()) }
     val dateStr = dateFormat.format(Date(note.timestamp))
 
     Card(
@@ -590,7 +591,7 @@ fun NoteCard(
                     .padding(14.dp)
             ) {
                 Text(
-                    text = note.title.ifBlank { "Untitled Note" },
+                    text = note.title.ifBlank { strings.untitledNote },
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontWeight = FontWeight.Bold,
                         color = textColor
@@ -600,7 +601,7 @@ fun NoteCard(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = note.content.ifBlank { "No content" },
+                    text = note.content.ifBlank { strings.noContent },
                     style = MaterialTheme.typography.bodyMedium.copy(color = subtextColor),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -626,7 +627,7 @@ fun NoteCard(
             ) {
                 Icon(
                     Icons.Default.DeleteOutline,
-                    contentDescription = "Delete",
+                    contentDescription = strings.delete,
                     tint = subtextColor
                 )
             }
@@ -649,17 +650,18 @@ fun NoteEntryScreen(
     var content by remember { mutableStateOf(initialContent) }
     val contentFocusRequester = remember { FocusRequester() }
     val context = LocalContext.current
+    val strings = resolveStrings(themeState.language)
     val pdfLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/pdf"),
         onResult = { uri ->
             uri?.let {
                 try {
                     context.contentResolver.openOutputStream(it)?.use { stream ->
-                        PdfExporter.export(title, content, initialTimestamp, stream)
+                        PdfExporter.export(title, content, initialTimestamp, stream, strings)
                     }
-                    Toast.makeText(context, "PDF saved", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, strings.pdfSaved, Toast.LENGTH_SHORT).show()
                 } catch (e: Exception) {
-                    Toast.makeText(context, "PDF export failed", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, strings.pdfExportFailed, Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -680,7 +682,7 @@ fun NoteEntryScreen(
             TopAppBar(
                 title = {
                     Text(
-                        if (title.isBlank()) "Untitled Note" else title,
+                        if (title.isBlank()) strings.untitledNote else title,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         color = Color.White
@@ -688,7 +690,7 @@ fun NoteEntryScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onNavigateUp) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White)
                     }
                 },
                 actions = {
@@ -698,7 +700,7 @@ fun NoteEntryScreen(
                     }) {
                         Icon(
                             Icons.Default.PictureAsPdf,
-                            contentDescription = "Save as PDF",
+                            contentDescription = strings.saveAsPdf,
                             tint = Color.White
                         )
                     }
@@ -722,7 +724,7 @@ fun NoteEntryScreen(
                 onValueChange = { title = it },
                 placeholder = {
                     Text(
-                        "Title",
+                        strings.titlePlaceholder,
                         style = MaterialTheme.typography.headlineSmall.copy(
                             color = subtextColor,
                             fontWeight = FontWeight.Bold,
@@ -757,7 +759,7 @@ fun NoteEntryScreen(
                 onValueChange = { content = it },
                 placeholder = {
                     Text(
-                        "Start typing...",
+                        strings.contentPlaceholder,
                         style = MaterialTheme.typography.bodyLarge.copy(
                             color = subtextColor,
                             fontSize = (16 * fontScale).sp
@@ -791,7 +793,7 @@ fun NoteEntryScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "Auto-saved",
+                    strings.autoSaved,
                     style = MaterialTheme.typography.labelSmall.copy(color = AppPrimary),
                     fontWeight = FontWeight.Medium
                 )
@@ -811,6 +813,7 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     var showClearDialog by remember { mutableStateOf(false) }
+    val strings = resolveStrings(themeState.language)
     val textColor = if (themeState.darkMode) DarkText else LightText
     val subtextColor = if (themeState.darkMode) DarkSubtext else LightSubtext
     val cardBg = if (themeState.darkMode) DarkSurface else LightSurface
@@ -818,10 +821,10 @@ fun SettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Settings", color = Color.White, fontWeight = FontWeight.Bold) },
+                title = { Text(strings.settings, color = Color.White, fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateUp) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -841,12 +844,12 @@ fun SettingsScreen(
         ) {
             // Appearance section
             item {
-                SettingsSectionCard(title = "Appearance", icon = Icons.Default.Palette, cardBg = cardBg, textColor = textColor) {
+                SettingsSectionCard(title = strings.appearance, icon = Icons.Default.Palette, cardBg = cardBg, textColor = textColor) {
                     // Dark mode toggle
                     SettingsRow(
                         icon = Icons.Default.DarkMode,
-                        title = "Dark Mode",
-                        subtitle = "Switch to dark theme",
+                        title = strings.darkMode,
+                        subtitle = strings.darkModeDesc,
                         textColor = textColor,
                         subtextColor = subtextColor
                     ) {
@@ -862,14 +865,19 @@ fun SettingsScreen(
                     // Font size
                     SettingsRow(
                         icon = Icons.Default.FormatSize,
-                        title = "Font Size",
-                        subtitle = "Adjust text size in editor",
+                        title = strings.fontSize,
+                        subtitle = strings.fontSizeDesc,
                         textColor = textColor,
                         subtextColor = subtextColor
                     ) {
                         var expanded by remember { mutableStateOf(false) }
-                        val fontOptions = listOf("Small" to 0.85f, "Medium" to 1.0f, "Large" to 1.25f, "XL" to 1.5f)
-                        val currentLabel = fontOptions.firstOrNull { it.second == themeState.fontSize }?.first ?: "Medium"
+                        val fontOptions = listOf(
+                            strings.fontSmall to 0.85f,
+                            strings.fontMedium to 1.0f,
+                            strings.fontLarge to 1.25f,
+                            strings.fontXl to 1.5f
+                        )
+                        val currentLabel = fontOptions.firstOrNull { it.second == themeState.fontSize }?.first ?: strings.fontMedium
                         TextButton(onClick = { expanded = true }) {
                             Text(currentLabel, color = AppPrimary)
                         }
@@ -886,21 +894,57 @@ fun SettingsScreen(
                             }
                         }
                     }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    // Language
+                    SettingsRow(
+                        icon = Icons.Default.Language,
+                        title = strings.language,
+                        subtitle = strings.languageDesc,
+                        textColor = textColor,
+                        subtextColor = subtextColor
+                    ) {
+                        var expanded by remember { mutableStateOf(false) }
+                        val langOptions = listOf(
+                            strings.languageSystem to "system",
+                            "中文" to "zh",
+                            "English" to "en"
+                        )
+                        val currentLabel = when (themeState.language) {
+                            "zh" -> "中文"
+                            "en" -> "English"
+                            else -> strings.languageSystem
+                        }
+                        TextButton(onClick = { expanded = true }) {
+                            Text(currentLabel, color = AppPrimary)
+                        }
+                        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                            langOptions.forEach { (label, value) ->
+                                DropdownMenuItem(
+                                    text = { Text(label) },
+                                    onClick = {
+                                        themeState.language = value
+                                        settingsManager.language = value
+                                        expanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
             // Data section
             item {
-                SettingsSectionCard(title = "Data", icon = Icons.Default.Storage, cardBg = cardBg, textColor = textColor) {
+                SettingsSectionCard(title = strings.data, icon = Icons.Default.Storage, cardBg = cardBg, textColor = textColor) {
                     SettingsRow(
                         icon = Icons.Default.DeleteSweep,
-                        title = "Clear All Notes",
-                        subtitle = "Permanently delete all notes",
+                        title = strings.clearAllNotes,
+                        subtitle = strings.clearAllNotesDesc,
                         textColor = Color.Red,
                         subtextColor = subtextColor
                     ) {
                         TextButton(onClick = { showClearDialog = true }) {
-                            Text("Clear", color = Color.Red)
+                            Text(strings.clear, color = Color.Red)
                         }
                     }
                 }
@@ -908,12 +952,12 @@ fun SettingsScreen(
 
             // About section
             item {
-                SettingsSectionCard(title = "About", icon = Icons.Default.Info, cardBg = cardBg, textColor = textColor) {
+                SettingsSectionCard(title = strings.about, icon = Icons.Default.Info, cardBg = cardBg, textColor = textColor) {
                     SettingsRow(
                         icon = Icons.Default.EventNote,
                         iconPainter = painterResource(R.drawable.app_icon),
-                        title = "yournote",
-                        subtitle = "Version 0.0.6",
+                        title = strings.appName,
+                        subtitle = strings.version("0.0.6"),
                         textColor = textColor,
                         subtextColor = subtextColor
                     ) {
@@ -922,8 +966,8 @@ fun SettingsScreen(
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                     SettingsRow(
                         icon = Icons.Default.Code,
-                        title = "Inspired by",
-                        subtitle = "OneNote · Apple Notes · Jupyter",
+                        title = strings.inspiredBy,
+                        subtitle = strings.inspiredByDesc,
                         textColor = textColor,
                         subtextColor = subtextColor
                     ) {}
@@ -934,20 +978,20 @@ fun SettingsScreen(
         if (showClearDialog) {
             AlertDialog(
                 onDismissRequest = { showClearDialog = false },
-                title = { Text("Clear All Notes") },
-                text = { Text("This will permanently delete ALL notes. This action cannot be undone. Are you sure?") },
+                title = { Text(strings.clearConfirmTitle) },
+                text = { Text(strings.clearConfirmText) },
                 confirmButton = {
                     TextButton(onClick = {
                         viewModel.clearAllNotes()
                         showClearDialog = false
-                        Toast.makeText(context, "All notes cleared", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, strings.allNotesCleared, Toast.LENGTH_SHORT).show()
                     }) {
-                        Text("Clear All", color = Color.Red)
+                        Text(strings.clearAll, color = Color.Red)
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { showClearDialog = false }) {
-                        Text("Cancel")
+                        Text(strings.cancel)
                     }
                 }
             )
