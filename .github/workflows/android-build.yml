@@ -63,7 +63,7 @@ jobs:
         if: github.event_name == 'push'
         run: |
           chmod +x ./gradlew
-          ./gradlew assembleRelease --build-cache --parallel -x lintVitalRelease
+          ./gradlew assembleRelease --build-cache --parallel -PciFast=true -x lintVitalRelease
 
       - name: Create or update GitHub Release
         if: github.event_name == 'push'

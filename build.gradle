@@ -4,6 +4,10 @@ plugins {
     id 'org.jetbrains.kotlin.plugin.compose' version '2.4.20'
 }
 
+// CI fast path (-PciFast=true): skip R8 minify/shrink so every push publishes quickly.
+// Local / tagged builds without the flag keep full R8 optimization.
+def ciFast = providers.gradleProperty("ciFast").orNull == "true"
+
 // Release signing config is loaded from keystore.properties (gitignored, never committed).
 def keystoreProperties = new Properties()
 def keystorePropertiesFile = rootProject.file("keystore.properties")
@@ -36,8 +40,8 @@ android {
 
     buildTypes {
         release {
-            minifyEnabled true
-            shrinkResources true
+            minifyEnabled !ciFast
+            shrinkResources !ciFast
             if (keystorePropertiesFile.exists()) {
                 signingConfig signingConfigs.release
             }
