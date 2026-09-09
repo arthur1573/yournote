@@ -168,6 +168,7 @@ class MainActivity : ComponentActivity() {
                             NoteEntryScreen(
                                 initialTitle = n.title,
                                 initialContent = n.content,
+                                initialTimestamp = n.timestamp,
                                 onNavigateUp = { navController.navigateUp() },
                                 onContentChange = { title, content ->
                                     viewModel.autoSaveNote(title, content)
@@ -540,6 +541,7 @@ fun NoteCard(
 fun NoteEntryScreen(
     initialTitle: String = "",
     initialContent: String = "",
+    initialTimestamp: Long = System.currentTimeMillis(),
     onNavigateUp: () -> Unit,
     onContentChange: (String, String) -> Unit,
     themeState: AppThemeState
@@ -547,6 +549,22 @@ fun NoteEntryScreen(
     var title by remember { mutableStateOf(initialTitle) }
     var content by remember { mutableStateOf(initialContent) }
     val contentFocusRequester = remember { FocusRequester() }
+    val context = LocalContext.current
+    val pdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/pdf"),
+        onResult = { uri ->
+            uri?.let {
+                try {
+                    context.contentResolver.openOutputStream(it)?.use { stream ->
+                        PdfExporter.export(title, content, initialTimestamp, stream)
+                    }
+                    Toast.makeText(context, "PDF saved", Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    Toast.makeText(context, "PDF export failed", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    )
 
     val textColor = if (themeState.darkMode) DarkText else LightText
     val subtextColor = if (themeState.darkMode) DarkSubtext else LightSubtext
@@ -577,6 +595,16 @@ fun NoteEntryScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = {
+                        val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
+                        pdfLauncher.launch("yournote_$safeTitle.pdf")
+                    }) {
+                        Icon(
+                            Icons.Default.PictureAsPdf,
+                            contentDescription = "Save as PDF",
+                            tint = Color.White
+                        )
+                    }
                     if (themeState.showWordCount) {
                         Text(
                             "$wordCount words",
@@ -818,7 +846,7 @@ fun SettingsScreen(
                     SettingsRow(
                         icon = Icons.Default.EventNote,
                         title = "yournote",
-                        subtitle = "Version 0.0.4",
+                        subtitle = "Version 0.0.5",
                         textColor = textColor,
                         subtextColor = subtextColor
                     ) {
