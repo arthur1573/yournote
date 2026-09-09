@@ -11,5 +11,7 @@ data class Note(
     val uuid: String = UUID.randomUUID().toString(),
     val title: String,
     val content: String,
-    val timestamp: Long = System.currentTimeMillis()
+    val timestamp: Long = System.currentTimeMillis(),
+    // Null = active note; non-null = in trash, value is the deletion time.
+    val deletedAt: Long? = null
 )

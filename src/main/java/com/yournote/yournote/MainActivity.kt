@@ -200,6 +200,13 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     }
+                    composable("trash") {
+                        TrashScreen(
+                            viewModel = viewModel,
+                            themeState = themeState,
+                            onNavigateUp = { navController.navigateUp() }
+                        )
+                    }
                     composable("settings") {
                         SettingsScreen(
                             onNavigateUp = { navController.navigateUp() },
@@ -388,6 +395,14 @@ fun NotesScreen(
                                 },
                                 leadingIcon = { Icon(Icons.Default.Restore, contentDescription = null) }
                             )
+                            DropdownMenuItem(
+                                text = { Text("Trash") },
+                                onClick = {
+                                    showMenu = false
+                                    navController.navigate("trash")
+                                },
+                                leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) }
+                            )
                         }
                     }
                 },
@@ -475,8 +490,8 @@ fun NotesScreen(
         if (showDeleteDialog && noteToDelete != null) {
             AlertDialog(
                 onDismissRequest = { showDeleteDialog = false },
-                title = { Text("Delete Note") },
-                text = { Text("Are you sure you want to delete this note? This cannot be undone.") },
+                title = { Text("Move to Trash?") },
+                text = { Text("This note will be moved to the trash and permanently deleted after 30 days.") },
                 confirmButton = {
                     TextButton(onClick = {
                         noteToDelete?.let { viewModel.deleteNote(it) }

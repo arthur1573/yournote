@@ -18,13 +18,30 @@ import org.json.JSONObject
 
 class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
+    private companion object {
+        const val TRASH_RETENTION_MS = 30L * 24 * 60 * 60 * 1000
+    }
+
     private val db = AppDatabase.getDatabase(application)
     private val dao = db.noteDao()
 
-    private val _notes = dao.getAllNotes()
+    private val _notes = dao.getActiveNotes()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val notes: StateFlow<List<Note>> = _notes
+
+    private val _trashNotes = dao.getTrashNotes()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val trashNotes: StateFlow<List<Note>> = _trashNotes
+
+    init {
+        viewModelScope.launch {
+            // Permanently delete trash entries older than 30 days.
+            val cutoff = System.currentTimeMillis() - TRASH_RETENTION_MS
+            dao.purgeTrash(cutoff)
+        }
+    }
 
     private var autoSaveJob: Job? = null
     private var currentNoteId: Int = 0
@@ -66,7 +83,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                             currentNoteId = newId.toInt()
                             currentNoteUuid = note.uuid
                         } else {
-                            val existing = dao.getNoteByUuid(uuid)
+                            val existing = dao.getActiveNoteByUuid(uuid)
                             if (existing != null) {
                                 // Update the same note instead of creating a duplicate.
                                 dao.updateNote(existing.copy(title = title, content = content, timestamp = timestamp))
@@ -95,7 +112,25 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteNote(note: Note) {
         viewModelScope.launch {
-            dao.deleteNote(note)
+            dao.softDeleteNote(note.id, System.currentTimeMillis())
+        }
+    }
+
+    fun restoreNote(note: Note) {
+        viewModelScope.launch {
+            dao.restoreNote(note.id)
+        }
+    }
+
+    fun deleteForever(note: Note) {
+        viewModelScope.launch {
+            dao.deleteForever(note.id)
+        }
+    }
+
+    fun emptyTrash() {
+        viewModelScope.launch {
+            dao.emptyTrash()
         }
     }
 
@@ -157,7 +192,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun upsertSyncedNote(syncedNote: Note) {
-        val existing = dao.getNoteByUuid(syncedNote.uuid)
+        val existing = dao.getActiveNoteByUuid(syncedNote.uuid)
         if (existing != null) {
             if (syncedNote.timestamp > existing.timestamp) {
                 dao.updateNote(syncedNote.copy(id = existing.id))
