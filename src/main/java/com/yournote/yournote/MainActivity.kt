@@ -223,7 +223,7 @@ fun NotesScreen(
     val notes by viewModel.notes.collectAsStateWithLifecycle()
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var isSearching by rememberSaveable { mutableStateOf(false) }
-    BackHandler(enabled = isSearching) {
+    BackHandler(enabled = isSearching || searchQuery.isNotBlank()) {
         isSearching = false
         searchQuery = ""
     }
@@ -310,7 +310,7 @@ fun NotesScreen(
                             ),
                             textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.White),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(onSearch = { isSearching = false })
+                            keyboardActions = KeyboardActions(onSearch = { keyboardController?.hide() })
                         )
                     } else {
                         Row(verticalAlignment = Alignment.CenterVertically) {
