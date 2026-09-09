@@ -18,10 +18,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -36,16 +34,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -696,12 +691,10 @@ fun NoteEntryScreen(
 ) {
     var title by remember { mutableStateOf(initialTitle) }
     var content by remember { mutableStateOf(initialContent) }
-    var contentValue by remember { mutableStateOf(TextFieldValue(initialContent)) }
     val contentFocusRequester = remember { FocusRequester() }
     val context = LocalContext.current
     val strings = resolveStrings(themeState.language)
     val primary = themeColorOf(themeState.themeColor).primary
-    val scope = rememberCoroutineScope()
     val pdfLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/pdf"),
         onResult = { uri ->
@@ -805,85 +798,35 @@ fun NoteEntryScreen(
 
             HorizontalDivider(color = subtextColor.copy(alpha = 0.3f))
 
-            // Content editor with right-side scroll buttons.
-            // The buttons move the caret to top/bottom; the TextField auto-scrolls
-            // to keep the caret visible, which scrolls the content for us.
-            Box(
+            TextField(
+                value = content,
+                onValueChange = { content = it },
+                placeholder = {
+                    Text(
+                        strings.contentPlaceholder,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            color = subtextColor,
+                            fontSize = (16 * fontScale).sp
+                        )
+                    )
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-            ) {
-                TextField(
-                    value = contentValue,
-                    onValueChange = {
-                        contentValue = it
-                        content = it.text
-                    },
-                    placeholder = {
-                        Text(
-                            strings.contentPlaceholder,
-                            style = MaterialTheme.typography.bodyLarge.copy(
-                                color = subtextColor,
-                                fontSize = (16 * fontScale).sp
-                            )
-                        )
-                    },
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .focusRequester(contentFocusRequester),
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(
-                        color = textColor,
-                        fontSize = (16 * fontScale).sp,
-                        lineHeight = (24 * fontScale).sp
-                    ),
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                        cursorColor = primary
-                    )
+                    .focusRequester(contentFocusRequester),
+                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                    color = textColor,
+                    fontSize = (16 * fontScale).sp,
+                    lineHeight = (24 * fontScale).sp
+                ),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    cursorColor = primary
                 )
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .padding(end = 4.dp)
-                ) {
-                    IconButton(
-                        onClick = {
-                            contentValue = contentValue.copy(
-                                selection = TextRange(0, 0),
-                                composition = null
-                            )
-                        },
-                        modifier = Modifier.size(34.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.KeyboardArrowUp,
-                            contentDescription = null,
-                            tint = subtextColor,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = {
-                            val len = contentValue.text.length
-                            contentValue = contentValue.copy(
-                                selection = TextRange(len, len),
-                                composition = null
-                            )
-                        },
-                        modifier = Modifier.size(34.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.KeyboardArrowDown,
-                            contentDescription = null,
-                            tint = subtextColor,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                }
-            }
+            )
 
             // Bottom status bar
             Row(
