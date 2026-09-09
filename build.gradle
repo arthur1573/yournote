@@ -16,10 +16,20 @@ android {
         versionName "0.0.2"
     }
 
+    signingConfigs {
+        release {
+            storeFile file("yournote-release.keystore")
+            storePassword "yournote2026"
+            keyAlias "yournote"
+            keyPassword "yournote2026"
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled true
             shrinkResources true
+            signingConfig signingConfigs.release
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
         debug {
@@ -48,6 +58,7 @@ dependencies {
     implementation 'androidx.compose.ui:ui-tooling-preview'
     implementation 'androidx.compose.material3:material3'
     implementation 'androidx.compose.material:material-icons-core'
+    implementation 'androidx.compose.material:material-icons-extended'
 
     // Navigation
     implementation "androidx.navigation:navigation-compose:2.10.0"

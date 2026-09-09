@@ -1,5 +1,7 @@
 package com.yournote.yournote
 
+import android.content.Context
+import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
@@ -17,10 +19,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -35,7 +35,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -48,43 +47,110 @@ import java.io.InputStreamReader
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import com.yournote.yournote.NotesViewModel
-import com.yournote.yournote.Note
 
-// Dark Green Theme Colors
-val AppPrimary = Color(0xFF1B5E20) 
-val AppBackground = Color(0xFFF1F8E9) 
-val NoteCardBackground = Color(0xFFFFFFFF)
+// ─── Theme Colors ───────────────────────────────────────────
+val AppPrimary = Color(0xFF2E7D32)
+val AppPrimaryDark = Color(0xFF1B5E20)
+val AppAccent = Color(0xFFFFC107)
 
+// Light theme
+val LightBg = Color(0xFFF5F5F0)
+val LightSurface = Color(0xFFFFFFFF)
+val LightCard = Color(0xFFFFFDE7)
+val LightText = Color(0xFF212121)
+val LightSubtext = Color(0xFF757575)
+
+// Dark theme (inspired by OneNote dark + Jupyter terminal)
+val DarkBg = Color(0xFF1A1A2E)
+val DarkSurface = Color(0xFF16213E)
+val DarkCard = Color(0xFF0F3460)
+val DarkText = Color(0xFFE8E8E8)
+val DarkSubtext = Color(0xFFA0A0A0)
+
+// ─── Settings Manager ────────────────────────────────────────
+class SettingsManager(context: Context) {
+    private val prefs: SharedPreferences =
+        context.getSharedPreferences("yournote_settings", Context.MODE_PRIVATE)
+
+    var darkMode: Boolean
+        get() = prefs.getBoolean("dark_mode", false)
+        set(value) = prefs.edit().putBoolean("dark_mode", value).apply()
+
+    var fontSize: Float
+        get() = prefs.getFloat("font_size", 1.0f)
+        set(value) = prefs.edit().putFloat("font_size", value).apply()
+
+    var showWordCount: Boolean
+        get() = prefs.getBoolean("show_word_count", true)
+        set(value) = prefs.edit().putBoolean("show_word_count", value).apply()
+
+    var gridView: Boolean
+        get() = prefs.getBoolean("grid_view", false)
+        set(value) = prefs.edit().putBoolean("grid_view", value).apply()
+}
+
+// ─── App Theme State ─────────────────────────────────────────
+class AppThemeState(settings: SettingsManager) {
+    var darkMode by mutableStateOf(settings.darkMode)
+    var fontSize by mutableStateOf(settings.fontSize)
+    var showWordCount by mutableStateOf(settings.showWordCount)
+    var gridView by mutableStateOf(settings.gridView)
+}
+
+// ─── Main Activity ────────────────────────────────────────────
 class MainActivity : ComponentActivity() {
     private val viewModel by viewModels<NotesViewModel>()
+    private lateinit var settingsManager: SettingsManager
+    private lateinit var themeState: AppThemeState
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        settingsManager = SettingsManager(this)
+        themeState = AppThemeState(settingsManager)
+
         setContent {
-            MaterialTheme(
-                colorScheme = lightColorScheme(
+            val colorScheme = if (themeState.darkMode) {
+                darkColorScheme(
                     primary = AppPrimary,
                     onPrimary = Color.White,
-                    background = AppBackground,
-                    surface = NoteCardBackground
+                    background = DarkBg,
+                    surface = DarkSurface,
+                    onBackground = DarkText,
+                    onSurface = DarkText,
+                    secondary = AppAccent
                 )
-            ) {
+            } else {
+                lightColorScheme(
+                    primary = AppPrimary,
+                    onPrimary = Color.White,
+                    background = LightBg,
+                    surface = LightSurface,
+                    onBackground = LightText,
+                    onSurface = LightText,
+                    secondary = AppAccent
+                )
+            }
+
+            MaterialTheme(colorScheme = colorScheme) {
                 val navController = rememberNavController()
-                
-                NavHost(navController = navController, startDestination = "list") {
+                val bgColor = if (themeState.darkMode) DarkBg else LightBg
+
+                NavHost(
+                    navController = navController,
+                    startDestination = "list",
+                    modifier = Modifier.background(bgColor)
+                ) {
                     composable("list") {
-                        NotesScreen(viewModel, navController)
+                        NotesScreen(viewModel, navController, themeState, settingsManager)
                     }
                     composable("add") {
-                        LaunchedEffect(Unit) {
-                            viewModel.setCurrentNoteId(0)
-                        }
+                        LaunchedEffect(Unit) { viewModel.setCurrentNoteId(0) }
                         NoteEntryScreen(
                             onNavigateUp = { navController.navigateUp() },
                             onContentChange = { title, content ->
                                 viewModel.autoSaveNote(title, content)
-                            }
+                            },
+                            themeState = themeState
                         )
                     }
                     composable(
@@ -93,11 +159,7 @@ class MainActivity : ComponentActivity() {
                     ) { backStackEntry ->
                         val noteId = backStackEntry.arguments?.getInt("noteId") ?: 0
                         val note = viewModel.getNoteById(noteId)
-                        
-                        LaunchedEffect(noteId) {
-                            viewModel.setCurrentNoteId(noteId)
-                        }
-                        
+                        LaunchedEffect(noteId) { viewModel.setCurrentNoteId(noteId) }
                         if (note != null) {
                             NoteEntryScreen(
                                 initialTitle = note.title,
@@ -105,9 +167,18 @@ class MainActivity : ComponentActivity() {
                                 onNavigateUp = { navController.navigateUp() },
                                 onContentChange = { title, content ->
                                     viewModel.autoSaveNote(title, content)
-                                }
+                                },
+                                themeState = themeState
                             )
                         }
+                    }
+                    composable("settings") {
+                        SettingsScreen(
+                            onNavigateUp = { navController.navigateUp() },
+                            themeState = themeState,
+                            settingsManager = settingsManager,
+                            viewModel = viewModel
+                        )
                     }
                 }
             }
@@ -115,18 +186,37 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+// ─── Notes List Screen ────────────────────────────────────────
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotesScreen(
-    viewModel: NotesViewModel, 
-    navController: NavController
+    viewModel: NotesViewModel,
+    navController: NavController,
+    themeState: AppThemeState,
+    settingsManager: SettingsManager
 ) {
     val notes by viewModel.notes.collectAsStateWithLifecycle()
+    var searchQuery by remember { mutableStateOf("") }
+    var isSearching by remember { mutableStateOf(false) }
     var noteToDelete by remember { mutableStateOf<Note?>(null) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
-    
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val cardBg = if (themeState.darkMode) DarkCard else LightCard
+    val subtextColor = if (themeState.darkMode) DarkSubtext else LightSubtext
+    val textColor = if (themeState.darkMode) DarkText else LightText
+
+    // Filter notes by search query
+    val filteredNotes = if (searchQuery.isBlank()) {
+        notes
+    } else {
+        notes.filter {
+            it.title.contains(searchQuery, ignoreCase = true) ||
+            it.content.contains(searchQuery, ignoreCase = true)
+        }
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/octet-stream"),
@@ -166,41 +256,105 @@ fun NotesScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { 
-                    Text(
-                        "yournote", 
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 20.sp
-                    ) 
+                title = {
+                    if (isSearching) {
+                        TextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            placeholder = { Text("Search notes...", color = subtextColor) },
+                            singleLine = true,
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent,
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent,
+                                cursorColor = Color.White
+                            ),
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.White),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = { isSearching = false })
+                        )
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Default.EventNote,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(28.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                "yournote",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 22.sp,
+                                color = Color.White
+                            )
+                        }
+                    }
+                },
+                navigationIcon = {
+                    if (isSearching) {
+                        IconButton(onClick = {
+                            isSearching = false
+                            searchQuery = ""
+                        }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Close search", tint = Color.White)
+                        }
+                    }
                 },
                 actions = {
-                    IconButton(onClick = { showMenu = !showMenu }) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "Menu")
-                    }
-                    DropdownMenu(
-                        expanded = showMenu,
-                        onDismissRequest = { showMenu = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Backup Notes") },
-                            onClick = { 
-                                showMenu = false
-                                val dateFormat = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault())
-                                val fileName = "yournote_${dateFormat.format(Date())}.yournote"
-                                exportLauncher.launch(fileName)
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Restore Notes") },
-                            onClick = { 
-                                showMenu = false
-                                importLauncher.launch("*/*") 
-                            }
-                        )
+                    if (!isSearching) {
+                        IconButton(onClick = { isSearching = true }) {
+                            Icon(Icons.Default.Search, contentDescription = "Search", tint = Color.White)
+                        }
+                        IconButton(onClick = {
+                            themeState.gridView = !themeState.gridView
+                            settingsManager.gridView = themeState.gridView
+                        }) {
+                            Icon(
+                                if (themeState.gridView) Icons.Default.ViewList else Icons.Default.GridView,
+                                contentDescription = "Toggle view",
+                                tint = Color.White
+                            )
+                        }
+                        IconButton(onClick = { showMenu = !showMenu }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "Menu", tint = Color.White)
+                        }
+                        DropdownMenu(
+                            expanded = showMenu,
+                            onDismissRequest = { showMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Settings") },
+                                onClick = {
+                                    showMenu = false
+                                    navController.navigate("settings")
+                                },
+                                leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Backup Notes") },
+                                onClick = {
+                                    showMenu = false
+                                    val dateFormat = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault())
+                                    val fileName = "yournote_${dateFormat.format(Date())}.yournote"
+                                    exportLauncher.launch(fileName)
+                                },
+                                leadingIcon = { Icon(Icons.Default.Backup, contentDescription = null) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Restore Notes") },
+                                onClick = {
+                                    showMenu = false
+                                    importLauncher.launch("*/*")
+                                },
+                                leadingIcon = { Icon(Icons.Default.Restore, contentDescription = null) }
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = AppPrimary,
+                    containerColor = if (themeState.darkMode) DarkSurface else AppPrimary,
                     titleContentColor = Color.White
                 )
             )
@@ -208,26 +362,35 @@ fun NotesScreen(
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { navController.navigate("add") },
-                containerColor = AppPrimary,
-                contentColor = Color.White
+                containerColor = if (themeState.darkMode) AppAccent else AppPrimary,
+                contentColor = if (themeState.darkMode) Color.Black else Color.White
             ) {
-                Icon(Icons.Default.Add, contentDescription = "Add Page")
+                Icon(Icons.Default.Add, contentDescription = "New Note")
             }
         },
-        containerColor = AppBackground
+        containerColor = if (themeState.darkMode) DarkBg else LightBg
     ) { padding ->
-        if (notes.isEmpty()) {
+        if (filteredNotes.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = "No notes yet. Tap + to create one.",
-                    color = Color.Gray,
-                    style = MaterialTheme.typography.bodyLarge
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        Icons.Default.EventNote,
+                        contentDescription = null,
+                        modifier = Modifier.size(80.dp),
+                        tint = subtextColor
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text(
+                        if (searchQuery.isNotBlank()) "No notes match \"$searchQuery\"" else "No notes yet. Tap + to create one.",
+                        color = subtextColor,
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                }
             }
         } else {
             LazyColumn(
@@ -235,13 +398,16 @@ fun NotesScreen(
                     .fillMaxSize()
                     .padding(padding),
                 contentPadding = PaddingValues(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(notes) { note ->
-                    NoteListItem(
-                        note = note, 
+                items(filteredNotes) { note ->
+                    NoteCard(
+                        note = note,
+                        cardBg = cardBg,
+                        textColor = textColor,
+                        subtextColor = subtextColor,
                         onClick = { navController.navigate("edit/${note.id}") },
-                        onDelete = { 
+                        onDelete = {
                             noteToDelete = note
                             showDeleteDialog = true
                         }
@@ -254,25 +420,21 @@ fun NotesScreen(
             AlertDialog(
                 onDismissRequest = { showDeleteDialog = false },
                 title = { Text("Delete Note") },
-                text = { Text("Are you sure you want to delete this note?") },
+                text = { Text("Are you sure you want to delete this note? This cannot be undone.") },
                 confirmButton = {
-                    TextButton(
-                        onClick = {
-                            noteToDelete?.let { viewModel.deleteNote(it) }
-                            showDeleteDialog = false
-                            noteToDelete = null
-                        }
-                    ) {
+                    TextButton(onClick = {
+                        noteToDelete?.let { viewModel.deleteNote(it) }
+                        showDeleteDialog = false
+                        noteToDelete = null
+                    }) {
                         Text("Delete", color = Color.Red)
                     }
                 },
                 dismissButton = {
-                    TextButton(
-                        onClick = { 
-                            showDeleteDialog = false 
-                            noteToDelete = null
-                        }
-                    ) {
+                    TextButton(onClick = {
+                        showDeleteDialog = false
+                        noteToDelete = null
+                    }) {
                         Text("Cancel")
                     }
                 }
@@ -281,77 +443,111 @@ fun NotesScreen(
     }
 }
 
+// ─── Note Card ────────────────────────────────────────────────
 @Composable
-fun NoteListItem(note: Note, onClick: () -> Unit, onDelete: () -> Unit) {
+fun NoteCard(
+    note: Note,
+    cardBg: Color,
+    textColor: Color,
+    subtextColor: Color,
+    onClick: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val dateFormat = remember { SimpleDateFormat("MMM dd, yyyy HH:mm", Locale.getDefault()) }
+    val dateStr = dateFormat.format(Date(note.timestamp))
+    val wordCount = note.content.split("\\s+".toRegex()).filter { it.isNotBlank() }.size
+
     Card(
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        shape = RoundedCornerShape(8.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = cardBg),
         modifier = Modifier
             .fillMaxWidth()
-            .height(110.dp) 
             .clickable(onClick = onClick)
     ) {
-        Row(
-            modifier = Modifier.fillMaxSize()
-        ) {
+        Row(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .width(6.dp)
+                    .width(5.dp)
                     .background(AppPrimary)
             )
-            
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(12.dp)
+                    .padding(14.dp)
             ) {
                 Text(
                     text = note.title.ifBlank { "Untitled Note" },
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontWeight = FontWeight.Bold,
-                        color = Color.Black
+                        color = textColor
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = note.content,
-                    style = MaterialTheme.typography.bodyMedium.copy(color = Color.DarkGray),
-                    maxLines = 3,
+                    text = note.content.ifBlank { "No content" },
+                    style = MaterialTheme.typography.bodyMedium.copy(color = subtextColor),
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Default.Schedule,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                        tint = subtextColor
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = dateStr,
+                        style = MaterialTheme.typography.labelSmall.copy(color = subtextColor)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = "$wordCount words",
+                        style = MaterialTheme.typography.labelSmall.copy(color = subtextColor)
+                    )
+                }
             }
-            
             IconButton(
                 onClick = onDelete,
                 modifier = Modifier.align(Alignment.CenterVertically)
             ) {
                 Icon(
-                    Icons.Default.Delete, 
+                    Icons.Default.DeleteOutline,
                     contentDescription = "Delete",
-                    tint = Color.Gray
+                    tint = subtextColor
                 )
             }
         }
     }
 }
 
+// ─── Note Editor Screen ───────────────────────────────────────
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NoteEntryScreen(
     initialTitle: String = "",
     initialContent: String = "",
-    onNavigateUp: () -> Unit, 
-    onContentChange: (String, String) -> Unit
+    onNavigateUp: () -> Unit,
+    onContentChange: (String, String) -> Unit,
+    themeState: AppThemeState
 ) {
     var title by remember { mutableStateOf(initialTitle) }
     var content by remember { mutableStateOf(initialContent) }
-    
-    // Focus requester for content field
     val contentFocusRequester = remember { FocusRequester() }
+
+    val textColor = if (themeState.darkMode) DarkText else LightText
+    val subtextColor = if (themeState.darkMode) DarkSubtext else LightSubtext
+    val bgColor = if (themeState.darkMode) DarkSurface else LightSurface
+
+    val fontScale = themeState.fontSize
+    val wordCount = content.split("\\s+".toRegex()).filter { it.isNotBlank() }.size
+    val charCount = content.length
 
     LaunchedEffect(title, content) {
         onContentChange(title, content)
@@ -360,22 +556,36 @@ fun NoteEntryScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (title.isBlank()) "Untitled Note" else title) },
+                title = {
+                    Text(
+                        if (title.isBlank()) "Untitled Note" else title,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = Color.White
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onNavigateUp) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
                     }
                 },
                 actions = {
+                    if (themeState.showWordCount) {
+                        Text(
+                            "$wordCount words",
+                            color = Color.White.copy(alpha = 0.8f),
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(end = 16.dp)
+                        )
+                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = AppPrimary,
-                    titleContentColor = Color.White,
-                    navigationIconContentColor = Color.White
+                    containerColor = if (themeState.darkMode) DarkSurface else AppPrimary,
+                    titleContentColor = Color.White
                 )
             )
         },
-        containerColor = Color.White
+        containerColor = bgColor
     ) { padding ->
         Column(
             modifier = Modifier
@@ -386,20 +596,28 @@ fun NoteEntryScreen(
             TextField(
                 value = title,
                 onValueChange = { title = it },
-                placeholder = { 
+                placeholder = {
                     Text(
-                        "Title", 
-                        style = MaterialTheme.typography.headlineMedium.copy(color = Color.LightGray)
-                    ) 
+                        "Title",
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            color = subtextColor,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = (24 * fontScale).sp
+                        )
+                    )
                 },
                 modifier = Modifier.fillMaxWidth(),
-                textStyle = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                textStyle = MaterialTheme.typography.headlineSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    color = textColor,
+                    fontSize = (24 * fontScale).sp
+                ),
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = Color.Transparent,
                     unfocusedContainerColor = Color.Transparent,
-                    disabledContainerColor = Color.Transparent,
                     focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent
+                    unfocusedIndicatorColor = Color.Transparent,
+                    cursorColor = AppPrimary
                 ),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
@@ -407,26 +625,285 @@ fun NoteEntryScreen(
                     onNext = { contentFocusRequester.requestFocus() }
                 )
             )
-            
-            HorizontalDivider(color = Color.LightGray.copy(alpha = 0.5f))
-            
+
+            HorizontalDivider(color = subtextColor.copy(alpha = 0.3f))
+
             TextField(
                 value = content,
                 onValueChange = { content = it },
-                placeholder = { Text("Start typing...", style = MaterialTheme.typography.bodyLarge) },
+                placeholder = {
+                    Text(
+                        "Start typing...",
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            color = subtextColor,
+                            fontSize = (16 * fontScale).sp
+                        )
+                    )
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
                     .focusRequester(contentFocusRequester),
-                textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp),
+                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                    color = textColor,
+                    fontSize = (16 * fontScale).sp,
+                    lineHeight = (24 * fontScale).sp
+                ),
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = Color.Transparent,
                     unfocusedContainerColor = Color.Transparent,
-                    disabledContainerColor = Color.Transparent,
                     focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent
+                    unfocusedIndicatorColor = Color.Transparent,
+                    cursorColor = AppPrimary
                 )
             )
+
+            // Bottom status bar (Jupyter-inspired cell info)
+            if (themeState.showWordCount) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "$charCount characters · $wordCount words",
+                        style = MaterialTheme.typography.labelSmall.copy(color = subtextColor)
+                    )
+                    Text(
+                        "Auto-saved",
+                        style = MaterialTheme.typography.labelSmall.copy(color = AppPrimary),
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
         }
+    }
+}
+
+// ─── Settings Screen ──────────────────────────────────────────
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(
+    onNavigateUp: () -> Unit,
+    themeState: AppThemeState,
+    settingsManager: SettingsManager,
+    viewModel: NotesViewModel
+) {
+    val context = LocalContext.current
+    var showClearDialog by remember { mutableStateOf(false) }
+    val textColor = if (themeState.darkMode) DarkText else LightText
+    val subtextColor = if (themeState.darkMode) DarkSubtext else LightSubtext
+    val cardBg = if (themeState.darkMode) DarkSurface else LightSurface
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Settings", color = Color.White, fontWeight = FontWeight.Bold) },
+                navigationIcon = {
+                    IconButton(onClick = onNavigateUp) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = if (themeState.darkMode) DarkSurface else AppPrimary,
+                    titleContentColor = Color.White
+                )
+            )
+        },
+        containerColor = if (themeState.darkMode) DarkBg else LightBg
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Appearance section
+            item {
+                SettingsSectionCard(title = "Appearance", icon = Icons.Default.Palette, cardBg = cardBg, textColor = textColor) {
+                    // Dark mode toggle
+                    SettingsRow(
+                        icon = Icons.Default.DarkMode,
+                        title = "Dark Mode",
+                        subtitle = "Switch to dark theme",
+                        textColor = textColor,
+                        subtextColor = subtextColor
+                    ) {
+                        Switch(
+                            checked = themeState.darkMode,
+                            onCheckedChange = {
+                                themeState.darkMode = it
+                                settingsManager.darkMode = it
+                            }
+                        )
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    // Font size
+                    SettingsRow(
+                        icon = Icons.Default.FormatSize,
+                        title = "Font Size",
+                        subtitle = "Adjust text size in editor",
+                        textColor = textColor,
+                        subtextColor = subtextColor
+                    ) {
+                        var expanded by remember { mutableStateOf(false) }
+                        val fontOptions = listOf("Small" to 0.85f, "Medium" to 1.0f, "Large" to 1.25f, "XL" to 1.5f)
+                        val currentLabel = fontOptions.firstOrNull { it.second == themeState.fontSize }?.first ?: "Medium"
+                        TextButton(onClick = { expanded = true }) {
+                            Text(currentLabel, color = AppPrimary)
+                        }
+                        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                            fontOptions.forEach { (label, value) ->
+                                DropdownMenuItem(
+                                    text = { Text(label) },
+                                    onClick = {
+                                        themeState.fontSize = value
+                                        settingsManager.fontSize = value
+                                        expanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    // Word count toggle
+                    SettingsRow(
+                        icon = Icons.Default.TextFields,
+                        title = "Word Count",
+                        subtitle = "Show word/char count in editor",
+                        textColor = textColor,
+                        subtextColor = subtextColor
+                    ) {
+                        Switch(
+                            checked = themeState.showWordCount,
+                            onCheckedChange = {
+                                themeState.showWordCount = it
+                                settingsManager.showWordCount = it
+                            }
+                        )
+                    }
+                }
+            }
+
+            // Data section
+            item {
+                SettingsSectionCard(title = "Data", icon = Icons.Default.Storage, cardBg = cardBg, textColor = textColor) {
+                    SettingsRow(
+                        icon = Icons.Default.DeleteSweep,
+                        title = "Clear All Notes",
+                        subtitle = "Permanently delete all notes",
+                        textColor = Color.Red,
+                        subtextColor = subtextColor
+                    ) {
+                        TextButton(onClick = { showClearDialog = true }) {
+                            Text("Clear", color = Color.Red)
+                        }
+                    }
+                }
+            }
+
+            // About section
+            item {
+                SettingsSectionCard(title = "About", icon = Icons.Default.Info, cardBg = cardBg, textColor = textColor) {
+                    SettingsRow(
+                        icon = Icons.Default.EventNote,
+                        title = "yournote",
+                        subtitle = "Version 0.0.2",
+                        textColor = textColor,
+                        subtextColor = subtextColor
+                    ) {
+                        // No action
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    SettingsRow(
+                        icon = Icons.Default.Code,
+                        title = "Inspired by",
+                        subtitle = "OneNote · Apple Notes · Jupyter",
+                        textColor = textColor,
+                        subtextColor = subtextColor
+                    ) {}
+                }
+            }
+        }
+
+        if (showClearDialog) {
+            AlertDialog(
+                onDismissRequest = { showClearDialog = false },
+                title = { Text("Clear All Notes") },
+                text = { Text("This will permanently delete ALL notes. This action cannot be undone. Are you sure?") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        viewModel.clearAllNotes()
+                        showClearDialog = false
+                        Toast.makeText(context, "All notes cleared", Toast.LENGTH_SHORT).show()
+                    }) {
+                        Text("Clear All", color = Color.Red)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showClearDialog = false }) {
+                        Text("Cancel")
+                    }
+                }
+            )
+        }
+    }
+}
+
+// ─── Settings UI Helpers ──────────────────────────────────────
+@Composable
+fun SettingsSectionCard(
+    title: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    cardBg: Color,
+    textColor: Color,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = cardBg),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(modifier = Modifier.padding(vertical = 8.dp)) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(icon, contentDescription = null, tint = AppPrimary, modifier = Modifier.size(20.dp))
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(title, fontWeight = FontWeight.Bold, color = textColor, style = MaterialTheme.typography.titleSmall)
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+fun SettingsRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    textColor: Color,
+    subtextColor: Color,
+    trailing: @Composable () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = subtextColor, modifier = Modifier.size(22.dp))
+        Spacer(modifier = Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, color = textColor, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            if (subtitle.isNotBlank()) {
+                Text(subtitle, color = subtextColor, style = MaterialTheme.typography.labelSmall)
+            }
+        }
+        trailing()
     }
 }
