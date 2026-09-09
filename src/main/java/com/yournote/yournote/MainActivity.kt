@@ -18,7 +18,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -28,6 +30,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,6 +39,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
@@ -716,6 +720,17 @@ fun NoteEntryScreen(
     val bgColor = if (themeState.darkMode) DarkSurface else LightSurface
 
     val fontScale = themeState.fontSize
+    val contentScrollState = rememberScrollState()
+    val imeBottomPx = WindowInsets.ime.getBottom(LocalDensity.current)
+    val imeOpen = imeBottomPx > 0
+    // Keyboard finished opening: scroll the content container to the very
+    // bottom so the caret (end of text) sits right above the keyboard.
+    LaunchedEffect(imeOpen) {
+        if (imeOpen) {
+            delay(250)
+            contentScrollState.animateScrollTo(contentScrollState.maxValue)
+        }
+    }
 
     LaunchedEffect(title, content) {
         onContentChange(title, content)
@@ -761,6 +776,7 @@ fun NoteEntryScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .imePadding()
                 .padding(horizontal = 20.dp, vertical = 10.dp)
         ) {
             TextField(
@@ -798,35 +814,49 @@ fun NoteEntryScreen(
 
             HorizontalDivider(color = subtextColor.copy(alpha = 0.3f))
 
-            TextField(
-                value = content,
-                onValueChange = { content = it },
-                placeholder = {
-                    Text(
-                        strings.contentPlaceholder,
-                        style = MaterialTheme.typography.bodyLarge.copy(
-                            color = subtextColor,
-                            fontSize = (16 * fontScale).sp
-                        )
-                    )
-                },
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .focusRequester(contentFocusRequester),
-                textStyle = MaterialTheme.typography.bodyLarge.copy(
-                    color = textColor,
-                    fontSize = (16 * fontScale).sp,
-                    lineHeight = (24 * fontScale).sp
-                ),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    cursorColor = primary
-                )
-            )
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(contentScrollState)
+                ) {
+                    // Wrap-height TextField: the whole field (and thus the
+                    // caret at its end) is laid out inside the scrollable
+                    // column, so no internal clipping hides the caret.
+                    TextField(
+                        value = content,
+                        onValueChange = { content = it },
+                        placeholder = {
+                            Text(
+                                strings.contentPlaceholder,
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    color = subtextColor,
+                                    fontSize = (16 * fontScale).sp
+                                )
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(contentFocusRequester),
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(
+                            color = textColor,
+                            fontSize = (16 * fontScale).sp,
+                            lineHeight = (24 * fontScale).sp
+                        ),
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                            cursorColor = primary
+                        )
+                    )
+                }
+            }
 
             // Bottom status bar
             Row(
