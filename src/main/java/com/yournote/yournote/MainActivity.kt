@@ -831,7 +831,7 @@ fun SettingsScreen(
                     SettingsRow(
                         icon = Icons.Default.EventNote,
                         title = "yournote",
-                        subtitle = "Version 0.0.5",
+                        subtitle = "Version 0.0.6",
                         textColor = textColor,
                         subtextColor = subtextColor
                     ) {
