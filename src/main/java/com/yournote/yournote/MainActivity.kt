@@ -83,10 +83,6 @@ class SettingsManager(context: Context) {
     var showWordCount: Boolean
         get() = prefs.getBoolean("show_word_count", true)
         set(value) = prefs.edit().putBoolean("show_word_count", value).apply()
-
-    var gridView: Boolean
-        get() = prefs.getBoolean("grid_view", false)
-        set(value) = prefs.edit().putBoolean("grid_view", value).apply()
 }
 
 // ─── App Theme State ─────────────────────────────────────────
@@ -94,7 +90,6 @@ class AppThemeState(settings: SettingsManager) {
     var darkMode by mutableStateOf(settings.darkMode)
     var fontSize by mutableStateOf(settings.fontSize)
     var showWordCount by mutableStateOf(settings.showWordCount)
-    var gridView by mutableStateOf(settings.gridView)
 }
 
 // ─── Main Activity ────────────────────────────────────────────
@@ -311,16 +306,6 @@ fun NotesScreen(
                     if (!isSearching) {
                         IconButton(onClick = { isSearching = true }) {
                             Icon(Icons.Default.Search, contentDescription = "Search", tint = Color.White)
-                        }
-                        IconButton(onClick = {
-                            themeState.gridView = !themeState.gridView
-                            settingsManager.gridView = themeState.gridView
-                        }) {
-                            Icon(
-                                if (themeState.gridView) Icons.Default.ViewList else Icons.Default.GridView,
-                                contentDescription = "Toggle view",
-                                tint = Color.White
-                            )
                         }
                         IconButton(onClick = { showMenu = !showMenu }) {
                             Icon(Icons.Default.MoreVert, contentDescription = "Menu", tint = Color.White)
