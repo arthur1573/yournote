@@ -30,6 +30,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -225,6 +226,14 @@ fun NotesScreen(
     val notes by viewModel.notes.collectAsStateWithLifecycle()
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var isSearching by rememberSaveable { mutableStateOf(false) }
+    val searchFocusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    LaunchedEffect(isSearching) {
+        if (isSearching) {
+            searchFocusRequester.requestFocus()
+            keyboardController?.show()
+        }
+    }
     var noteToDelete by remember { mutableStateOf<Note?>(null) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
@@ -288,6 +297,7 @@ fun NotesScreen(
                         TextField(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
+                            modifier = Modifier.focusRequester(searchFocusRequester),
                             placeholder = { Text("Search notes...", color = Color.White, fontWeight = FontWeight.Medium) },
                             singleLine = true,
                             colors = TextFieldDefaults.colors(
@@ -331,9 +341,6 @@ fun NotesScreen(
                 },
                 actions = {
                     if (!isSearching) {
-                        IconButton(onClick = { isSearching = true }) {
-                            Icon(Icons.Default.Search, contentDescription = "Search", tint = Color.White)
-                        }
                         IconButton(onClick = { showMenu = !showMenu }) {
                             Icon(Icons.Default.MoreVert, contentDescription = "Menu", tint = Color.White)
                         }
@@ -341,6 +348,14 @@ fun NotesScreen(
                             expanded = showMenu,
                             onDismissRequest = { showMenu = false }
                         ) {
+                            DropdownMenuItem(
+                                text = { Text("Search") },
+                                onClick = {
+                                    showMenu = false
+                                    isSearching = true
+                                },
+                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }
+                            )
                             DropdownMenuItem(
                                 text = { Text("Settings") },
                                 onClick = {
