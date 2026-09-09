@@ -1,4 +1,4 @@
-plugins {
+﻿plugins {
     id 'com.android.application' version '9.4.0'
     id 'com.google.devtools.ksp' version '2.3.11'
     id 'org.jetbrains.kotlin.plugin.compose' version '2.4.20'
@@ -19,8 +19,8 @@ android {
         applicationId "com.yournote.yournote"
         minSdk 24
         targetSdk 37
-        versionCode 6
-        versionName "0.0.6"
+        versionCode 7
+        versionName "0.0.7"
     }
 
     signingConfigs {
