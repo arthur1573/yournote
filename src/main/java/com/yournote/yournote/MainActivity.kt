@@ -144,7 +144,6 @@ class MainActivity : ComponentActivity() {
                         NotesScreen(viewModel, navController, themeState, settingsManager)
                     }
                     composable("add") {
-                        LaunchedEffect(Unit) { viewModel.setCurrentNoteId(0) }
                         NoteEntryScreen(
                             onNavigateUp = { navController.navigateUp() },
                             onContentChange = { title, content ->
@@ -158,12 +157,17 @@ class MainActivity : ComponentActivity() {
                         arguments = listOf(navArgument("noteId") { type = NavType.IntType })
                     ) { backStackEntry ->
                         val noteId = backStackEntry.arguments?.getInt("noteId") ?: 0
-                        val note = viewModel.getNoteById(noteId)
-                        LaunchedEffect(noteId) { viewModel.setCurrentNoteId(noteId) }
-                        if (note != null) {
+                        var note by remember { mutableStateOf<Note?>(null) }
+                        LaunchedEffect(noteId) {
+                            val loaded = viewModel.getNoteForEdit(noteId)
+                            note = loaded
+                            if (loaded != null) viewModel.setCurrentNote(loaded)
+                            else viewModel.setCurrentNoteId(0)
+                        }
+                        note?.let { n ->
                             NoteEntryScreen(
-                                initialTitle = note.title,
-                                initialContent = note.content,
+                                initialTitle = n.title,
+                                initialContent = n.content,
                                 onNavigateUp = { navController.navigateUp() },
                                 onContentChange = { title, content ->
                                     viewModel.autoSaveNote(title, content)
@@ -361,7 +365,10 @@ fun NotesScreen(
         },
         floatingActionButton = {
             FloatingActionButton(
-                onClick = { navController.navigate("add") },
+                onClick = {
+                    viewModel.setCurrentNoteId(0)
+                    navController.navigate("add")
+                },
                 containerColor = if (themeState.darkMode) AppAccent else AppPrimary,
                 contentColor = if (themeState.darkMode) Color.Black else Color.White
             ) {
@@ -811,7 +818,7 @@ fun SettingsScreen(
                     SettingsRow(
                         icon = Icons.Default.EventNote,
                         title = "yournote",
-                        subtitle = "Version 0.0.3",
+                        subtitle = "Version 0.0.4",
                         textColor = textColor,
                         subtextColor = subtextColor
                     ) {

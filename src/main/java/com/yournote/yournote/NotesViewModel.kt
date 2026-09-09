@@ -4,7 +4,11 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -24,10 +28,20 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     private var autoSaveJob: Job? = null
     private var currentNoteId: Int = 0
+    private var currentNoteUuid: String? = null
+    private val saveMutex = Mutex()
 
     fun setCurrentNoteId(id: Int) {
         currentNoteId = id
+        if (id == 0) currentNoteUuid = null
     }
+
+    fun setCurrentNote(note: Note) {
+        currentNoteId = note.id
+        currentNoteUuid = note.uuid
+    }
+
+    suspend fun getNoteForEdit(id: Int): Note? = dao.getNoteById(id)
 
     // Manual add
     fun addNote(title: String, content: String) {
@@ -41,21 +55,29 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         autoSaveJob = viewModelScope.launch {
             delay(500)
             if (title.isNotBlank() || content.isNotBlank()) {
-                val timestamp = System.currentTimeMillis()
-
-                if (currentNoteId == 0) {
-                    val note = Note(title = title, content = content, timestamp = timestamp)
-                    val newId = dao.insertNote(note)
-                    currentNoteId = newId.toInt()
-                } else {
-                    val existing = dao.getNoteByUuid(getNoteById(currentNoteId)?.uuid ?: "")
-                    if (existing != null) {
-                        val updated = existing.copy(title = title, content = content, timestamp = timestamp)
-                        dao.updateNote(updated)
-                    } else {
-                         val note = Note(title = title, content = content, timestamp = timestamp)
-                         val newId = dao.insertNote(note)
-                         currentNoteId = newId.toInt()
+                withContext(NonCancellable) {
+                    saveMutex.withLock {
+                        val timestamp = System.currentTimeMillis()
+                        val uuid = currentNoteUuid
+                        if (uuid == null) {
+                            // First save of a new note: insert once and remember its identity.
+                            val note = Note(title = title, content = content, timestamp = timestamp)
+                            val newId = dao.insertNote(note)
+                            currentNoteId = newId.toInt()
+                            currentNoteUuid = note.uuid
+                        } else {
+                            val existing = dao.getNoteByUuid(uuid)
+                            if (existing != null) {
+                                // Update the same note instead of creating a duplicate.
+                                dao.updateNote(existing.copy(title = title, content = content, timestamp = timestamp))
+                            } else {
+                                // The note was deleted while editing: start a fresh one.
+                                val note = Note(title = title, content = content, timestamp = timestamp)
+                                val newId = dao.insertNote(note)
+                                currentNoteId = newId.toInt()
+                                currentNoteUuid = note.uuid
+                            }
+                        }
                     }
                 }
             }
@@ -80,6 +102,8 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     fun clearAllNotes() {
         viewModelScope.launch {
             notes.value.forEach { dao.deleteNote(it) }
+            currentNoteId = 0
+            currentNoteUuid = null
         }
     }
 

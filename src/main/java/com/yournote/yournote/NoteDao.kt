@@ -14,6 +14,9 @@ interface NoteDao {
     @Query("SELECT * FROM notes WHERE uuid = :uuid LIMIT 1")
     suspend fun getNoteByUuid(uuid: String): Note?
 
+    @Query("SELECT * FROM notes WHERE id = :id LIMIT 1")
+    suspend fun getNoteById(id: Int): Note?
+
     @Update
     suspend fun updateNote(note: Note)
 
