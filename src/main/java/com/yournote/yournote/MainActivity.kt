@@ -18,10 +18,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -31,24 +28,18 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.painterResource
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -725,35 +716,6 @@ fun NoteEntryScreen(
     val bgColor = if (themeState.darkMode) DarkSurface else LightSurface
 
     val fontScale = themeState.fontSize
-    val density = LocalDensity.current
-    val contentScrollState = rememberScrollState()
-    val imeBottomPx = WindowInsets.ime.getBottom(density)
-    val imeOpen = imeBottomPx > 0
-    val contentState = rememberTextFieldState(initialContent)
-    var contentLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    var contentViewportHeight by remember { mutableStateOf(0) }
-    // Keep the plain string in sync so auto-save sees every change.
-    LaunchedEffect(contentState) {
-        snapshotFlow { contentState.text }.collect { content = it.toString() }
-    }
-    // Caret pixel offset inside the wrap-height content field.
-    val caretTop by remember {
-        derivedStateOf {
-            contentLayout?.getCursorRect(contentState.selection.start)?.top ?: -1f
-        }
-    }
-    // After the keyboard opens, scroll the container so the caret sits just
-    // above the keyboard (not blindly to the bottom).
-    LaunchedEffect(imeOpen, caretTop, contentViewportHeight) {
-        if (imeOpen && caretTop >= 0f && contentViewportHeight > 0) {
-            delay(250)
-            val gap = with(density) { 24.dp.toPx() }
-            val target = (caretTop - contentViewportHeight.toFloat() + gap)
-                .coerceAtLeast(0f)
-                .toInt()
-            contentScrollState.animateScrollTo(target)
-        }
-    }
 
     LaunchedEffect(title, content) {
         onContentChange(title, content)
@@ -799,7 +761,6 @@ fun NoteEntryScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .imePadding()
                 .padding(horizontal = 20.dp, vertical = 10.dp)
         ) {
             TextField(
@@ -837,44 +798,35 @@ fun NoteEntryScreen(
 
             HorizontalDivider(color = subtextColor.copy(alpha = 0.3f))
 
-            Box(
+            TextField(
+                value = content,
+                onValueChange = { content = it },
+                placeholder = {
+                    Text(
+                        strings.contentPlaceholder,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            color = subtextColor,
+                            fontSize = (16 * fontScale).sp
+                        )
+                    )
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .onSizeChanged { contentViewportHeight = it.height }
-            ) {
-                // BasicTextField owns the scroll (shared scrollState) and fills
-                // the viewport; caret pixel position is tracked via onTextLayout
-                // (Density receiver, param is the layout getter `it`).
-                BasicTextField(
-                    state = contentState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .focusRequester(contentFocusRequester),
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(
-                        color = textColor,
-                        fontSize = (16 * fontScale).sp,
-                        lineHeight = (24 * fontScale).sp
-                    ),
-                    cursorBrush = SolidColor(primary),
-                    scrollState = contentScrollState,
-                    onTextLayout = { contentLayout = it() },
-                    decorator = { innerTextField ->
-                        Box {
-                            if (contentState.text.isBlank()) {
-                                Text(
-                                    strings.contentPlaceholder,
-                                    style = MaterialTheme.typography.bodyLarge.copy(
-                                        color = subtextColor,
-                                        fontSize = (16 * fontScale).sp
-                                    )
-                                )
-                            }
-                            innerTextField()
-                        }
-                    }
+                    .focusRequester(contentFocusRequester),
+                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                    color = textColor,
+                    fontSize = (16 * fontScale).sp,
+                    lineHeight = (24 * fontScale).sp
+                ),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    cursorColor = primary
                 )
-            }
+            )
 
             // Bottom status bar
             Row(
