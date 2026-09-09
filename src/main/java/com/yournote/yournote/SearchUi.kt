@@ -50,6 +50,12 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/** Light green highlight for every match (non-selected). */
+val SearchMatchColor = Color(0x40A5D6A7)
+
+/** Deep green highlight for the currently selected match. */
+val SearchMatchCurrentColor = Color(0x992E7D32)
+
 /**
  * Returns all case-insensitive match ranges of [query] inside [text].
  */
@@ -69,14 +75,25 @@ fun findMatches(text: String, query: String): List<IntRange> {
 }
 
 /**
- * Returns [text] with every [query] match highlighted.
+ * Returns [text] with every [query] match highlighted. When [currentMatch] is
+ * >= 0, that match (by index within [text]) gets [currentColor] so the user can
+ * see where the current selection is; all other matches get [otherColor].
  */
-fun buildHighlighted(text: String, query: String, highlight: Color): AnnotatedString {
+fun buildHighlighted(
+    text: String,
+    query: String,
+    otherColor: Color,
+    currentColor: Color? = null,
+    currentMatch: Int = -1
+): AnnotatedString {
     if (query.isBlank()) return AnnotatedString(text)
+    val matches = findMatches(text, query)
+    if (matches.isEmpty()) return AnnotatedString(text)
     return buildAnnotatedString {
         append(text)
-        for (range in findMatches(text, query)) {
-            addStyle(SpanStyle(background = highlight), range.first, range.last + 1)
+        matches.forEachIndexed { i, range ->
+            val color = if (i == currentMatch && currentColor != null) currentColor else otherColor
+            addStyle(SpanStyle(background = color), range.first, range.last + 1)
         }
     }
 }
@@ -192,10 +209,10 @@ fun SearchResultScreen(
     val strings = resolveStrings(themeState.language)
     val bgColor = if (themeState.darkMode) DarkBg else LightBg
     val textColor = if (themeState.darkMode) DarkText else LightText
-    val highlight = if (themeState.darkMode) Color(0x666E9EF5) else Color(0x40FFC107)
 
     val titleText = note.title.ifBlank { strings.untitledNote }
     val titleLen = titleText.length
+    val titleMatchCount = findMatches(titleText, query).size
 
     val allMatches = remember(note.id, query) {
         val titleMatches = findMatches(titleText, query)
@@ -213,16 +230,29 @@ fun SearchResultScreen(
     val scrollState = rememberScrollState()
     var layoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
 
-    val full = remember(note.id, query) {
+    val full = remember(note.id, query, currentIndex) {
+        val contentCurrent = currentIndex - titleMatchCount
         buildAnnotatedString {
-            append(buildHighlighted(titleText, query, highlight))
+            append(
+                buildHighlighted(
+                    titleText, query,
+                    SearchMatchColor, SearchMatchCurrentColor,
+                    if (currentIndex < titleMatchCount) currentIndex else -1
+                )
+            )
             addStyle(
                 SpanStyle(fontWeight = FontWeight.Bold, fontSize = 20.sp, color = textColor),
                 0,
                 titleLen
             )
             append("\n\n")
-            append(buildHighlighted(note.content, query, highlight))
+            append(
+                buildHighlighted(
+                    note.content, query,
+                    SearchMatchColor, SearchMatchCurrentColor,
+                    contentCurrent
+                )
+            )
         }
     }
 

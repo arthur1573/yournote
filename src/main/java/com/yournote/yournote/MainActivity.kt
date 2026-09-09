@@ -499,7 +499,7 @@ fun NotesScreen(
                             note = note,
                             query = searchQuery,
                             strings = strings,
-                            highlight = if (themeState.darkMode) Color(0x666E9EF5) else Color(0x40FFC107),
+                            highlight = SearchMatchColor,
                             textColor = textColor,
                             subtextColor = subtextColor,
                             cardBg = cardBg,
