@@ -33,6 +33,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.painterResource
@@ -239,6 +240,7 @@ fun NotesScreen(
     }
     val searchFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     LaunchedEffect(isSearching) {
         if (isSearching) {
             searchFocusRequester.requestFocus()
@@ -321,8 +323,8 @@ fun NotesScreen(
                             textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.White),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             keyboardActions = KeyboardActions(onSearch = {
+                                focusManager.clearFocus()
                                 keyboardController?.hide()
-                                scope.launch { searchFocusRequester.freeFocus() }
                             })
                         )
                     } else {
