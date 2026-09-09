@@ -765,6 +765,7 @@ fun NoteEntryScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .imePadding()
                 .padding(horizontal = 20.dp, vertical = 10.dp)
         ) {
             // Temporary keyboard diagnostic (top, always visible above keyboard)
