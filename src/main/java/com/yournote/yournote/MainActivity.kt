@@ -28,6 +28,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -337,7 +338,9 @@ fun NotesScreen(
                             Image(
                                 painter = painterResource(R.drawable.app_icon),
                                 contentDescription = null,
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(RoundedCornerShape(percent = 22))
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
@@ -445,7 +448,9 @@ fun NotesScreen(
                     Image(
                         painter = painterResource(R.drawable.app_icon),
                         contentDescription = null,
-                        modifier = Modifier.size(80.dp)
+                        modifier = Modifier
+                            .size(80.dp)
+                            .clip(RoundedCornerShape(percent = 22))
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
@@ -968,7 +973,13 @@ fun SettingsRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (iconPainter != null) {
-            Image(iconPainter, contentDescription = null, modifier = Modifier.size(22.dp))
+            Image(
+                iconPainter,
+                contentDescription = null,
+                modifier = Modifier
+                    .size(22.dp)
+                    .clip(RoundedCornerShape(percent = 22))
+            )
         } else {
             Icon(icon, contentDescription = null, tint = subtextColor, modifier = Modifier.size(22.dp))
         }
