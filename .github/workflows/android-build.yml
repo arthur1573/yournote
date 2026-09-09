@@ -27,10 +27,20 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Restore Gradle build cache (source-keyed)
+        uses: actions/cache@v4
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: buildcache-${{ runner.os }}-${{ hashFiles('src/**', '*.gradle', 'gradle.properties') }}
+          restore-keys: |
+            buildcache-${{ runner.os }}-
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@af1da67850ed9a4cedd57bfd976089dd991e2582 # v4.0.0
         with:
           gradle-home-cache-cleanup: true
+          gradle-home-cache-excludes: |
+            build-cache-1
 
       # PRs only validate the build; releases are built and published on pushes.
       - name: Build debug APK (PR validation)

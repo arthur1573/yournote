@@ -1,0 +1,399 @@
+﻿2026-09-09T09:46:05.9115093Z Current runner version: '2.337.0'
+2026-09-09T09:46:05.9173347Z ##[group]Runner Image Provisioner
+2026-09-09T09:46:05.9195321Z Hosted Compute Agent
+2026-09-09T09:46:05.9196564Z Version: 20260828.587
+2026-09-09T09:46:05.9197835Z Commit: abac92662cab4cc7352de4f9f9d2e2419aad9c29
+2026-09-09T09:46:05.9199379Z Build Date: 2026-08-28T16:44:25Z
+2026-09-09T09:46:05.9200954Z Worker ID: {8ce270f0-64e5-4ccb-80fc-7e41202d8360}
+2026-09-09T09:46:05.9202393Z Azure Region: eastus2
+2026-09-09T09:46:05.9203953Z ##[endgroup]
+2026-09-09T09:46:05.9206661Z ##[group]Operating System
+2026-09-09T09:46:05.9207836Z Ubuntu
+2026-09-09T09:46:05.9208991Z 24.04.5
+2026-09-09T09:46:05.9210014Z LTS
+2026-09-09T09:46:05.9211174Z ##[endgroup]
+2026-09-09T09:46:05.9212356Z ##[group]Runner Image
+2026-09-09T09:46:05.9233977Z Image: ubuntu-24.04
+2026-09-09T09:46:05.9235195Z Version: 20260907.300.1
+2026-09-09T09:46:05.9237680Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20260907.300/images/ubuntu/Ubuntu2404-Readme.md
+2026-09-09T09:46:05.9240526Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu24%2F20260907.300
+2026-09-09T09:46:05.9242508Z ##[endgroup]
+2026-09-09T09:46:05.9245262Z ##[group]GITHUB_TOKEN Permissions
+2026-09-09T09:46:05.9248502Z Actions: write
+2026-09-09T09:46:05.9249690Z Contents: write
+2026-09-09T09:46:05.9250907Z Metadata: read
+2026-09-09T09:46:05.9252001Z ##[endgroup]
+2026-09-09T09:46:05.9275754Z Secret source: Actions
+2026-09-09T09:46:05.9277607Z Prepare workflow directory
+2026-09-09T09:46:06.0179389Z Prepare all required actions
+2026-09-09T09:46:06.0322891Z Getting action download info
+2026-09-09T09:46:06.2487581Z Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+2026-09-09T09:46:06.3610732Z Download action repository 'actions/setup-java@v5' (SHA:b6effb05e454b25005698d916606bdc6ffcbf961)
+2026-09-09T09:46:06.6815672Z Download action repository 'gradle/actions@af1da67850ed9a4cedd57bfd976089dd991e2582' (SHA:af1da67850ed9a4cedd57bfd976089dd991e2582)
+2026-09-09T09:46:09.0305824Z Complete job name: build-and-release
+2026-09-09T09:46:09.1150821Z Node 20 is being deprecated. This workflow is running with Node 24 by default. If you need to temporarily use Node 20, you can set the ACTIONS_ALLOW_USE_UNSECURE_NODE_VERSION=true environment variable. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+2026-09-09T09:46:09.1162510Z ##[group]Run actions/checkout@v4
+2026-09-09T09:46:09.1163351Z with:
+2026-09-09T09:46:09.1164122Z   repository: arthur1573/***
+2026-09-09T09:46:09.1168135Z   token: ***
+2026-09-09T09:46:09.1168623Z   ssh-strict: true
+2026-09-09T09:46:09.1169078Z   ssh-user: git
+2026-09-09T09:46:09.1169554Z   persist-credentials: true
+2026-09-09T09:46:09.1170065Z   clean: true
+2026-09-09T09:46:09.1170525Z   sparse-checkout-cone-mode: true
+2026-09-09T09:46:09.1171079Z   fetch-depth: 1
+2026-09-09T09:46:09.1171528Z   fetch-tags: false
+2026-09-09T09:46:09.1171917Z   show-progress: true
+2026-09-09T09:46:09.1172245Z   lfs: false
+2026-09-09T09:46:09.1172558Z   submodules: false
+2026-09-09T09:46:09.1173094Z   set-safe-directory: true
+2026-09-09T09:46:09.1173860Z   allow-unsafe-pr-checkout: false
+2026-09-09T09:46:09.1174844Z ##[endgroup]
+2026-09-09T09:46:09.2688516Z Syncing repository: arthur1573/***
+2026-09-09T09:46:09.2690617Z ##[group]Getting Git version info
+2026-09-09T09:46:09.2691455Z Working directory is '/home/runner/work/***/***'
+2026-09-09T09:46:09.2692465Z [command]/usr/bin/git version
+2026-09-09T09:46:09.2692981Z git version 2.55.0
+2026-09-09T09:46:09.2735492Z ##[endgroup]
+2026-09-09T09:46:09.2762991Z Temporarily overriding HOME='/home/runner/work/_temp/c511e808-7401-465e-9d76-a042fd7da5c2' before making global git config changes
+2026-09-09T09:46:09.2768134Z Adding repository directory to the temporary git global config as a safe directory
+2026-09-09T09:46:09.2769852Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/***/***
+2026-09-09T09:46:09.2841977Z Deleting the contents of '/home/runner/work/***/***'
+2026-09-09T09:46:09.2844415Z ##[group]Initializing the repository
+2026-09-09T09:46:09.2845591Z [command]/usr/bin/git init /home/runner/work/***/***
+2026-09-09T09:46:09.2970263Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-09-09T09:46:09.2993212Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-09-09T09:46:09.3003206Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-09-09T09:46:09.3005349Z hint: call:
+2026-09-09T09:46:09.3006061Z hint:
+2026-09-09T09:46:09.3006875Z hint: 	git config --global init.defaultBranch <name>
+2026-09-09T09:46:09.3007768Z hint:
+2026-09-09T09:46:09.3008681Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-09-09T09:46:09.3010050Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-09-09T09:46:09.3011146Z hint:
+2026-09-09T09:46:09.3011852Z hint: 	git branch -m <name>
+2026-09-09T09:46:09.3012599Z hint:
+2026-09-09T09:46:09.3013764Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-09-09T09:46:09.3015435Z Initialized empty Git repository in /home/runner/work/***/***/.git/
+2026-09-09T09:46:09.3018199Z [command]/usr/bin/git remote add origin https://github.com/arthur1573/***
+2026-09-09T09:46:09.3075536Z ##[endgroup]
+2026-09-09T09:46:09.3076829Z ##[group]Disabling automatic garbage collection
+2026-09-09T09:46:09.3080078Z [command]/usr/bin/git config --local gc.auto 0
+2026-09-09T09:46:09.3147559Z ##[endgroup]
+2026-09-09T09:46:09.3150793Z ##[group]Setting up auth
+2026-09-09T09:46:09.3166680Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-09-09T09:46:09.3243203Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-09-09T09:46:09.3797128Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-09-09T09:46:09.3822152Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-09-09T09:46:09.4220471Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-09-09T09:46:09.4266401Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-09-09T09:46:09.4519325Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-09-09T09:46:09.4646065Z ##[endgroup]
+2026-09-09T09:46:09.4649963Z ##[group]Fetching the repository
+2026-09-09T09:46:09.4651598Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +bc99c5edad63d84ab33e20147d748b23423056dd:refs/remotes/origin/0.0.6
+2026-09-09T09:46:09.7990202Z From https://github.com/arthur1573/***
+2026-09-09T09:46:09.7995894Z  * [new ref]         bc99c5edad63d84ab33e20147d748b23423056dd -> origin/0.0.6
+2026-09-09T09:46:09.8125050Z ##[endgroup]
+2026-09-09T09:46:09.8126450Z ##[group]Determining the checkout info
+2026-09-09T09:46:09.8344633Z ##[endgroup]
+2026-09-09T09:46:09.8345717Z [command]/usr/bin/git sparse-checkout disable
+2026-09-09T09:46:09.8349892Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-09-09T09:46:09.8353275Z ##[group]Checking out the ref
+2026-09-09T09:46:09.8355359Z [command]/usr/bin/git checkout --progress --force -B 0.0.6 refs/remotes/origin/0.0.6
+2026-09-09T09:46:09.8356724Z Switched to a new branch '0.0.6'
+2026-09-09T09:46:09.8358039Z branch '0.0.6' set up to track 'origin/0.0.6'.
+2026-09-09T09:46:09.8361234Z ##[endgroup]
+2026-09-09T09:46:09.8365177Z [command]/usr/bin/git log -1 --format=%H
+2026-09-09T09:46:09.8366299Z bc99c5edad63d84ab33e20147d748b23423056dd
+2026-09-09T09:46:09.8790450Z ##[group]Run actions/setup-java@v5
+2026-09-09T09:46:09.8791271Z with:
+2026-09-09T09:46:09.8791654Z   distribution: temurin
+2026-09-09T09:46:09.8792168Z   java-version: 17
+2026-09-09T09:46:09.8792582Z   java-package: jdk
+2026-09-09T09:46:09.8793019Z   check-latest: false
+2026-09-09T09:46:09.8793801Z   set-default: true
+2026-09-09T09:46:09.8794246Z   verify-signature: false
+2026-09-09T09:46:09.8794702Z   server-id: github
+2026-09-09T09:46:09.8795153Z   server-username: GITHUB_ACTOR
+2026-09-09T09:46:09.8795634Z   server-password: GITHUB_TOKEN
+2026-09-09T09:46:09.8796122Z   overwrite-settings: true
+2026-09-09T09:46:09.8796572Z   job-status: success
+2026-09-09T09:46:09.8801215Z   token: ***
+2026-09-09T09:46:09.8801656Z   show-download-progress: false
+2026-09-09T09:46:09.8802126Z ##[endgroup]
+2026-09-09T09:46:10.0673882Z ##[group]Installed distributions
+2026-09-09T09:46:10.0733295Z Resolved Java 17.0.20+1 from tool-cache
+2026-09-09T09:46:10.0734894Z Setting Java 17.0.20+1 as the default
+2026-09-09T09:46:10.0746946Z Creating toolchains.xml for JDK version 17 from temurin
+2026-09-09T09:46:10.0912226Z Writing to /home/runner/.m2/toolchains.xml
+2026-09-09T09:46:10.0934714Z 
+2026-09-09T09:46:10.0936933Z Java configuration:
+2026-09-09T09:46:10.0954717Z   Distribution: temurin
+2026-09-09T09:46:10.0983093Z   Version: 17.0.20+1
+2026-09-09T09:46:10.0984463Z   Path: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.20-1/x64
+2026-09-09T09:46:10.0985414Z 
+2026-09-09T09:46:10.0986451Z ##[endgroup]
+2026-09-09T09:46:10.1018439Z Creating settings.xml with server-id: github
+2026-09-09T09:46:10.1019428Z Writing to /home/runner/.m2/settings.xml
+2026-09-09T09:46:10.1020952Z Configured MAVEN_ARGS to include -ntp to suppress Maven transfer progress logs. Set 'show-download-progress: true' to keep the download progress output.
+2026-09-09T09:46:10.1572711Z Node 20 is being deprecated. This workflow is running with Node 24 by default. If you need to temporarily use Node 20, you can set the ACTIONS_ALLOW_USE_UNSECURE_NODE_VERSION=true environment variable. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+2026-09-09T09:46:10.1575524Z ##[group]Run gradle/actions/setup-gradle@af1da67850ed9a4cedd57bfd976089dd991e2582
+2026-09-09T09:46:10.1576233Z with:
+2026-09-09T09:46:10.1576597Z   gradle-home-cache-cleanup: true
+2026-09-09T09:46:10.1577069Z   cache-disabled: false
+2026-09-09T09:46:10.1577506Z   cache-read-only: false
+2026-09-09T09:46:10.1577937Z   cache-write-only: false
+2026-09-09T09:46:10.1578400Z   cache-overwrite-existing: false
+2026-09-09T09:46:10.1578942Z   cache-cleanup: on-success
+2026-09-09T09:46:10.1579534Z   gradle-home-cache-includes: caches
+notifications
+
+2026-09-09T09:46:10.1580182Z   add-job-summary: always
+2026-09-09T09:46:10.1580786Z   add-job-summary-as-pr-comment: never
+2026-09-09T09:46:10.1581360Z   dependency-graph: disabled
+2026-09-09T09:46:10.1581992Z   dependency-graph-report-dir: dependency-graph-reports
+2026-09-09T09:46:10.1582717Z   dependency-graph-continue-on-failure: true
+2026-09-09T09:46:10.1587617Z   build-scan-publish: false
+2026-09-09T09:46:10.1588178Z   validate-wrappers: true
+2026-09-09T09:46:10.1588681Z   allow-snapshot-wrappers: false
+2026-09-09T09:46:10.1589214Z   gradle-home-cache-strict-match: false
+2026-09-09T09:46:10.1589783Z   workflow-job-context: null
+2026-09-09T09:46:10.1594637Z   github-token: ***
+2026-09-09T09:46:10.1595028Z env:
+2026-09-09T09:46:10.1595560Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.20-1/x64
+2026-09-09T09:46:10.1596469Z   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.20-1/x64
+2026-09-09T09:46:10.1597176Z   MAVEN_ARGS: -ntp
+2026-09-09T09:46:10.1597536Z ##[endgroup]
+2026-09-09T09:46:10.3970972Z (node:2003) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-09-09T09:46:10.3972957Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-09-09T09:46:10.6935305Z Merged default JDK locations into /home/runner/.m2/toolchains.xml
+2026-09-09T09:46:10.6954387Z Preparing cache for cleanup.
+2026-09-09T09:46:10.6955477Z ##[group]Restore Gradle state from cache
+2026-09-09T09:46:10.9158020Z ##[warning]Failed to restore gradle-home-v1|Linux-X64|build-and-release[5df42585ae8f8da228c604b8b4e8707c]-bc99c5edad63d84ab33e20147d748b23423056dd: Error: Cache service responded with 400
+2026-09-09T09:46:10.9269052Z Gradle User Home cache not found. Will initialize empty.
+2026-09-09T09:46:10.9270672Z ##[endgroup]
+2026-09-09T09:46:10.9428810Z (node:2003) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-09-09T09:46:11.6381816Z ##[group]All Gradle Wrapper jars are valid
+2026-09-09T09:46:11.6384599Z ✓ Found known Gradle Wrapper JAR files:
+2026-09-09T09:46:11.6385922Z   423cb469ccc0ecc31f0e4e1c309976198ccb734cdcbb7029d4bda0f18f57e8d9 gradle/wrapper/gradle-wrapper.jar
+2026-09-09T09:46:11.6387501Z ##[endgroup]
+2026-09-09T09:46:11.6656137Z ##[group]Run if [ -z "$KEYSTORE_B64" ]; then
+2026-09-09T09:46:11.6656742Z [36;1mif [ -z "$KEYSTORE_B64" ]; then[0m
+2026-09-09T09:46:11.6657653Z [36;1m  echo "::error::ANDROID_KEYSTORE_BASE64 secret is not set. Add the release keystore as a repo secret first."[0m
+2026-09-09T09:46:11.6658496Z [36;1m  exit 1[0m
+2026-09-09T09:46:11.6658845Z [36;1mfi[0m
+2026-09-09T09:46:11.6659438Z [36;1mecho "$KEYSTORE_B64" | base64 -d > ***-release.keystore[0m
+2026-09-09T09:46:11.6660116Z [36;1mcat > keystore.properties <<EOF[0m
+2026-09-09T09:46:11.6665999Z [36;1mstoreFile=***-release.keystore[0m
+2026-09-09T09:46:11.6666370Z [36;1mstorePassword=$STORE_PASSWORD[0m
+2026-09-09T09:46:11.6666774Z [36;1mkeyAlias=$KEY_ALIAS[0m
+2026-09-09T09:46:11.6667126Z [36;1mkeyPassword=$KEY_PASSWORD[0m
+2026-09-09T09:46:11.6667409Z [36;1mEOF[0m
+2026-09-09T09:46:11.6708772Z shell: /usr/bin/bash -e {0}
+2026-09-09T09:46:11.6709074Z env:
+2026-09-09T09:46:11.6709472Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.20-1/x64
+2026-09-09T09:46:11.6710041Z   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.20-1/x64
+2026-09-09T09:46:11.6710460Z   MAVEN_ARGS: -ntp
+2026-09-09T09:46:11.6710735Z   GRADLE_ACTION_ID: gradle/actions/setup-gradle
+2026-09-09T09:46:11.6711074Z   GRADLE_USER_HOME: /home/runner/.gradle
+2026-09-09T09:46:11.6711389Z   GRADLE_BUILD_ACTION_SETUP_COMPLETED: true
+2026-09-09T09:46:11.6711717Z   GRADLE_BUILD_ACTION_CACHE_RESTORED: true
+2026-09-09T09:46:11.6712193Z   DEVELOCITY_INJECTION_INIT_SCRIPT_NAME: gradle-actions.inject-develocity.init.gradle
+2026-09-09T09:46:11.6712751Z   DEVELOCITY_AUTO_INJECTION_CUSTOM_VALUE: gradle-actions
+2026-09-09T09:46:11.6713107Z   GITHUB_DEPENDENCY_GRAPH_ENABLED: false
+2026-09-09T09:46:11.6732619Z   KEYSTORE_B64: ***
+2026-09-09T09:46:11.6732943Z   STORE_PASSWORD: ***
+2026-09-09T09:46:11.6733205Z   KEY_ALIAS: ***
+2026-09-09T09:46:11.6733741Z   KEY_PASSWORD: ***
+2026-09-09T09:46:11.6734252Z ##[endgroup]
+2026-09-09T09:46:11.6934674Z ##[group]Run chmod +x ./gradlew
+2026-09-09T09:46:11.6935039Z [36;1mchmod +x ./gradlew[0m
+2026-09-09T09:46:11.6935539Z [36;1m./gradlew assembleRelease --build-cache --parallel -PciFast=true -x lintVitalRelease[0m
+2026-09-09T09:46:11.6972825Z shell: /usr/bin/bash -e {0}
+2026-09-09T09:46:11.6973109Z env:
+2026-09-09T09:46:11.6973748Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.20-1/x64
+2026-09-09T09:46:11.6974321Z   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.20-1/x64
+2026-09-09T09:46:11.6974741Z   MAVEN_ARGS: -ntp
+2026-09-09T09:46:11.6975018Z   GRADLE_ACTION_ID: gradle/actions/setup-gradle
+2026-09-09T09:46:11.6975345Z   GRADLE_USER_HOME: /home/runner/.gradle
+2026-09-09T09:46:11.6975661Z   GRADLE_BUILD_ACTION_SETUP_COMPLETED: true
+2026-09-09T09:46:11.6975990Z   GRADLE_BUILD_ACTION_CACHE_RESTORED: true
+2026-09-09T09:46:11.6976461Z   DEVELOCITY_INJECTION_INIT_SCRIPT_NAME: gradle-actions.inject-develocity.init.gradle
+2026-09-09T09:46:11.6977235Z   DEVELOCITY_AUTO_INJECTION_CUSTOM_VALUE: gradle-actions
+2026-09-09T09:46:11.6977590Z   GITHUB_DEPENDENCY_GRAPH_ENABLED: false
+2026-09-09T09:46:11.6977875Z ##[endgroup]
+2026-09-09T09:46:11.8596911Z Downloading https://services.gradle.org/distributions/gradle-9.7.1-bin.zip
+2026-09-09T09:46:14.2748319Z ..............10%..............20%...............30%..............40%...............50%..............60%...............70%..............80%..............90%...............100%
+2026-09-09T09:46:15.7416749Z 
+2026-09-09T09:46:15.7444852Z Welcome to Gradle 9.7.1!
+2026-09-09T09:46:15.7453825Z 
+2026-09-09T09:46:15.7464456Z Here are the highlights of this release:
+2026-09-09T09:46:15.7466458Z  - Isolated Projects graduates to incubating
+2026-09-09T09:46:15.7470536Z  - Broader Configuration Cache compatibility
+2026-09-09T09:46:15.7488690Z  - Resilient Sync helps you fix broken builds
+2026-09-09T09:46:15.7489687Z  - More source locations in problem reports
+2026-09-09T09:46:15.7492765Z 
+2026-09-09T09:46:15.7493805Z For more details see https://docs.gradle.org/9.7.1/release-notes.html
+2026-09-09T09:46:15.7514233Z 
+2026-09-09T09:46:15.8420195Z Starting a Gradle Daemon (subsequent builds will be faster)
+2026-09-09T09:46:19.2445041Z Calculating task graph as no cached configuration is available for tasks: assembleRelease
+2026-09-09T09:47:21.5445008Z > Task :preBuild UP-TO-DATE
+2026-09-09T09:47:21.5446159Z > Task :generateReleaseAssets UP-TO-DATE
+2026-09-09T09:47:21.5484080Z > Task :preReleaseBuild UP-TO-DATE
+2026-09-09T09:47:21.7424633Z > Task :mergeReleaseJniLibFolders
+2026-09-09T09:47:26.8427144Z > Task :checkReleaseDuplicateClasses
+2026-09-09T09:47:26.8434228Z > Task :generateReleaseResources
+2026-09-09T09:47:27.0427482Z > Task :packageReleaseResources
+2026-09-09T09:47:28.5408646Z > Task :processReleaseNavigationResources
+2026-09-09T09:47:29.5408087Z > Task :mergeReleaseNativeLibs
+2026-09-09T09:47:31.6425617Z > Task :stripReleaseDebugSymbols
+2026-09-09T09:47:31.6464634Z > Task :extractReleaseNativeSymbolTables
+2026-09-09T09:47:31.6504016Z > Task :mergeReleaseNativeDebugMetadata NO-SOURCE
+2026-09-09T09:47:31.7426842Z > Task :parseReleaseLocalResources
+2026-09-09T09:47:31.8444638Z > Task :generateReleaseRFile
+2026-09-09T09:47:32.9409752Z > Task :javaPreCompileRelease
+2026-09-09T09:47:33.1409313Z > Task :checkReleaseAarMetadata
+2026-09-09T09:47:33.1436145Z > Task :mapReleaseSourceSetPaths
+2026-09-09T09:47:33.3434811Z > Task :compileReleaseNavigationResources
+2026-09-09T09:47:37.8424661Z > Task :mergeReleaseResources
+2026-09-09T09:47:37.8462349Z > Task :createReleaseCompatibleScreenManifests
+2026-09-09T09:47:37.8483848Z > Task :extractDeepLinksRelease
+2026-09-09T09:47:38.4434646Z > Task :processReleaseMainManifest
+2026-09-09T09:47:38.8424497Z > Task :processReleaseManifest
+2026-09-09T09:47:38.8469934Z > Task :processReleaseManifestForPackage
+2026-09-09T09:47:40.2409761Z > Task :processReleaseResources
+2026-09-09T09:47:40.2424332Z > Task :desugarReleaseFileDependencies
+2026-09-09T09:47:40.2450144Z > Task :mergeReleaseStartupProfile
+2026-09-09T09:47:59.1408849Z > Task :kspReleaseKotlin
+2026-09-09T09:48:10.2408587Z > Task :mergeExtDexRelease
+2026-09-09T09:48:29.1434672Z > Task :compileReleaseKotlin
+2026-09-09T09:48:58.1447509Z w: file:///home/runner/work/***/***/src/main/java/com/yournote/***/AppDatabase.kt:33:18 'fun fallbackToDestructiveMigration(): RoomDatabase.Builder<AppDatabase>' is deprecated. Replace by overloaded version with parameter to indicate if all tables should be dropped or not.
+2026-09-09T09:48:58.1514746Z w: file:///home/runner/work/***/***/src/main/java/com/yournote/***/MainActivity.kt:886:46 'val Icons.Filled.EventNote: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.EventNote.
+2026-09-09T09:48:58.1517088Z w: file:///home/runner/work/***/***/src/main/java/com/yournote/***/NotesViewModel.kt:170:48 Cast is redundant.
+2026-09-09T09:49:00.6424197Z 
+2026-09-09T09:49:00.6444685Z > Task :compileReleaseJavaWithJavac NO-SOURCE
+2026-09-09T09:49:02.7415965Z > Task :dexBuilderRelease
+2026-09-09T09:49:07.7427106Z > Task :mergeReleaseArtProfile
+2026-09-09T09:49:37.7408088Z > Task :mergeReleaseGlobalSynthetics
+2026-09-09T09:50:19.0454661Z > Task :mergeReleaseAssets
+2026-09-09T09:50:19.1432531Z > Task :compressReleaseAssets
+2026-09-09T09:50:19.2414698Z > Task :extractReleaseVersionControlInfo
+2026-09-09T09:50:19.2433967Z > Task :processReleaseJavaRes
+2026-09-09T09:50:25.0444692Z > Task :mergeReleaseJavaResource
+2026-09-09T09:50:25.2416481Z > Task :optimizeReleaseResources
+2026-09-09T09:50:25.4408354Z > Task :collectReleaseDependencies
+2026-09-09T09:50:25.5419719Z > Task :sdkReleaseDependencyData
+2026-09-09T09:50:25.5444429Z > Task :validateSigningRelease
+2026-09-09T09:50:25.5463973Z > Task :writeReleaseAppMetadata
+2026-09-09T09:50:25.6426647Z > Task :writeReleaseSigningConfigVersions
+2026-09-09T09:50:50.9445188Z > Task :mergeDexRelease
+2026-09-09T09:50:52.3424528Z > Task :compileReleaseArtProfile
+2026-09-09T09:50:54.5435696Z > Task :packageRelease
+2026-09-09T09:50:54.5436788Z > Task :assembleRelease
+2026-09-09T09:50:54.5437656Z > Task :createReleaseApkListingFileRedirect
+2026-09-09T09:50:54.6424120Z 
+2026-09-09T09:50:54.6439442Z [Incubating] Problems report is available at: file:///home/runner/work/***/***/build/reports/problems/problems-report.html
+2026-09-09T09:50:54.6440753Z 
+2026-09-09T09:50:54.6441477Z Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+2026-09-09T09:50:54.6442370Z 
+2026-09-09T09:50:54.6443376Z You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+2026-09-09T09:50:54.6445854Z 
+2026-09-09T09:50:54.6447103Z For more on this, please refer to https://docs.gradle.org/9.7.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+2026-09-09T09:50:54.6448456Z 
+2026-09-09T09:50:54.6448867Z BUILD SUCCESSFUL in 4m 42s
+2026-09-09T09:50:54.6449568Z 44 actionable tasks: 44 executed
+2026-09-09T09:50:54.6450324Z Configuration cache entry stored.
+2026-09-09T09:50:55.0139011Z ##[group]Run set -euo pipefail
+2026-09-09T09:50:55.0139361Z [36;1mset -euo pipefail[0m
+2026-09-09T09:50:55.0139748Z [36;1mVERSION=$(grep -oP 'versionName\s+"\K[^"]+' build.gradle | head -n1)[0m
+2026-09-09T09:50:55.0140159Z [36;1mTAG="v$VERSION"[0m
+2026-09-09T09:50:55.0140575Z [36;1mRELEASE_APK="build/outputs/apk/release/***-${VERSION}.apk"[0m
+2026-09-09T09:50:55.0141070Z [36;1mcp build/outputs/apk/release/***-release.apk "$RELEASE_APK"[0m
+2026-09-09T09:50:55.0141570Z [36;1mif gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then[0m
+2026-09-09T09:50:55.0142054Z [36;1m  echo "Release $TAG already exists; updating asset"[0m
+2026-09-09T09:50:55.0142543Z [36;1m  gh release upload "$TAG" "$RELEASE_APK" --repo "$GITHUB_REPOSITORY" --clobber[0m
+2026-09-09T09:50:55.0142967Z [36;1melse[0m
+2026-09-09T09:50:55.0143201Z [36;1m  echo "Creating release $TAG"[0m
+2026-09-09T09:50:55.0143864Z [36;1m  git tag "$TAG" 2>/dev/null || true[0m
+2026-09-09T09:50:55.0144271Z [36;1m  git push origin "$TAG" 2>/dev/null || true[0m
+2026-09-09T09:50:55.0144708Z [36;1m  gh release create "$TAG" "$RELEASE_APK" --repo "$GITHUB_REPOSITORY" \[0m
+2026-09-09T09:50:55.0145227Z [36;1m    --title "*** v$VERSION" --generate-notes[0m
+2026-09-09T09:50:55.0145534Z [36;1mfi[0m
+2026-09-09T09:50:55.0196527Z shell: /usr/bin/bash -e {0}
+2026-09-09T09:50:55.0196805Z env:
+2026-09-09T09:50:55.0197138Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.20-1/x64
+2026-09-09T09:50:55.0197666Z   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.20-1/x64
+2026-09-09T09:50:55.0198076Z   MAVEN_ARGS: -ntp
+2026-09-09T09:50:55.0198336Z   GRADLE_ACTION_ID: gradle/actions/setup-gradle
+2026-09-09T09:50:55.0198658Z   GRADLE_USER_HOME: /home/runner/.gradle
+2026-09-09T09:50:55.0198971Z   GRADLE_BUILD_ACTION_SETUP_COMPLETED: true
+2026-09-09T09:50:55.0199282Z   GRADLE_BUILD_ACTION_CACHE_RESTORED: true
+2026-09-09T09:50:55.0199745Z   DEVELOCITY_INJECTION_INIT_SCRIPT_NAME: gradle-actions.inject-develocity.init.gradle
+2026-09-09T09:50:55.0200470Z   DEVELOCITY_AUTO_INJECTION_CUSTOM_VALUE: gradle-actions
+2026-09-09T09:50:55.0200819Z   GITHUB_DEPENDENCY_GRAPH_ENABLED: false
+2026-09-09T09:50:55.0203604Z   GH_TOKEN: ***
+2026-09-09T09:50:55.0203832Z ##[endgroup]
+2026-09-09T09:50:57.1002865Z Release v0.0.6 already exists; updating asset
+2026-09-09T09:50:58.7016001Z Node 20 is being deprecated. This workflow is running with Node 24 by default. If you need to temporarily use Node 20, you can set the ACTIONS_ALLOW_USE_UNSECURE_NODE_VERSION=true environment variable. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+2026-09-09T09:50:58.7017314Z Post job cleanup.
+2026-09-09T09:50:58.9547810Z ##[warning]This job uses deprecated functionality from the 'gradle/actions/setup-gradle' action. Consult the Job Summary for more details.
+2026-09-09T09:50:58.9570430Z DEPRECATION: The `gradle-home-cache-cleanup` input parameter has been replaced by `cache-cleanup`. See https://github.com/gradle/actions/blob/main/docs/deprecation-upgrade-guide.md#the-gradle-home-cache-cleanup-input-parameter-has-been-replaced-by-cache-cleanup
+2026-09-09T09:50:58.9594356Z In post-action step
+2026-09-09T09:50:58.9654729Z (node:2473) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-09-09T09:50:58.9696782Z ##[group]Stopping Gradle daemons
+2026-09-09T09:50:58.9701865Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-09-09T09:50:58.9703161Z Stopping Gradle daemons for /home/runner/.gradle/wrapper/dists/gradle-9.7.1-bin/1w1c7tv4s851m17nbqdsro2tv/gradle-9.7.1
+2026-09-09T09:50:58.9733013Z [command]/home/runner/.gradle/wrapper/dists/gradle-9.7.1-bin/1w1c7tv4s851m17nbqdsro2tv/gradle-9.7.1/bin/gradle --stop
+2026-09-09T09:51:00.1054497Z Stopping Daemon(s)
+2026-09-09T09:51:00.1145853Z 1 Daemon stopped
+2026-09-09T09:51:00.1248332Z ##[endgroup]
+2026-09-09T09:51:00.1915412Z ##[group]Provision Gradle 9.7.1
+2026-09-09T09:51:01.3021714Z Gradle version 9.7.1 is already available on PATH. Not installing.
+2026-09-09T09:51:01.3023243Z ##[endgroup]
+2026-09-09T09:51:01.3024505Z ##[group]Executing Gradle to clean up caches
+2026-09-09T09:51:01.3025753Z Cleaning up caches last used before 1788947170691
+2026-09-09T09:51:08.8405364Z ##[endgroup]
+2026-09-09T09:51:08.8409832Z ##[warning]Cache cleanup failed. Will continue. Error: The process '/usr/bin/gradle' failed with exit code 1
+2026-09-09T09:51:08.8414481Z ##[group]Caching Gradle state
+2026-09-09T09:51:08.8593899Z Not saving configuration-cache state, as no encryption key was provided
+2026-09-09T09:51:08.8782093Z Caching wrapper-zips with path '/home/runner/.gradle/wrapper/dists/gradle-9.7.1-bin/1w1c7tv4s851m17nbqdsro2tv' and cache key: gradle-wrapper-zips-v1-ef43a8e2ea38ce83c4462b7d7ca3782b
+2026-09-09T09:51:09.0394204Z [command]/usr/bin/tar --posix -cf cache.tzst --exclude cache.tzst -P -C /home/runner/work/***/*** --files-from manifest.txt --use-compress-program zstdmt
+2026-09-09T09:51:09.4422815Z Caching dependencies with path '/home/runner/.gradle/caches/modules-*/files-*/*/*/*/*' and cache key: gradle-dependencies-v1-3a819cb216b94f255545a0ecdc5ba332
+2026-09-09T09:51:09.4784649Z Caching instrumented-jars with path '/home/runner/.gradle/caches/jars-*/*/' and cache key: gradle-instrumented-jars-v1-08392972ec9fa93b0fca3ba07918b1a1
+2026-09-09T09:51:09.5295351Z Caching groovy-dsl with path '/home/runner/.gradle/caches/*/groovy-dsl/*/' and cache key: gradle-groovy-dsl-v1-5824141735d2512b60919fbde865ca9f
+2026-09-09T09:51:09.5421463Z [command]/usr/bin/tar --posix -cf cache.tzst --exclude cache.tzst -P -C /home/runner/work/***/*** --files-from manifest.txt --use-compress-program zstdmt
+2026-09-09T09:51:09.6931194Z [command]/usr/bin/tar --posix -cf cache.tzst --exclude cache.tzst -P -C /home/runner/work/***/*** --files-from manifest.txt --use-compress-program zstdmt
+2026-09-09T09:51:09.7098845Z ##[warning]Failed to save cache entry with path '/home/runner/.gradle/caches/jars-*/*/' and key: gradle-instrumented-jars-v1-08392972ec9fa93b0fca3ba07918b1a1: Error: <h2>Our services aren't available right now</h2><p>We're working to restore all services as soon as possible. Please check back soon.</p>0DSyhagAAAACF4SO4RYIXRqtySDUDpDKyUEhMMzBFREdFMDIwOABFZGdl
+2026-09-09T09:51:09.8110322Z ##[warning]Failed to save cache entry with path '/home/runner/.gradle/caches/*/groovy-dsl/*/' and key: gradle-groovy-dsl-v1-5824141735d2512b60919fbde865ca9f: Error: <h2>Our services aren't available right now</h2><p>We're working to restore all services as soon as possible. Please check back soon.</p>0DSyhagAAAAAcC/03e9QTR7mSQ92HLIuiUEhMMzBFREdFMDIxMQBFZGdl
+2026-09-09T09:51:10.3474985Z ##[warning]Failed to save cache entry with path '/home/runner/.gradle/wrapper/dists/gradle-9.7.1-bin/1w1c7tv4s851m17nbqdsro2tv' and key: gradle-wrapper-zips-v1-ef43a8e2ea38ce83c4462b7d7ca3782b: Error: <h2>Our services aren't available right now</h2><p>We're working to restore all services as soon as possible. Please check back soon.</p>0DiyhagAAAADPHS88C4YbR5gY72EliVzaUEhMMzBFREdFMDIwOQBFZGdl
+2026-09-09T09:51:10.5525595Z [command]/usr/bin/tar --posix -cf cache.tzst --exclude cache.tzst -P -C /home/runner/work/***/*** --files-from manifest.txt --use-compress-program zstdmt
+2026-09-09T09:51:10.7242702Z Caching transforms with path '/home/runner/.gradle/caches/transforms-4/*/
+2026-09-09T09:51:10.7281090Z /home/runner/.gradle/caches/*/transforms/*/' and cache key: gradle-transforms-v1-59a10a5e226f4a8d0ac20decb8cee069
+2026-09-09T09:51:12.1436699Z [command]/usr/bin/tar --posix -cf cache.tzst --exclude cache.tzst -P -C /home/runner/work/***/*** --files-from manifest.txt --use-compress-program zstdmt
+2026-09-09T09:51:12.6023069Z ##[warning]Failed to save cache entry with path '/home/runner/.gradle/caches/modules-*/files-*/*/*/*/*' and key: gradle-dependencies-v1-3a819cb216b94f255545a0ecdc5ba332: Error: <h2>Our services aren't available right now</h2><p>We're working to restore all services as soon as possible. Please check back soon.</p>0ECyhagAAAACOr8/FQH5dTaIcNaxxIZ0MUEhMMzBFREdFMDIxNwBFZGdl
+2026-09-09T09:51:15.0040439Z ##[warning]Failed to save cache entry with path '/home/runner/.gradle/caches/transforms-4/*/
+/home/runner/.gradle/caches/*/transforms/*/' and key: gradle-transforms-v1-59a10a5e226f4a8d0ac20decb8cee069: Error: <h2>Our services aren't available right now</h2><p>We're working to restore all services as soon as possible. Please check back soon.</p>0EiyhagAAAABVKZuD9ftoR57W+8lUUbKbUEhMMzBFREdFMDIyMABFZGdl
+2026-09-09T09:51:15.5460568Z Caching Gradle User Home with cache key: gradle-home-v1|Linux-X64|build-and-release[5df42585ae8f8da228c604b8b4e8707c]-bc99c5edad63d84ab33e20147d748b23423056dd
+2026-09-09T09:51:15.5571403Z [command]/usr/bin/tar --posix -cf cache.tzst --exclude cache.tzst -P -C /home/runner/work/***/*** --files-from manifest.txt --use-compress-program zstdmt
+2026-09-09T09:51:15.7897954Z ##[warning]Failed to save cache entry with path '/home/runner/.gradle/caches,/home/runner/.gradle/notifications,/home/runner/.gradle/.setup-gradle' and key: gradle-home-v1|Linux-X64|build-and-release[5df42585ae8f8da228c604b8b4e8707c]-bc99c5edad63d84ab33e20147d748b23423056dd: Error: <h2>Our services aren't available right now</h2><p>We're working to restore all services as soon as possible. Please check back soon.</p>0EyyhagAAAABLan3PJ6llQZaczn6RRAUEUEhMMzBFREdFMDIxMABFZGdl
+2026-09-09T09:51:15.7907302Z ##[endgroup]
+2026-09-09T09:51:15.7914696Z Generating Job Summary
+2026-09-09T09:51:15.7915600Z Completed post-action step
+2026-09-09T09:51:15.8122821Z Post job cleanup.
+2026-09-09T09:51:15.9751402Z Node 20 is being deprecated. This workflow is running with Node 24 by default. If you need to temporarily use Node 20, you can set the ACTIONS_ALLOW_USE_UNSECURE_NODE_VERSION=true environment variable. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+2026-09-09T09:51:15.9753826Z Post job cleanup.
+2026-09-09T09:51:16.1087531Z [command]/usr/bin/git version
+2026-09-09T09:51:16.1184414Z git version 2.55.0
+2026-09-09T09:51:16.1220263Z Temporarily overriding HOME='/home/runner/work/_temp/195bbfb6-4cf4-4303-b8cc-d15167ef4ab2' before making global git config changes
+2026-09-09T09:51:16.1228309Z Adding repository directory to the temporary git global config as a safe directory
+2026-09-09T09:51:16.1244540Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/***/***
+2026-09-09T09:51:16.1335209Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-09-09T09:51:16.1349661Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-09-09T09:51:16.1714010Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-09-09T09:51:16.1759833Z http.https://github.com/.extraheader
+2026-09-09T09:51:16.1786851Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-09-09T09:51:16.1865432Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-09-09T09:51:16.2280909Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-09-09T09:51:16.2341757Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-09-09T09:51:16.2941462Z Cleaning up orphan processes
+2026-09-09T09:51:16.3316367Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, gradle/actions/setup-gradle@af1da67850ed9a4cedd57bfd976089dd991e2582. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
