@@ -36,22 +36,15 @@ proguard/
 captures/
 
 # IntelliJ
+.idea/
 *.iml
-.idea/workspace.xml
-.idea/tasks.xml
-.idea/gradle.xml
-.idea/assetWizardSettings.xml
-.idea/dictionaries
-.idea/libraries
-.idea/jarRepositories.xml
-.idea/caches
-.idea/deploymentTargetSelector.xml
-.idea/navEditor.xml
-.idea/kotlinc.xml
 
 # Keystore files
 *.jks
 *.keystore
+
+# Local release signing config (contains passwords)
+keystore.properties
 
 # External native build folder generated in Android Studio 2.2 and later
 .externalNativeBuild
