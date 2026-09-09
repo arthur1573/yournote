@@ -49,15 +49,20 @@ jobs:
           chmod +x ./gradlew
           ./gradlew assembleRelease --build-cache
 
-      - name: Create GitHub Release with versioned APK
+      - name: Create or update GitHub Release with versioned APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           VERSION="${GITHUB_REF_NAME#v}"
+          TAG="$GITHUB_REF_NAME"
           RELEASE_APK="build/outputs/apk/release/yournote-${VERSION}.apk"
           cp build/outputs/apk/release/yournote-release.apk "$RELEASE_APK"
-          gh release create "$GITHUB_REF_NAME" \
-            "$RELEASE_APK" \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "yournote v${VERSION}" \
-            --generate-notes
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; updating asset"
+            gh release upload "$TAG" "$RELEASE_APK" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            echo "Creating release $TAG"
+            gh release create "$TAG" "$RELEASE_APK" --repo "$GITHUB_REPOSITORY" \
+              --title "yournote v${VERSION}" --generate-notes
+          fi

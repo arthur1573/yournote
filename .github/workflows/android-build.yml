@@ -6,11 +6,11 @@ on:
   pull_request:
 
 permissions:
-  contents: read
+  contents: write
   actions: write
 
 jobs:
-  build:
+  build-and-release:
     runs-on: ubuntu-latest
 
     steps:
@@ -31,8 +31,57 @@ jobs:
           chmod +x ./gradlew
           ./gradlew assembleDebug --build-cache
 
-      - name: Upload APK artifact
+      - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: yournote-debug-apk
           path: build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      # Release publishing only on pushes (not PRs, where secrets are unavailable).
+      - name: Decode signing keystore from secrets
+        if: github.event_name == 'push'
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 secret is not set. Add the release keystore as a repo secret first."
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > yournote-release.keystore
+          cat > keystore.properties <<EOF
+          storeFile=yournote-release.keystore
+          storePassword=$STORE_PASSWORD
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASSWORD
+          EOF
+
+      - name: Assemble signed release APK
+        if: github.event_name == 'push'
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assembleRelease --build-cache
+
+      - name: Create or update GitHub Release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION=$(grep -oP 'versionName\s+"\K[^"]+' build.gradle | head -n1)
+          TAG="v$VERSION"
+          RELEASE_APK="build/outputs/apk/release/yournote-${VERSION}.apk"
+          cp build/outputs/apk/release/yournote-release.apk "$RELEASE_APK"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; updating asset"
+            gh release upload "$TAG" "$RELEASE_APK" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            echo "Creating release $TAG"
+            git tag "$TAG" 2>/dev/null || true
+            git push origin "$TAG" 2>/dev/null || true
+            gh release create "$TAG" "$RELEASE_APK" --repo "$GITHUB_REPOSITORY" \
+              --title "yournote v$VERSION" --generate-notes
+          fi
