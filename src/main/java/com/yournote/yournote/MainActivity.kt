@@ -8,7 +8,6 @@ import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -19,11 +18,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -153,7 +148,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
         settingsManager = SettingsManager(this)
         themeState = AppThemeState(settingsManager)
 
@@ -722,16 +716,6 @@ fun NoteEntryScreen(
     val bgColor = if (themeState.darkMode) DarkSurface else LightSurface
 
     val fontScale = themeState.fontSize
-    val contentScrollState = rememberScrollState()
-    val contentBringIntoView = remember { BringIntoViewRequester() }
-    val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
-    // When the keyboard opens, scroll the content caret into the visible area
-    // right above the keyboard.
-    LaunchedEffect(imeBottom) {
-        if (imeBottom > 0.dp) {
-            contentBringIntoView.bringIntoView()
-        }
-    }
 
     LaunchedEffect(title, content) {
         onContentChange(title, content)
@@ -771,14 +755,12 @@ fun NoteEntryScreen(
                 )
             )
         },
-        modifier = Modifier.imePadding(),
         containerColor = bgColor
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .imePadding()
                 .padding(horizontal = 20.dp, vertical = 10.dp)
         ) {
             TextField(
@@ -816,47 +798,35 @@ fun NoteEntryScreen(
 
             HorizontalDivider(color = subtextColor.copy(alpha = 0.3f))
 
-            Box(
+            TextField(
+                value = content,
+                onValueChange = { content = it },
+                placeholder = {
+                    Text(
+                        strings.contentPlaceholder,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            color = subtextColor,
+                            fontSize = (16 * fontScale).sp
+                        )
+                    )
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(contentScrollState)
-                ) {
-                    TextField(
-                        value = content,
-                        onValueChange = { content = it },
-                        placeholder = {
-                            Text(
-                                strings.contentPlaceholder,
-                                style = MaterialTheme.typography.bodyLarge.copy(
-                                    color = subtextColor,
-                                    fontSize = (16 * fontScale).sp
-                                )
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(contentFocusRequester)
-                            .bringIntoViewRequester(contentBringIntoView),
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(
-                            color = textColor,
-                            fontSize = (16 * fontScale).sp,
-                            lineHeight = (24 * fontScale).sp
-                        ),
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                            cursorColor = primary
-                        )
-                    )
-                }
-            }
+                    .focusRequester(contentFocusRequester),
+                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                    color = textColor,
+                    fontSize = (16 * fontScale).sp,
+                    lineHeight = (24 * fontScale).sp
+                ),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    cursorColor = primary
+                )
+            )
 
             // Bottom status bar
             Row(
