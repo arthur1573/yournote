@@ -163,31 +163,36 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         return EncryptionUtils.encrypt(jsonString)
     }
 
-    fun importNotesFromJson(encryptedJson: String) {
-        viewModelScope.launch {
-            try {
-                val json = EncryptionUtils.decrypt(encryptedJson)
-                val jsonArray = JSONArray(json as String)
-                for (i in 0 until jsonArray.length()) {
-                    val obj = jsonArray.getJSONObject(i)
-                    val uuid = obj.optString("uuid")
-                    if (uuid.isEmpty()) continue
+    /**
+     * Restores notes from an encrypted backup file.
+     * Returns true only when the payload decrypts successfully AND parses as a valid
+     * JSON array of notes. Corrupted or non-backup content returns false.
+     */
+    suspend fun importNotesFromJson(encryptedJson: String): Boolean {
+        return try {
+            val json = EncryptionUtils.decrypt(encryptedJson)
+            val jsonArray = JSONArray(json)
+            for (i in 0 until jsonArray.length()) {
+                val obj = jsonArray.getJSONObject(i)
+                val uuid = obj.optString("uuid")
+                if (uuid.isEmpty()) continue
 
-                    val title = obj.optString("title")
-                    val content = obj.optString("content")
-                    val timestamp = obj.optLong("timestamp")
+                val title = obj.optString("title")
+                val content = obj.optString("content")
+                val timestamp = obj.optLong("timestamp")
 
-                    val importedNote = Note(
-                        uuid = uuid,
-                        title = title,
-                        content = content,
-                        timestamp = timestamp
-                    )
-                    upsertSyncedNote(importedNote)
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
+                val importedNote = Note(
+                    uuid = uuid,
+                    title = title,
+                    content = content,
+                    timestamp = timestamp
+                )
+                upsertSyncedNote(importedNote)
             }
+            true
+        } catch (e: Exception) {
+            e.printStackTrace()
+            false
         }
     }
 

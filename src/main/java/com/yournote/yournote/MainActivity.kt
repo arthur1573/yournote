@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -295,12 +296,38 @@ fun NotesScreen(
         onResult = { uri ->
             uri?.let {
                 try {
-                    context.contentResolver.openInputStream(it)?.use { stream ->
-                        val reader = BufferedReader(InputStreamReader(stream))
-                        val json = reader.readText()
-                        viewModel.importNotesFromJson(json)
+                    // 1) Reject files that are not yournote backups.
+                    val displayName = queryDisplayName(context, it)
+                    if (displayName != null && !displayName.endsWith(".yournote", ignoreCase = true)) {
+                        Toast.makeText(
+                            context,
+                            "Invalid file format: expected a .yournote backup",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        return@let
                     }
-                    Toast.makeText(context, "Notes restored!", Toast.LENGTH_SHORT).show()
+                    // 2) Read the encrypted payload.
+                    val json = context.contentResolver.openInputStream(it)?.use { stream ->
+                        val reader = BufferedReader(InputStreamReader(stream))
+                        reader.readText()
+                    }
+                    if (json.isNullOrBlank()) {
+                        Toast.makeText(context, "Import failed: empty file", Toast.LENGTH_SHORT).show()
+                    } else {
+                        // 3) Decrypt + validate inside the ViewModel; only then show success.
+                        scope.launch {
+                            val ok = viewModel.importNotesFromJson(json)
+                            if (ok) {
+                                Toast.makeText(context, "Notes restored!", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    "Import failed: invalid or corrupted backup",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    }
                 } catch (e: Exception) {
                     Toast.makeText(context, "Import failed", Toast.LENGTH_SHORT).show()
                 }
@@ -991,5 +1018,21 @@ fun SettingsRow(
             }
         }
         trailing()
+    }
+}
+
+private fun queryDisplayName(context: Context, uri: Uri): String? {
+    return try {
+        context.contentResolver.query(
+            uri,
+            arrayOf(OpenableColumns.DISPLAY_NAME),
+            null,
+            null,
+            null
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+    } catch (e: Exception) {
+        null
     }
 }
