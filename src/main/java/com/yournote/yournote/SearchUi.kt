@@ -1,6 +1,5 @@
 package com.yournote.yournote
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,7 +37,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -73,16 +71,12 @@ fun findMatches(text: String, query: String): List<IntRange> {
 /**
  * Returns [text] with every [query] match highlighted.
  */
-fun buildHighlighted(text: String, query: String, highlightColors: List<Color>): AnnotatedString {
+fun buildHighlighted(text: String, query: String, highlight: Color): AnnotatedString {
     if (query.isBlank()) return AnnotatedString(text)
     return buildAnnotatedString {
         append(text)
-        findMatches(text, query).forEachIndexed { i, range ->
-            addStyle(
-                SpanStyle(background = highlightColors[i % highlightColors.size]),
-                range.first,
-                range.last + 1
-            )
+        for (range in findMatches(text, query)) {
+            addStyle(SpanStyle(background = highlight), range.first, range.last + 1)
         }
     }
 }
@@ -91,17 +85,10 @@ fun buildHighlighted(text: String, query: String, highlightColors: List<Color>):
  * Builds up to [max] snippet AnnotatedStrings, one per match in [text],
  * each showing the match with a little surrounding context.
  */
-fun buildSnippets(
-    text: String,
-    query: String,
-    highlightColors: List<Color>,
-    max: Int = 2,
-    startIndex: Int = 0
-): List<AnnotatedString> {
+fun buildSnippets(text: String, query: String, highlight: Color, max: Int = 2): List<AnnotatedString> {
     if (query.isBlank() || text.isBlank()) return emptyList()
     val matches = findMatches(text, query).take(max)
-    return matches.mapIndexed { i, range ->
-        val colorIndex = startIndex + i
+    return matches.map { range ->
         val contextBefore = 18
         val contextAfter = 70
         val start = maxOf(0, range.first - contextBefore)
@@ -111,7 +98,7 @@ fun buildSnippets(
             append(text, start, end)
             if (end < text.length) append("…")
         }
-        buildHighlighted(snippet, query, listOf(highlightColors[colorIndex % highlightColors.size]))
+        buildHighlighted(snippet, query, highlight)
     }
 }
 
@@ -120,7 +107,7 @@ fun buildSnippets(
 fun SearchResultCard(
     note: Note,
     query: String,
-    highlightColors: List<Color>,
+    highlight: Color,
     textColor: Color,
     subtextColor: Color,
     cardBg: Color,
@@ -128,7 +115,7 @@ fun SearchResultCard(
 ) {
     val titleText = note.title.ifBlank { "Untitled Note" }
     val titleMatchCount = findMatches(titleText, query).size
-    val snippets = buildSnippets(note.content, query, highlightColors, max = 2, startIndex = titleMatchCount)
+    val snippets = buildSnippets(note.content, query, highlight, max = 2)
     val dateFormat = remember { SimpleDateFormat("MMM dd, yyyy HH:mm", Locale.getDefault()) }
     val dateStr = dateFormat.format(Date(note.timestamp))
 
@@ -145,7 +132,7 @@ fun SearchResultCard(
                 .padding(14.dp)
         ) {
             Text(
-                text = buildHighlighted(titleText, query, highlightColors),
+                text = buildHighlighted(titleText, query, highlight),
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.Bold,
                     color = textColor
@@ -197,12 +184,13 @@ fun SearchResultScreen(
     note: Note,
     query: String,
     initialMatch: Int,
-    highlightColors: List<Color>,
+    themeState: AppThemeState,
     onBack: () -> Unit,
     onEdit: () -> Unit
 ) {
-    val bgGradient = Brush.verticalGradient(NoteGradient)
-    val textColor = Color.White
+    val bgColor = if (themeState.darkMode) DarkBg else LightBg
+    val textColor = if (themeState.darkMode) DarkText else LightText
+    val highlight = if (themeState.darkMode) Color(0x666E9EF5) else Color(0x40FFC107)
 
     val titleText = note.title.ifBlank { "Untitled Note" }
     val titleLen = titleText.length
@@ -224,25 +212,15 @@ fun SearchResultScreen(
     var layoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
 
     val full = remember(note.id, query) {
-        val titleMatches = findMatches(titleText, query)
         buildAnnotatedString {
-            append(buildHighlighted(titleText, query, highlightColors))
+            append(buildHighlighted(titleText, query, highlight))
             addStyle(
                 SpanStyle(fontWeight = FontWeight.Bold, fontSize = 20.sp, color = textColor),
                 0,
                 titleLen
             )
             append("\n\n")
-            val contentBase = titleLen + 2
-            append(note.content)
-            findMatches(note.content, query).forEachIndexed { i, range ->
-                val colorIndex = titleMatches.size + i
-                addStyle(
-                    SpanStyle(background = highlightColors[colorIndex % highlightColors.size]),
-                    contentBase + range.first,
-                    contentBase + range.last + 1
-                )
-            }
+            append(buildHighlighted(note.content, query, highlight))
         }
     }
 
@@ -254,9 +232,6 @@ fun SearchResultScreen(
     }
 
     Scaffold(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(bgGradient),
         topBar = {
             TopAppBar(
                 title = {
@@ -288,11 +263,11 @@ fun SearchResultScreen(
                     }
                 },
                 colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent
+                    containerColor = bgColor
                 )
             )
         },
-        containerColor = Color.Transparent
+        containerColor = bgColor
     ) { padding ->
         Column(
             modifier = Modifier

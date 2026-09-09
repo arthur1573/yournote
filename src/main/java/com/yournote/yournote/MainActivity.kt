@@ -31,7 +31,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
@@ -68,13 +67,6 @@ val LightSurface = Color(0xFFFFFFFF)
 val LightCard = Color(0xFFFFFDE7)
 val LightText = Color(0xFF212121)
 val LightSubtext = Color(0xFF757575)
-
-// Icon-inspired main-screen gradient (deep blue -> blue-purple -> violet)
-val NoteGradient = listOf(Color(0xFF0A1C4D), Color(0xFF1B2F78), Color(0xFF7943BD))
-
-// Search highlight pair: alternate colors make matches visibly "jump"
-val SearchHighlightA = Color(0xFFFFC107)
-val SearchHighlightB = Color(0xFF4DD0E1)
 
 // Dark theme (inspired by OneNote dark + Jupyter terminal)
 val DarkBg = Color(0xFF1A1A2E)
@@ -204,7 +196,7 @@ class MainActivity : ComponentActivity() {
                                 note = n,
                                 query = query,
                                 initialMatch = match,
-                                highlightColors = listOf(SearchHighlightA, SearchHighlightB),
+                                themeState = themeState,
                                 onBack = { navController.navigateUp() },
                                 onEdit = { navController.navigate("edit/$noteId") }
                             )
@@ -267,10 +259,9 @@ fun NotesScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    val bgGradient = Brush.verticalGradient(NoteGradient)
-    val cardBg = Color.White.copy(alpha = 0.12f)
-    val subtextColor = Color.White.copy(alpha = 0.75f)
-    val textColor = Color.White
+    val cardBg = if (themeState.darkMode) DarkCard else LightCard
+    val subtextColor = if (themeState.darkMode) DarkSubtext else LightSubtext
+    val textColor = if (themeState.darkMode) DarkText else LightText
 
     // Filter notes by search query
     val filteredNotes = if (searchQuery.isBlank()) {
@@ -318,9 +309,6 @@ fun NotesScreen(
     )
 
     Scaffold(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(bgGradient),
         topBar = {
             TopAppBar(
                 title = {
@@ -430,7 +418,7 @@ fun NotesScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
+                    containerColor = if (themeState.darkMode) DarkSurface else AppPrimary,
                     titleContentColor = Color.White
                 )
             )
@@ -441,13 +429,13 @@ fun NotesScreen(
                     viewModel.setCurrentNoteId(0)
                     navController.navigate("add")
                 },
-                containerColor = Color.White,
-                contentColor = Color(0xFF1B2F78)
+                containerColor = if (themeState.darkMode) AppAccent else AppPrimary,
+                contentColor = if (themeState.darkMode) Color.Black else Color.White
             ) {
                 Icon(Icons.Default.Add, contentDescription = "New Note")
             }
         },
-        containerColor = Color.Transparent
+        containerColor = if (themeState.darkMode) DarkBg else LightBg
     ) { padding ->
         if (filteredNotes.isEmpty()) {
             Box(
@@ -485,7 +473,7 @@ fun NotesScreen(
                         SearchResultCard(
                             note = note,
                             query = searchQuery,
-                            highlightColors = listOf(SearchHighlightA, SearchHighlightB),
+                            highlight = if (themeState.darkMode) Color(0x666E9EF5) else Color(0x40FFC107),
                             textColor = textColor,
                             subtextColor = subtextColor,
                             cardBg = cardBg,
