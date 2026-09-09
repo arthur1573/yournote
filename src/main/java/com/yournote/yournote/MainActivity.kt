@@ -467,6 +467,8 @@ fun NotesScreen(
                             subtextColor = subtextColor,
                             cardBg = cardBg,
                             onOpenMatch = { matchIndex ->
+                                focusManager.clearFocus()
+                                keyboardController?.hide()
                                 navController.navigate(
                                     "search-result/${note.id}?query=${Uri.encode(searchQuery)}&match=$matchIndex"
                                 )
