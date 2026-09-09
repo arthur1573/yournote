@@ -767,6 +767,22 @@ fun NoteEntryScreen(
                 .padding(padding)
                 .padding(horizontal = 20.dp, vertical = 10.dp)
         ) {
+            // Temporary keyboard diagnostic (top, always visible above keyboard)
+            val density = LocalDensity.current
+            val imeBottomPx = WindowInsets.ime.getBottom(density)
+            val sysBottomPx = WindowInsets.systemBars.getBottom(density)
+            val rootView = LocalView.current
+            val imeVisible = ViewCompat.getRootWindowInsets(rootView)
+                ?.isVisible(WindowInsetsCompat.Type.ime()) ?: false
+            Text(
+                "diag: ime=${with(density) { imeBottomPx.toDp() }} " +
+                    "sys=${with(density) { sysBottomPx.toDp() }} " +
+                    "vis=$imeVisible viewH=${rootView.height}",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    color = subtextColor.copy(alpha = 0.7f)
+                )
+            )
+
             TextField(
                 value = title,
                 onValueChange = { title = it },
@@ -847,21 +863,6 @@ fun NoteEntryScreen(
                 )
             }
 
-            // Temporary keyboard diagnostic (remove after root cause found)
-            val density = LocalDensity.current
-            val imeBottomPx = WindowInsets.ime.getBottom(density)
-            val sysBottomPx = WindowInsets.systemBars.getBottom(density)
-            val rootView = LocalView.current
-            val imeVisible = ViewCompat.getRootWindowInsets(rootView)
-                ?.isVisible(WindowInsetsCompat.Type.ime()) ?: false
-            Text(
-                "diag: ime=${with(density) { imeBottomPx.toDp() }} " +
-                    "sys=${with(density) { sysBottomPx.toDp() }} " +
-                    "vis=$imeVisible viewH=${rootView.height}",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    color = subtextColor.copy(alpha = 0.7f)
-                )
-            )
         }
     }
 }
