@@ -83,16 +83,12 @@ class SettingsManager(context: Context) {
         get() = prefs.getFloat("font_size", 1.0f)
         set(value) = prefs.edit().putFloat("font_size", value).apply()
 
-    var showWordCount: Boolean
-        get() = prefs.getBoolean("show_word_count", true)
-        set(value) = prefs.edit().putBoolean("show_word_count", value).apply()
 }
 
 // ─── App Theme State ─────────────────────────────────────────
 class AppThemeState(settings: SettingsManager) {
     var darkMode by mutableStateOf(settings.darkMode)
     var fontSize by mutableStateOf(settings.fontSize)
-    var showWordCount by mutableStateOf(settings.showWordCount)
 }
 
 // ─── Main Activity ────────────────────────────────────────────
@@ -511,7 +507,6 @@ fun NoteCard(
 ) {
     val dateFormat = remember { SimpleDateFormat("MMM dd, yyyy HH:mm", Locale.getDefault()) }
     val dateStr = dateFormat.format(Date(note.timestamp))
-    val wordCount = note.content.split("\\s+".toRegex()).filter { it.isNotBlank() }.size
 
     Card(
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
@@ -560,11 +555,6 @@ fun NoteCard(
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = dateStr,
-                        style = MaterialTheme.typography.labelSmall.copy(color = subtextColor)
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(
-                        text = "$wordCount words",
                         style = MaterialTheme.typography.labelSmall.copy(color = subtextColor)
                     )
                 }
@@ -619,8 +609,6 @@ fun NoteEntryScreen(
     val bgColor = if (themeState.darkMode) DarkSurface else LightSurface
 
     val fontScale = themeState.fontSize
-    val wordCount = content.split("\\s+".toRegex()).filter { it.isNotBlank() }.size
-    val charCount = content.length
 
     LaunchedEffect(title, content) {
         onContentChange(title, content)
@@ -651,14 +639,6 @@ fun NoteEntryScreen(
                             Icons.Default.PictureAsPdf,
                             contentDescription = "Save as PDF",
                             tint = Color.White
-                        )
-                    }
-                    if (themeState.showWordCount) {
-                        Text(
-                            "$wordCount words",
-                            color = Color.White.copy(alpha = 0.8f),
-                            style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.padding(end = 16.dp)
                         )
                     }
                 },
@@ -741,25 +721,19 @@ fun NoteEntryScreen(
                 )
             )
 
-            // Bottom status bar (Jupyter-inspired cell info)
-            if (themeState.showWordCount) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "$charCount characters · $wordCount words",
-                        style = MaterialTheme.typography.labelSmall.copy(color = subtextColor)
-                    )
-                    Text(
-                        "Auto-saved",
-                        style = MaterialTheme.typography.labelSmall.copy(color = AppPrimary),
-                        fontWeight = FontWeight.Medium
-                    )
-                }
+            // Bottom status bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Auto-saved",
+                    style = MaterialTheme.typography.labelSmall.copy(color = AppPrimary),
+                    fontWeight = FontWeight.Medium
+                )
             }
         }
     }
@@ -850,23 +824,6 @@ fun SettingsScreen(
                                 )
                             }
                         }
-                    }
-                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
-                    // Word count toggle
-                    SettingsRow(
-                        icon = Icons.Default.TextFields,
-                        title = "Word Count",
-                        subtitle = "Show word/char count in editor",
-                        textColor = textColor,
-                        subtextColor = subtextColor
-                    ) {
-                        Switch(
-                            checked = themeState.showWordCount,
-                            onCheckedChange = {
-                                themeState.showWordCount = it
-                                settingsManager.showWordCount = it
-                            }
-                        )
                     }
                 }
             }
