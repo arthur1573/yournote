@@ -172,6 +172,32 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     }
+                    composable(
+                        "search-result/{noteId}?query={query}&match={match}",
+                        arguments = listOf(
+                            navArgument("noteId") { type = NavType.IntType },
+                            navArgument("query") { type = NavType.StringType; defaultValue = "" },
+                            navArgument("match") { type = NavType.IntType; defaultValue = 0 }
+                        )
+                    ) { backStackEntry ->
+                        val noteId = backStackEntry.arguments?.getInt("noteId") ?: 0
+                        val query = backStackEntry.arguments?.getString("query") ?: ""
+                        val match = backStackEntry.arguments?.getInt("match") ?: 0
+                        var note by remember { mutableStateOf<Note?>(null) }
+                        LaunchedEffect(noteId) {
+                            note = viewModel.getNoteForEdit(noteId)
+                        }
+                        note?.let { n ->
+                            SearchResultScreen(
+                                note = n,
+                                query = query,
+                                initialMatch = match,
+                                themeState = themeState,
+                                onBack = { navController.navigateUp() },
+                                onEdit = { navController.navigate("edit/$noteId") }
+                            )
+                        }
+                    }
                     composable("settings") {
                         SettingsScreen(
                             onNavigateUp = { navController.navigateUp() },
@@ -394,17 +420,33 @@ fun NotesScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(filteredNotes) { note ->
-                    NoteCard(
-                        note = note,
-                        cardBg = cardBg,
-                        textColor = textColor,
-                        subtextColor = subtextColor,
-                        onClick = { navController.navigate("edit/${note.id}") },
-                        onDelete = {
-                            noteToDelete = note
-                            showDeleteDialog = true
-                        }
-                    )
+                    if (searchQuery.isNotBlank()) {
+                        SearchResultCard(
+                            note = note,
+                            query = searchQuery,
+                            highlight = if (themeState.darkMode) Color(0x666E9EF5) else Color(0x40FFC107),
+                            textColor = textColor,
+                            subtextColor = subtextColor,
+                            cardBg = cardBg,
+                            onOpenMatch = { matchIndex ->
+                                navController.navigate(
+                                    "search-result/${note.id}?query=${Uri.encode(searchQuery)}&match=$matchIndex"
+                                )
+                            }
+                        )
+                    } else {
+                        NoteCard(
+                            note = note,
+                            cardBg = cardBg,
+                            textColor = textColor,
+                            subtextColor = subtextColor,
+                            onClick = { navController.navigate("edit/${note.id}") },
+                            onDelete = {
+                                noteToDelete = note
+                                showDeleteDialog = true
+                            }
+                        )
+                    }
                 }
             }
         }
