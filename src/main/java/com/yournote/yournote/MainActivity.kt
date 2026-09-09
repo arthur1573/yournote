@@ -722,6 +722,7 @@ fun NoteEntryScreen(
     }
 
     Scaffold(
+        modifier = Modifier.imePadding(),
         topBar = {
             TopAppBar(
                 title = {
