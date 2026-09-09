@@ -42,7 +42,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             delay(500)
             if (title.isNotBlank() || content.isNotBlank()) {
                 val timestamp = System.currentTimeMillis()
-                
+
                 if (currentNoteId == 0) {
                     val note = Note(title = title, content = content, timestamp = timestamp)
                     val newId = dao.insertNote(note)
@@ -61,7 +61,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
-    
+
     fun updateNote(id: Int, title: String, content: String) {
         viewModelScope.launch {
             val existing = notes.value.find { it.id == id }
@@ -76,7 +76,13 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             dao.deleteNote(note)
         }
     }
-    
+
+    fun clearAllNotes() {
+        viewModelScope.launch {
+            notes.value.forEach { dao.deleteNote(it) }
+        }
+    }
+
     fun getNoteById(id: Int): Note? {
         return notes.value.find { it.id == id }
     }
@@ -107,11 +113,11 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                     val obj = jsonArray.getJSONObject(i)
                     val uuid = obj.optString("uuid")
                     if (uuid.isEmpty()) continue
-                    
+
                     val title = obj.optString("title")
                     val content = obj.optString("content")
                     val timestamp = obj.optLong("timestamp")
-                    
+
                     val importedNote = Note(
                         uuid = uuid,
                         title = title,
