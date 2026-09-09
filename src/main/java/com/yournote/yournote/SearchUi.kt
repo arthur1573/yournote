@@ -51,7 +51,7 @@ import java.util.Date
 import java.util.Locale
 
 /** Light green highlight for every match (non-selected). */
-val SearchMatchColor = Color(0x40A5D6A7)
+val SearchMatchColor = Color(0x66A5D6A7)
 
 /** Deep green highlight for the currently selected match. */
 val SearchMatchCurrentColor = Color(0x992E7D32)
