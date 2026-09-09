@@ -234,17 +234,22 @@ fun NotesScreen(
     val notes by viewModel.notes.collectAsStateWithLifecycle()
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var isSearching by rememberSaveable { mutableStateOf(false) }
+    var searchAutoFocusPending by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = isSearching || searchQuery.isNotBlank()) {
         isSearching = false
         searchQuery = ""
+        searchAutoFocusPending = false
     }
     val searchFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
+    // Grab focus + show IME only when the user just entered search mode.
+    // Recomposition after returning from a note must NOT steal focus again.
     LaunchedEffect(isSearching) {
-        if (isSearching) {
+        if (isSearching && searchAutoFocusPending) {
             searchFocusRequester.requestFocus()
             keyboardController?.show()
+            searchAutoFocusPending = false
         }
     }
     var noteToDelete by remember { mutableStateOf<Note?>(null) }
@@ -368,6 +373,7 @@ fun NotesScreen(
                                 onClick = {
                                     showMenu = false
                                     isSearching = true
+                                    searchAutoFocusPending = true
                                 },
                                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }
                             )
