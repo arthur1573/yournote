@@ -310,7 +310,10 @@ fun NotesScreen(
                             ),
                             textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.White),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(onSearch = { keyboardController?.hide() })
+                            keyboardActions = KeyboardActions(onSearch = {
+                                keyboardController?.hide()
+                                scope.launch { searchFocusRequester.freeFocus() }
+                            })
                         )
                     } else {
                         Row(verticalAlignment = Alignment.CenterVertically) {
