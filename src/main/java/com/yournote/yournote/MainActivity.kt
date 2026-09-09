@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -62,6 +63,38 @@ val AppPrimary = Color(0xFF2E7D32)
 val AppPrimaryDark = Color(0xFF1B5E20)
 val AppAccent = Color(0xFFFFC107)
 
+// ─── Theme color presets ──────────────────────────────────────
+data class ThemeColorOption(
+    val key: String,
+    val primary: Color,
+    val accent: Color
+)
+
+val ThemeColorOptions = listOf(
+    ThemeColorOption("green", Color(0xFF2E7D32), Color(0xFFFFC107)),
+    ThemeColorOption("blue", Color(0xFF1565C0), Color(0xFF4FC3F7)),
+    ThemeColorOption("purple", Color(0xFF6A1B9A), Color(0xFFCE93D8)),
+    ThemeColorOption("orange", Color(0xFFE65100), Color(0xFFFFB74D)),
+    ThemeColorOption("red", Color(0xFFC62828), Color(0xFFEF9A9A)),
+    ThemeColorOption("teal", Color(0xFF00695C), Color(0xFF80CBC4)),
+    ThemeColorOption("pink", Color(0xFFAD1457), Color(0xFFF48FB1)),
+    ThemeColorOption("indigo", Color(0xFF283593), Color(0xFF9FA8DA)),
+)
+
+fun themeColorOf(key: String): ThemeColorOption =
+    ThemeColorOptions.firstOrNull { it.key == key } ?: ThemeColorOptions[0]
+
+fun colorLabel(strings: Strings, key: String): String = when (key) {
+    "blue" -> strings.colorBlue
+    "purple" -> strings.colorPurple
+    "orange" -> strings.colorOrange
+    "red" -> strings.colorRed
+    "teal" -> strings.colorTeal
+    "pink" -> strings.colorPink
+    "indigo" -> strings.colorIndigo
+    else -> strings.colorGreen
+}
+
 // Light theme
 val LightBg = Color(0xFFF5F5F0)
 val LightSurface = Color(0xFFFFFFFF)
@@ -93,6 +126,10 @@ class SettingsManager(context: Context) {
         get() = prefs.getString("language", "system") ?: "system"
         set(value) = prefs.edit().putString("language", value).apply()
 
+    var themeColor: String
+        get() = prefs.getString("theme_color", "green") ?: "green"
+        set(value) = prefs.edit().putString("theme_color", value).apply()
+
 }
 
 // ─── App Theme State ─────────────────────────────────────────
@@ -100,6 +137,7 @@ class AppThemeState(settings: SettingsManager) {
     var darkMode by mutableStateOf(settings.darkMode)
     var fontSize by mutableStateOf(settings.fontSize)
     var language by mutableStateOf(settings.language)
+    var themeColor by mutableStateOf(settings.themeColor)
 }
 
 // ─── Main Activity ────────────────────────────────────────────
@@ -114,25 +152,26 @@ class MainActivity : ComponentActivity() {
         themeState = AppThemeState(settingsManager)
 
         setContent {
+            val theme = themeColorOf(themeState.themeColor)
             val colorScheme = if (themeState.darkMode) {
                 darkColorScheme(
-                    primary = AppPrimary,
+                    primary = theme.primary,
                     onPrimary = Color.White,
                     background = DarkBg,
                     surface = DarkSurface,
                     onBackground = DarkText,
                     onSurface = DarkText,
-                    secondary = AppAccent
+                    secondary = theme.accent
                 )
             } else {
                 lightColorScheme(
-                    primary = AppPrimary,
+                    primary = theme.primary,
                     onPrimary = Color.White,
                     background = LightBg,
                     surface = LightSurface,
                     onBackground = LightText,
                     onSurface = LightText,
-                    secondary = AppAccent
+                    secondary = theme.accent
                 )
             }
 
@@ -269,6 +308,8 @@ fun NotesScreen(
     val subtextColor = if (themeState.darkMode) DarkSubtext else LightSubtext
     val textColor = if (themeState.darkMode) DarkText else LightText
     val strings = resolveStrings(themeState.language)
+    val theme = themeColorOf(themeState.themeColor)
+    val primary = theme.primary
 
     // Filter notes by search query
     val filteredNotes = if (searchQuery.isBlank()) {
@@ -443,7 +484,7 @@ fun NotesScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = if (themeState.darkMode) DarkSurface else AppPrimary,
+                    containerColor = if (themeState.darkMode) DarkSurface else primary,
                     titleContentColor = Color.White
                 )
             )
@@ -454,7 +495,7 @@ fun NotesScreen(
                     viewModel.setCurrentNoteId(0)
                     navController.navigate("add")
                 },
-                containerColor = if (themeState.darkMode) AppAccent else AppPrimary,
+                containerColor = if (themeState.darkMode) theme.accent else theme.primary,
                 contentColor = if (themeState.darkMode) Color.Black else Color.White
             ) {
                 Icon(Icons.Default.Add, contentDescription = strings.newNote)
@@ -515,6 +556,7 @@ fun NotesScreen(
                         NoteCard(
                             note = note,
                             strings = strings,
+                            primary = primary,
                             cardBg = cardBg,
                             textColor = textColor,
                             subtextColor = subtextColor,
@@ -561,6 +603,7 @@ fun NotesScreen(
 fun NoteCard(
     note: Note,
     strings: Strings,
+    primary: Color,
     cardBg: Color,
     textColor: Color,
     subtextColor: Color,
@@ -583,7 +626,7 @@ fun NoteCard(
                 modifier = Modifier
                     .fillMaxHeight()
                     .width(5.dp)
-                    .background(AppPrimary)
+                    .background(primary)
             )
             Column(
                 modifier = Modifier
@@ -651,6 +694,7 @@ fun NoteEntryScreen(
     val contentFocusRequester = remember { FocusRequester() }
     val context = LocalContext.current
     val strings = resolveStrings(themeState.language)
+    val primary = themeColorOf(themeState.themeColor).primary
     val pdfLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/pdf"),
         onResult = { uri ->
@@ -706,7 +750,7 @@ fun NoteEntryScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = if (themeState.darkMode) DarkSurface else AppPrimary,
+                    containerColor = if (themeState.darkMode) DarkSurface else primary,
                     titleContentColor = Color.White
                 )
             )
@@ -743,7 +787,7 @@ fun NoteEntryScreen(
                     unfocusedContainerColor = Color.Transparent,
                     focusedIndicatorColor = Color.Transparent,
                     unfocusedIndicatorColor = Color.Transparent,
-                    cursorColor = AppPrimary
+                    cursorColor = primary
                 ),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
@@ -780,7 +824,7 @@ fun NoteEntryScreen(
                     unfocusedContainerColor = Color.Transparent,
                     focusedIndicatorColor = Color.Transparent,
                     unfocusedIndicatorColor = Color.Transparent,
-                    cursorColor = AppPrimary
+                    cursorColor = primary
                 )
             )
 
@@ -794,7 +838,7 @@ fun NoteEntryScreen(
             ) {
                 Text(
                     strings.autoSaved,
-                    style = MaterialTheme.typography.labelSmall.copy(color = AppPrimary),
+                    style = MaterialTheme.typography.labelSmall.copy(color = primary),
                     fontWeight = FontWeight.Medium
                 )
             }
@@ -814,6 +858,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     var showClearDialog by remember { mutableStateOf(false) }
     val strings = resolveStrings(themeState.language)
+    val primary = themeColorOf(themeState.themeColor).primary
     val textColor = if (themeState.darkMode) DarkText else LightText
     val subtextColor = if (themeState.darkMode) DarkSubtext else LightSubtext
     val cardBg = if (themeState.darkMode) DarkSurface else LightSurface
@@ -828,7 +873,7 @@ fun SettingsScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = if (themeState.darkMode) DarkSurface else AppPrimary,
+                    containerColor = if (themeState.darkMode) DarkSurface else primary,
                     titleContentColor = Color.White
                 )
             )
@@ -879,7 +924,7 @@ fun SettingsScreen(
                         )
                         val currentLabel = fontOptions.firstOrNull { it.second == themeState.fontSize }?.first ?: strings.fontMedium
                         TextButton(onClick = { expanded = true }) {
-                            Text(currentLabel, color = AppPrimary)
+                            Text(currentLabel, color = primary)
                         }
                         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                             fontOptions.forEach { (label, value) ->
@@ -891,6 +936,59 @@ fun SettingsScreen(
                                         expanded = false
                                     }
                                 )
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    // Theme color
+                    SettingsRow(
+                        icon = Icons.Default.Colorize,
+                        iconTint = primary,
+                        title = strings.themeColor,
+                        subtitle = strings.themeColorDesc,
+                        textColor = textColor,
+                        subtextColor = subtextColor
+                    ) {
+                        var expanded by remember { mutableStateOf(false) }
+                        Box {
+                            TextButton(onClick = { expanded = true }) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .background(primary, CircleShape)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(colorLabel(strings, themeState.themeColor), color = primary)
+                                }
+                            }
+                            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                ThemeColorOptions.forEach { option ->
+                                    DropdownMenuItem(
+                                        text = { Text(colorLabel(strings, option.key)) },
+                                        leadingIcon = {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(18.dp)
+                                                    .background(option.primary, CircleShape)
+                                            )
+                                        },
+                                        trailingIcon = {
+                                            if (themeState.themeColor == option.key) {
+                                                Icon(
+                                                    Icons.Default.Check,
+                                                    contentDescription = null,
+                                                    tint = option.primary
+                                                )
+                                            }
+                                        },
+                                        onClick = {
+                                            themeState.themeColor = option.key
+                                            settingsManager.themeColor = option.key
+                                            expanded = false
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -915,7 +1013,7 @@ fun SettingsScreen(
                             else -> strings.languageSystem
                         }
                         TextButton(onClick = { expanded = true }) {
-                            Text(currentLabel, color = AppPrimary)
+                            Text(currentLabel, color = primary)
                         }
                         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                             langOptions.forEach { (label, value) ->
@@ -1018,7 +1116,7 @@ fun SettingsSectionCard(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(icon, contentDescription = null, tint = AppPrimary, modifier = Modifier.size(20.dp))
+                Icon(icon, contentDescription = null, tint = textColor, modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(title, fontWeight = FontWeight.Bold, color = textColor, style = MaterialTheme.typography.titleSmall)
             }
@@ -1030,6 +1128,7 @@ fun SettingsSectionCard(
 @Composable
 fun SettingsRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
+    iconTint: Color = AppPrimary,
     title: String,
     subtitle: String,
     textColor: Color,
@@ -1052,7 +1151,7 @@ fun SettingsRow(
                     .clip(RoundedCornerShape(percent = 22))
             )
         } else {
-            Icon(icon, contentDescription = null, tint = subtextColor, modifier = Modifier.size(22.dp))
+            Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(22.dp))
         }
         Spacer(modifier = Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
