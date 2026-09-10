@@ -777,6 +777,7 @@ fun NoteEntryScreen(
     var focusIndex by remember { mutableIntStateOf(0) }
     var viewerImage by remember { mutableStateOf<String?>(null) }
     var showImageGallery by remember { mutableStateOf(false) }
+    var showEditorMenu by remember { mutableStateOf(false) }
     val firstContentFocusRequester = remember { FocusRequester() }
     val context = LocalContext.current
     val strings = resolveStrings(themeState.language)
@@ -957,22 +958,36 @@ fun NoteEntryScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White)
                     }
                     Spacer(modifier = Modifier.weight(1f))
-                    IconButton(onClick = { requestImageAccess() }) {
+                    Box {
+                    IconButton(onClick = { showEditorMenu = true }) {
                         Icon(
-                            Icons.Default.AddPhotoAlternate,
-                            contentDescription = strings.addImage,
+                            Icons.Default.MoreVert,
+                            contentDescription = strings.moreOptions,
                             tint = Color.White
                         )
                     }
-                    IconButton(onClick = {
-                        val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
-                        pdfLauncher.launch("yournote_$safeTitle.pdf")
-                    }) {
-                        Icon(
-                            Icons.Default.PictureAsPdf,
-                            contentDescription = strings.saveAsPdf,
-                            tint = Color.White
+                    DropdownMenu(
+                        expanded = showEditorMenu,
+                        onDismissRequest = { showEditorMenu = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(strings.addImage) },
+                            onClick = {
+                                showEditorMenu = false
+                                requestImageAccess()
+                            },
+                            leadingIcon = { Icon(Icons.Default.AddPhotoAlternate, contentDescription = null) }
                         )
+                        DropdownMenuItem(
+                            text = { Text(strings.saveAsPdf) },
+                            onClick = {
+                                showEditorMenu = false
+                                val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
+                                pdfLauncher.launch("yournote_$safeTitle.pdf")
+                            },
+                            leadingIcon = { Icon(Icons.Default.PictureAsPdf, contentDescription = null) }
+                        )
+                    }
                     }
                 }
                 Column(
