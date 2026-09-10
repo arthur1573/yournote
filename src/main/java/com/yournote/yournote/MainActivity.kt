@@ -22,8 +22,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.viewModels
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -48,15 +46,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextRange
@@ -797,13 +790,6 @@ fun NoteEntryScreen(
     var showEditorMenu by remember { mutableStateOf(false) }
     val firstContentFocusRequester = remember { FocusRequester() }
     val scrollState = rememberScrollState()
-    var containerTopY by remember { mutableStateOf(0f) }
-    var containerHeight by remember { mutableStateOf(0f) }
-    var fieldWinYAtLayout by remember { mutableStateOf(0f) }
-    var scrollAtLayout by remember { mutableIntStateOf(0) }
-    var tappedYInField by remember { mutableStateOf(0f) }
-    var cursorContentY by remember { mutableStateOf(-1f) }
-    val tapScope = rememberCoroutineScope()
     val context = LocalContext.current
     val strings = resolveStrings(themeState.language)
     val primary = themeColorOf(themeState.themeColor).primary
@@ -953,6 +939,7 @@ fun NoteEntryScreen(
     val bgColor = if (themeState.darkMode) DarkSurface else LightSurface
 
     val fontScale = themeState.fontSize
+    val imeBottomDp = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
 
     LaunchedEffect(title, blocks) {
         onContentChange(title, buildContent())
@@ -967,16 +954,18 @@ fun NoteEntryScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
+            Text(
+                "IME dp=${imeBottomDp.value.toInt()}",
+                fontSize = 11.sp,
+                color = Color.Red,
+                modifier = Modifier.fillMaxWidth().background(Color(0xFFFFF3CD)).padding(horizontal = 8.dp, vertical = 2.dp)
+            )
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .weight(1f)
                     .verticalScroll(scrollState)
                     .imePadding()
-                    .onGloballyPositioned {
-                        containerTopY = it.positionInWindow().y
-                        containerHeight = it.size.height.toFloat()
-                    }
             ) {
                 Row(
                     modifier = Modifier
@@ -1090,22 +1079,7 @@ fun NoteEntryScreen(
                                         }
                                     )
                                     .onFocusChanged { if (it.isFocused) focusIndex = index }
-                                    .onGloballyPositioned { coords ->
-                                        fieldWinYAtLayout = coords.positionInWindow().y
-                                        scrollAtLayout = scrollState.value
-                                    }
-                                    .pointerInput(index) {
-                                        awaitEachGesture {
-                                            val down = awaitFirstDown(requireUnconsumed = false)
-                                            tappedYInField = down.position.y
-                                            cursorContentY = fieldWinYAtLayout + scrollAtLayout + down.position.y
-                                            val target = (cursorContentY + containerTopY - 120f).roundToInt().coerceIn(0, scrollState.maxValue)
-                                            tapScope.launch {
-                                                delay(400)
-                                                scrollState.scrollTo(target)
-                                            }
-                                        }
-                                    },
+                                    .onFocusChanged { if (it.isFocused) focusIndex = index },
                                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                                     color = textColor,
                                     fontSize = (16 * fontScale).sp,
