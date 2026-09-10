@@ -933,54 +933,62 @@ fun NoteEntryScreen(
     }
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        if (title.isBlank()) strings.untitledNote else title,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = Color.White
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateUp) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White)
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { requestImageAccess() }) {
-                        Icon(
-                            Icons.Default.AddPhotoAlternate,
-                            contentDescription = strings.addImage,
-                            tint = Color.White
-                        )
-                    }
-                    IconButton(onClick = {
-                        val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
-                        pdfLauncher.launch("yournote_$safeTitle.pdf")
-                    }) {
-                        Icon(
-                            Icons.Default.PictureAsPdf,
-                            contentDescription = strings.saveAsPdf,
-                            tint = Color.White
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = if (themeState.darkMode) DarkSurface else primary,
-                    titleContentColor = Color.White
-                )
-            )
-        },
         containerColor = bgColor
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = 20.dp, vertical = 10.dp)
         ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                TopAppBar(
+                    title = {
+                        Text(
+                            if (title.isBlank()) strings.untitledNote else title,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = Color.White
+                        )
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onNavigateUp) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White)
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = { requestImageAccess() }) {
+                            Icon(
+                                Icons.Default.AddPhotoAlternate,
+                                contentDescription = strings.addImage,
+                                tint = Color.White
+                            )
+                        }
+                        IconButton(onClick = {
+                            val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
+                            pdfLauncher.launch("yournote_$safeTitle.pdf")
+                        }) {
+                            Icon(
+                                Icons.Default.PictureAsPdf,
+                                contentDescription = strings.saveAsPdf,
+                                tint = Color.White
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = if (themeState.darkMode) DarkSurface else primary,
+                        titleContentColor = Color.White
+                    )
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 10.dp)
+                ) {
             TextField(
                 value = title,
                 onValueChange = { title = it },
@@ -1016,15 +1024,6 @@ fun NoteEntryScreen(
 
             HorizontalDivider(color = subtextColor.copy(alpha = 0.3f))
 
-            // Content rendered as alternating text blocks and inline images.
-            // Images are centered, scaled to the screen width, and open a
-            // full-screen viewer when tapped.
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
-            ) {
                 blocks.forEachIndexed { index, block ->
                     key(index) {
                         when (block) {
@@ -1075,6 +1074,7 @@ fun NoteEntryScreen(
                         }
                     }
                 }
+            }
             }
 
             // In-app gallery after photo access is granted
