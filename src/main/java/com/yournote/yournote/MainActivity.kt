@@ -950,7 +950,7 @@ fun NoteEntryScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .height(64.dp)
                         .background(if (themeState.darkMode) DarkSurface else primary),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
