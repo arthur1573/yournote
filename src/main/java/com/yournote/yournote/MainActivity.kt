@@ -853,16 +853,32 @@ fun NoteEntryScreen(
         )
     }
 
+    fun hasImageAccess(): Boolean = when {
+        Build.VERSION.SDK_INT >= 34 -> {
+            context.checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED ||
+                context.checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED
+        }
+        Build.VERSION.SDK_INT >= 33 -> {
+            context.checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED
+        }
+        else -> {
+            context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+        }
+    }
+
     val imagePermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
-        onResult = { granted ->
-            if (granted) {
-                // Full or limited access: show the in-app gallery, which with
-                // limited access lists exactly the photos the user picked.
+        onResult = { _ ->
+            // Do NOT trust the granted flag. Some OEMs (vivo/OriginOS) report
+            // granted=false even when the user picked "select photos" (limited
+            // access) and limited access was really granted. Re-check the real
+            // permission state: limited access still counts as granted, and the
+            // media store then lists exactly the picked photos.
+            if (hasImageAccess()) {
                 showImageGallery = true
             } else {
                 Toast.makeText(context, strings.imagePermissionDenied, Toast.LENGTH_SHORT).show()
-                // No permission: fall back to the system single-photo picker.
+                // No permission: fall back to the system photo picker.
                 launchImagePicker()
             }
         }
@@ -871,18 +887,7 @@ fun NoteEntryScreen(
     // Ask the system for photo access first. The system permission dialog is
     // the ask; the system photo picker opens afterwards in either case.
     fun requestImageAccess() {
-        val hasAccess = when {
-            Build.VERSION.SDK_INT >= 34 -> {
-                context.checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED ||
-                    context.checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED
-            }
-            Build.VERSION.SDK_INT >= 33 -> {
-                context.checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED
-            }
-            else -> {
-                context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
-            }
-        }
+        val hasAccess = hasImageAccess()
         if (hasAccess) {
             // Already granted (full or limited): open the in-app gallery.
             // The media store returns all photos for full access and only the
