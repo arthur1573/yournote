@@ -78,3 +78,6 @@ lint-results*.html
 
 # Android Profiling
 *.hprof
+
+# local test assets
+test_images/.test_*.png
