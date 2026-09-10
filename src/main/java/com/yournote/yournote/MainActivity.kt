@@ -940,6 +940,7 @@ fun NoteEntryScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .imePadding()
         ) {
             Column(
                 modifier = Modifier
