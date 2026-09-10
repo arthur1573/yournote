@@ -871,14 +871,29 @@ fun NoteEntryScreen(
     // Ask the system for photo access first. The system permission dialog is
     // the ask; the system photo picker opens afterwards in either case.
     fun requestImageAccess() {
-        val permission = if (Build.VERSION.SDK_INT >= 33) {
-            Manifest.permission.READ_MEDIA_IMAGES
-        } else {
-            Manifest.permission.READ_EXTERNAL_STORAGE
+        val hasAccess = when {
+            Build.VERSION.SDK_INT >= 34 -> {
+                context.checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED ||
+                    context.checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED
+            }
+            Build.VERSION.SDK_INT >= 33 -> {
+                context.checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED
+            }
+            else -> {
+                context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+            }
         }
-        if (context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
-            launchImagePicker()
+        if (hasAccess) {
+            // Already granted (full or limited): open the in-app gallery.
+            // The media store returns all photos for full access and only the
+            // picked photos for limited access.
+            showImageGallery = true
         } else {
+            val permission = if (Build.VERSION.SDK_INT >= 33) {
+                Manifest.permission.READ_MEDIA_IMAGES
+            } else {
+                Manifest.permission.READ_EXTERNAL_STORAGE
+            }
             imagePermissionLauncher.launch(permission)
         }
     }
@@ -1061,6 +1076,10 @@ fun NoteEntryScreen(
             if (showImageGallery) {
                 ImageGalleryDialog(
                     strings = strings,
+                    onFallbackToSystemPicker = {
+                        showImageGallery = false
+                        launchImagePicker()
+                    },
                     onPick = { uri ->
                         showImageGallery = false
                         scope.launch {

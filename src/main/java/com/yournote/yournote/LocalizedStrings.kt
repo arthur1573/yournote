@@ -42,6 +42,7 @@ data class Strings(
     val imagePermissionDenied: String,
     val pickImage: String,
     val noImages: String,
+    val openSystemPicker: String,
     // Search
     val matchXofY: (Int, Int) -> String,
     val noMatches: String,
@@ -138,6 +139,7 @@ val EnglishStrings = Strings(
     imagePermissionDenied = "Photo access denied",
     pickImage = "Pick image",
     noImages = "No photos available",
+    openSystemPicker = "Open system picker",
     matchXofY = { c, n -> "Match $c of $n" },
     noMatches = "No matches",
     previousMatch = "Previous match",
@@ -230,6 +232,7 @@ val ChineseStrings = Strings(
     imagePermissionDenied = "未授予照片访问权限",
     pickImage = "选择图片",
     noImages = "没有可用的照片",
+    openSystemPicker = "打开系统选择器",
     matchXofY = { c, n -> "第 $c 个，共 $n 个" },
     noMatches = "无匹配",
     previousMatch = "上一个匹配",

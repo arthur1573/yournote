@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,7 +57,8 @@ import kotlinx.coroutines.withContext
 fun ImageGalleryDialog(
     strings: Strings,
     onPick: (Uri) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onFallbackToSystemPicker: () -> Unit
 ) {
     val context = LocalContext.current
     var uris by remember { mutableStateOf<List<Uri>?>(null) }
@@ -108,14 +110,21 @@ fun ImageGalleryDialog(
                         CircularProgressIndicator(color = Color.White)
                     }
 
-                    items.isEmpty() -> Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
+                    items.isEmpty() -> Column(
+                        modifier = Modifier.fillMaxSize().padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
                     ) {
                         Text(
                             strings.noImages,
                             color = Color.White.copy(alpha = 0.7f)
                         )
+                        Button(
+                            onClick = onFallbackToSystemPicker,
+                            modifier = Modifier.padding(top = 16.dp)
+                        ) {
+                            Text(strings.openSystemPicker)
+                        }
                     }
 
                     else -> LazyVerticalGrid(
