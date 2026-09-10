@@ -52,8 +52,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextRange
@@ -793,6 +791,7 @@ fun NoteEntryScreen(
     val firstContentFocusRequester = remember { FocusRequester() }
     val scrollState = rememberScrollState()
     var containerTopY by remember { mutableStateOf(0f) }
+    var containerHeight by remember { mutableStateOf(0f) }
     var fieldWinYAtLayout by remember { mutableStateOf(0f) }
     var scrollAtLayout by remember { mutableIntStateOf(0) }
     var tappedYInField by remember { mutableStateOf(0f) }
@@ -951,8 +950,6 @@ fun NoteEntryScreen(
         onContentChange(title, buildContent())
     }
 
-    val density = LocalDensity.current
-    val configuration = LocalConfiguration.current
     val imeBottomDp = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
     LaunchedEffect(Unit) {
         var wasVisible = false
@@ -961,11 +958,9 @@ fun NoteEntryScreen(
             .collect { visible ->
                 if (visible && !wasVisible) {
                     wasVisible = true
-                    delay(400)
-                    val kbHeightPx = with(density) { imeBottomDp.toPx() }
-                    val screenHeightPx = with(density) { configuration.screenHeightDp.dp.toPx() }
-                    val kbTop = screenHeightPx - kbHeightPx
-                    val target = (cursorContentY + containerTopY - (kbTop - 120f)).roundToInt().coerceIn(0, scrollState.maxValue)
+                    delay(600)
+                    val viewportBottom = containerTopY + containerHeight
+                    val target = (cursorContentY - (viewportBottom - 120f)).roundToInt().coerceIn(0, scrollState.maxValue)
                     if (scrollState.value < target - 50 || scrollState.value > target + 50) {
                         scrollState.animateScrollTo(target)
                     }
@@ -989,7 +984,10 @@ fun NoteEntryScreen(
                     .weight(1f)
                     .verticalScroll(scrollState)
                     .imePadding()
-                    .onGloballyPositioned { containerTopY = it.positionInWindow().y }
+                    .onGloballyPositioned {
+                        containerTopY = it.positionInWindow().y
+                        containerHeight = it.size.height.toFloat()
+                    }
             ) {
                 Row(
                     modifier = Modifier
