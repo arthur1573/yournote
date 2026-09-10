@@ -11,12 +11,14 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.viewModels
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
@@ -34,16 +36,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import androidx.navigation.NavType
@@ -51,7 +57,9 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.text.SimpleDateFormat
@@ -644,7 +652,7 @@ fun NoteCard(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = note.content.ifBlank { strings.noContent },
+                    text = ImageStore.cleanContent(note.content).ifBlank { strings.noContent },
                     style = MaterialTheme.typography.bodyMedium.copy(color = subtextColor),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -690,18 +698,58 @@ fun NoteEntryScreen(
     themeState: AppThemeState
 ) {
     var title by remember { mutableStateOf(initialTitle) }
-    var content by remember { mutableStateOf(initialContent) }
+    var contentState by remember { mutableStateOf(TextFieldValue(initialContent)) }
     val contentFocusRequester = remember { FocusRequester() }
     val context = LocalContext.current
     val strings = resolveStrings(themeState.language)
     val primary = themeColorOf(themeState.themeColor).primary
+    val scope = rememberCoroutineScope()
+
+    // Image picker: copy the picked image into app storage, then insert its
+    // mark at the caret position inside the content field.
+    val imagePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+        onResult = { uri ->
+            uri?.let {
+                scope.launch {
+                    val fileName = withContext(Dispatchers.IO) {
+                        ImageStore.saveImage(context, it)
+                    }
+                    if (fileName == null) {
+                        Toast.makeText(context, strings.imageAddFailed, Toast.LENGTH_SHORT).show()
+                        return@launch
+                    }
+                    val mark = "[img:$fileName]"
+                    val t = contentState.text
+                    val sel = contentState.selection
+                    val newText = t.substring(0, sel.start) + mark + t.substring(sel.end)
+                    contentState = TextFieldValue(newText, TextRange(sel.start + mark.length))
+                }
+            }
+        }
+    )
+
+    fun removeImage(name: String) {
+        val mark = "[img:$name]"
+        val t = contentState.text
+        val idx = t.indexOf(mark)
+        if (idx >= 0) {
+            val newText = t.removeRange(idx, idx + mark.length)
+            contentState = TextFieldValue(newText, TextRange(minOf(idx, newText.length)))
+        }
+        ImageStore.imageFile(context, name).delete()
+    }
+
     val pdfLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/pdf"),
         onResult = { uri ->
             uri?.let {
                 try {
                     context.contentResolver.openOutputStream(it)?.use { stream ->
-                        PdfExporter.export(title, content, initialTimestamp, stream, strings)
+                        PdfExporter.export(
+                            title, contentState.text.toString(), initialTimestamp,
+                            stream, strings, ImageStore.imagesDir(context)
+                        )
                     }
                     Toast.makeText(context, strings.pdfSaved, Toast.LENGTH_SHORT).show()
                 } catch (e: Exception) {
@@ -717,8 +765,8 @@ fun NoteEntryScreen(
 
     val fontScale = themeState.fontSize
 
-    LaunchedEffect(title, content) {
-        onContentChange(title, content)
+    LaunchedEffect(title, contentState.text) {
+        onContentChange(title, contentState.text)
     }
 
     Scaffold(
@@ -738,6 +786,17 @@ fun NoteEntryScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = {
+                        imagePicker.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    }) {
+                        Icon(
+                            Icons.Default.AddPhotoAlternate,
+                            contentDescription = strings.addImage,
+                            tint = Color.White
+                        )
+                    }
                     IconButton(onClick = {
                         val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
                         pdfLauncher.launch("yournote_$safeTitle.pdf")
@@ -799,8 +858,8 @@ fun NoteEntryScreen(
             HorizontalDivider(color = subtextColor.copy(alpha = 0.3f))
 
             TextField(
-                value = content,
-                onValueChange = { content = it },
+                value = contentState,
+                onValueChange = { contentState = it },
                 placeholder = {
                     Text(
                         strings.contentPlaceholder,
@@ -827,6 +886,74 @@ fun NoteEntryScreen(
                     cursorColor = primary
                 )
             )
+
+            // Inserted image thumbnails
+            val imageNames = remember(contentState.text) {
+                ImageStore.extractImageNames(contentState.text.toString())
+            }
+            var viewerImage by remember { mutableStateOf<String?>(null) }
+            if (imageNames.isNotEmpty()) {
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(imageNames) { name ->
+                        val file = ImageStore.imageFile(context, name)
+                        val thumb = remember(name) { ImageStore.loadThumbnail(file) }
+                        if (thumb != null) {
+                            Box {
+                                Image(
+                                    bitmap = thumb.asImageBitmap(),
+                                    contentDescription = strings.image,
+                                    modifier = Modifier
+                                        .size(72.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { viewerImage = name }
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .size(20.dp)
+                                        .background(Color.Black.copy(alpha = 0.6f), CircleShape)
+                                        .clickable { removeImage(name) }
+                                ) {
+                                    Icon(
+                                        Icons.Default.Close,
+                                        contentDescription = strings.delete,
+                                        modifier = Modifier.padding(3.dp),
+                                        tint = Color.White
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Full-screen image viewer
+            viewerImage?.let { name ->
+                Dialog(onDismissRequest = { viewerImage = null }) {
+                    val full = remember(name) { ImageStore.loadFull(ImageStore.imageFile(context, name)) }
+                    if (full != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clickable { viewerImage = null },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                bitmap = full.asImageBitmap(),
+                                contentDescription = strings.image,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(8.dp)
+                            )
+                        }
+                    }
+                }
+            }
 
             // Bottom status bar
             Row(

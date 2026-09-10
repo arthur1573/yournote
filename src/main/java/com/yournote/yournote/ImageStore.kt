@@ -1,0 +1,94 @@
+package com.yournote.yournote
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import java.io.File
+
+/**
+ * Image attachments for notes.
+ *
+ * A note's content stores images as inline marks like `[img:img_1234_5678.jpg]`.
+ * The actual files live in the app-private `files/images` directory. Marks are
+ * short on purpose so they do not bloat the plain-text content field.
+ */
+object ImageStore {
+
+    const val MARK_PATTERN = "\\[img:[^\\]]+\\]"
+
+    fun imagesDir(context: Context): File =
+        File(context.filesDir, "images").apply { mkdirs() }
+
+    fun imageFile(context: Context, fileName: String): File =
+        File(imagesDir(context), fileName)
+
+    /** Returns the file name of the newly stored image, or null on failure. */
+    fun saveImage(context: Context, uri: Uri): String? {
+        return try {
+            val fileName = "img_${System.currentTimeMillis()}_${(1000..9999).random()}.jpg"
+            val outFile = imageFile(context, fileName)
+            val bitmap = decodeSampled(uri, context, maxDim = 2048)
+            outFile.outputStream().use { os ->
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 85, os)
+            }
+            if (!bitmap.isRecycled) bitmap.recycle()
+            fileName
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** All file names referenced by [content]'s image marks, in order. */
+    fun extractImageNames(content: String): List<String> =
+        Regex(MARK_PATTERN)
+            .findAll(content)
+            .map { it.value.substring(5, it.value.length - 1) }
+            .toList()
+
+    /** Removes image marks entirely (used for list previews / PDF text). */
+    fun cleanContent(content: String): String =
+        content.replace(Regex(MARK_PATTERN), "")
+
+    /** Replaces image marks with equal-length spaces so match indexes stay aligned. */
+    fun maskImageMarks(content: String): String =
+        content.replace(Regex(MARK_PATTERN)) { " ".repeat(it.value.length) }
+
+    /** Small thumbnail bitmap (sampled), or null if the file is missing/broken. */
+    fun loadThumbnail(file: File): Bitmap? =
+        decodeFileSampled(file, maxDim = 320)
+
+    /** Full-size bitmap for the viewer (capped at 2048px to bound memory). */
+    fun loadFull(file: File): Bitmap? =
+        decodeFileSampled(file, maxDim = 2048)
+
+    private fun decodeFileSampled(file: File, maxDim: Int): Bitmap? {
+        if (!file.exists()) return null
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            var sample = 1
+            while (bounds.outWidth / sample > maxDim || bounds.outHeight / sample > maxDim) {
+                sample *= 2
+            }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+            BitmapFactory.decodeFile(file.absolutePath, opts)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun decodeSampled(uri: Uri, context: Context, maxDim: Int): Bitmap {
+        val resolver = context.contentResolver
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        var sample = 1
+        while (bounds.outWidth / sample > maxDim || bounds.outHeight / sample > maxDim) {
+            sample *= 2
+        }
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        return resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+            ?: Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+    }
+}

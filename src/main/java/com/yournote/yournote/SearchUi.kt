@@ -133,7 +133,7 @@ fun SearchResultCard(
 ) {
     val titleText = note.title.ifBlank { strings.untitledNote }
     val titleMatchCount = findMatches(titleText, query).size
-    val snippets = buildSnippets(note.content, query, highlight, max = 2)
+    val snippets = buildSnippets(ImageStore.maskImageMarks(note.content), query, highlight, max = 2)
     val dateFormat = remember(strings.datePattern) { SimpleDateFormat(strings.datePattern, Locale.getDefault()) }
     val dateStr = dateFormat.format(Date(note.timestamp))
 
@@ -216,7 +216,7 @@ fun SearchResultScreen(
 
     val allMatches = remember(note.id, query) {
         val titleMatches = findMatches(titleText, query)
-        val contentMatches = findMatches(note.content, query)
+        val contentMatches = findMatches(ImageStore.maskImageMarks(note.content), query)
         buildList {
             titleMatches.forEach { add(it) }
             contentMatches.forEach {
@@ -248,7 +248,7 @@ fun SearchResultScreen(
             append("\n\n")
             append(
                 buildHighlighted(
-                    note.content, query,
+                    ImageStore.maskImageMarks(note.content), query,
                     SearchMatchColor, SearchMatchCurrentColor,
                     contentCurrent
                 )

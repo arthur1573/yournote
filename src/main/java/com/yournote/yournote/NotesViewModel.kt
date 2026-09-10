@@ -41,6 +41,12 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             val cutoff = System.currentTimeMillis() - TRASH_RETENTION_MS
             dao.purgeTrash(cutoff)
         }
+        viewModelScope.launch {
+            // Remove image files no longer referenced by any note (covers
+            // trash purge, deleted images, failed inserts, etc.).
+            delay(2000)
+            cleanupOrphanImages()
+        }
     }
 
     private var autoSaveJob: Job? = null
@@ -125,12 +131,14 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteForever(note: Note) {
         viewModelScope.launch {
             dao.deleteForever(note.id)
+            cleanupOrphanImages()
         }
     }
 
     fun emptyTrash() {
         viewModelScope.launch {
             dao.emptyTrash()
+            cleanupOrphanImages()
         }
     }
 
@@ -139,11 +147,27 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             notes.value.forEach { dao.deleteNote(it) }
             currentNoteId = 0
             currentNoteUuid = null
+            cleanupOrphanImages()
         }
     }
 
     fun getNoteById(id: Int): Note? {
         return notes.value.find { it.id == id }
+    }
+
+    /** Deletes image files under files/images that no note references. */
+    private fun cleanupOrphanImages() {
+        try {
+            val referenced = mutableSetOf<String>()
+            (notes.value + trashNotes.value).forEach { note ->
+                referenced.addAll(ImageStore.extractImageNames(note.content))
+            }
+            ImageStore.imagesDir(getApplication()).listFiles()?.forEach { f ->
+                if (f.name !in referenced) f.delete()
+            }
+        } catch (e: Exception) {
+            // Never let cleanup break normal app flow.
+        }
     }
 
     // --- Import / Export Logic (Encrypted) ---

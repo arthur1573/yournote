@@ -1,10 +1,14 @@
 package com.yournote.yournote
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
+import java.io.File
 import java.io.OutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -22,7 +26,14 @@ object PdfExporter {
     private const val CONTENT_WIDTH = PAGE_WIDTH - 2 * MARGIN
     private const val LINE_SPACING = 1.4f
 
-    fun export(title: String, content: String, timestamp: Long, out: OutputStream, strings: Strings) {
+    fun export(
+        title: String,
+        content: String,
+        timestamp: Long,
+        out: OutputStream,
+        strings: Strings,
+        imageDir: File? = null
+    ) {
         val document = PdfDocument()
         try {
             var pageIndex = 1
@@ -83,11 +94,41 @@ object PdfExporter {
             canvas.drawLine(MARGIN, y, PAGE_WIDTH - MARGIN, y, dividerPaint)
             y += 12f
 
-            // Content (wrapped, auto paginated)
-            for (line in wrapText(content, bodyPaint)) {
-                ensureSpace(bodyPaint.textSize * LINE_SPACING)
-                canvas.drawText(line, MARGIN, y, bodyPaint)
-                y += bodyPaint.textSize * LINE_SPACING
+            fun drawScaledImage(canvas: Canvas, bmp: Bitmap) {
+                val scale = minOf(1f, CONTENT_WIDTH / bmp.width.toFloat())
+                val w = bmp.width * scale
+                val h = bmp.height * scale
+                ensureSpace(h + 10f)
+                canvas.drawBitmap(bmp, null, RectF(MARGIN, y, MARGIN + w, y + h), null)
+                y += h + 10f
+            }
+
+            // Content (wrapped, auto paginated; inline images rendered)
+            for (rawLine in content.split("\n")) {
+                val mark = Regex("\\[img:([^\\]]+)\\]").find(rawLine)
+                if (mark != null && imageDir != null) {
+                    val file = File(imageDir, mark.groupValues[1])
+                    if (file.exists()) {
+                        val bmp = BitmapFactory.decodeFile(file.absolutePath)
+                        if (bmp != null) {
+                            drawScaledImage(canvas, bmp)
+                            bmp.recycle()
+                        }
+                    }
+                    // Text before/after the mark on the same line is kept.
+                    val rest = rawLine.removeRange(mark.range.first, mark.range.last + 1)
+                    for (line in wrapText(rest, bodyPaint)) {
+                        ensureSpace(bodyPaint.textSize * LINE_SPACING)
+                        canvas.drawText(line, MARGIN, y, bodyPaint)
+                        y += bodyPaint.textSize * LINE_SPACING
+                    }
+                } else {
+                    for (line in wrapText(rawLine, bodyPaint)) {
+                        ensureSpace(bodyPaint.textSize * LINE_SPACING)
+                        canvas.drawText(line, MARGIN, y, bodyPaint)
+                        y += bodyPaint.textSize * LINE_SPACING
+                    }
+                }
             }
 
             document.finishPage(page)
