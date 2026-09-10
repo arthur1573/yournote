@@ -950,9 +950,9 @@ fun NoteEntryScreen(
     val density = LocalDensity.current
     val configuration = LocalConfiguration.current
     val imeBottomDp = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
-    LaunchedEffect(imeBottomDp, focusIndex, focusedBlockBottomContentY) {
+    LaunchedEffect(imeBottomDp) {
         if (imeBottomDp > 0.dp && focusIndex >= 0 && focusedBlockBottomContentY >= 0f) {
-            delay(350)
+            delay(300)
             val kbHeightPx = with(density) { imeBottomDp.toPx() }
             val screenHeightPx = with(density) { configuration.screenHeightDp.dp.toPx() }
             val kbTop = screenHeightPx - kbHeightPx
