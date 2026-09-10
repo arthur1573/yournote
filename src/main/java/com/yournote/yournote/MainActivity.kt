@@ -20,6 +20,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.viewModels
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -44,10 +45,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextRange
@@ -68,6 +74,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.BufferedReader
@@ -783,6 +792,11 @@ fun NoteEntryScreen(
     var showEditorMenu by remember { mutableStateOf(false) }
     val firstContentFocusRequester = remember { FocusRequester() }
     val scrollState = rememberScrollState()
+    var containerTopY by remember { mutableStateOf(0f) }
+    var fieldWinYAtLayout by remember { mutableStateOf(0f) }
+    var scrollAtLayout by remember { mutableIntStateOf(0) }
+    var tappedYInField by remember { mutableStateOf(0f) }
+    var cursorContentY by remember { mutableStateOf(-1f) }
     val context = LocalContext.current
     val strings = resolveStrings(themeState.language)
     val primary = themeColorOf(themeState.themeColor).primary
@@ -937,6 +951,30 @@ fun NoteEntryScreen(
         onContentChange(title, buildContent())
     }
 
+    val density = LocalDensity.current
+    val configuration = LocalConfiguration.current
+    val imeBottomDp = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+    LaunchedEffect(Unit) {
+        var wasVisible = false
+        snapshotFlow { imeBottomDp > 0.dp }
+            .distinctUntilChanged()
+            .collect { visible ->
+                if (visible && !wasVisible) {
+                    wasVisible = true
+                    delay(400)
+                    val kbHeightPx = with(density) { imeBottomDp.toPx() }
+                    val screenHeightPx = with(density) { configuration.screenHeightDp.dp.toPx() }
+                    val kbTop = screenHeightPx - kbHeightPx
+                    val target = (cursorContentY + containerTopY - (kbTop - 120f)).roundToInt().coerceIn(0, scrollState.maxValue)
+                    if (scrollState.value < target - 50 || scrollState.value > target + 50) {
+                        scrollState.animateScrollTo(target)
+                    }
+                } else if (!visible) {
+                    wasVisible = false
+                }
+            }
+    }
+
     Scaffold(
         containerColor = bgColor
     ) { padding ->
@@ -951,6 +989,7 @@ fun NoteEntryScreen(
                     .weight(1f)
                     .verticalScroll(scrollState)
                     .imePadding()
+                    .onGloballyPositioned { containerTopY = it.positionInWindow().y }
             ) {
                 Row(
                     modifier = Modifier
@@ -1063,7 +1102,17 @@ fun NoteEntryScreen(
                                             Modifier
                                         }
                                     )
-                                    .onFocusChanged { if (it.isFocused) focusIndex = index },
+                                    .onFocusChanged { if (it.isFocused) focusIndex = index }
+                                    .onGloballyPositioned { coords ->
+                                        fieldWinYAtLayout = coords.positionInWindow().y
+                                        scrollAtLayout = scrollState.value
+                                    }
+                                    .pointerInput(index) {
+                                        detectTapGestures { offset ->
+                                            tappedYInField = offset.y
+                                            cursorContentY = fieldWinYAtLayout + scrollAtLayout + offset.y
+                                        }
+                                    },
                                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                                     color = textColor,
                                     fontSize = (16 * fontScale).sp,
