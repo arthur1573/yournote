@@ -22,7 +22,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.viewModels
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -1096,14 +1097,19 @@ fun NoteEntryScreen(
                                         scrollAtLayout = scrollState.value
                                     }
                                     .pointerInput(index) {
-                                        detectTapGestures { offset ->
-                                            tappedYInField = offset.y
-                                            cursorContentY = fieldWinYAtLayout + scrollAtLayout + offset.y
+                                        awaitEachGesture {
+                                            val down = awaitFirstDown(requireUnconsumed = false)
+                                            tappedYInField = down.position.y
+                                            cursorContentY = fieldWinYAtLayout + scrollAtLayout + down.position.y
                                             val screenH = with(density) { configuration.screenHeightDp.dp.toPx() }
                                             val target = (cursorContentY + containerTopY - screenH * 0.42f).roundToInt().coerceIn(0, scrollState.maxValue)
                                             tapScope.launch {
-                                                delay(700)
+                                                delay(400)
                                                 scrollState.scrollTo(target)
+                                                delay(500)
+                                                if (scrollState.value != target) scrollState.scrollTo(target)
+                                                delay(500)
+                                                if (scrollState.value != target) scrollState.scrollTo(target)
                                             }
                                         }
                                     },
