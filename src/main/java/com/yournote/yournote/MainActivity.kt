@@ -1101,10 +1101,9 @@ fun NoteEntryScreen(
                                             cursorContentY = fieldWinYAtLayout + scrollAtLayout + offset.y
                                             val screenH = with(density) { configuration.screenHeightDp.dp.toPx() }
                                             val target = (cursorContentY + containerTopY - screenH * 0.42f).roundToInt().coerceIn(0, scrollState.maxValue)
-                                            if (scrollState.value < target - 50 || scrollState.value > target + 50) {
-                                                tapScope.launch {
-                                                    scrollState.animateScrollTo(target)
-                                                }
+                                            tapScope.launch {
+                                                delay(700)
+                                                scrollState.scrollTo(target)
                                             }
                                         }
                                     },
