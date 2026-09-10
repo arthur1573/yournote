@@ -953,8 +953,6 @@ fun NoteEntryScreen(
     val bgColor = if (themeState.darkMode) DarkSurface else LightSurface
 
     val fontScale = themeState.fontSize
-    val density = LocalDensity.current
-    val configuration = LocalConfiguration.current
 
     LaunchedEffect(title, blocks) {
         onContentChange(title, buildContent())
@@ -1101,15 +1099,10 @@ fun NoteEntryScreen(
                                             val down = awaitFirstDown(requireUnconsumed = false)
                                             tappedYInField = down.position.y
                                             cursorContentY = fieldWinYAtLayout + scrollAtLayout + down.position.y
-                                            val screenH = with(density) { configuration.screenHeightDp.dp.toPx() }
-                                            val target = (cursorContentY + containerTopY - screenH * 0.42f).roundToInt().coerceIn(0, scrollState.maxValue)
+                                            val target = (cursorContentY + containerTopY - 120f).roundToInt().coerceIn(0, scrollState.maxValue)
                                             tapScope.launch {
                                                 delay(400)
                                                 scrollState.scrollTo(target)
-                                                delay(500)
-                                                if (scrollState.value != target) scrollState.scrollTo(target)
-                                                delay(500)
-                                                if (scrollState.value != target) scrollState.scrollTo(target)
                                             }
                                         }
                                     },
