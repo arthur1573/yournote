@@ -53,7 +53,9 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextRange
@@ -800,6 +802,7 @@ fun NoteEntryScreen(
     var scrollAtLayout by remember { mutableIntStateOf(0) }
     var tappedYInField by remember { mutableStateOf(0f) }
     var cursorContentY by remember { mutableStateOf(-1f) }
+    val tapScope = rememberCoroutineScope()
     val context = LocalContext.current
     val strings = resolveStrings(themeState.language)
     val primary = themeColorOf(themeState.themeColor).primary
@@ -949,30 +952,13 @@ fun NoteEntryScreen(
     val bgColor = if (themeState.darkMode) DarkSurface else LightSurface
 
     val fontScale = themeState.fontSize
+    val density = LocalDensity.current
+    val configuration = LocalConfiguration.current
 
     LaunchedEffect(title, blocks) {
         onContentChange(title, buildContent())
     }
 
-    val imeBottomDp = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
-    LaunchedEffect(Unit) {
-        var wasVisible = false
-        snapshotFlow { imeBottomDp > 0.dp }
-            .distinctUntilChanged()
-            .collect { visible ->
-                if (visible && !wasVisible) {
-                    wasVisible = true
-                    delay(600)
-                    val viewportBottom = containerTopY + containerHeight
-                    val target = (cursorContentY - (viewportBottom - 120f)).roundToInt().coerceIn(0, scrollState.maxValue)
-                    if (scrollState.value < target - 50 || scrollState.value > target + 50) {
-                        scrollState.animateScrollTo(target)
-                    }
-                } else if (!visible) {
-                    wasVisible = false
-                }
-            }
-    }
 
     Scaffold(
         containerColor = bgColor
@@ -1113,6 +1099,13 @@ fun NoteEntryScreen(
                                         detectTapGestures { offset ->
                                             tappedYInField = offset.y
                                             cursorContentY = fieldWinYAtLayout + scrollAtLayout + offset.y
+                                            val screenH = with(density) { configuration.screenHeightDp.dp.toPx() }
+                                            val target = (cursorContentY + containerTopY - screenH * 0.42f).roundToInt().coerceIn(0, scrollState.maxValue)
+                                            if (scrollState.value < target - 50 || scrollState.value > target + 50) {
+                                                tapScope.launch {
+                                                    scrollState.animateScrollTo(target)
+                                                }
+                                            }
                                         }
                                     },
                                 textStyle = MaterialTheme.typography.bodyLarge.copy(
