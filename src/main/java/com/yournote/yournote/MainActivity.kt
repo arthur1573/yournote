@@ -1,6 +1,7 @@
 package com.yournote.yournote
 
 import android.Manifest
+import android.content.pm.PackageManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
@@ -775,7 +776,6 @@ fun NoteEntryScreen(
     var blocks by remember { mutableStateOf(parseBlocks(initialContent)) }
     var focusIndex by remember { mutableIntStateOf(0) }
     var viewerImage by remember { mutableStateOf<String?>(null) }
-    var showImageAccessDialog by remember { mutableStateOf(false) }
     val firstContentFocusRequester = remember { FocusRequester() }
     val context = LocalContext.current
     val strings = resolveStrings(themeState.language)
@@ -855,13 +855,28 @@ fun NoteEntryScreen(
     val imagePermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
         onResult = { granted ->
-            if (!granted) {
+            if (granted) {
+                launchImagePicker()
+            } else {
                 Toast.makeText(context, strings.imagePermissionDenied, Toast.LENGTH_SHORT).show()
             }
-            // Either way the system photo picker stays usable for single photos.
-            launchImagePicker()
         }
     )
+
+    // Ask at the system level: Android 13+ uses the system photo picker directly
+    // (no permission needed); older versions request the system permission first.
+    fun requestImageAccess() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            launchImagePicker()
+        } else {
+            val permission = Manifest.permission.READ_EXTERNAL_STORAGE
+            if (context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
+                launchImagePicker()
+            } else {
+                imagePermissionLauncher.launch(permission)
+            }
+        }
+    }
 
     val pdfLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/pdf"),
@@ -909,7 +924,7 @@ fun NoteEntryScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { showImageAccessDialog = true }) {
+                    IconButton(onClick = { requestImageAccess() }) {
                         Icon(
                             Icons.Default.AddPhotoAlternate,
                             contentDescription = strings.addImage,
@@ -1062,90 +1077,6 @@ fun NoteEntryScreen(
                         }
                     }
                 }
-            }
-
-            // Image access mode chooser
-            if (showImageAccessDialog) {
-                AlertDialog(
-                    onDismissRequest = { showImageAccessDialog = false },
-                    title = { Text(strings.imageAccessTitle) },
-                    text = {
-                        Column {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable {
-                                        showImageAccessDialog = false
-                                        val permission = if (Build.VERSION.SDK_INT >= 33) {
-                                            Manifest.permission.READ_MEDIA_IMAGES
-                                        } else {
-                                            Manifest.permission.READ_EXTERNAL_STORAGE
-                                        }
-                                        imagePermissionLauncher.launch(permission)
-                                    }
-                                    .padding(vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    Icons.Default.PhotoLibrary,
-                                    contentDescription = null,
-                                    tint = primary
-                                )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column {
-                                    Text(
-                                        strings.imageFullAccess,
-                                        style = MaterialTheme.typography.bodyLarge.copy(
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                    )
-                                    Text(
-                                        strings.imageFullAccessDesc,
-                                        style = MaterialTheme.typography.bodySmall.copy(color = subtextColor)
-                                    )
-                                }
-                            }
-                            HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable {
-                                        showImageAccessDialog = false
-                                        launchImagePicker()
-                                    }
-                                    .padding(vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    Icons.Default.Photo,
-                                    contentDescription = null,
-                                    tint = primary
-                                )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column {
-                                    Text(
-                                        strings.imageLimitedAccess,
-                                        style = MaterialTheme.typography.bodyLarge.copy(
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                    )
-                                    Text(
-                                        strings.imageLimitedAccessDesc,
-                                        style = MaterialTheme.typography.bodySmall.copy(color = subtextColor)
-                                    )
-                                }
-                            }
-                        }
-                    },
-                    confirmButton = {},
-                    dismissButton = {
-                        TextButton(onClick = { showImageAccessDialog = false }) {
-                            Text(strings.cancel)
-                        }
-                    }
-                )
             }
 
             // Bottom status bar
