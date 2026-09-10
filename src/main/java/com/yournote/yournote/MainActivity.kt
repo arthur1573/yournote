@@ -855,26 +855,26 @@ fun NoteEntryScreen(
     val imagePermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
         onResult = { granted ->
-            if (granted) {
-                launchImagePicker()
-            } else {
+            if (!granted) {
                 Toast.makeText(context, strings.imagePermissionDenied, Toast.LENGTH_SHORT).show()
             }
+            // Whether granted or denied, the system photo picker stays usable.
+            launchImagePicker()
         }
     )
 
-    // Ask at the system level: Android 13+ uses the system photo picker directly
-    // (no permission needed); older versions request the system permission first.
+    // Ask the system for photo access first. The system permission dialog is
+    // the ask; the system photo picker opens afterwards in either case.
     fun requestImageAccess() {
-        if (Build.VERSION.SDK_INT >= 33) {
+        val permission = if (Build.VERSION.SDK_INT >= 33) {
+            Manifest.permission.READ_MEDIA_IMAGES
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+        if (context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
             launchImagePicker()
         } else {
-            val permission = Manifest.permission.READ_EXTERNAL_STORAGE
-            if (context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
-                launchImagePicker()
-            } else {
-                imagePermissionLauncher.launch(permission)
-            }
+            imagePermissionLauncher.launch(permission)
         }
     }
 
