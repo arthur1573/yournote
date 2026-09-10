@@ -1,9 +1,11 @@
 package com.yournote.yournote
 
+import android.content.ContentUris
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.provider.MediaStore
 import java.io.File
 
 /**
@@ -37,6 +39,33 @@ object ImageStore {
         } catch (e: Exception) {
             null
         }
+    }
+
+    /**
+     * Photo URIs from the media store, newest first. The result respects the
+     * granted photo permission: full access lists every photo, limited access
+     * lists only the photos the user picked. May throw SecurityException when
+     * no photo permission is granted; callers handle it.
+     */
+    fun queryImageUris(context: Context): List<Uri> {
+        val uris = mutableListOf<Uri>()
+        val projection = arrayOf(MediaStore.Images.Media._ID)
+        val sortOrder = "${MediaStore.Images.Media.DATE_ADDED} DESC"
+        context.contentResolver.query(
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            projection, null, null, sortOrder
+        )?.use { cursor ->
+            val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
+            while (cursor.moveToNext()) {
+                uris.add(
+                    ContentUris.withAppendedId(
+                        MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                        cursor.getLong(idColumn)
+                    )
+                )
+            }
+        }
+        return uris
     }
 
     /** All file names referenced by [content]'s image marks, in order. */

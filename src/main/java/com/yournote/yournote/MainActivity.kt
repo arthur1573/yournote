@@ -776,6 +776,7 @@ fun NoteEntryScreen(
     var blocks by remember { mutableStateOf(parseBlocks(initialContent)) }
     var focusIndex by remember { mutableIntStateOf(0) }
     var viewerImage by remember { mutableStateOf<String?>(null) }
+    var showImageGallery by remember { mutableStateOf(false) }
     val firstContentFocusRequester = remember { FocusRequester() }
     val context = LocalContext.current
     val strings = resolveStrings(themeState.language)
@@ -855,11 +856,15 @@ fun NoteEntryScreen(
     val imagePermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
         onResult = { granted ->
-            if (!granted) {
+            if (granted) {
+                // Full or limited access: show the in-app gallery, which with
+                // limited access lists exactly the photos the user picked.
+                showImageGallery = true
+            } else {
                 Toast.makeText(context, strings.imagePermissionDenied, Toast.LENGTH_SHORT).show()
+                // No permission: fall back to the system single-photo picker.
+                launchImagePicker()
             }
-            // Whether granted or denied, the system photo picker stays usable.
-            launchImagePicker()
         }
     )
 
@@ -1050,6 +1055,27 @@ fun NoteEntryScreen(
                         }
                     }
                 }
+            }
+
+            // In-app gallery after photo access is granted
+            if (showImageGallery) {
+                ImageGalleryDialog(
+                    strings = strings,
+                    onPick = { uri ->
+                        showImageGallery = false
+                        scope.launch {
+                            val fileName = withContext(Dispatchers.IO) {
+                                ImageStore.saveImage(context, uri)
+                            }
+                            if (fileName == null) {
+                                Toast.makeText(context, strings.imageAddFailed, Toast.LENGTH_SHORT).show()
+                            } else {
+                                insertImageBlock(fileName)
+                            }
+                        }
+                    },
+                    onDismiss = { showImageGallery = false }
+                )
             }
 
             // Full-screen image viewer
