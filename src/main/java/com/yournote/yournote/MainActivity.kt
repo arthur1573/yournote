@@ -946,44 +946,41 @@ fun NoteEntryScreen(
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
             ) {
-                TopAppBar(
-                    title = {
-                        Text(
-                            if (title.isBlank()) strings.untitledNote else title,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            color = Color.White
-                        )
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = onNavigateUp) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White)
-                        }
-                    },
-                    actions = {
-                        IconButton(onClick = { requestImageAccess() }) {
-                            Icon(
-                                Icons.Default.AddPhotoAlternate,
-                                contentDescription = strings.addImage,
-                                tint = Color.White
-                            )
-                        }
-                        IconButton(onClick = {
-                            val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
-                            pdfLauncher.launch("yournote_$safeTitle.pdf")
-                        }) {
-                            Icon(
-                                Icons.Default.PictureAsPdf,
-                                contentDescription = strings.saveAsPdf,
-                                tint = Color.White
-                            )
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = if (themeState.darkMode) DarkSurface else primary,
-                        titleContentColor = Color.White
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .background(if (themeState.darkMode) DarkSurface else primary),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onNavigateUp) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White)
+                    }
+                    Text(
+                        if (title.isBlank()) strings.untitledNote else title,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = Color.White,
+                        modifier = Modifier.weight(1f)
                     )
-                )
+                    IconButton(onClick = { requestImageAccess() }) {
+                        Icon(
+                            Icons.Default.AddPhotoAlternate,
+                            contentDescription = strings.addImage,
+                            tint = Color.White
+                        )
+                    }
+                    IconButton(onClick = {
+                        val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
+                        pdfLauncher.launch("yournote_$safeTitle.pdf")
+                    }) {
+                        Icon(
+                            Icons.Default.PictureAsPdf,
+                            contentDescription = strings.saveAsPdf,
+                            tint = Color.White
+                        )
+                    }
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
