@@ -956,13 +956,7 @@ fun NoteEntryScreen(
                     IconButton(onClick = onNavigateUp) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White)
                     }
-                    Text(
-                        if (title.isBlank()) strings.untitledNote else title,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = Color.White,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Spacer(modifier = Modifier.weight(1f))
                     IconButton(onClick = { requestImageAccess() }) {
                         Icon(
                             Icons.Default.AddPhotoAlternate,
