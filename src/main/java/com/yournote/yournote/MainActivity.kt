@@ -10,14 +10,12 @@ import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.view.WindowManager
 import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.viewModels
@@ -70,9 +68,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.BufferedReader
@@ -171,8 +166,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         settingsManager = SettingsManager(this)
         themeState = AppThemeState(settingsManager)
 
@@ -939,12 +932,10 @@ fun NoteEntryScreen(
     val bgColor = if (themeState.darkMode) DarkSurface else LightSurface
 
     val fontScale = themeState.fontSize
-    val imeBottomDp = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
 
     LaunchedEffect(title, blocks) {
         onContentChange(title, buildContent())
     }
-
 
     Scaffold(
         containerColor = bgColor
@@ -954,12 +945,6 @@ fun NoteEntryScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            Text(
-                "IME dp=${imeBottomDp.value.toInt()}",
-                fontSize = 11.sp,
-                color = Color.Red,
-                modifier = Modifier.fillMaxWidth().background(Color(0xFFFFF3CD)).padding(horizontal = 8.dp, vertical = 2.dp)
-            )
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1078,7 +1063,6 @@ fun NoteEntryScreen(
                                             Modifier
                                         }
                                     )
-                                    .onFocusChanged { if (it.isFocused) focusIndex = index }
                                     .onFocusChanged { if (it.isFocused) focusIndex = index },
                                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                                     color = textColor,
