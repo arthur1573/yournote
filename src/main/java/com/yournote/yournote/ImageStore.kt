@@ -15,7 +15,7 @@ import java.io.File
  */
 object ImageStore {
 
-    const val MARK_PATTERN = "\\[img:[^\\]]+\\]"
+    const val MARK_PATTERN = "\\[img:([^\\]]+)\\]"
 
     fun imagesDir(context: Context): File =
         File(context.filesDir, "images").apply { mkdirs() }

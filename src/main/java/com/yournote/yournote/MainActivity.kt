@@ -704,7 +704,7 @@ private fun parseBlocks(content: String): List<Block> {
         if (m.range.first > last) {
             out.add(Block.Text(TextFieldValue(content.substring(last, m.range.first))))
         }
-        out.add(Block.Image(m.groupValues[1]))
+        out.add(Block.Image(m.value.substring(5, m.value.length - 1)))
         last = m.range.last + 1
     }
     if (last < content.length) {
