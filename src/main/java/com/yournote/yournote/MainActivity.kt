@@ -50,6 +50,14 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.painterResource
@@ -782,6 +790,9 @@ fun NoteEntryScreen(
     var showImageGallery by remember { mutableStateOf(false) }
     var showEditorMenu by remember { mutableStateOf(false) }
     val firstContentFocusRequester = remember { FocusRequester() }
+    val scrollState = rememberScrollState()
+    var containerTopY by remember { mutableStateOf(0f) }
+    var focusedBlockBottomContentY by remember { mutableStateOf(-1f) }
     val context = LocalContext.current
     val strings = resolveStrings(themeState.language)
     val primary = themeColorOf(themeState.themeColor).primary
@@ -936,6 +947,20 @@ fun NoteEntryScreen(
         onContentChange(title, buildContent())
     }
 
+    val density = LocalDensity.current
+    val configuration = LocalConfiguration.current
+    val imeBottomDp = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+    LaunchedEffect(imeBottomDp, focusIndex, focusedBlockBottomContentY) {
+        if (imeBottomDp > 0.dp && focusIndex >= 0 && focusedBlockBottomContentY >= 0f) {
+            delay(350)
+            val kbHeightPx = with(density) { imeBottomDp.toPx() }
+            val screenHeightPx = with(density) { configuration.screenHeightDp.dp.toPx() }
+            val kbTop = screenHeightPx - kbHeightPx
+            val target = (focusedBlockBottomContentY + containerTopY - (kbTop - 140f)).roundToInt().coerceAtLeast(0)
+            scrollState.animateScrollTo(target)
+        }
+    }
+
     Scaffold(
         containerColor = bgColor
     ) { padding ->
@@ -948,8 +973,8 @@ fun NoteEntryScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .weight(1f)
-                    .verticalScroll(rememberScrollState())
-                    .imeNestedScroll()
+                    .verticalScroll(scrollState)
+                    .onGloballyPositioned { containerTopY = it.positionInWindow().y }
             ) {
                 Row(
                     modifier = Modifier
@@ -1012,7 +1037,9 @@ fun NoteEntryScreen(
                         )
                     )
                 },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { if (it.isFocused) focusIndex = -1 },
                 textStyle = MaterialTheme.typography.headlineSmall.copy(
                     fontWeight = FontWeight.Bold,
                     color = textColor,
@@ -1060,7 +1087,12 @@ fun NoteEntryScreen(
                                             Modifier
                                         }
                                     )
-                                    .onFocusChanged { if (it.isFocused) focusIndex = index },
+                                    .onFocusChanged { if (it.isFocused) focusIndex = index }
+                                    .onGloballyPositioned { coords ->
+                                        if (focusIndex == index) {
+                                            focusedBlockBottomContentY = coords.positionInWindow().y + coords.size.height + scrollState.value
+                                        }
+                                    },
                                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                                     color = textColor,
                                     fontSize = (16 * fontScale).sp,
