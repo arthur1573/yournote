@@ -945,6 +945,49 @@ fun NoteEntryScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(64.dp)
+                    .background(if (themeState.darkMode) DarkSurface else primary),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onNavigateUp) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White)
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                Box {
+                IconButton(onClick = { showEditorMenu = true }) {
+                    Icon(
+                        Icons.Default.MoreVert,
+                        contentDescription = strings.moreOptions,
+                        tint = Color.White
+                    )
+                }
+                DropdownMenu(
+                    expanded = showEditorMenu,
+                    onDismissRequest = { showEditorMenu = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(strings.addImage) },
+                        onClick = {
+                            showEditorMenu = false
+                            requestImageAccess()
+                        },
+                        leadingIcon = { Icon(Icons.Default.AddPhotoAlternate, contentDescription = null) }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(strings.saveAsPdf) },
+                        onClick = {
+                            showEditorMenu = false
+                            val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
+                            pdfLauncher.launch("yournote_$safeTitle.pdf")
+                        },
+                        leadingIcon = { Icon(Icons.Default.PictureAsPdf, contentDescription = null) }
+                    )
+                }
+                }
+            }
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -952,49 +995,6 @@ fun NoteEntryScreen(
                     .verticalScroll(scrollState)
                     .imePadding()
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(64.dp)
-                        .background(if (themeState.darkMode) DarkSurface else primary),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = onNavigateUp) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White)
-                    }
-                    Spacer(modifier = Modifier.weight(1f))
-                    Box {
-                    IconButton(onClick = { showEditorMenu = true }) {
-                        Icon(
-                            Icons.Default.MoreVert,
-                            contentDescription = strings.moreOptions,
-                            tint = Color.White
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = showEditorMenu,
-                        onDismissRequest = { showEditorMenu = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text(strings.addImage) },
-                            onClick = {
-                                showEditorMenu = false
-                                requestImageAccess()
-                            },
-                            leadingIcon = { Icon(Icons.Default.AddPhotoAlternate, contentDescription = null) }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(strings.saveAsPdf) },
-                            onClick = {
-                                showEditorMenu = false
-                                val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
-                                pdfLauncher.launch("yournote_$safeTitle.pdf")
-                            },
-                            leadingIcon = { Icon(Icons.Default.PictureAsPdf, contentDescription = null) }
-                        )
-                    }
-                    }
-                }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
