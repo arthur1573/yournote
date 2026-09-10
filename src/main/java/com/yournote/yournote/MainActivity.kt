@@ -20,9 +20,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -35,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.Painter
@@ -50,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import androidx.navigation.NavType
@@ -686,6 +690,74 @@ fun NoteCard(
     }
 }
 
+// ─── Note content blocks (text + inline images) ────────────────
+private sealed interface Block {
+    data class Text(val value: TextFieldValue) : Block
+    data class Image(val fileName: String) : Block
+}
+
+private fun parseBlocks(content: String): List<Block> {
+    val regex = Regex(ImageStore.MARK_PATTERN)
+    val out = mutableListOf<Block>()
+    var last = 0
+    for (m in regex.findAll(content)) {
+        if (m.range.first > last) {
+            out.add(Block.Text(TextFieldValue(content.substring(last, m.range.first))))
+        }
+        out.add(Block.Image(m.groupValues[1]))
+        last = m.range.last + 1
+    }
+    if (last < content.length) {
+        out.add(Block.Text(TextFieldValue(content.substring(last))))
+    }
+    if (out.isEmpty()) out.add(Block.Text(TextFieldValue("")))
+    return out
+}
+
+@Composable
+private fun InlineImageBlock(
+    fileName: String,
+    context: Context,
+    contentDescription: String,
+    onOpen: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val file = ImageStore.imageFile(context, fileName)
+    val bmp = remember(fileName) { ImageStore.loadFull(file) }
+    if (bmp != null) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 6.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Image(
+                bitmap = bmp.asImageBitmap(),
+                contentDescription = contentDescription,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(bmp.width.toFloat() / bmp.height.toFloat())
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onOpen)
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(24.dp)
+                    .background(Color.Black.copy(alpha = 0.6f), CircleShape)
+                    .clickable(onClick = onDelete)
+            ) {
+                Icon(
+                    Icons.Default.Close,
+                    contentDescription = null,
+                    modifier = Modifier.padding(4.dp),
+                    tint = Color.White
+                )
+            }
+        }
+    }
+}
+
 // ─── Note Editor Screen ───────────────────────────────────────
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -698,15 +770,61 @@ fun NoteEntryScreen(
     themeState: AppThemeState
 ) {
     var title by remember { mutableStateOf(initialTitle) }
-    var contentState by remember { mutableStateOf(TextFieldValue(initialContent)) }
-    val contentFocusRequester = remember { FocusRequester() }
+    var blocks by remember { mutableStateOf(parseBlocks(initialContent)) }
+    var focusIndex by remember { mutableIntStateOf(0) }
+    var viewerImage by remember { mutableStateOf<String?>(null) }
+    val firstContentFocusRequester = remember { FocusRequester() }
     val context = LocalContext.current
     val strings = resolveStrings(themeState.language)
     val primary = themeColorOf(themeState.themeColor).primary
     val scope = rememberCoroutineScope()
 
-    // Image picker: copy the picked image into app storage, then insert its
-    // mark at the caret position inside the content field.
+    fun buildContent(): String = blocks.joinToString("") { b ->
+        when (b) {
+            is Block.Text -> b.value.text
+            is Block.Image -> "[img:${b.fileName}]"
+        }
+    }
+
+    fun insertImageBlock(fileName: String) {
+        val newBlocks = blocks.toMutableList()
+        if (newBlocks.isEmpty()) newBlocks.add(Block.Text(TextFieldValue("")))
+        val idx = if (newBlocks.getOrNull(focusIndex) is Block.Text) focusIndex else 0
+        val t = (newBlocks[idx] as Block.Text).value
+        val sel = t.selection
+        val before = t.text.substring(0, sel.start)
+        val after = t.text.substring(sel.end)
+        newBlocks[idx] = Block.Text(TextFieldValue(before))
+        newBlocks.add(idx + 1, Block.Image(fileName))
+        newBlocks.add(idx + 2, Block.Text(TextFieldValue(after)))
+        blocks = newBlocks
+        focusIndex = idx + 2
+    }
+
+    fun updateTextBlock(index: Int, value: TextFieldValue) {
+        blocks = blocks.toMutableList().apply { this[index] = Block.Text(value) }
+        focusIndex = index
+    }
+
+    fun removeImageBlock(index: Int, fileName: String) {
+        val newBlocks = blocks.toMutableList()
+        newBlocks.removeAt(index)
+        if (index > 0 && index < newBlocks.size &&
+            newBlocks[index - 1] is Block.Text && newBlocks[index] is Block.Text
+        ) {
+            val a = (newBlocks[index - 1] as Block.Text).value.text
+            val b = (newBlocks[index] as Block.Text).value.text
+            newBlocks[index - 1] = Block.Text(TextFieldValue(a + b))
+            newBlocks.removeAt(index)
+        }
+        if (newBlocks.isEmpty()) newBlocks.add(Block.Text(TextFieldValue("")))
+        blocks = newBlocks
+        focusIndex = (index - 1).coerceAtLeast(0)
+        ImageStore.imageFile(context, fileName).delete()
+    }
+
+    // Image picker: save the picked image, then insert it into the content at
+    // the focused text block's caret position.
     val imagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
         onResult = { uri ->
@@ -719,26 +837,11 @@ fun NoteEntryScreen(
                         Toast.makeText(context, strings.imageAddFailed, Toast.LENGTH_SHORT).show()
                         return@launch
                     }
-                    val mark = "[img:$fileName]"
-                    val t = contentState.text
-                    val sel = contentState.selection
-                    val newText = t.substring(0, sel.start) + mark + t.substring(sel.end)
-                    contentState = TextFieldValue(newText, TextRange(sel.start + mark.length))
+                    insertImageBlock(fileName)
                 }
             }
         }
     )
-
-    fun removeImage(name: String) {
-        val mark = "[img:$name]"
-        val t = contentState.text
-        val idx = t.indexOf(mark)
-        if (idx >= 0) {
-            val newText = t.removeRange(idx, idx + mark.length)
-            contentState = TextFieldValue(newText, TextRange(minOf(idx, newText.length)))
-        }
-        ImageStore.imageFile(context, name).delete()
-    }
 
     val pdfLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/pdf"),
@@ -747,7 +850,7 @@ fun NoteEntryScreen(
                 try {
                     context.contentResolver.openOutputStream(it)?.use { stream ->
                         PdfExporter.export(
-                            title, contentState.text.toString(), initialTimestamp,
+                            title, buildContent(), initialTimestamp,
                             stream, strings, ImageStore.imagesDir(context)
                         )
                     }
@@ -765,8 +868,8 @@ fun NoteEntryScreen(
 
     val fontScale = themeState.fontSize
 
-    LaunchedEffect(title, contentState.text) {
-        onContentChange(title, contentState.text)
+    LaunchedEffect(title, blocks) {
+        onContentChange(title, buildContent())
     }
 
     Scaffold(
@@ -851,82 +954,68 @@ fun NoteEntryScreen(
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                 keyboardActions = KeyboardActions(
-                    onNext = { contentFocusRequester.requestFocus() }
+                    onNext = { firstContentFocusRequester.requestFocus() }
                 )
             )
 
             HorizontalDivider(color = subtextColor.copy(alpha = 0.3f))
 
-            TextField(
-                value = contentState,
-                onValueChange = { contentState = it },
-                placeholder = {
-                    Text(
-                        strings.contentPlaceholder,
-                        style = MaterialTheme.typography.bodyLarge.copy(
-                            color = subtextColor,
-                            fontSize = (16 * fontScale).sp
-                        )
-                    )
-                },
+            // Content rendered as alternating text blocks and inline images.
+            // Images are centered, scaled to the screen width, and open a
+            // full-screen viewer when tapped.
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .focusRequester(contentFocusRequester),
-                textStyle = MaterialTheme.typography.bodyLarge.copy(
-                    color = textColor,
-                    fontSize = (16 * fontScale).sp,
-                    lineHeight = (24 * fontScale).sp
-                ),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    cursorColor = primary
-                )
-            )
-
-            // Inserted image thumbnails
-            val imageNames = remember(contentState.text) {
-                ImageStore.extractImageNames(contentState.text.toString())
-            }
-            var viewerImage by remember { mutableStateOf<String?>(null) }
-            if (imageNames.isNotEmpty()) {
-                LazyRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(imageNames) { name ->
-                        val file = ImageStore.imageFile(context, name)
-                        val thumb = remember(name) { ImageStore.loadThumbnail(file) }
-                        if (thumb != null) {
-                            Box {
-                                Image(
-                                    bitmap = thumb.asImageBitmap(),
-                                    contentDescription = strings.image,
-                                    modifier = Modifier
-                                        .size(72.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable { viewerImage = name }
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .size(20.dp)
-                                        .background(Color.Black.copy(alpha = 0.6f), CircleShape)
-                                        .clickable { removeImage(name) }
-                                ) {
-                                    Icon(
-                                        Icons.Default.Close,
-                                        contentDescription = strings.delete,
-                                        modifier = Modifier.padding(3.dp),
-                                        tint = Color.White
+                    .verticalScroll(rememberScrollState())
+            ) {
+                blocks.forEachIndexed { index, block ->
+                    key(index) {
+                        when (block) {
+                            is Block.Text -> TextField(
+                                value = block.value,
+                                onValueChange = { updateTextBlock(index, it) },
+                                placeholder = {
+                                    if (index == 0) {
+                                        Text(
+                                            strings.contentPlaceholder,
+                                            style = MaterialTheme.typography.bodyLarge.copy(
+                                                color = subtextColor,
+                                                fontSize = (16 * fontScale).sp
+                                            )
+                                        )
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(
+                                        if (index == 0) {
+                                            Modifier.focusRequester(firstContentFocusRequester)
+                                        } else {
+                                            Modifier
+                                        }
                                     )
-                                }
-                            }
+                                    .onFocusChanged { if (it.isFocused) focusIndex = index },
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                    color = textColor,
+                                    fontSize = (16 * fontScale).sp,
+                                    lineHeight = (24 * fontScale).sp
+                                ),
+                                colors = TextFieldDefaults.colors(
+                                    focusedContainerColor = Color.Transparent,
+                                    unfocusedContainerColor = Color.Transparent,
+                                    focusedIndicatorColor = Color.Transparent,
+                                    unfocusedIndicatorColor = Color.Transparent,
+                                    cursorColor = primary
+                                )
+                            )
+                            is Block.Image -> InlineImageBlock(
+                                fileName = block.fileName,
+                                context = context,
+                                contentDescription = strings.image,
+                                onOpen = { viewerImage = block.fileName },
+                                onDelete = { removeImageBlock(index, block.fileName) }
+                            )
                         }
                     }
                 }
@@ -934,12 +1023,16 @@ fun NoteEntryScreen(
 
             // Full-screen image viewer
             viewerImage?.let { name ->
-                Dialog(onDismissRequest = { viewerImage = null }) {
+                Dialog(
+                    onDismissRequest = { viewerImage = null },
+                    properties = DialogProperties(usePlatformDefaultWidth = false)
+                ) {
                     val full = remember(name) { ImageStore.loadFull(ImageStore.imageFile(context, name)) }
                     if (full != null) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
+                                .background(Color.Black)
                                 .clickable { viewerImage = null },
                             contentAlignment = Alignment.Center
                         ) {
@@ -972,7 +1065,6 @@ fun NoteEntryScreen(
         }
     }
 }
-
 // ─── Settings Screen ──────────────────────────────────────────
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
