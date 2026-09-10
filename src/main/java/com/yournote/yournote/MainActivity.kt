@@ -1,4 +1,7 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 package com.yournote.yournote
+
+import androidx.compose.foundation.ExperimentalFoundationApi
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -762,7 +765,7 @@ private fun InlineImageBlock(
 }
 
 // ─── Note Editor Screen ───────────────────────────────────────
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun NoteEntryScreen(
     initialTitle: String = "",
@@ -940,13 +943,13 @@ fun NoteEntryScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .imePadding()
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
+                    .imeNestedScroll()
             ) {
                 Row(
                     modifier = Modifier
