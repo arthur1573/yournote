@@ -11,6 +11,14 @@ if (keystorePropertiesFile.exists()) {
     keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
 }
 
+// Auto-increment versionCode from git history so every new build has a higher
+// versionCode than the previous one. This makes install-over always succeed.
+def gitVersionCode() {
+    def p = ('git rev-list --count HEAD').execute()
+    p.waitFor()
+    return p.exitValue() == 0 ? p.text.trim().toInteger() : 1
+}
+
 android {
     namespace 'com.yournote.yournote'
     compileSdk 37
@@ -19,7 +27,7 @@ android {
         applicationId "com.yournote.yournote"
         minSdk 24
         targetSdk 37
-        versionCode 7
+        versionCode gitVersionCode()
         versionName "0.0.7"
     }
 
@@ -45,6 +53,11 @@ android {
         }
         debug {
             minifyEnabled false
+            // Use the release keystore for debug builds too (when present) so a
+            // locally built APK can install over the CI release APK (same signature).
+            if (keystorePropertiesFile.exists()) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 
