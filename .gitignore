@@ -80,4 +80,5 @@ lint-results*.html
 *.hprof
 
 # local test assets
-test_images/.test_*.png
+test_images/
+.test_*.png
