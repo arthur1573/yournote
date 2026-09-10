@@ -390,6 +390,120 @@ fun NotesScreen(
     )
 
     Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    if (isSearching) {
+                        TextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            modifier = Modifier.focusRequester(searchFocusRequester),
+                            placeholder = { Text(strings.searchNotesPlaceholder, color = Color.White, fontWeight = FontWeight.Medium) },
+                            singleLine = true,
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent,
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent,
+                                cursorColor = Color.White
+                            ),
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.White),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = {
+                                focusManager.clearFocus()
+                                keyboardController?.hide()
+                            })
+                        )
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Image(
+                                painter = painterResource(R.drawable.app_icon),
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(RoundedCornerShape(percent = 22))
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                strings.appName,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 22.sp,
+                                color = Color.White
+                            )
+                        }
+                    }
+                },
+                navigationIcon = {
+                    if (isSearching) {
+                        IconButton(onClick = {
+                            isSearching = false
+                            searchQuery = ""
+                        }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.closeSearch, tint = Color.White)
+                        }
+                    }
+                },
+                actions = {
+                    if (!isSearching) {
+                        IconButton(onClick = { showMenu = !showMenu }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = strings.searchNotes, tint = Color.White)
+                        }
+                        DropdownMenu(
+                            expanded = showMenu,
+                            onDismissRequest = { showMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(strings.searchNotes) },
+                                onClick = {
+                                    showMenu = false
+                                    isSearching = true
+                                    searchAutoFocusPending = true
+                                },
+                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(strings.settings) },
+                                onClick = {
+                                    showMenu = false
+                                    navController.navigate("settings")
+                                },
+                                leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(strings.backupNotes) },
+                                onClick = {
+                                    showMenu = false
+                                    val dateFormat = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault())
+                                    val fileName = "yournote_${dateFormat.format(Date())}.yournote"
+                                    exportLauncher.launch(fileName)
+                                },
+                                leadingIcon = { Icon(Icons.Default.Backup, contentDescription = null) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(strings.restoreNotes) },
+                                onClick = {
+                                    showMenu = false
+                                    importLauncher.launch("*/*")
+                                },
+                                leadingIcon = { Icon(Icons.Default.Restore, contentDescription = null) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(strings.trash) },
+                                onClick = {
+                                    showMenu = false
+                                    navController.navigate("trash")
+                                },
+                                leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) }
+                            )
+                        }
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = if (themeState.darkMode) DarkSurface else primary,
+                    titleContentColor = Color.White
+                )
+            )
+        },
         floatingActionButton = {
             FloatingActionButton(
                 onClick = {
@@ -404,63 +518,14 @@ fun NotesScreen(
         },
         containerColor = if (themeState.darkMode) DarkBg else LightBg
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-        ) {
-            if (filteredNotes.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                ) {
-                    HomeTopBar(
-                        strings = strings,
-                        isSearching = isSearching,
-                        searchQuery = searchQuery,
-                        onSearchQueryChange = { searchQuery = it },
-                        onSearchAction = {
-                            focusManager.clearFocus()
-                            keyboardController?.hide()
-                        },
-                        onCloseSearch = {
-                            isSearching = false
-                            searchQuery = ""
-                        },
-                        showMenu = showMenu,
-                        onToggleMenu = { showMenu = !showMenu },
-                        onSearchClick = {
-                            showMenu = false
-                            isSearching = true
-                            searchAutoFocusPending = true
-                        },
-                        onSettingsClick = {
-                            showMenu = false
-                            navController.navigate("settings")
-                        },
-                        onBackupClick = {
-                            showMenu = false
-                            val dateFormat = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault())
-                            val fileName = "yournote_${dateFormat.format(Date())}.yournote"
-                            exportLauncher.launch(fileName)
-                        },
-                        onRestoreClick = {
-                            showMenu = false
-                            importLauncher.launch("*/*")
-                        },
-                        onTrashClick = {
-                            showMenu = false
-                            navController.navigate("trash")
-                        },
-                        searchFocusRequester = searchFocusRequester,
-                        darkMode = themeState.darkMode,
-                        primary = primary
-                    )
-                Column(
-                    modifier = Modifier.align(Alignment.Center),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
+        if (filteredNotes.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Image(
                         painter = painterResource(R.drawable.app_icon),
                         contentDescription = null,
@@ -479,54 +544,11 @@ fun NotesScreen(
         } else {
             LazyColumn(
                 modifier = Modifier
-                    .fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 12.dp),
+                    .fillMaxSize()
+                    .padding(padding),
+                contentPadding = PaddingValues(12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                item {
-                    HomeTopBar(
-                        strings = strings,
-                        isSearching = isSearching,
-                        searchQuery = searchQuery,
-                        onSearchQueryChange = { searchQuery = it },
-                        onSearchAction = {
-                            focusManager.clearFocus()
-                            keyboardController?.hide()
-                        },
-                        onCloseSearch = {
-                            isSearching = false
-                            searchQuery = ""
-                        },
-                        showMenu = showMenu,
-                        onToggleMenu = { showMenu = !showMenu },
-                        onSearchClick = {
-                            showMenu = false
-                            isSearching = true
-                            searchAutoFocusPending = true
-                        },
-                        onSettingsClick = {
-                            showMenu = false
-                            navController.navigate("settings")
-                        },
-                        onBackupClick = {
-                            showMenu = false
-                            val dateFormat = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault())
-                            val fileName = "yournote_${dateFormat.format(Date())}.yournote"
-                            exportLauncher.launch(fileName)
-                        },
-                        onRestoreClick = {
-                            showMenu = false
-                            importLauncher.launch("*/*")
-                        },
-                        onTrashClick = {
-                            showMenu = false
-                            navController.navigate("trash")
-                        },
-                        searchFocusRequester = searchFocusRequester,
-                        darkMode = themeState.darkMode,
-                        primary = primary
-                    )
-                }
                 items(filteredNotes) { note ->
                     if (searchQuery.isNotBlank()) {
                         SearchResultCard(
@@ -563,7 +585,6 @@ fun NotesScreen(
                 }
             }
         }
-        }
 
         if (showDeleteDialog && noteToDelete != null) {
             AlertDialog(
@@ -590,118 +611,6 @@ fun NotesScreen(
             )
         }
     }
-}
-
-// ─── Home top bar (scrolls with the list) ─────────────────────
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun HomeTopBar(
-    strings: Strings,
-    isSearching: Boolean,
-    searchQuery: String,
-    onSearchQueryChange: (String) -> Unit,
-    onSearchAction: () -> Unit,
-    onCloseSearch: () -> Unit,
-    showMenu: Boolean,
-    onToggleMenu: () -> Unit,
-    onSearchClick: () -> Unit,
-    onSettingsClick: () -> Unit,
-    onBackupClick: () -> Unit,
-    onRestoreClick: () -> Unit,
-    onTrashClick: () -> Unit,
-    searchFocusRequester: FocusRequester,
-    darkMode: Boolean,
-    primary: Color
-) {
-    TopAppBar(
-        title = {
-            if (isSearching) {
-                TextField(
-                    value = searchQuery,
-                    onValueChange = onSearchQueryChange,
-                    modifier = Modifier.focusRequester(searchFocusRequester),
-                    placeholder = { Text(strings.searchNotesPlaceholder, color = Color.White, fontWeight = FontWeight.Medium) },
-                    singleLine = true,
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                        cursorColor = Color.White
-                    ),
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.White),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { onSearchAction() })
-                )
-            } else {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Image(
-                        painter = painterResource(R.drawable.app_icon),
-                        contentDescription = null,
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(RoundedCornerShape(percent = 22))
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        strings.appName,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 22.sp,
-                        color = Color.White
-                    )
-                }
-            }
-        },
-        navigationIcon = {
-            if (isSearching) {
-                IconButton(onClick = onCloseSearch) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.closeSearch, tint = Color.White)
-                }
-            }
-        },
-        actions = {
-            if (!isSearching) {
-                IconButton(onClick = onToggleMenu) {
-                    Icon(Icons.Default.MoreVert, contentDescription = strings.searchNotes, tint = Color.White)
-                }
-                DropdownMenu(
-                    expanded = showMenu,
-                    onDismissRequest = onToggleMenu
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(strings.searchNotes) },
-                        onClick = onSearchClick,
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(strings.settings) },
-                        onClick = onSettingsClick,
-                        leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(strings.backupNotes) },
-                        onClick = onBackupClick,
-                        leadingIcon = { Icon(Icons.Default.Backup, contentDescription = null) }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(strings.restoreNotes) },
-                        onClick = onRestoreClick,
-                        leadingIcon = { Icon(Icons.Default.Restore, contentDescription = null) }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(strings.trash) },
-                        onClick = onTrashClick,
-                        leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) }
-                    )
-                }
-            }
-        },
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = if (darkMode) DarkSurface else primary,
-            titleContentColor = Color.White
-        ),
-        modifier = Modifier.statusBarsPadding()
-    )
 }
 
 // ─── Note Card ────────────────────────────────────────────────
