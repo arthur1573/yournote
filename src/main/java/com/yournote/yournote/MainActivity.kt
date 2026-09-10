@@ -934,22 +934,12 @@ fun NoteEntryScreen(
     }
 
     Scaffold(
-        containerColor = bgColor,
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = { requestImageAccess() },
-                containerColor = primary,
-                contentColor = Color.White
-            ) {
-                Icon(Icons.Default.AddPhotoAlternate, contentDescription = strings.addImage)
-            }
-        }
+        containerColor = bgColor
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(bottom = 80.dp)
         ) {
             Column(
                 modifier = Modifier
@@ -980,6 +970,14 @@ fun NoteEntryScreen(
                         expanded = showEditorMenu,
                         onDismissRequest = { showEditorMenu = false }
                     ) {
+                        DropdownMenuItem(
+                            text = { Text(strings.addImage) },
+                            onClick = {
+                                showEditorMenu = false
+                                requestImageAccess()
+                            },
+                            leadingIcon = { Icon(Icons.Default.AddPhotoAlternate, contentDescription = null) }
+                        )
                         DropdownMenuItem(
                             text = { Text(strings.saveAsPdf) },
                             onClick = {
