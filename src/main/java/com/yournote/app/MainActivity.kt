@@ -857,7 +857,21 @@ fun NoteEntryScreen(
     val imeVisible = WindowInsets.isImeVisible
     LaunchedEffect(imeVisible) {
         if (imeVisible) {
-            delay(500) // 兜底：等键盘动画结束再滚一次
+            // 等键盘动画结束、视口高度稳定（连续 2 次相同）后再滚动，避免动画中途误滚
+            var prev = contentViewportHeight
+            var stable = 0
+            repeat(25) {
+                delay(100)
+                val cur = contentViewportHeight
+                if (cur == prev && cur > 0) {
+                    stable++
+                    if (stable >= 2) return@repeat
+                } else {
+                    stable = 0
+                }
+                prev = cur
+            }
+            delay(100)
             val (blockY, blockH) = blockBounds[focusIndex] ?: return@LaunchedEffect
             val target = blockY + blockH - contentViewportHeight
             if (target > 0) scrollState.scrollTo(target)
@@ -1073,15 +1087,7 @@ fun NoteEntryScreen(
                     .fillMaxSize()
                     .weight(1f)
                     .imePadding()
-                    .onSizeChanged { size ->
-                        contentViewportHeight = size.height
-                        // 响应式修正：键盘弹出动画期间视口每缩小一次，就把焦点块底部重新对齐到新的视口底部
-                        if (imeVisible && size.height > 0 && focusIndex >= 0) {
-                            val (blockY, blockH) = blockBounds[focusIndex] ?: return@onSizeChanged
-                            val target = blockY + blockH - size.height
-                            if (target > 0) scope.launch { scrollState.scrollTo(target) }
-                        }
-                    }
+                    .onSizeChanged { contentViewportHeight = it.height }
                     .verticalScroll(scrollState)
             ) {
                 Column(
