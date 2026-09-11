@@ -1054,7 +1054,6 @@ fun NoteEntryScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .weight(1f)
-                    .imePadding()
                     .verticalScroll(scrollState)
             ) {
                 Column(
