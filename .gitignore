@@ -82,3 +82,6 @@ lint-results*.html
 # local test assets
 test_images/
 .test_*.png
+
+# root-level temp screenshots
+/*.png
