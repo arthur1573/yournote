@@ -27,7 +27,7 @@ jobs:
         uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
 
       - name: Restore Gradle build cache (source-keyed)
         uses: actions/cache@v4
@@ -108,3 +108,33 @@ jobs:
           mkdir -p cf-deploy
           cp build/outputs/apk/release/yournote-release.apk "cf-deploy/yournote-${VERSION}.apk"
           npx --yes wrangler@latest pages deploy cf-deploy --project-name yournote --branch main
+
+      - name: Update README download link to current version
+        if: github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          VERSION=$(grep -oP 'versionName\s+"\K[^"]+' build.gradle | head -n1)
+          python3 - <<'PY'
+          import re, pathlib
+          p = pathlib.Path("README.md")
+          s = p.read_text(encoding="utf-8")
+          new = f"https://yournote-4v0.pages.dev/yournote-{VERSION}.apk"
+          s2 = re.sub(r"https://yournote-4v0\.pages\.dev/yournote-[\d.]+\.apk", new, s)
+          p.write_text(s2, encoding="utf-8")
+          print("README link updated to", new)
+          PY
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add README.md
+          git commit -m "docs: update download link to v${VERSION} [skip ci]" || echo "no change to commit"
+          git push origin HEAD:${GITHUB_REF_NAME}
+
+      - name: Upload APK to Cloudflare R2 (backup link)
+        if: github.event_name == 'push'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          VERSION=$(grep -oP 'versionName\s+"\K[^"]+' build.gradle | head -n1)
+          npx --yes wrangler@latest r2 bucket create yournote-apk --remote >/dev/null 2>&1 || true
+          npx --yes wrangler@latest r2 object put "yournote-apk/yournote-${VERSION}.apk" --file build/outputs/apk/release/yournote-release.apk --remote
