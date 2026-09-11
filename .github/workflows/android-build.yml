@@ -97,3 +97,14 @@ jobs:
             gh release create "$TAG" "$RELEASE_APK" --repo "$GITHUB_REPOSITORY" \
               --title "yournote v$VERSION" --generate-notes
           fi
+
+      - name: Deploy APK to Cloudflare Pages
+        if: github.event_name == 'push'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          VERSION=$(grep -oP 'versionName\s+"\K[^"]+' build.gradle | head -n1)
+          mkdir -p cf-deploy
+          cp build/outputs/apk/release/yournote-release.apk "cf-deploy/yournote-${VERSION}.apk"
+          npx --yes wrangler@latest pages deploy cf-deploy --project-name yournote --branch main
