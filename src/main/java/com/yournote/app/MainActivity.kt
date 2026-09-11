@@ -2,8 +2,6 @@
 package com.yournote.app
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.text.TextLayoutResult
 
 import android.Manifest
@@ -1055,7 +1053,6 @@ fun NoteEntryScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .weight(1f)
-                    .imePadding()
                     .verticalScroll(scrollState)
             ) {
                 Column(
