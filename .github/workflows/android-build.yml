@@ -155,6 +155,6 @@ jobs:
           echo "=== wrangler whoami ==="
           npx --yes wrangler@latest whoami || true
           echo "=== r2 bucket list ==="
-          npx --yes wrangler@latest r2 bucket list --remote || true
+          npx --yes wrangler@latest r2 bucket list || true
           VERSION=$(grep -oP 'versionName\s+"\K[^"]+' build.gradle | head -n1)
           npx --yes wrangler@latest r2 object put "yournote-apk/yournote-${VERSION}.apk" --file build/outputs/apk/release/yournote-release.apk --remote
