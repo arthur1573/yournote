@@ -152,5 +152,9 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
         run: |
           set -euo pipefail
+          echo "=== wrangler whoami ==="
+          npx --yes wrangler@latest whoami || true
+          echo "=== r2 bucket list ==="
+          npx --yes wrangler@latest r2 bucket list --remote || true
           VERSION=$(grep -oP 'versionName\s+"\K[^"]+' build.gradle | head -n1)
           npx --yes wrangler@latest r2 object put "yournote-apk/yournote-${VERSION}.apk" --file build/outputs/apk/release/yournote-release.apk --remote
