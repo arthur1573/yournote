@@ -29,6 +29,16 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
+      - name: Cache Gradle dependencies (survives source changes)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: gradle-deps-${{ runner.os }}-${{ hashFiles('**/*.gradle', '**/gradle.properties', '**/libs.versions.toml') }}
+          restore-keys: |
+            gradle-deps-${{ runner.os }}-
+
       - name: Restore Gradle build cache (source-keyed)
         uses: actions/cache@v4
         with:
@@ -43,6 +53,8 @@ jobs:
           gradle-home-cache-cleanup: true
           gradle-home-cache-excludes: |
             build-cache-1
+            modules-2
+            wrapper
 
       # PRs only validate the build; releases are built and published on pushes.
       - name: Build debug APK (PR validation)
