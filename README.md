@@ -36,7 +36,7 @@
 
 最新 Release APK 通过 **Cloudflare Pages** 加速分发（国内可直连下载）：
 
-- 当前版本 **0.0.9**：<https://yournote-4v0.pages.dev/yournote-0.1.apk>
+<https://yournote-4v0.pages.dev/yournote-0.1.apk>
 
 > 版本更新后链接格式不变，只需替换版本号：`https://yournote-4v0.pages.dev/yournote-<版本号>.apk`
 
