@@ -73,6 +73,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.BufferedReader
@@ -846,6 +847,15 @@ fun NoteEntryScreen(
     var showEditorMenu by remember { mutableStateOf(false) }
     val firstContentFocusRequester = remember { FocusRequester() }
     val scrollState = rememberScrollState()
+    // 键盘弹出后把当前焦点文本块重新滚入可见区域（否则 imePadding 缩小视口后光标留在键盘下方）
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    val imeVisible = WindowInsets.isImeVisible
+    LaunchedEffect(imeVisible) {
+        if (imeVisible) {
+            delay(350)
+            bringIntoViewRequester.bringIntoView()
+        }
+    }
     val context = LocalContext.current
     val strings = resolveStrings(themeState.language)
     val primary = themeColorOf(themeState.themeColor).primary
@@ -1122,6 +1132,13 @@ fun NoteEntryScreen(
                                     .then(
                                         if (index == 0) {
                                             Modifier.focusRequester(firstContentFocusRequester)
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                                    .then(
+                                        if (focusIndex == index) {
+                                            Modifier.bringIntoViewRequester(bringIntoViewRequester)
                                         } else {
                                             Modifier
                                         }
