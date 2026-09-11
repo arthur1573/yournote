@@ -2,6 +2,8 @@
 package com.yournote.app
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.text.TextLayoutResult
 
 import android.Manifest
@@ -71,7 +73,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.BufferedReader
@@ -1018,6 +1019,7 @@ fun NoteEntryScreen(
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White)
                 }
                 Spacer(modifier = Modifier.weight(1f))
+                Box {
                 IconButton(onClick = { showEditorMenu = true }) {
                     Icon(
                         Icons.Default.MoreVert,
@@ -1047,11 +1049,13 @@ fun NoteEntryScreen(
                         leadingIcon = { Icon(Icons.Default.PictureAsPdf, contentDescription = null) }
                     )
                 }
+                }
             }
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .weight(1f)
+                    .imePadding()
                     .verticalScroll(scrollState)
             ) {
                 Column(
