@@ -92,7 +92,12 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                             val existing = dao.getActiveNoteByUuid(uuid)
                             if (existing != null) {
                                 // Update the same note instead of creating a duplicate.
-                                dao.updateNote(existing.copy(title = title, content = content, timestamp = timestamp))
+                                dao.updateNote(existing.copy(
+                                    title = title,
+                                    content = content,
+                                    timestamp = timestamp,
+                                    updatedAt = timestamp
+                                ))
                             } else {
                                 // The note was deleted while editing: start a fresh one.
                                 val note = Note(title = title, content = content, timestamp = timestamp)
@@ -111,7 +116,13 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val existing = notes.value.find { it.id == id }
             if (existing != null) {
-                dao.updateNote(existing.copy(title = title, content = content, timestamp = System.currentTimeMillis()))
+                val now = System.currentTimeMillis()
+                dao.updateNote(existing.copy(
+                    title = title,
+                    content = content,
+                    timestamp = now,
+                    updatedAt = now
+                ))
             }
         }
     }

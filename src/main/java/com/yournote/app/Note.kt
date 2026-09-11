@@ -12,6 +12,10 @@ data class Note(
     val title: String,
     val content: String,
     val timestamp: Long = System.currentTimeMillis(),
+    // Creation time; kept unchanged when the note is edited.
+    val createdAt: Long = timestamp,
+    // Last modification time; refreshed on every save.
+    val updatedAt: Long = timestamp,
     // Null = active note; non-null = in trash, value is the deletion time.
     val deletedAt: Long? = null
 )

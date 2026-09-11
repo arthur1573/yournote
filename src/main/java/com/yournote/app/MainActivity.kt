@@ -3,6 +3,10 @@ package com.yournote.app
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import kotlinx.coroutines.delay
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -35,6 +39,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -151,6 +156,11 @@ class SettingsManager(context: Context) {
         get() = prefs.getString("theme_color", "green") ?: "green"
         set(value) = prefs.edit().putString("theme_color", value).apply()
 
+    // Note list ordering: "created" (default) or "updated".
+    var sortOrder: String
+        get() = prefs.getString("sort_order", "created") ?: "created"
+        set(value) = prefs.edit().putString("sort_order", value).apply()
+
 }
 
 // ─── App Theme State ─────────────────────────────────────────
@@ -159,6 +169,7 @@ class AppThemeState(settings: SettingsManager) {
     var fontSize by mutableStateOf(settings.fontSize)
     var language by mutableStateOf(settings.language)
     var themeColor by mutableStateOf(settings.themeColor)
+    var sortOrder by mutableStateOf(settings.sortOrder)
 }
 
 // ─── Main Activity ────────────────────────────────────────────
@@ -214,7 +225,8 @@ class MainActivity : ComponentActivity() {
                             onContentChange = { title, content ->
                                 viewModel.autoSaveNote(title, content)
                             },
-                            themeState = themeState
+                            themeState = themeState,
+                            autoFocusKeyboard = true
                         )
                     }
                     composable(
@@ -339,6 +351,15 @@ fun NotesScreen(
         notes.filter {
             it.title.contains(searchQuery, ignoreCase = true) ||
             it.content.contains(searchQuery, ignoreCase = true)
+        }
+    }
+
+    // Sort by the user's preference: creation time (default) or modification time.
+    val sortedNotes = remember(filteredNotes, themeState.sortOrder) {
+        if (themeState.sortOrder == "updated") {
+            filteredNotes.sortedByDescending { it.updatedAt }
+        } else {
+            filteredNotes.sortedByDescending { it.createdAt }
         }
     }
 
@@ -518,7 +539,7 @@ fun NotesScreen(
         },
         containerColor = if (themeState.darkMode) DarkBg else LightBg
     ) { padding ->
-        if (filteredNotes.isEmpty()) {
+        if (sortedNotes.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -549,7 +570,7 @@ fun NotesScreen(
                 contentPadding = PaddingValues(12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(filteredNotes) { note ->
+                items(sortedNotes) { note ->
                     if (searchQuery.isNotBlank()) {
                         SearchResultCard(
                             note = note,
@@ -763,6 +784,9 @@ private sealed interface Block {
     data class Image(val fileName: String) : Block
 }
 
+// Editor snapshot for undo/redo (title + content blocks).
+private data class EditorSnapshot(val title: String, val blocks: List<Block>)
+
 private fun parseBlocks(content: String): List<Block> {
     val regex = ImageStore.MARK_REGEX
     val out = mutableListOf<Block>()
@@ -834,7 +858,8 @@ fun NoteEntryScreen(
     initialTimestamp: Long = System.currentTimeMillis(),
     onNavigateUp: () -> Unit,
     onContentChange: (String, String) -> Unit,
-    themeState: AppThemeState
+    themeState: AppThemeState,
+    autoFocusKeyboard: Boolean = false
 ) {
     var title by remember { mutableStateOf(initialTitle) }
     var blocks by remember { mutableStateOf(parseBlocks(initialContent)) }
@@ -842,12 +867,47 @@ fun NoteEntryScreen(
     var viewerImage by remember { mutableStateOf<String?>(null) }
     var showImageGallery by remember { mutableStateOf(false) }
     var showEditorMenu by remember { mutableStateOf(false) }
+    // Undo/redo stacks for the editor (title + content blocks).
+    var undoStack by remember { mutableStateOf<List<EditorSnapshot>>(emptyList()) }
+    var redoStack by remember { mutableStateOf<List<EditorSnapshot>>(emptyList()) }
     val firstContentFocusRequester = remember { FocusRequester() }
+    val titleFocusRequester = remember { FocusRequester() }
+    // One focus requester per content block; recreated only when the block count
+    // changes (insert/remove image), so typing keeps focus stable.
+    val blockFocusRequesters = remember(blocks.size) { List(blocks.size) { FocusRequester() } }
+    // When set to a block index, that block gains focus after the next layout pass.
+    var pendingFocus by remember { mutableIntStateOf(-1) }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    // Content Y position of each inserted image, used to scroll it to the center.
+    var imageYPositions by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    // Editor viewport height, used to center the inserted image.
+    var viewportHeight by remember { mutableIntStateOf(0) }
+    // Top Y of the scroll container (below the fixed title), in root coordinates.
+    var scrollContainerTop by remember { mutableIntStateOf(0) }
     val scrollState = rememberScrollState()
     val context = LocalContext.current
     val strings = resolveStrings(themeState.language)
     val primary = themeColorOf(themeState.themeColor).primary
     val scope = rememberCoroutineScope()
+
+    // Auto-open the keyboard only when creating a brand-new note.
+    LaunchedEffect(autoFocusKeyboard) {
+        if (autoFocusKeyboard) {
+            titleFocusRequester.requestFocus()
+            keyboardController?.show()
+        }
+    }
+
+    // After inserting/removing an image, move the caret to the block right below
+    // the image instead of letting focus jump back to the top of the note.
+    LaunchedEffect(pendingFocus) {
+        val target = pendingFocus
+        if (target >= 0 && target < blockFocusRequesters.size) {
+            pendingFocus = -1
+            blockFocusRequesters[target].requestFocus()
+        }
+    }
 
     fun buildContent(): String = blocks.joinToString("") { b ->
         when (b) {
@@ -856,7 +916,31 @@ fun NoteEntryScreen(
         }
     }
 
+    fun pushHistory() {
+        undoStack = (undoStack + EditorSnapshot(title, blocks)).takeLast(50)
+        redoStack = emptyList()
+    }
+
+    fun undo() {
+        if (undoStack.isEmpty()) return
+        redoStack = redoStack + EditorSnapshot(title, blocks)
+        val prev = undoStack.last()
+        undoStack = undoStack.dropLast(1)
+        title = prev.title
+        blocks = prev.blocks
+    }
+
+    fun redo() {
+        if (redoStack.isEmpty()) return
+        undoStack = undoStack + EditorSnapshot(title, blocks)
+        val next = redoStack.last()
+        redoStack = redoStack.dropLast(1)
+        title = next.title
+        blocks = next.blocks
+    }
+
     fun insertImageBlock(fileName: String) {
+        pushHistory()
         val newBlocks = blocks.toMutableList()
         if (newBlocks.isEmpty()) newBlocks.add(Block.Text(TextFieldValue("")))
         val idx = if (newBlocks.getOrNull(focusIndex) is Block.Text) focusIndex else 0
@@ -869,14 +953,32 @@ fun NoteEntryScreen(
         newBlocks.add(idx + 2, Block.Text(TextFieldValue(after)))
         blocks = newBlocks
         focusIndex = idx + 2
+        pendingFocus = -1
+        // After insertion: hide the caret and keyboard, then scroll the image
+        // to the vertical center of the editor viewport.
+        scope.launch {
+            delay(150)
+            focusManager.clearFocus()
+            keyboardController?.hide()
+            val y = imageYPositions[fileName]
+            if (y != null) {
+                val contentY = y - scrollContainerTop
+                scrollState.animateScrollTo(
+                    (contentY - viewportHeight / 2).coerceAtLeast(0)
+                )
+            }
+        }
     }
 
     fun updateTextBlock(index: Int, value: TextFieldValue) {
+        val old = (blocks.getOrNull(index) as? Block.Text)?.value
+        if (value != old) pushHistory()
         blocks = blocks.toMutableList().apply { this[index] = Block.Text(value) }
         focusIndex = index
     }
 
     fun removeImageBlock(index: Int, fileName: String) {
+        pushHistory()
         val newBlocks = blocks.toMutableList()
         newBlocks.removeAt(index)
         if (index > 0 && index < newBlocks.size &&
@@ -889,7 +991,9 @@ fun NoteEntryScreen(
         }
         if (newBlocks.isEmpty()) newBlocks.add(Block.Text(TextFieldValue("")))
         blocks = newBlocks
-        focusIndex = (index - 1).coerceAtLeast(0)
+        val target = (index - 1).coerceAtLeast(0)
+        focusIndex = target
+        pendingFocus = target
         ImageStore.imageFile(context, fileName).delete()
     }
 
@@ -1008,6 +1112,20 @@ fun NoteEntryScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { undo() }, enabled = undoStack.isNotEmpty()) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.Undo,
+                            contentDescription = strings.undo,
+                            tint = if (undoStack.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.4f)
+                        )
+                    }
+                    IconButton(onClick = { redo() }, enabled = redoStack.isNotEmpty()) {
+                        Icon(
+                            Icons.Default.Redo,
+                            contentDescription = strings.redo,
+                            tint = if (redoStack.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.4f)
+                        )
+                    }
                     Box {
                         IconButton(onClick = { showEditorMenu = true }) {
                             Icon(
@@ -1061,7 +1179,10 @@ fun NoteEntryScreen(
             ) {
                 TextField(
                     value = title,
-                    onValueChange = { title = it },
+                    onValueChange = {
+                        if (it != title) pushHistory()
+                        title = it
+                    },
                     placeholder = {
                         Text(
                             strings.titlePlaceholder,
@@ -1074,6 +1195,7 @@ fun NoteEntryScreen(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .focusRequester(titleFocusRequester)
                         .onFocusChanged { if (it.isFocused) focusIndex = -1 },
                     textStyle = MaterialTheme.typography.headlineSmall.copy(
                         fontWeight = FontWeight.Bold,
@@ -1100,6 +1222,10 @@ fun NoteEntryScreen(
                     .fillMaxSize()
                     .weight(1f)
                     .verticalScroll(scrollState)
+                    .onSizeChanged { viewportHeight = it.height }
+                    .onGloballyPositioned { coords ->
+                        scrollContainerTop = coords.localToRoot(Offset.Zero).y.toInt()
+                    }
             ) {
                 Column(
                     modifier = Modifier
@@ -1129,7 +1255,7 @@ fun NoteEntryScreen(
                                         if (index == 0) {
                                             Modifier.focusRequester(firstContentFocusRequester)
                                         } else {
-                                            Modifier
+                                            Modifier.focusRequester(blockFocusRequesters[index])
                                         }
                                     )
                                     .onFocusChanged { if (it.isFocused) focusIndex = index },
@@ -1146,13 +1272,20 @@ fun NoteEntryScreen(
                                     cursorColor = primary
                                 )
                             )
-                            is Block.Image -> InlineImageBlock(
-                                fileName = block.fileName,
-                                context = context,
-                                contentDescription = strings.image,
-                                onOpen = { viewerImage = block.fileName },
-                                onDelete = { removeImageBlock(index, block.fileName) }
-                            )
+                            is Block.Image -> Box(
+                                modifier = Modifier.onGloballyPositioned { coords ->
+                                    imageYPositions = imageYPositions +
+                                        (block.fileName to coords.localToRoot(Offset.Zero).y.toInt())
+                                }
+                            ) {
+                                InlineImageBlock(
+                                    fileName = block.fileName,
+                                    context = context,
+                                    contentDescription = strings.image,
+                                    onOpen = { viewerImage = block.fileName },
+                                    onDelete = { removeImageBlock(index, block.fileName) }
+                                )
+                            }
                         }
                     }
                 }
@@ -1305,19 +1438,21 @@ fun SettingsScreen(
                             strings.fontXl to 1.5f
                         )
                         val currentLabel = fontOptions.firstOrNull { it.second == themeState.fontSize }?.first ?: strings.fontMedium
-                        TextButton(onClick = { expanded = true }) {
-                            Text(currentLabel, color = primary)
-                        }
-                        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                            fontOptions.forEach { (label, value) ->
-                                DropdownMenuItem(
-                                    text = { Text(label) },
-                                    onClick = {
-                                        themeState.fontSize = value
-                                        settingsManager.fontSize = value
-                                        expanded = false
-                                    }
-                                )
+                        Box {
+                            TextButton(onClick = { expanded = true }) {
+                                Text(currentLabel, color = primary)
+                            }
+                            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                fontOptions.forEach { (label, value) ->
+                                    DropdownMenuItem(
+                                        text = { Text(label) },
+                                        onClick = {
+                                            themeState.fontSize = value
+                                            settingsManager.fontSize = value
+                                            expanded = false
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -1394,16 +1529,57 @@ fun SettingsScreen(
                             "en" -> "English"
                             else -> strings.languageSystem
                         }
-                        TextButton(onClick = { expanded = true }) {
-                            Text(currentLabel, color = primary)
+                        Box {
+                            TextButton(onClick = { expanded = true }) {
+                                Text(currentLabel, color = primary)
+                            }
+                            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                langOptions.forEach { (label, value) ->
+                                    DropdownMenuItem(
+                                        text = { Text(label) },
+                                        onClick = {
+                                            themeState.language = value
+                                            settingsManager.language = value
+                                            expanded = false
+                                        }
+                                    )
+                                }
+                            }
                         }
-                        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                            langOptions.forEach { (label, value) ->
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    // Note sorting
+                    SettingsRow(
+                        icon = Icons.Default.Sort,
+                        title = strings.noteSorting,
+                        subtitle = strings.noteSortingDesc,
+                        textColor = textColor,
+                        subtextColor = subtextColor
+                    ) {
+                        var expanded by remember { mutableStateOf(false) }
+                        val currentLabel = if (themeState.sortOrder == "updated") {
+                            strings.sortByModified
+                        } else {
+                            strings.sortByCreated
+                        }
+                        Box {
+                            TextButton(onClick = { expanded = true }) {
+                                Text(currentLabel, color = primary)
+                            }
+                            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                                 DropdownMenuItem(
-                                    text = { Text(label) },
+                                    text = { Text(strings.sortByCreated) },
                                     onClick = {
-                                        themeState.language = value
-                                        settingsManager.language = value
+                                        themeState.sortOrder = "created"
+                                        settingsManager.sortOrder = "created"
+                                        expanded = false
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(strings.sortByModified) },
+                                    onClick = {
+                                        themeState.sortOrder = "updated"
+                                        settingsManager.sortOrder = "updated"
                                         expanded = false
                                     }
                                 )
