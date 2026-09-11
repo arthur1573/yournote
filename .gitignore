@@ -85,3 +85,6 @@ test_images/
 
 # root-level temp screenshots
 /*.png
+
+# wrangler local cache
+.wrangler/

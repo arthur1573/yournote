@@ -1,4 +1,4 @@
-package com.yournote.yournote
+package com.yournote.app
 
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow

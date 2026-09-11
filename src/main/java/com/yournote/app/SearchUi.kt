@@ -1,4 +1,4 @@
-package com.yournote.yournote
+package com.yournote.app
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column

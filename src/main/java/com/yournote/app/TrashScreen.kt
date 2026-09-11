@@ -1,4 +1,4 @@
-package com.yournote.yournote
+package com.yournote.app
 
 import android.widget.Toast
 import androidx.compose.foundation.clickable

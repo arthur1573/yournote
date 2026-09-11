@@ -1,4 +1,4 @@
-package com.yournote.yournote
+package com.yournote.app
 
 import android.util.Base64
 import javax.crypto.Cipher

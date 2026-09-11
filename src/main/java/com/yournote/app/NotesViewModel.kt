@@ -1,4 +1,4 @@
-package com.yournote.yournote
+package com.yournote.app
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel

@@ -1,4 +1,4 @@
-package com.yournote.yournote
+package com.yournote.app
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory

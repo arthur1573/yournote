@@ -1,4 +1,4 @@
-package com.yournote.yournote
+package com.yournote.app
 
 import java.util.Locale
 
