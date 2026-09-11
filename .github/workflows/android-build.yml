@@ -147,17 +147,10 @@ jobs:
 
       - name: Upload APK to Cloudflare R2 (backup link)
         if: github.event_name == 'push'
+        continue-on-error: true
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
         run: |
           set -euo pipefail
           VERSION=$(grep -oP 'versionName\s+"\K[^"]+' build.gradle | head -n1)
-          npx --yes wrangler@latest r2 bucket create yournote-apk --remote >/dev/null 2>&1 || true
-          for i in 1 2 3 4 5; do
-            echo "R2 upload attempt $i"
-            if npx --yes wrangler@latest r2 object put "yournote-apk/yournote-${VERSION}.apk" --file build/outputs/apk/release/yournote-release.apk --remote; then
-              echo "R2 upload OK"
-              break
-            fi
-            sleep 10
-          done
+          npx --yes wrangler@latest r2 object put "yournote-apk/yournote-${VERSION}.apk" --file build/outputs/apk/release/yournote-release.apk --remote
