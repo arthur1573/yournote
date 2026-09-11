@@ -38,7 +38,6 @@
 
 <https://yournote-4v0.pages.dev/yournote-0.1.apk>
 
-> 版本更新后链接格式不变，只需替换版本号：`https://yournote-4v0.pages.dev/yournote-<版本号>.apk`
 
 也可在 [GitHub Releases](https://github.com/arthur1573/yournote/releases) 下载。
 
