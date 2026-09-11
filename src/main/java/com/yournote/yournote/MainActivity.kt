@@ -2,6 +2,9 @@
 package com.yournote.yournote
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.text.TextLayoutResult
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -703,7 +706,7 @@ private sealed interface Block {
 }
 
 private fun parseBlocks(content: String): List<Block> {
-    val regex = Regex(ImageStore.MARK_PATTERN)
+    val regex = ImageStore.MARK_REGEX
     val out = mutableListOf<Block>()
     var last = 0
     for (m in regex.findAll(content)) {
@@ -992,8 +995,8 @@ fun NoteEntryScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .weight(1f)
-                    .verticalScroll(scrollState)
                     .imePadding()
+                    .verticalScroll(scrollState)
             ) {
                 Column(
                     modifier = Modifier

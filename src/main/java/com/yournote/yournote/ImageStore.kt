@@ -18,6 +18,7 @@ import java.io.File
 object ImageStore {
 
     const val MARK_PATTERN = "\\[img:([^\\]]+)\\]"
+    val MARK_REGEX = Regex(MARK_PATTERN)
 
     fun imagesDir(context: Context): File =
         File(context.filesDir, "images").apply { mkdirs() }
@@ -70,18 +71,18 @@ object ImageStore {
 
     /** All file names referenced by [content]'s image marks, in order. */
     fun extractImageNames(content: String): List<String> =
-        Regex(MARK_PATTERN)
+        MARK_REGEX
             .findAll(content)
             .map { it.value.substring(5, it.value.length - 1) }
             .toList()
 
     /** Removes image marks entirely (used for list previews / PDF text). */
     fun cleanContent(content: String): String =
-        content.replace(Regex(MARK_PATTERN), "")
+        content.replace(MARK_REGEX, "")
 
     /** Replaces image marks with equal-length spaces so match indexes stay aligned. */
     fun maskImageMarks(content: String): String =
-        content.replace(Regex(MARK_PATTERN)) { " ".repeat(it.value.length) }
+        content.replace(MARK_REGEX) { " ".repeat(it.value.length) }
 
     /** Small thumbnail bitmap (sampled), or null if the file is missing/broken. */
     fun loadThumbnail(file: File): Bitmap? =
