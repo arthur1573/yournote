@@ -19,6 +19,14 @@ def gitVersionCode() {
     return p.exitValue() == 0 ? p.text.trim().toInteger() : 1
 }
 
+// versionName follows the current git branch (e.g. 0.2, 0.3, ...), so every
+// release branch carries its own version without manual edits.
+def gitBranch() {
+    def p = ('git rev-parse --abbrev-ref HEAD').execute()
+    p.waitFor()
+    return p.exitValue() == 0 ? p.text.trim() : "0.1"
+}
+
 android {
     namespace 'com.yournote.app'
     compileSdk 37
@@ -28,7 +36,7 @@ android {
         minSdk 24
         targetSdk 37
         versionCode gitVersionCode()
-        versionName "0.1"
+        versionName gitBranch()
     }
 
     signingConfigs {

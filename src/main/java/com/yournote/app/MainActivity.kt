@@ -999,6 +999,53 @@ fun NoteEntryScreen(
     }
 
     Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {},
+                navigationIcon = {
+                    IconButton(onClick = onNavigateUp) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White)
+                    }
+                },
+                actions = {
+                    Box {
+                        IconButton(onClick = { showEditorMenu = true }) {
+                            Icon(
+                                Icons.Default.MoreVert,
+                                contentDescription = strings.moreOptions,
+                                tint = Color.White
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showEditorMenu,
+                            onDismissRequest = { showEditorMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(strings.addImage) },
+                                onClick = {
+                                    showEditorMenu = false
+                                    requestImageAccess()
+                                },
+                                leadingIcon = { Icon(Icons.Default.AddPhotoAlternate, contentDescription = null) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(strings.saveAsPdf) },
+                                onClick = {
+                                    showEditorMenu = false
+                                    val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
+                                    pdfLauncher.launch("yournote_$safeTitle.pdf")
+                                },
+                                leadingIcon = { Icon(Icons.Default.PictureAsPdf, contentDescription = null) }
+                            )
+                        }
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = if (themeState.darkMode) DarkSurface else primary,
+                    titleContentColor = Color.White
+                )
+            )
+        },
         containerColor = bgColor
     ) { padding ->
         Column(
@@ -1006,48 +1053,47 @@ fun NoteEntryScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            Row(
+            // Fixed title area: stays visible while content scrolls
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(64.dp)
-                    .background(if (themeState.darkMode) DarkSurface else primary),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 20.dp, vertical = 10.dp)
             ) {
-                IconButton(onClick = onNavigateUp) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White)
-                }
-                Spacer(modifier = Modifier.weight(1f))
-                Box {
-                IconButton(onClick = { showEditorMenu = true }) {
-                    Icon(
-                        Icons.Default.MoreVert,
-                        contentDescription = strings.moreOptions,
-                        tint = Color.White
+                TextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    placeholder = {
+                        Text(
+                            strings.titlePlaceholder,
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                color = subtextColor,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = (24 * fontScale).sp
+                            )
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { if (it.isFocused) focusIndex = -1 },
+                    textStyle = MaterialTheme.typography.headlineSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        color = textColor,
+                        fontSize = (24 * fontScale).sp
+                    ),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                        cursorColor = primary
+                    ),
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    keyboardActions = KeyboardActions(
+                        onNext = { firstContentFocusRequester.requestFocus() }
                     )
-                }
-                DropdownMenu(
-                    expanded = showEditorMenu,
-                    onDismissRequest = { showEditorMenu = false }
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(strings.addImage) },
-                        onClick = {
-                            showEditorMenu = false
-                            requestImageAccess()
-                        },
-                        leadingIcon = { Icon(Icons.Default.AddPhotoAlternate, contentDescription = null) }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(strings.saveAsPdf) },
-                        onClick = {
-                            showEditorMenu = false
-                            val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
-                            pdfLauncher.launch("yournote_$safeTitle.pdf")
-                        },
-                        leadingIcon = { Icon(Icons.Default.PictureAsPdf, contentDescription = null) }
-                    )
-                }
-                }
+                )
+                HorizontalDivider(color = subtextColor.copy(alpha = 0.3f))
             }
             Column(
                 modifier = Modifier
@@ -1060,43 +1106,6 @@ fun NoteEntryScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp, vertical = 10.dp)
                 ) {
-            TextField(
-                value = title,
-                onValueChange = { title = it },
-                placeholder = {
-                    Text(
-                        strings.titlePlaceholder,
-                        style = MaterialTheme.typography.headlineSmall.copy(
-                            color = subtextColor,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = (24 * fontScale).sp
-                        )
-                    )
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .onFocusChanged { if (it.isFocused) focusIndex = -1 },
-                textStyle = MaterialTheme.typography.headlineSmall.copy(
-                    fontWeight = FontWeight.Bold,
-                    color = textColor,
-                    fontSize = (24 * fontScale).sp
-                ),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    cursorColor = primary
-                ),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                keyboardActions = KeyboardActions(
-                    onNext = { firstContentFocusRequester.requestFocus() }
-                )
-            )
-
-            HorizontalDivider(color = subtextColor.copy(alpha = 0.3f))
-
                 blocks.forEachIndexed { index, block ->
                     key(index) {
                         when (block) {

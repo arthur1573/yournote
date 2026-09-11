@@ -2,7 +2,7 @@ name: Android CI
 
 on:
   push:
-    branches: [ main, '0.0.5', '0.0.6', '0.0.7', '0.0.8', '0.0.9', '0.1' ]
+    branches: [ main, '0.0.5', '0.0.6', '0.0.7', '0.0.8', '0.0.9', '0.1', '0.2' ]
     paths-ignore:
       - 'README.md'
   pull_request:
@@ -97,7 +97,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          VERSION=$(grep -oP 'versionName\s+"\K[^"]+' build.gradle | head -n1)
+          VERSION=$(git rev-parse --abbrev-ref HEAD)
           TAG="v$VERSION"
           RELEASE_APK="build/outputs/apk/release/yournote-${VERSION}.apk"
           cp build/outputs/apk/release/yournote-release.apk "$RELEASE_APK"
@@ -118,7 +118,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
         run: |
           set -euo pipefail
-          VERSION=$(grep -oP 'versionName\s+"\K[^"]+' build.gradle | head -n1)
+          VERSION=$(git rev-parse --abbrev-ref HEAD)
           mkdir -p cf-deploy
           cp build/outputs/apk/release/yournote-release.apk "cf-deploy/yournote-${VERSION}.apk"
           npx --yes wrangler@latest pages deploy cf-deploy --project-name yournote --branch main
@@ -127,7 +127,7 @@ jobs:
         if: github.event_name == 'push'
         run: |
           set -euo pipefail
-          VERSION=$(grep -oP 'versionName\s+"\K[^"]+' build.gradle | head -n1)
+          VERSION=$(git rev-parse --abbrev-ref HEAD)
           export VERSION
           python3 - <<'PY'
           import os, re, pathlib
@@ -154,6 +154,6 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
         run: |
           set -euo pipefail
-          VERSION=$(grep -oP 'versionName\s+"\K[^"]+' build.gradle | head -n1)
+          VERSION=$(git rev-parse --abbrev-ref HEAD)
           npx --yes wrangler@latest r2 bucket create yournote-apk >/dev/null 2>&1 && echo "bucket created" || echo "bucket exists or create skipped"
           npx --yes wrangler@latest r2 object put "yournote-apk/yournote-${VERSION}.apk" --file build/outputs/apk/release/yournote-release.apk --remote
