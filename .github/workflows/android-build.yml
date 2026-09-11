@@ -25,7 +25,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
@@ -111,6 +111,14 @@ jobs:
             gh release create "$TAG" "$RELEASE_APK" --repo "$GITHUB_REPOSITORY" \
               --title "yournote v$VERSION" --generate-notes
           fi
+
+      - name: Cache wrangler (Cloudflare CLI, used by Pages + R2 steps)
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: wrangler-npm-${{ runner.os }}-v1
+          restore-keys: |
+            wrangler-npm-${{ runner.os }}-
 
       - name: Deploy APK to Cloudflare Pages
         if: github.event_name == 'push'
