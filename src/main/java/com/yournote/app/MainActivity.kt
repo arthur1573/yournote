@@ -48,6 +48,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
@@ -847,13 +850,17 @@ fun NoteEntryScreen(
     var showEditorMenu by remember { mutableStateOf(false) }
     val firstContentFocusRequester = remember { FocusRequester() }
     val scrollState = rememberScrollState()
-    // 键盘弹出后把当前焦点文本块重新滚入可见区域（否则 imePadding 缩小视口后光标留在键盘下方）
-    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    // 键盘弹出后，把当前焦点文本块精确滚到视口底部（键盘上方），避免光标被键盘遮住。
+    // 方案：记录每个文本块相对内容顶部的 y 与高度，目标滚动 = 块底部 - 视口高度。
+    var contentViewportHeight by remember { mutableIntStateOf(0) }
+    val blockBounds = remember { mutableStateMapOf<Int, Pair<Int, Int>>() }
     val imeVisible = WindowInsets.isImeVisible
     LaunchedEffect(imeVisible) {
         if (imeVisible) {
-            delay(350)
-            bringIntoViewRequester.bringIntoView()
+            delay(350) // 等键盘弹出动画结束
+            val (blockY, blockH) = blockBounds[focusIndex] ?: return@LaunchedEffect
+            val target = blockY + blockH - contentViewportHeight
+            if (target > 0) scrollState.scrollTo(target)
         }
     }
     val context = LocalContext.current
@@ -1066,6 +1073,7 @@ fun NoteEntryScreen(
                     .fillMaxSize()
                     .weight(1f)
                     .imePadding()
+                    .onSizeChanged { contentViewportHeight = it.height }
                     .verticalScroll(scrollState)
             ) {
                 Column(
@@ -1136,13 +1144,10 @@ fun NoteEntryScreen(
                                             Modifier
                                         }
                                     )
-                                    .then(
-                                        if (focusIndex == index) {
-                                            Modifier.bringIntoViewRequester(bringIntoViewRequester)
-                                        } else {
-                                            Modifier
-                                        }
-                                    )
+                                    .onGloballyPositioned { coords ->
+                                        blockBounds[index] =
+                                            coords.positionInParent().y.toInt() to coords.size.height
+                                    }
                                     .onFocusChanged { if (it.isFocused) focusIndex = index },
                                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                                     color = textColor,
