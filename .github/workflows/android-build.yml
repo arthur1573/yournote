@@ -114,8 +114,10 @@ jobs:
         run: |
           set -euo pipefail
           VERSION=$(grep -oP 'versionName\s+"\K[^"]+' build.gradle | head -n1)
+          export VERSION
           python3 - <<'PY'
-          import re, pathlib
+          import os, re, pathlib
+          VERSION = os.environ["VERSION"]
           p = pathlib.Path("README.md")
           s = p.read_text(encoding="utf-8")
           new = f"https://yournote-4v0.pages.dev/yournote-{VERSION}.apk"
