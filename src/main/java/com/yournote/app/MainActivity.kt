@@ -57,6 +57,8 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -342,19 +344,18 @@ fun NotesScreen(
         }
     }
 
+    var passwordDialogMode by remember { mutableStateOf("") }
+    var passwordInput by remember { mutableStateOf("") }
+    var pendingExportUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingImportJson by remember { mutableStateOf<String?>(null) }
+
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/octet-stream"),
         onResult = { uri ->
             uri?.let {
-                try {
-                    val json = viewModel.exportNotesToJson()
-                    context.contentResolver.openOutputStream(it)?.use { stream ->
-                        stream.write(json.toByteArray())
-                    }
-                    Toast.makeText(context, strings.backupSaved, Toast.LENGTH_SHORT).show()
-                } catch (e: Exception) {
-                    Toast.makeText(context, strings.exportFailed, Toast.LENGTH_SHORT).show()
-                }
+                pendingExportUri = it
+                passwordInput = ""
+                passwordDialogMode = "export"
             }
         }
     )
@@ -378,15 +379,10 @@ fun NotesScreen(
                     if (json.isNullOrBlank()) {
                         Toast.makeText(context, strings.importFailedEmpty, Toast.LENGTH_SHORT).show()
                     } else {
-                        // 3) Decrypt + validate inside the ViewModel; only then show success.
-                        scope.launch {
-                            val ok = viewModel.importNotesFromJson(json)
-                            if (ok) {
-                                Toast.makeText(context, strings.notesRestored, Toast.LENGTH_SHORT).show()
-                            } else {
-                                Toast.makeText(context, strings.importFailedInvalid, Toast.LENGTH_SHORT).show()
-                            }
-                        }
+                        // 3) Ask for the backup password, then decrypt + validate in the ViewModel.
+                        pendingImportJson = json
+                        passwordInput = ""
+                        passwordDialogMode = "import"
                     }
                 } catch (e: Exception) {
                     Toast.makeText(context, strings.importFailed, Toast.LENGTH_SHORT).show()
@@ -611,6 +607,70 @@ fun NotesScreen(
                         showDeleteDialog = false
                         noteToDelete = null
                     }) {
+                        Text(strings.cancel)
+                    }
+                }
+            )
+        }
+
+        if (passwordDialogMode.isNotEmpty()) {
+            val isExport = passwordDialogMode == "export"
+            AlertDialog(
+                onDismissRequest = { passwordDialogMode = "" },
+                title = {
+                    Text(if (isExport) strings.backupPasswordTitle else strings.restorePasswordTitle)
+                },
+                text = {
+                    OutlinedTextField(
+                        value = passwordInput,
+                        onValueChange = { passwordInput = it },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        placeholder = { Text(strings.backupPasswordHint) }
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val pw = passwordInput
+                        val mode = passwordDialogMode
+                        passwordDialogMode = ""
+                        passwordInput = ""
+                        if (pw.isBlank()) return@TextButton
+                        if (mode == "export") {
+                            val uri = pendingExportUri
+                            pendingExportUri = null
+                            if (uri != null) {
+                                try {
+                                    val json = viewModel.exportNotesToJson(pw)
+                                    context.contentResolver.openOutputStream(uri)?.use { stream ->
+                                        stream.write(json.toByteArray())
+                                    }
+                                    Toast.makeText(context, strings.backupSaved, Toast.LENGTH_SHORT).show()
+                                } catch (e: Exception) {
+                                    Toast.makeText(context, strings.exportFailed, Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        } else {
+                            val json = pendingImportJson
+                            pendingImportJson = null
+                            if (json != null) {
+                                scope.launch {
+                                    val ok = viewModel.importNotesFromJson(json, pw)
+                                    Toast.makeText(
+                                        context,
+                                        if (ok) strings.notesRestored else strings.importFailedInvalid,
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        }
+                    }) {
+                        Text(strings.confirm)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { passwordDialogMode = "" }) {
                         Text(strings.cancel)
                     }
                 }

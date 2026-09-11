@@ -172,7 +172,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- Import / Export Logic (Encrypted) ---
 
-    fun exportNotesToJson(): String {
+    fun exportNotesToJson(password: String): String {
         val notesList = notes.value
         val jsonArray = JSONArray()
         for (note in notesList) {
@@ -184,7 +184,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             jsonArray.put(obj)
         }
         val jsonString = jsonArray.toString()
-        return EncryptionUtils.encrypt(jsonString)
+        return EncryptionUtils.encrypt(jsonString, password)
     }
 
     /**
@@ -192,9 +192,11 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
      * Returns true only when the payload decrypts successfully AND parses as a valid
      * JSON array of notes. Corrupted or non-backup content returns false.
      */
-    suspend fun importNotesFromJson(encryptedJson: String): Boolean {
+    suspend fun importNotesFromJson(encryptedJson: String, password: String): Boolean {
+        val json = EncryptionUtils.decrypt(encryptedJson, password)
+            ?: runCatching { EncryptionUtils.decryptLegacy(encryptedJson) }.getOrNull()
+        if (json == null) return false
         return try {
-            val json = EncryptionUtils.decrypt(encryptedJson)
             val jsonArray = JSONArray(json)
             for (i in 0 until jsonArray.length()) {
                 val obj = jsonArray.getJSONObject(i)

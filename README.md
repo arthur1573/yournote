@@ -1,16 +1,18 @@
-# yournote
+# yournote · 你的笔记
 
-一个本地优先的 Android 笔记应用，用 Kotlin + Jetpack Compose + Room 构建。所有笔记数据只保存在设备本地，不依赖任何云端服务。
+一款本地优先的 Android 笔记应用，使用 Kotlin + Jetpack Compose + Room 构建。
+所有笔记数据只保存在设备本地，不依赖任何云服务。
 
 ## 功能
 
-- 笔记的创建、编辑、删除，自动保存
-- 全文搜索
-- 网格 / 列表视图切换
-- 深色模式
-- 字体大小调节（S / M / L / XL）
-- 字数统计
-- 加密锁（AES，密钥随 APK 分发，仅作基础防护，不适合存储高度敏感信息）
+- 笔记的创建、编辑、自动保存
+- 全文搜索，多匹配高亮（浅绿/深绿双色），可跳转任意匹配位置
+- 正文插入图片（居中、自适应屏幕、点击全屏查看）
+- 单个笔记另存为 PDF
+- 回收站：删除的笔记 30 天后自动彻底删除
+- 自定义主题色（绿/蓝/紫/橙/红/青/粉/靛）、深色模式、字号调节
+- 中英双语，默认跟随系统
+- 加密备份：导出/导入 `.yournote` 备份文件，用你设置的密码加密（PBKDF2 + AES-GCM）
 
 ## 技术栈
 
@@ -28,31 +30,20 @@
 ./gradlew assembleDebug
 ```
 
-调试 APK 输出在 `build/outputs/apk/debug/`。
-
-### 签名发布
-
-签名信息写在项目根目录的 `keystore.properties`（已被 gitignore，不会提交到仓库）：
-
-```properties
-storeFile=your-release.keystore
-storePassword=***
-keyAlias=your-alias
-keyPassword=***
-```
-
-然后构建签名包：
-
-```bash
-./gradlew assembleRelease
-```
-
-CI（GitHub Actions）只构建 debug APK，不持有任何签名密钥。
+发布版（签名）由 GitHub Actions 自动构建。
 
 ## 下载
 
-已发布版本见 [Releases](https://github.com/arthur1573/yournote/releases)。
+最新 Release APK 通过 Cloudflare Pages 加速分发：
 
-## 许可证
+```
+https://yournote-4v0.pages.dev/yournote-<版本号>.apk
+```
 
-[MIT](LICENSE)
+也可在 [GitHub Releases](https://github.com/arthur1573/yournote/releases) 下载。
+
+## 开源
+
+MIT License，见 [LICENSE](LICENSE)。
+
+> 说明：备份加密使用用户口令派生密钥，代码中不包含任何硬编码密钥；笔记正文在本地数据库中为明文存储（防君子不防小人的本地优先设计）。
