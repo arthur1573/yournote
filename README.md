@@ -34,11 +34,12 @@
 
 ## 下载
 
-最新 Release APK 通过 Cloudflare Pages 加速分发：
+最新 Release APK 通过 **Cloudflare Pages** 加速分发（国内可直连下载）：
 
-```
-https://yournote-4v0.pages.dev/yournote-<版本号>.apk
-```
+- 当前版本 **0.0.8**：<https://yournote-4v0.pages.dev/yournote-0.0.8.apk>
+- Cloudflare 下载站：<https://yournote-4v0.pages.dev/>
+
+> 版本更新后链接格式不变，只需替换版本号：`https://yournote-4v0.pages.dev/yournote-<版本号>.apk`
 
 也可在 [GitHub Releases](https://github.com/arthur1573/yournote/releases) 下载。
 
