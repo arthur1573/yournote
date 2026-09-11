@@ -1018,7 +1018,6 @@ fun NoteEntryScreen(
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White)
                 }
                 Spacer(modifier = Modifier.weight(1f))
-                Box {
                 IconButton(onClick = { showEditorMenu = true }) {
                     Icon(
                         Icons.Default.MoreVert,
@@ -1047,7 +1046,6 @@ fun NoteEntryScreen(
                         },
                         leadingIcon = { Icon(Icons.Default.PictureAsPdf, contentDescription = null) }
                     )
-                }
                 }
             }
             Column(
