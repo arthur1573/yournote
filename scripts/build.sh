@@ -13,7 +13,7 @@ set -euo pipefail
 
 BASE="$HOME/android-build"
 PROJECT="$BASE/yournote"
-export JAVA_HOME="$BASE/jdk-17.0.2"
+export JAVA_HOME="$BASE/jdk-21.0.2"
 export ANDROID_HOME="$BASE/android-sdk"
 export ANDROID_SDK_ROOT="$BASE/android-sdk"
 export PATH="$JAVA_HOME/bin:$PATH"

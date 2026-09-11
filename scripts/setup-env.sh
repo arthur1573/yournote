@@ -16,7 +16,7 @@ set -euo pipefail
 
 BASE="$HOME/android-build"
 SDK="$BASE/android-sdk"
-JDK_DIR="$BASE/jdk-17.0.2"
+JDK_DIR="$BASE/jdk-21.0.2"
 REPO_URL="https://github.com/arthur1573/yournote.git"
 GIT_NAME="arthur1573"
 GIT_EMAIL="dev@yournote.local"
@@ -30,9 +30,9 @@ mkdir -p "$BASE" "$SDK/cmdline-tools" "$SDK/platforms" "$SDK/build-tools" "$SDK/
 # ---------- [2/6] JDK 17 (华为云镜像, 直连国内快) ----------
 step 2 "JDK 17"
 if [ ! -x "$JDK_DIR/bin/java" ]; then
-  echo "   下载 jdk-17.0.2 (约 187MB)..."
+  echo "   下载 jdk-21.0.2 (约 187MB)..."
   curl -s --noproxy "*" -L --retry 3 --max-time 600 -o "$BASE/jdk17.tar.gz" \
-    "https://mirrors.huaweicloud.com/openjdk/17.0.2/openjdk-17.0.2_linux-x64_bin.tar.gz"
+    "https://mirrors.huaweicloud.com/openjdk/17.0.2/openjdk-21.0.2_linux-x64_bin.tar.gz"
   tar -xzf "$BASE/jdk17.tar.gz" -C "$BASE"
   rm -f "$BASE/jdk17.tar.gz"
 fi
