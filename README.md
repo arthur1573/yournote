@@ -38,6 +38,9 @@
 
 <https://yournote-4v0.pages.dev/yournote-0.1.apk>
 
+备用下载（Cloudflare R2，Pages 不可用时使用）：
+
+<https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-0.1.apk>
 
 也可在 [GitHub Releases](https://github.com/arthur1573/yournote/releases) 下载。
 

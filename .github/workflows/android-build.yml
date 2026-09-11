@@ -134,10 +134,12 @@ jobs:
           VERSION = os.environ["VERSION"]
           p = pathlib.Path("README.md")
           s = p.read_text(encoding="utf-8")
-          new = f"https://yournote-4v0.pages.dev/yournote-{VERSION}.apk"
-          s2 = re.sub(r"https://yournote-4v0\.pages\.dev/yournote-[\d.]+\.apk", new, s)
+          new_pages = f"https://yournote-4v0.pages.dev/yournote-{VERSION}.apk"
+          new_r2 = f"https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-{VERSION}.apk"
+          s2 = re.sub(r"https://yournote-4v0\.pages\.dev/yournote-[\d.]+\.apk", new_pages, s)
+          s2 = re.sub(r"https://pub-a307354ef46d491a977537361a335951\.r2\.dev/yournote-[\d.]+\.apk", new_r2, s2)
           p.write_text(s2, encoding="utf-8")
-          print("README link updated to", new)
+          print("README links updated to", new_pages, "and", new_r2)
           PY
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
@@ -152,11 +154,6 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
         run: |
           set -euo pipefail
-          echo "=== wrangler whoami ==="
-          npx --yes wrangler@latest whoami || true
-          echo "=== r2 bucket list ==="
-          npx --yes wrangler@latest r2 bucket list || true
           VERSION=$(grep -oP 'versionName\s+"\K[^"]+' build.gradle | head -n1)
-          echo "=== create bucket if missing ==="
           npx --yes wrangler@latest r2 bucket create yournote-apk >/dev/null 2>&1 && echo "bucket created" || echo "bucket exists or create skipped"
           npx --yes wrangler@latest r2 object put "yournote-apk/yournote-${VERSION}.apk" --file build/outputs/apk/release/yournote-release.apk --remote
