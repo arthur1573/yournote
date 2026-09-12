@@ -479,8 +479,8 @@ fun NotesScreen(
                 },
                 actions = {
                     if (!isSearching) {
-                        TextButton(onClick = { showMenu = !showMenu }) {
-                            Text(strings.more, color = Color.White)
+                        IconButton(onClick = { showMenu = !showMenu }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = strings.more, tint = Color.White)
                         }
                         DropdownMenu(
                             expanded = showMenu,
@@ -539,7 +539,7 @@ fun NotesScreen(
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
+            FloatingActionButton(
                 onClick = {
                     viewModel.setCurrentNoteId(0)
                     navController.navigate("add")
@@ -547,7 +547,7 @@ fun NotesScreen(
                 containerColor = if (themeState.darkMode) theme.accent else theme.primary,
                 contentColor = if (themeState.darkMode) Color.Black else Color.White
             ) {
-                Text(strings.newNote, fontWeight = FontWeight.Medium)
+                Icon(Icons.Default.Add, contentDescription = strings.newNote)
             }
         },
         containerColor = if (themeState.darkMode) DarkBg else LightBg
@@ -1015,32 +1015,34 @@ fun NoteEntryScreen(
             TopAppBar(
                 title = {},
                 navigationIcon = {
-                    TextButton(onClick = onNavigateUp) {
-                        Text(strings.back, color = Color.White)
+                    IconButton(onClick = onNavigateUp) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White)
                     }
                 },
                 actions = {
-                    TextButton(
+                    IconButton(
                         onClick = { undo() },
                         enabled = undoStack.isNotEmpty()
                     ) {
-                        Text(
-                            strings.undo,
-                            color = if (undoStack.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.4f)
+                        Icon(
+                            AppIcons.Undo,
+                            contentDescription = strings.undo,
+                            tint = if (undoStack.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.4f)
                         )
                     }
-                    TextButton(
+                    IconButton(
                         onClick = { redo() },
                         enabled = redoStack.isNotEmpty()
                     ) {
-                        Text(
-                            strings.redo,
-                            color = if (redoStack.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.4f)
+                        Icon(
+                            AppIcons.Redo,
+                            contentDescription = strings.redo,
+                            tint = if (redoStack.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.4f)
                         )
                     }
                     Box {
-                        TextButton(onClick = { showEditorMenu = true }) {
-                            Text(strings.more, color = Color.White)
+                        IconButton(onClick = { showEditorMenu = true }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = strings.more, tint = Color.White)
                         }
                         DropdownMenu(
                             expanded = showEditorMenu,
@@ -1239,8 +1241,8 @@ fun SettingsScreen(
             TopAppBar(
                 title = { Text(strings.settings, color = Color.White, fontWeight = FontWeight.Bold) },
                 navigationIcon = {
-                    TextButton(onClick = onNavigateUp) {
-                        Text(strings.back, color = Color.White)
+                    IconButton(onClick = onNavigateUp) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
