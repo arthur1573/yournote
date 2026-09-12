@@ -35,8 +35,8 @@ RUN mkdir -p "${ANDROID_HOME}/cmdline-tools" \
     && unzip -q /tmp/clt.zip -d "${ANDROID_HOME}/cmdline-tools" \
     && mv "${ANDROID_HOME}/cmdline-tools/cmdline-tools" "${ANDROID_HOME}/cmdline-tools/latest" \
     && rm /tmp/clt.zip \
-    && yes | sdkmanager --licenses >/dev/null 2>&1 \
-    && sdkmanager --install "platform-tools" "platforms;android-37" "build-tools;36.0.0" "build-tools;37.0.0" >/dev/null 2>&1
+    && yes | sdkmanager --licenses >/dev/null \
+    && sdkmanager --install "platform-tools" "platforms;android-37.0" "build-tools;36.0.0" "build-tools;37.0.0"
 
 # 全局 wrangler：Pages/R2 部署步骤直接调用
 RUN npm install -g wrangler@4.131.1
