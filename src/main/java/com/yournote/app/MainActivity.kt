@@ -24,6 +24,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -32,6 +35,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
@@ -880,6 +885,11 @@ fun NoteEntryScreen(
     // One focus requester per content block; recreated only when the block count
     // changes (insert/remove image), so typing keeps focus stable.
     val blockFocusRequesters = remember(blocks.size) { List(blocks.size) { FocusRequester() } }
+    // One bring-into-view requester per content block: when a block gains focus
+    // (or the caret moves into it), scroll the scroll container so the whole
+    // block sits above the soft keyboard.
+    val blockBringIntoViewRequesters =
+        remember(blocks.size) { List(blocks.size) { BringIntoViewRequester() } }
     // When set to a block index, that block gains focus after the next layout pass.
     var pendingFocus by remember { mutableIntStateOf(-1) }
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -894,6 +904,15 @@ fun NoteEntryScreen(
         if (autoFocusKeyboard) {
             titleFocusRequester.requestFocus()
             keyboardController?.show()
+        }
+    }
+
+    // When a content block gains focus, scroll it fully into view so it is never
+    // hidden under the soft keyboard (the top bar collapses at the same time via
+    // the imePadding + animated topBar below).
+    fun scrollBlockIntoView(index: Int) {
+        if (index in blockBringIntoViewRequesters.indices) {
+            scope.launch { blockBringIntoViewRequesters[index].bringIntoView() }
         }
     }
 
@@ -1007,58 +1026,68 @@ fun NoteEntryScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {},
-                navigationIcon = {
-                    IconButton(onClick = onNavigateUp) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White)
-                    }
-                },
-                actions = {
-                    IconButton(
-                        onClick = { undo() },
-                        enabled = undoStack.isNotEmpty()
-                    ) {
-                        Icon(
-                            AppIcons.Undo,
-                            contentDescription = strings.undo,
-                            tint = if (undoStack.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.4f)
-                        )
-                    }
-                    IconButton(
-                        onClick = { redo() },
-                        enabled = redoStack.isNotEmpty()
-                    ) {
-                        Icon(
-                            AppIcons.Redo,
-                            contentDescription = strings.redo,
-                            tint = if (redoStack.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.4f)
-                        )
-                    }
-                    Box {
-                        IconButton(onClick = { showEditorMenu = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = strings.more, tint = Color.White)
+            // Collapse the top bar while the soft keyboard is open so the note
+            // gets the full remaining height for editing (undo/redo still work
+            // via the in-editor callbacks; back gesture closes the note).
+            val imeVisible = WindowInsets.isImeVisible
+            AnimatedVisibility(
+                visible = !imeVisible,
+                enter = expandVertically(),
+                exit = shrinkVertically()
+            ) {
+                TopAppBar(
+                    title = {},
+                    navigationIcon = {
+                        IconButton(onClick = onNavigateUp) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White)
                         }
-                        DropdownMenu(
-                            expanded = showEditorMenu,
-                            onDismissRequest = { showEditorMenu = false }
+                    },
+                    actions = {
+                        IconButton(
+                            onClick = { undo() },
+                            enabled = undoStack.isNotEmpty()
                         ) {
-                            DropdownMenuItem(
-                                text = { Text(strings.saveAsPdf) },
-                                onClick = {
-                                    showEditorMenu = false
-                                    val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
-                                    pdfLauncher.launch("yournote_$safeTitle.pdf")
-                                }
+                            Icon(
+                                AppIcons.Undo,
+                                contentDescription = strings.undo,
+                                tint = if (undoStack.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.4f)
                             )
                         }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = if (themeState.darkMode) DarkSurface else primary,
-                    titleContentColor = Color.White
+                        IconButton(
+                            onClick = { redo() },
+                            enabled = redoStack.isNotEmpty()
+                        ) {
+                            Icon(
+                                AppIcons.Redo,
+                                contentDescription = strings.redo,
+                                tint = if (redoStack.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.4f)
+                            )
+                        }
+                        Box {
+                            IconButton(onClick = { showEditorMenu = true }) {
+                                Icon(Icons.Default.MoreVert, contentDescription = strings.more, tint = Color.White)
+                            }
+                            DropdownMenu(
+                                expanded = showEditorMenu,
+                                onDismissRequest = { showEditorMenu = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(strings.saveAsPdf) },
+                                    onClick = {
+                                        showEditorMenu = false
+                                        val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
+                                        pdfLauncher.launch("yournote_$safeTitle.pdf")
+                                    }
+                                )
+                            }
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = if (themeState.darkMode) DarkSurface else primary,
+                        titleContentColor = Color.White
+                    )
                 )
-            )
+            }
         },
         containerColor = bgColor
     ) { padding ->
@@ -1066,6 +1095,7 @@ fun NoteEntryScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .imePadding()
         ) {
             // Fixed title area: stays visible while content scrolls
             Column(
@@ -1103,7 +1133,7 @@ fun NoteEntryScreen(
                         unfocusedContainerColor = Color.Transparent,
                         focusedIndicatorColor = Color.Transparent,
                         unfocusedIndicatorColor = Color.Transparent,
-                        cursorColor = primary
+                        cursorColor = if (themeState.darkMode) Color.White else primary
                     ),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
@@ -1150,7 +1180,13 @@ fun NoteEntryScreen(
                                             Modifier.focusRequester(blockFocusRequesters[index])
                                         }
                                     )
-                                    .onFocusChanged { if (it.isFocused) focusIndex = index },
+                                    .bringIntoViewRequester(blockBringIntoViewRequesters[index])
+                                    .onFocusChanged {
+                                        if (it.isFocused) {
+                                            focusIndex = index
+                                            scrollBlockIntoView(index)
+                                        }
+                                    },
                                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                                     color = textColor,
                                     fontSize = (16 * fontScale).sp,
@@ -1161,7 +1197,7 @@ fun NoteEntryScreen(
                                     unfocusedContainerColor = Color.Transparent,
                                     focusedIndicatorColor = Color.Transparent,
                                     unfocusedIndicatorColor = Color.Transparent,
-                                    cursorColor = primary
+                                    cursorColor = if (themeState.darkMode) Color.White else primary
                                 )
                             )
                             is Block.Image -> Box {
