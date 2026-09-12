@@ -22,12 +22,19 @@ ENV ANDROID_HOME=/opt/android-sdk
 ENV JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
 ENV PATH="${JAVA_HOME}/bin:${ANDROID_HOME}/cmdline-tools/latest/bin:${ANDROID_HOME}/platform-tools:${PATH}"
 
-# 基础工具链：JDK 21 + git（versionCode/versionName 依赖 git 命令）+ node（actions/cache、wrangler 运行时）
+# 基础工具链：JDK 21 + git（versionCode/versionName 依赖 git 命令）+ curl/unzip（SDK 安装）
 RUN apt-get update && apt-get install -y --no-install-recommends \
         openjdk-21-jdk-headless \
         git ca-certificates curl wget unzip zip \
-        python3 nodejs npm \
+        python3 \
     && rm -rf /var/lib/apt/lists/*
+
+# Node.js 22 LTS（ubuntu:24.04 自带 node 18 太老，wrangler 4.131 要求 >=22；
+# 官方二进制覆盖 apt 的 node/npm，同时供 actions/cache 运行时使用）
+RUN wget -q https://nodejs.org/dist/v22.16.0/node-v22.16.0-linux-x64.tar.gz -O /tmp/node.tgz \
+    && tar -xzf /tmp/node.tgz -C /usr/local --strip-components=1 \
+    && rm /tmp/node.tgz \
+    && node --version && npm --version
 
 # Android SDK：cmdline-tools + 平台与构建工具（AGP 9.4 需要的组件）
 RUN mkdir -p "${ANDROID_HOME}/cmdline-tools" \
