@@ -21,6 +21,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.viewModels
@@ -195,6 +196,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         settingsManager = SettingsManager(this)
         themeState = AppThemeState(settingsManager)
 
@@ -1020,6 +1022,15 @@ fun NoteEntryScreen(
         onContentChange(title, buildContent())
     }
 
+    // Edge-to-edge: on Android 15+ the system ignores windowSoftInputMode, so
+    // the keyboard inset must be consumed manually. Wrapping the whole editor
+    // (top bar + title + content) in imePadding pushes everything above the
+    // soft keyboard on every device.
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .imePadding()
+    ) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -1231,6 +1242,7 @@ fun NoteEntryScreen(
             // Bottom status bar: auto-save indicator removed (save happens
             // silently in the background).
         }
+    }
     }
 }
 
