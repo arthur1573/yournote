@@ -75,14 +75,14 @@ fun TrashScreen(
             TopAppBar(
                 title = { Text(strings.trashTitle, color = textColor) },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateUp) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = textColor)
+                    TextButton(onClick = onNavigateUp) {
+                        Text(strings.back, color = textColor)
                     }
                 },
                 actions = {
                     if (trashNotes.isNotEmpty()) {
-                        IconButton(onClick = { showEmptyDialog = true }) {
-                            Icon(Icons.Default.Delete, contentDescription = strings.emptyTrash, tint = textColor)
+                        TextButton(onClick = { showEmptyDialog = true }) {
+                            Text(strings.emptyTrash, color = textColor)
                         }
                     }
                 },

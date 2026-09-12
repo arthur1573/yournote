@@ -26,6 +26,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -272,25 +273,25 @@ fun SearchResultScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = textColor)
+                    TextButton(onClick = onBack) {
+                        Text(strings.back, color = textColor)
                     }
                 },
                 actions = {
                     if (matchCount > 0) {
-                        IconButton(onClick = {
+                        TextButton(onClick = {
                             currentIndex = (currentIndex - 1 + matchCount) % matchCount
                         }) {
-                            Icon(Icons.Default.KeyboardArrowUp, contentDescription = strings.previousMatch, tint = textColor)
+                            Text(strings.prev, color = textColor)
                         }
-                        IconButton(onClick = {
+                        TextButton(onClick = {
                             currentIndex = (currentIndex + 1) % matchCount
                         }) {
-                            Icon(Icons.Default.KeyboardArrowDown, contentDescription = strings.nextMatch, tint = textColor)
+                            Text(strings.next, color = textColor)
                         }
                     }
-                    IconButton(onClick = onEdit) {
-                        Icon(Icons.Default.Edit, contentDescription = strings.editNote, tint = textColor)
+                    TextButton(onClick = onEdit) {
+                        Text(strings.edit, color = textColor)
                     }
                 },
                 colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(

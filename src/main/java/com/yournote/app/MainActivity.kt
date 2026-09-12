@@ -469,18 +469,18 @@ fun NotesScreen(
                 },
                 navigationIcon = {
                     if (isSearching) {
-                        IconButton(onClick = {
+                        TextButton(onClick = {
                             isSearching = false
                             searchQuery = ""
                         }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.closeSearch, tint = Color.White)
+                            Text(strings.close, color = Color.White)
                         }
                     }
                 },
                 actions = {
                     if (!isSearching) {
-                        IconButton(onClick = { showMenu = !showMenu }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = strings.searchNotes, tint = Color.White)
+                        TextButton(onClick = { showMenu = !showMenu }) {
+                            Text(strings.more, color = Color.White)
                         }
                         DropdownMenu(
                             expanded = showMenu,
@@ -539,7 +539,7 @@ fun NotesScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(
+            ExtendedFloatingActionButton(
                 onClick = {
                     viewModel.setCurrentNoteId(0)
                     navController.navigate("add")
@@ -547,7 +547,7 @@ fun NotesScreen(
                 containerColor = if (themeState.darkMode) theme.accent else theme.primary,
                 contentColor = if (themeState.darkMode) Color.Black else Color.White
             ) {
-                Icon(Icons.Default.Add, contentDescription = strings.newNote)
+                Text(strings.newNote, fontWeight = FontWeight.Medium)
             }
         },
         containerColor = if (themeState.darkMode) DarkBg else LightBg
@@ -777,15 +777,11 @@ fun NoteCard(
                     )
                 }
             }
-            IconButton(
+            TextButton(
                 onClick = onDelete,
                 modifier = Modifier.align(Alignment.CenterVertically)
             ) {
-                Icon(
-                    Icons.Default.Delete,
-                    contentDescription = strings.delete,
-                    tint = subtextColor
-                )
+                Text(strings.delete, color = subtextColor)
             }
         }
     }
@@ -823,6 +819,7 @@ private fun InlineImageBlock(
     fileName: String,
     context: Context,
     contentDescription: String,
+    strings: Strings,
     onOpen: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -847,15 +844,16 @@ private fun InlineImageBlock(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .size(24.dp)
-                    .background(Color.Black.copy(alpha = 0.6f), CircleShape)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color.Black.copy(alpha = 0.6f))
                     .clickable(onClick = onDelete)
+                    .padding(horizontal = 6.dp, vertical = 3.dp)
             ) {
-                Icon(
-                    Icons.Default.Close,
-                    contentDescription = null,
-                    modifier = Modifier.padding(4.dp),
-                    tint = Color.White
+                Text(
+                    strings.delete,
+                    color = Color.White,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium
                 )
             }
         }
@@ -1171,32 +1169,32 @@ fun NoteEntryScreen(
             TopAppBar(
                 title = {},
                 navigationIcon = {
-                    IconButton(onClick = onNavigateUp) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White)
+                    TextButton(onClick = onNavigateUp) {
+                        Text(strings.back, color = Color.White)
                     }
                 },
                 actions = {
-                    IconButton(onClick = { undo() }, enabled = undoStack.isNotEmpty()) {
-                        Icon(
-                            AppIcons.Undo,
-                            contentDescription = strings.undo,
-                            tint = if (undoStack.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.4f)
+                    TextButton(
+                        onClick = { undo() },
+                        enabled = undoStack.isNotEmpty()
+                    ) {
+                        Text(
+                            strings.undo,
+                            color = if (undoStack.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.4f)
                         )
                     }
-                    IconButton(onClick = { redo() }, enabled = redoStack.isNotEmpty()) {
-                        Icon(
-                            AppIcons.Redo,
-                            contentDescription = strings.redo,
-                            tint = if (redoStack.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.4f)
+                    TextButton(
+                        onClick = { redo() },
+                        enabled = redoStack.isNotEmpty()
+                    ) {
+                        Text(
+                            strings.redo,
+                            color = if (redoStack.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.4f)
                         )
                     }
                     Box {
-                        IconButton(onClick = { showEditorMenu = true }) {
-                            Icon(
-                                Icons.Default.MoreVert,
-                                contentDescription = strings.moreOptions,
-                                tint = Color.White
-                            )
+                        TextButton(onClick = { showEditorMenu = true }) {
+                            Text(strings.more, color = Color.White)
                         }
                         DropdownMenu(
                             expanded = showEditorMenu,
@@ -1338,6 +1336,7 @@ fun NoteEntryScreen(
                                     fileName = block.fileName,
                                     context = context,
                                     contentDescription = strings.image,
+                                    strings = strings,
                                     onOpen = { viewerImage = block.fileName },
                                     onDelete = { removeImageBlock(index, block.fileName) }
                                 )
@@ -1428,51 +1427,45 @@ fun NoteEntryScreen(
             ) {
                 EditorToolbarButton(
                     label = strings.addImage,
+                    color = primary,
                     onClick = { requestImageAccess() }
-                ) {
-                    Icon(AppIcons.AddPhotoAlternate, contentDescription = strings.addImage, tint = primary)
-                }
+                )
                 EditorToolbarButton(
                     label = strings.bold,
+                    color = primary,
                     onClick = { applyFormat(FormatStyle.Bold) }
-                ) {
-                    Icon(AppIcons.FormatBold, contentDescription = strings.bold, tint = primary)
-                }
+                )
                 EditorToolbarButton(
                     label = strings.italic,
+                    color = primary,
                     onClick = { applyFormat(FormatStyle.Italic) }
-                ) {
-                    Icon(AppIcons.FormatItalic, contentDescription = strings.italic, tint = primary)
-                }
+                )
                 EditorToolbarButton(
                     label = strings.strikethrough,
+                    color = primary,
                     onClick = { applyFormat(FormatStyle.Strikethrough) }
-                ) {
-                    Icon(AppIcons.FormatStrikethrough, contentDescription = strings.strikethrough, tint = primary)
-                }
+                )
                 EditorToolbarButton(
                     label = strings.numberedList,
+                    color = primary,
                     onClick = { toggleNumberedList() }
-                ) {
-                    Icon(AppIcons.FormatListNumbered, contentDescription = strings.numberedList, tint = primary)
-                }
+                )
                 EditorToolbarButton(
                     label = strings.indent,
+                    color = primary,
                     onClick = { toggleIndent() }
-                ) {
-                    Icon(AppIcons.FormatIndentIncrease, contentDescription = strings.indent, tint = primary)
-                }
+                )
             }
         }
     }
 }
 
-/** One tappable button of the editor's bottom formatting toolbar. */
+/** One tappable text button of the editor's bottom formatting toolbar. */
 @Composable
 private fun EditorToolbarButton(
     label: String,
-    onClick: () -> Unit,
-    content: @Composable () -> Unit
+    color: Color,
+    onClick: () -> Unit
 ) {
     Box(
         modifier = Modifier
@@ -1481,7 +1474,12 @@ private fun EditorToolbarButton(
             .padding(horizontal = 13.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center
     ) {
-        content()
+        Text(
+            text = label,
+            color = color,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium
+        )
     }
 }
 // ─── Settings Screen ──────────────────────────────────────────
@@ -1506,8 +1504,8 @@ fun SettingsScreen(
             TopAppBar(
                 title = { Text(strings.settings, color = Color.White, fontWeight = FontWeight.Bold) },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateUp) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White)
+                    TextButton(onClick = onNavigateUp) {
+                        Text(strings.back, color = Color.White)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
