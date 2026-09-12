@@ -1,0 +1,15 @@
+# 本地一键使用 CI 构建环境容器构建 yournote
+# 用法：docker compose -f docker-compose.yml up --build
+# 说明：默认 assembleDebug（无需签名）；release 需先在项目根放好
+#       keystore.properties 与签名文件，再改 command 为 assembleRelease。
+services:
+  build:
+    image: ghcr.io/arthur1573/yournote/build-env:0.2
+    volumes:
+      - .:/src
+      - gradle-cache:/root/.gradle
+    working_dir: /src
+    command: bash -c "./gradlew assembleDebug"
+
+volumes:
+  gradle-cache:
