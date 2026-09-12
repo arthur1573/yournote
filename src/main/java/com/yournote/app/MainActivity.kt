@@ -39,35 +39,19 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Undo
-// Explicit imports instead of `filled.*`: the wildcard forces the Kotlin compiler
-// to resolve every symbol of material-icons-extended (2000+ icons), slowing down
-// compilation and R8. Only icons actually used are imported.
+// Core material icons only. Icons that are not in the core set live in
+// AppIcons.kt, so the ~37 MB material-icons-extended artifact stays out of
+// the R8 input and every build gets faster.
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AddPhotoAlternate
-import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.Colorize
-import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.EventNote
-import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.Redo
-import androidx.compose.material.icons.filled.Restore
-import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Sort
-import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -525,7 +509,7 @@ fun NotesScreen(
                                     val fileName = "yournote_${dateFormat.format(Date())}.yournote"
                                     exportLauncher.launch(fileName)
                                 },
-                                leadingIcon = { Icon(Icons.Default.Backup, contentDescription = null) }
+                                leadingIcon = { Icon(AppIcons.Backup, contentDescription = null) }
                             )
                             DropdownMenuItem(
                                 text = { Text(strings.restoreNotes) },
@@ -533,7 +517,7 @@ fun NotesScreen(
                                     showMenu = false
                                     importLauncher.launch("*/*")
                                 },
-                                leadingIcon = { Icon(Icons.Default.Restore, contentDescription = null) }
+                                leadingIcon = { Icon(Icons.Default.Refresh, contentDescription = null) }
                             )
                             DropdownMenuItem(
                                 text = { Text(strings.trash) },
@@ -779,7 +763,7 @@ fun NoteCard(
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        Icons.Default.Schedule,
+                        AppIcons.Schedule,
                         contentDescription = null,
                         modifier = Modifier.size(14.dp),
                         tint = subtextColor
@@ -796,7 +780,7 @@ fun NoteCard(
                 modifier = Modifier.align(Alignment.CenterVertically)
             ) {
                 Icon(
-                    Icons.Default.DeleteOutline,
+                    Icons.Default.Delete,
                     contentDescription = strings.delete,
                     tint = subtextColor
                 )
@@ -1141,14 +1125,14 @@ fun NoteEntryScreen(
                 actions = {
                     IconButton(onClick = { undo() }, enabled = undoStack.isNotEmpty()) {
                         Icon(
-                            Icons.AutoMirrored.Filled.Undo,
+                            AppIcons.Undo,
                             contentDescription = strings.undo,
                             tint = if (undoStack.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.4f)
                         )
                     }
                     IconButton(onClick = { redo() }, enabled = redoStack.isNotEmpty()) {
                         Icon(
-                            Icons.Default.Redo,
+                            AppIcons.Redo,
                             contentDescription = strings.redo,
                             tint = if (redoStack.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.4f)
                         )
@@ -1171,7 +1155,7 @@ fun NoteEntryScreen(
                                     showEditorMenu = false
                                     requestImageAccess()
                                 },
-                                leadingIcon = { Icon(Icons.Default.AddPhotoAlternate, contentDescription = null) }
+                                leadingIcon = { Icon(AppIcons.AddPhotoAlternate, contentDescription = null) }
                             )
                             DropdownMenuItem(
                                 text = { Text(strings.saveAsPdf) },
@@ -1180,7 +1164,7 @@ fun NoteEntryScreen(
                                     val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
                                     pdfLauncher.launch("yournote_$safeTitle.pdf")
                                 },
-                                leadingIcon = { Icon(Icons.Default.PictureAsPdf, contentDescription = null) }
+                                leadingIcon = { Icon(AppIcons.PictureAsPdf, contentDescription = null) }
                             )
                         }
                     }
@@ -1431,10 +1415,10 @@ fun SettingsScreen(
         ) {
             // Appearance section
             item {
-                SettingsSectionCard(title = strings.appearance, icon = Icons.Default.Palette, cardBg = cardBg, textColor = textColor) {
+                SettingsSectionCard(title = strings.appearance, icon = AppIcons.Palette, cardBg = cardBg, textColor = textColor) {
                     // Dark mode toggle
                     SettingsRow(
-                        icon = Icons.Default.DarkMode,
+                        icon = AppIcons.DarkMode,
                         title = strings.darkMode,
                         subtitle = strings.darkModeDesc,
                         textColor = textColor,
@@ -1451,7 +1435,7 @@ fun SettingsScreen(
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                     // Font size
                     SettingsRow(
-                        icon = Icons.Default.FormatSize,
+                        icon = AppIcons.FormatSize,
                         title = strings.fontSize,
                         subtitle = strings.fontSizeDesc,
                         textColor = textColor,
@@ -1486,7 +1470,7 @@ fun SettingsScreen(
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                     // Theme color
                     SettingsRow(
-                        icon = Icons.Default.Colorize,
+                        icon = AppIcons.Colorize,
                         iconTint = primary,
                         title = strings.themeColor,
                         subtitle = strings.themeColorDesc,
@@ -1539,7 +1523,7 @@ fun SettingsScreen(
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                     // Language
                     SettingsRow(
-                        icon = Icons.Default.Language,
+                        icon = AppIcons.Language,
                         title = strings.language,
                         subtitle = strings.languageDesc,
                         textColor = textColor,
@@ -1577,7 +1561,7 @@ fun SettingsScreen(
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                     // Note sorting
                     SettingsRow(
-                        icon = Icons.Default.Sort,
+                        icon = AppIcons.Sort,
                         title = strings.noteSorting,
                         subtitle = strings.noteSortingDesc,
                         textColor = textColor,
@@ -1618,9 +1602,9 @@ fun SettingsScreen(
 
             // Data section
             item {
-                SettingsSectionCard(title = strings.data, icon = Icons.Default.Storage, cardBg = cardBg, textColor = textColor) {
+                SettingsSectionCard(title = strings.data, icon = AppIcons.Storage, cardBg = cardBg, textColor = textColor) {
                     SettingsRow(
-                        icon = Icons.Default.DeleteSweep,
+                        icon = Icons.Default.Delete,
                         title = strings.clearAllNotes,
                         subtitle = strings.clearAllNotesDesc,
                         textColor = Color.Red,
@@ -1637,7 +1621,7 @@ fun SettingsScreen(
             item {
                 SettingsSectionCard(title = strings.about, icon = Icons.Default.Info, cardBg = cardBg, textColor = textColor) {
                     SettingsRow(
-                        icon = Icons.Default.EventNote,
+                        icon = Icons.Default.DateRange,
                         iconPainter = painterResource(R.drawable.app_icon),
                         title = strings.appName,
                         subtitle = strings.version("0.0.6"),
@@ -1648,7 +1632,7 @@ fun SettingsScreen(
                     }
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                     SettingsRow(
-                        icon = Icons.Default.Code,
+                        icon = AppIcons.Code,
                         title = strings.inspiredBy,
                         subtitle = strings.inspiredByDesc,
                         textColor = textColor,

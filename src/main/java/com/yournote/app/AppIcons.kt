@@ -1,0 +1,116 @@
+package com.yournote.app
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.unit.dp
+
+/**
+ * Minimal icon set that replaces androidx material-icons-extended (its
+ * classes.jar is ~37 MB and dominates the R8 input of every release build).
+ *
+ * Path data comes from the Material Design icon set (Apache-2.0 license),
+ * rendered in a 24x24 viewport. Only the icons actually used by this app are
+ * kept here; everything else can be added back as needed.
+ */
+object AppIcons {
+
+    private fun materialIcon(name: String, pathData: String): ImageVector {
+        val nodes = PathParser().parsePathString(pathData).toNodes()
+        return ImageVector.Builder(
+            name = name,
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).addPath(
+            pathData = nodes,
+            fill = SolidColor(Color.Black)
+        ).build()
+    }
+
+    /** Curved arrow pointing left: undo an edit. */
+    val Undo = materialIcon(
+        "AppIcons.Undo",
+        "M12.5,8c-2.65,0 -5.05,0.99 -6.9,2.6L2,7v9h9l-3.62,-3.62c1.39,-1.16 3.16,-1.88 5.12,-1.88 3.54,0 6.55,2.31 7.6,5.5l2.37,-0.78C21.08,11.03 17.15,8 12.5,8z"
+    )
+
+    /** Curved arrow pointing right: redo an edit. */
+    val Redo = materialIcon(
+        "AppIcons.Redo",
+        "M18.4,10.6C16.55,8.99 14.15,8 11.5,8c-4.65,0 -8.58,3.03 -9.96,7.22L3.9,16c1.05,-3.19 4.05,-5.5 7.6,-5.5 1.95,0 3.73,0.72 5.12,1.88L13,16h9V7l-3.6,3.6z"
+    )
+
+    /** Analog clock face: insert date/time. */
+    val Schedule = materialIcon(
+        "AppIcons.Schedule",
+        "M11.99,2C6.47,2 2,6.48 2,12s4.47,10 9.99,10C17.52,22 22,17.52 22,12S17.52,2 11.99,2zM12,20c-4.42,0 -8,-3.58 -8,-8s3.58,-8 8,-8 8,3.58 8,8 -3.58,8 -8,8zM12.5,7H11v6l5.25,3.15 0.75,-1.23 -4.5,-2.67z"
+    )
+
+    /** Stacked trays: storage / data. */
+    val Storage = materialIcon(
+        "AppIcons.Storage",
+        "M2,20h20v-4H2V20zM4,17h2v2H4V17zM2,4v4h20V4H2zM6,7H4V5h2V7zM2,14h20v-4H2V14zM4,11h2v2H4V11z"
+    )
+
+    /** Three horizontal lines: sort ordering. */
+    val Sort = materialIcon(
+        "AppIcons.Sort",
+        "M3,18h6v-2H3V18zM3,6v2h18V6H3zM3,13h12v-2H3V13z"
+    )
+
+    /** Artist palette: appearance / theme color. */
+    val Palette = materialIcon(
+        "AppIcons.Palette",
+        "M12,3c-4.97,0 -9,4.03 -9,9s4.03,9 9,9c0.83,0 1.5,-0.67 1.5,-1.5 0,-0.39 -0.15,-0.74 -0.39,-1.01 -0.23,-0.26 -0.38,-0.61 -0.38,-0.99 0,-0.83 0.67,-1.5 1.5,-1.5H16c2.76,0 5,-2.24 5,-5 0,-4.42 -4.03,-8 -9,-8zM6.5,12c-0.83,0 -1.5,-0.67 -1.5,-1.5S5.67,9 6.5,9 8,9.67 8,10.5 7.33,12 6.5,12zM9.5,8C8.67,8 8,7.33 8,6.5S8.67,5 9.5,5 11,5.67 11,6.5 10.33,8 9.5,8zM14.5,8c-0.83,0 -1.5,-0.67 -1.5,-1.5S13.67,5 14.5,5 16,5.67 16,6.5 15.33,8 14.5,8zM17.5,12c-0.83,0 -1.5,-0.67 -1.5,-1.5S16.67,9 17.5,9 19,9.67 19,10.5 18.33,12 17.5,12z"
+    )
+
+    /** Document with "PDF": export to PDF. */
+    val PictureAsPdf = materialIcon(
+        "AppIcons.PictureAsPdf",
+        "M20,2H8C6.9,2 6,2.9 6,4v12c0,1.1 0.9,2 2,2h12c1.1,0 2,-0.9 2,-2V4C22,2.9 21.1,2 20,2zM20,16H8V4h12V16zM16,9h-2v3h2c0.55,0 1,-0.45 1,-1v-1C17,9.45 16.55,9 16,9zM12,6h-2v6h2V6zM18,10h-1v1h1V10zM4,6H2v14c0,1.1 0.9,2 2,2h14v-2H4V6z"
+    )
+
+    /** Globe: language setting. */
+    val Language = materialIcon(
+        "AppIcons.Language",
+        "M11.99,2C6.47,2 2,6.48 2,12s4.47,10 9.99,10C17.52,22 22,17.52 22,12 22,6.48 17.52,2 11.99,2zM19.23,15h-2.88c-0.22,-1.3 -0.64,-2.56 -1.24,-3.73 1.53,-0.63 2.91,-1.52 4.06,-2.62 0.51,1.25 0.79,2.62 0.79,4.02 0,0.79 -0.07,1.56 -0.19,2.31zM18.58,6.22c-1.11,1.06 -2.44,1.92 -3.92,2.52 -0.53,-0.98 -1.17,-1.9 -1.9,-2.73 1.95,-0.47 3.78,-1.14 5.4,-2.04 0.18,0.71 0.29,1.45 0.29,2.2 0,0.02 0.01,0.04 0.01,0.05zM12,4.08c1.08,1.4 1.96,2.95 2.61,4.59 -0.86,0.22 -1.74,0.34 -2.65,0.34 -0.9,0 -1.78,-0.12 -2.64,-0.34 0.66,-1.64 1.54,-3.19 2.61,-4.59zM9.4,8.74c-1.48,-0.61 -2.81,-1.47 -3.92,-2.53 0.14,-0.73 0.31,-1.43 0.55,-2.08 1.61,0.89 3.43,1.56 5.38,2.04 -0.73,0.83 -1.37,1.75 -1.9,2.73zM4.77,9.65c1.15,1.1 2.53,1.99 4.06,2.62 -0.6,1.17 -1.02,2.43 -1.24,3.73H4.77C4.26,15.02 4,13.54 4,12c0,-0.79 0.07,-1.56 0.19,-2.31 -0.06,-0.02 -0.11,-0.02 -0.16,-0.04zM12,19.92c-1.07,-1.4 -1.95,-2.94 -2.6,-4.58 0.85,0.22 1.73,0.34 2.62,0.34 0.9,0 1.78,-0.12 2.64,-0.34 -0.66,1.63 -1.54,3.18 -2.61,4.58zM15.48,13.37c-0.19,0.93 -0.48,1.83 -0.86,2.68 -0.4,0.65 -0.87,1.26 -1.39,1.82 1.62,-0.42 3.12,-1.16 4.42,-2.15 -0.53,-0.62 -1.13,-1.18 -1.79,-1.67 -0.13,-0.22 -0.26,-0.44 -0.38,-0.68z"
+    )
+
+    /** "Aa" text sizes: font size setting. */
+    val FormatSize = materialIcon(
+        "AppIcons.FormatSize",
+        "M9,4v3h5v12h3V7h5V4H9zM3,12h3v7h3v-7h3V9H3V12z"
+    )
+
+    /** Crescent moon: dark mode setting. */
+    val DarkMode = materialIcon(
+        "AppIcons.DarkMode",
+        "M9.37,5.51C9.19,6.15 9.1,6.82 9.1,7.5c0,4.08 3.32,7.4 7.4,7.4 0.68,0 1.35,-0.09 1.99,-0.27C17.45,17.19 14.93,19 12,19c-3.86,0 -7,-3.14 -7,-7 0,-2.93 1.81,-5.45 4.37,-6.49zM12,3c-4.97,0 -9,4.03 -9,9s4.03,9 9,9 9,-4.03 9,-9c0,-0.46 -0.04,-0.92 -0.1,-1.36 -0.98,1.37 -2.58,2.26 -4.4,2.26 -2.98,0 -5.4,-2.42 -5.4,-5.4 0,-1.81 0.89,-3.42 2.26,-4.4C12.92,3.04 12.46,3 12,3z"
+    )
+
+    /** Angle brackets: source code / acknowledgements. */
+    val Code = materialIcon(
+        "AppIcons.Code",
+        "M9.4,16.6L4.8,12l4.6,-4.6L8,6l-6,6 6,6 1.4,-1.4zM14.6,16.6l4.6,-4.6 -4.6,-4.6L16,6l6,6 -6,6 -1.4,-1.4z"
+    )
+
+    /** Dropper: accent color setting. */
+    val Colorize = materialIcon(
+        "AppIcons.Colorize",
+        "M20.71,5.63l-2.34,-2.34c-0.39,-0.39 -1.02,-0.39 -1.41,0l-3.12,3.12 -1.93,-1.91 -1.41,1.41 1.42,1.42L3,16.25V21h4.75l8.92,-8.92 1.42,1.42 1.41,-1.41 -1.92,-1.92 3.12,-3.12c0.4,-0.4 0.4,-1.03 0.01,-1.42zM6.92,19L5,17.08l8.06,-8.06 1.92,1.92L6.92,19z"
+    )
+
+    /** Photo frame with mountain and sun: add image. */
+    val AddPhotoAlternate = materialIcon(
+        "AppIcons.AddPhotoAlternate",
+        "M21.02,5L19,5l0,3h-2v2h2v3h2v-3h3V8h-3V5zM17,7h-2v2h2V7zM15,3h2v2h-2V3zM19,19h-8l1.79,-2.34 1.46,1.79 2.5,-3.01L19,19zM11.99,2C6.47,2 2,6.48 2,12s4.47,10 9.99,10C17.52,22 22,17.52 22,12S17.52,2 11.99,2zM12,20c-4.42,0 -8,-3.58 -8,-8s3.58,-8 8,-8 8,3.58 8,8 -3.58,8 -8,8z"
+    )
+
+    /** Cloud with upward arrow: backup notes. */
+    val Backup = materialIcon(
+        "AppIcons.Backup",
+        "M19.35,10.04C18.67,6.59 15.64,4 12,4 9.11,4 6.6,5.64 5.35,8.04 2.34,8.36 0,10.91 0,14c0,3.31 2.69,6 6,6h13c2.76,0 5,-2.24 5,-5 0,-2.64 -2.05,-4.78 -4.65,-4.96zM14,13v4h-4v-4H7l5,-5 5,5h-3z"
+    )
+}

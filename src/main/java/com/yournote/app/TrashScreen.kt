@@ -20,9 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -84,7 +82,7 @@ fun TrashScreen(
                 actions = {
                     if (trashNotes.isNotEmpty()) {
                         IconButton(onClick = { showEmptyDialog = true }) {
-                            Icon(Icons.Default.DeleteSweep, contentDescription = strings.emptyTrash, tint = textColor)
+                            Icon(Icons.Default.Delete, contentDescription = strings.emptyTrash, tint = textColor)
                         }
                     }
                 },
@@ -243,13 +241,13 @@ fun TrashCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TextButton(onClick = onRestore) {
-                    Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(strings.restore)
                 }
                 Spacer(modifier = Modifier.width(4.dp))
                 TextButton(onClick = onDeleteForever) {
-                    Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color.Red)
+                    Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color.Red)
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(strings.delete, color = Color.Red)
                 }
