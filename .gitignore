@@ -88,3 +88,5 @@ test_images/
 
 # wrangler local cache
 .wrangler/
+
+# CI trigger marker (see .github/workflows/android-build.yml)
