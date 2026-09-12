@@ -21,6 +21,12 @@ permissions:
   actions: write
   packages: read
 
+# 容器基础镜像是 ubuntu:24.04，默认 shell 是 sh(dash)，不支持 pipefail；
+# 统一用 bash 保证所有 run 步骤行为一致。
+defaults:
+  run:
+    shell: bash
+
 jobs:
   build-and-release:
     runs-on: ubuntu-latest
