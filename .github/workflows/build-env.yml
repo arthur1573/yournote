@@ -41,6 +41,13 @@ jobs:
       # Docker Hub 推送（开源分发用）。DOCKERHUB secret 为单个值，格式：
       #   <DockerHub用户名>:<访问令牌>
       # 未配置该 secret 时跳过登录（后续 docker.io tag 推送会失败，需配置后再跑）。
+      - name: Diagnose DOCKERHUB secret shape (no value printed)
+        env:
+          DOCKERHUB_CRED: ${{ secrets.DOCKERHUB }}
+        run: |
+          V="$DOCKERHUB_CRED"
+          echo "len=${#V} contains_colon=$([[ "$V" == *:* ]] && echo yes || echo no) starts_brace=$([[ "$V" == \{* ]] && echo yes || echo no) starts_dckr=$([[ "$V" == dckr_pat_* ]] && echo yes || echo no) starts_arthur=$([[ "$V" == arthur1573:* ]] && echo yes || echo no)"
+
       - name: Login to Docker Hub
         env:
           DOCKERHUB_CRED: ${{ secrets.DOCKERHUB }}
