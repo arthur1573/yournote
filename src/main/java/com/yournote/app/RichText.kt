@@ -24,7 +24,6 @@ import androidx.compose.ui.text.withStyle
  * Unterminated markers are kept as literal text, so hand-typed asterisks
  * never crash or disappear.
  */
-enum class FormatStyle { Bold, Italic, Strikethrough }
 
 private data class RichSegment(
     val text: String,
@@ -205,76 +204,4 @@ fun serializeRichText(annotated: AnnotatedString): String {
         i = j
     }
     return sb.toString()
-}
-
-private fun spanHasStyle(item: SpanStyle, style: FormatStyle): Boolean = when (style) {
-    FormatStyle.Bold -> item.fontWeight == FontWeight.Bold
-    FormatStyle.Italic -> item.fontStyle == FontStyle.Italic
-    FormatStyle.Strikethrough -> item.textDecoration == TextDecoration.LineThrough
-}
-
-private fun styleSpan(style: FormatStyle): SpanStyle = when (style) {
-    FormatStyle.Bold -> SpanStyle(fontWeight = FontWeight.Bold)
-    FormatStyle.Italic -> SpanStyle(fontStyle = FontStyle.Italic)
-    FormatStyle.Strikethrough -> SpanStyle(textDecoration = TextDecoration.LineThrough)
-}
-
-private fun stripFlag(item: SpanStyle, style: FormatStyle): SpanStyle = when (style) {
-    FormatStyle.Bold -> item.copy(fontWeight = null)
-    FormatStyle.Italic -> item.copy(fontStyle = null)
-    FormatStyle.Strikethrough -> item.copy(textDecoration = null)
-}
-
-/** Returns true when every position in [start, end) carries the style. */
-fun isStyleApplied(annotated: AnnotatedString, start: Int, end: Int, style: FormatStyle): Boolean {
-    var covered = 0
-    for (span in annotated.spanStyles) {
-        val s = maxOf(span.start, start)
-        val e = minOf(span.end, end)
-        if (s >= e) continue
-        if (spanHasStyle(span.item, style)) covered += (e - s)
-    }
-    return covered >= (end - start)
-}
-
-/**
- * Toggles a style over [start, end): adds it if the range is not fully
- * styled yet, otherwise removes it (preserving all other style properties).
- */
-fun toggleStyleIn(annotated: AnnotatedString, start: Int, end: Int, style: FormatStyle): AnnotatedString {
-    val s = start.coerceIn(0, annotated.length)
-    val e = end.coerceIn(s, annotated.length)
-    if (e <= s) return annotated
-    return if (isStyleApplied(annotated, s, e, style)) {
-        removeStyleFrom(annotated, s, e, style)
-    } else {
-        buildAnnotatedString {
-            append(annotated)
-            addStyle(styleSpan(style), s, e)
-        }
-    }
-}
-
-private fun removeStyleFrom(
-    annotated: AnnotatedString,
-    start: Int,
-    end: Int,
-    style: FormatStyle
-): AnnotatedString {
-    val b = AnnotatedString.Builder()
-    b.append(annotated.text)
-    for (span in annotated.spanStyles) {
-        val s = span.start.coerceIn(0, annotated.length)
-        val e = span.end.coerceIn(0, annotated.length)
-        if (e <= s) continue
-        val item = span.item
-        if (e <= start || s >= end) {
-            b.addStyle(item, s, e)
-        } else {
-            if (s < start) b.addStyle(item, s, start)
-            if (e > end) b.addStyle(item, end, e)
-            b.addStyle(stripFlag(item, style), maxOf(s, start), minOf(e, end))
-        }
-    }
-    return b.toAnnotatedString()
 }

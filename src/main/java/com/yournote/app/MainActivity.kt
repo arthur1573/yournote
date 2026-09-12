@@ -981,22 +981,6 @@ fun NoteEntryScreen(
         ImageStore.imageFile(context, fileName).delete()
     }
 
-    // Formatting: operate on the focused text block's selection (WYSIWYG
-    // spans; stored as markdown markers on save via serializeRichText).
-    fun applyFormat(style: FormatStyle) {
-        val idx = focusIndex
-        val block = blocks.getOrNull(idx) as? Block.Text ?: return
-        val t = block.value
-        val sel = t.selection
-        if (sel.collapsed) return
-        val newAnn = toggleStyleIn(t.annotatedString, sel.start, sel.end, style)
-        if (newAnn == t.annotatedString) return
-        pushHistory()
-        blocks = blocks.toMutableList().apply {
-            this[idx] = Block.Text(TextFieldValue(newAnn, selection = sel))
-        }
-    }
-
     val pdfLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/pdf"),
         onResult = { uri ->
@@ -1227,74 +1211,12 @@ fun NoteEntryScreen(
                 }
             }
 
-            // Bottom status bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    strings.autoSaved,
-                    style = MaterialTheme.typography.labelSmall.copy(color = primary),
-                    fontWeight = FontWeight.Medium
-                )
-            }
-
-            // Formatting toolbar: text formats only. imePadding keeps it
-            // directly above the soft keyboard while it is open.
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .imePadding()
-                    .background(bgColor)
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                EditorToolbarButton(
-                    label = strings.bold,
-                    color = primary,
-                    onClick = { applyFormat(FormatStyle.Bold) }
-                )
-                EditorToolbarButton(
-                    label = strings.italic,
-                    color = primary,
-                    onClick = { applyFormat(FormatStyle.Italic) }
-                )
-                EditorToolbarButton(
-                    label = strings.strikethrough,
-                    color = primary,
-                    onClick = { applyFormat(FormatStyle.Strikethrough) }
-                )
-            }
+            // Bottom status bar: auto-save indicator removed (save happens
+            // silently in the background).
         }
     }
 }
 
-/** One tappable text button of the editor's bottom formatting toolbar. */
-@Composable
-private fun EditorToolbarButton(
-    label: String,
-    color: Color,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 13.dp, vertical = 9.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            color = color,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Medium
-        )
-    }
-}
 // ─── Settings Screen ──────────────────────────────────────────
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
