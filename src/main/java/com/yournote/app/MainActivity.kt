@@ -6,19 +6,16 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInParent
 import kotlinx.coroutines.delay
 
 import android.Manifest
 import android.content.pm.PackageManager
 import android.content.Context
 import android.content.SharedPreferences
-import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
-import android.view.ViewTreeObserver
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -36,6 +33,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
@@ -70,10 +69,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -887,6 +884,11 @@ fun NoteEntryScreen(
     // One focus requester per content block; recreated only when the block count
     // changes (insert/remove image), so typing keeps focus stable.
     val blockFocusRequesters = remember(blocks.size) { List(blocks.size) { FocusRequester() } }
+    // One bring-into-view requester per content block: when a block gains focus
+    // (or the caret moves into it), scroll the scroll container so the whole
+    // block sits above the soft keyboard.
+    val blockBringIntoViewRequesters =
+        remember(blocks.size) { List(blocks.size) { BringIntoViewRequester() } }
     // When set to a block index, that block gains focus after the next layout pass.
     var pendingFocus by remember { mutableIntStateOf(-1) }
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -896,46 +898,19 @@ fun NoteEntryScreen(
     val primary = themeColorOf(themeState.themeColor).primary
     val scope = rememberCoroutineScope()
 
-    // ── Soft-keyboard handling that does NOT rely on WindowInsets.ime ────────
-    // Some OEM ROMs (vivo / iQOO OriginOS, e.g. iQOO Z9) never report IME
-    // insets, so imePadding() has no effect there. Instead we measure the
-    // visible display frame of the window: when the keyboard opens, the frame
-    // shrinks by exactly the keyboard height. That value is used to (1) pad the
-    // whole editor above the keyboard and (2) scroll the focused block above it.
-    val rootView = LocalView.current
-    val density = LocalDensity.current
-    var keyboardHeightPx by remember { mutableIntStateOf(0) }
-    DisposableEffect(rootView) {
-        val listener = ViewTreeObserver.OnGlobalLayoutListener {
-            val rect = Rect()
-            rootView.getWindowVisibleDisplayFrame(rect)
-            val diff = rootView.height - rect.bottom
-            val threshold = with(density) { 80.dp.toPx().toInt() }
-            keyboardHeightPx = if (diff > threshold) diff else 0
-        }
-        rootView.viewTreeObserver.addOnGlobalLayoutListener(listener)
-        onDispose { rootView.viewTreeObserver.removeOnGlobalLayoutListener(listener) }
-    }
-    // Y offset of each content block inside the scroll container (from the last
-    // layout pass), used to scroll the focused block above the keyboard.
-    val blockYOffsets = remember(blocks.size) { IntArray(blocks.size) }
-    fun scrollBlockIntoView(index: Int) {
-        if (index !in blockYOffsets.indices) return
-        val target = (blockYOffsets[index] - keyboardHeightPx).coerceAtLeast(0)
-        scope.launch { scrollState.animateScrollTo(target) }
-    }
-    // While the keyboard is animating in, keep the focused block visible above it.
-    LaunchedEffect(keyboardHeightPx) {
-        if (keyboardHeightPx > 0 && focusIndex in blocks.indices) {
-            scrollBlockIntoView(focusIndex)
-        }
-    }
-
     // Auto-open the keyboard only when creating a brand-new note.
     LaunchedEffect(autoFocusKeyboard) {
         if (autoFocusKeyboard) {
             titleFocusRequester.requestFocus()
             keyboardController?.show()
+        }
+    }
+
+    // When a content block gains focus, scroll it fully into view so it is never
+    // hidden under the soft keyboard.
+    fun scrollBlockIntoView(index: Int) {
+        if (index in blockBringIntoViewRequesters.indices) {
+            scope.launch { blockBringIntoViewRequesters[index].bringIntoView() }
         }
     }
 
@@ -1047,14 +1022,14 @@ fun NoteEntryScreen(
         onContentChange(title, buildContent())
     }
 
-    // Edge-to-edge: on Android 15+ the system ignores windowSoftInputMode, and
-    // some OEM ROMs (vivo/iQOO) never report IME insets at all. The editor is
-    // therefore padded by the measured keyboard height so the whole editor
-    // (top bar + title + content) always sits above the soft keyboard.
+    // Edge-to-edge: on Android 15+ the system ignores windowSoftInputMode, so
+    // the keyboard inset must be consumed manually. Wrapping the whole editor
+    // (top bar + title + content) in imePadding pushes everything above the
+    // soft keyboard on every device.
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(bottom = keyboardHeightPx.dp)
+            .imePadding()
     ) {
     Scaffold(
         topBar = {
@@ -1201,7 +1176,7 @@ fun NoteEntryScreen(
                                             Modifier.focusRequester(blockFocusRequesters[index])
                                         }
                                     )
-                                    .onGloballyPositioned { blockYOffsets[index] = it.positionInParent().y.toInt() }
+                                    .bringIntoViewRequester(blockBringIntoViewRequesters[index])
                                     .onFocusChanged {
                                         if (it.isFocused) {
                                             focusIndex = index
