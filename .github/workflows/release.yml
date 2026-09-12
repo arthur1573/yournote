@@ -49,7 +49,7 @@ jobs:
       - name: Build signed release APK
         run: |
           chmod +x ./gradlew
-          ./gradlew assembleRelease --build-cache -x lintVitalRelease
+          ./gradlew assembleRelease --build-cache -x lintVitalRelease -x lintVitalAnalyzeRelease -x lintVitalReportRelease
 
       - name: Create or update GitHub Release with versioned APK
         env:

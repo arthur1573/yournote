@@ -5,6 +5,9 @@ on:
     branches: [ main, '0.0.5', '0.0.6', '0.0.7', '0.0.8', '0.0.9', '0.1', '0.2' ]
     paths-ignore:
       - 'README.md'
+      - '.github/**'
+      - 'scripts/**'
+      - 'tools/**'
   pull_request:
 
 concurrency:
@@ -89,7 +92,10 @@ jobs:
         if: github.event_name == 'push'
         run: |
           chmod +x ./gradlew
-          ./gradlew assembleRelease --build-cache --parallel -x lintVitalRelease
+          # Exclude both the AGP 8 name (lintVitalRelease) and the AGP 9 split
+          # tasks (lintVitalAnalyzeRelease / lintVitalReportRelease); lint is
+          # also disabled globally via android.lint.checkReleaseBuilds=false.
+          ./gradlew assembleRelease --build-cache --parallel -x lintVitalRelease -x lintVitalAnalyzeRelease -x lintVitalReportRelease
 
       - name: Create or update GitHub Release
         if: github.event_name == 'push'
