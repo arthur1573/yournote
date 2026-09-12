@@ -24,9 +24,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.viewModels
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -908,8 +905,7 @@ fun NoteEntryScreen(
     }
 
     // When a content block gains focus, scroll it fully into view so it is never
-    // hidden under the soft keyboard (the top bar collapses at the same time via
-    // the imePadding + animated topBar below).
+    // hidden under the soft keyboard.
     fun scrollBlockIntoView(index: Int) {
         if (index in blockBringIntoViewRequesters.indices) {
             scope.launch { blockBringIntoViewRequesters[index].bringIntoView() }
@@ -1026,22 +1022,13 @@ fun NoteEntryScreen(
 
     Scaffold(
         topBar = {
-            // Collapse the top bar while the soft keyboard is open so the note
-            // gets the full remaining height for editing (undo/redo still work
-            // via the in-editor callbacks; back gesture closes the note).
-            val imeVisible = WindowInsets.isImeVisible
-            AnimatedVisibility(
-                visible = !imeVisible,
-                enter = expandVertically(),
-                exit = shrinkVertically()
-            ) {
-                TopAppBar(
-                    title = {},
-                    navigationIcon = {
-                        IconButton(onClick = onNavigateUp) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White)
-                        }
-                    },
+            TopAppBar(
+                title = {},
+                navigationIcon = {
+                    IconButton(onClick = onNavigateUp) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White)
+                    }
+                },
                     actions = {
                         IconButton(
                             onClick = { undo() },
@@ -1087,7 +1074,6 @@ fun NoteEntryScreen(
                         titleContentColor = Color.White
                     )
                 )
-            }
         },
         containerColor = bgColor
     ) { padding ->
