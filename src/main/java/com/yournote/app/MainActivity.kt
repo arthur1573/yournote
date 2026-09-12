@@ -492,16 +492,14 @@ fun NotesScreen(
                                     showMenu = false
                                     isSearching = true
                                     searchAutoFocusPending = true
-                                },
-                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }
+                                }
                             )
                             DropdownMenuItem(
                                 text = { Text(strings.settings) },
                                 onClick = {
                                     showMenu = false
                                     navController.navigate("settings")
-                                },
-                                leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) }
+                                }
                             )
                             DropdownMenuItem(
                                 text = { Text(strings.backupNotes) },
@@ -510,24 +508,21 @@ fun NotesScreen(
                                     val dateFormat = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault())
                                     val fileName = "yournote_${dateFormat.format(Date())}.yournote"
                                     exportLauncher.launch(fileName)
-                                },
-                                leadingIcon = { Icon(AppIcons.Backup, contentDescription = null) }
+                                }
                             )
                             DropdownMenuItem(
                                 text = { Text(strings.restoreNotes) },
                                 onClick = {
                                     showMenu = false
                                     importLauncher.launch("*/*")
-                                },
-                                leadingIcon = { Icon(Icons.Default.Refresh, contentDescription = null) }
+                                }
                             )
                             DropdownMenuItem(
                                 text = { Text(strings.trash) },
                                 onClick = {
                                     showMenu = false
                                     navController.navigate("trash")
-                                },
-                                leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) }
+                                }
                             )
                         }
                     }
@@ -1054,8 +1049,7 @@ fun NoteEntryScreen(
                                     showEditorMenu = false
                                     val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
                                     pdfLauncher.launch("yournote_$safeTitle.pdf")
-                                },
-                                leadingIcon = { Icon(AppIcons.PictureAsPdf, contentDescription = null) }
+                                }
                             )
                         }
                     }

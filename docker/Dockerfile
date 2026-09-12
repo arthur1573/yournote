@@ -56,10 +56,12 @@ RUN wget -q https://github.com/cli/cli/releases/download/v2.63.2/gh_2.63.2_linux
     && gh --version | head -1
 
 # 预下载 Gradle wrapper 发行版 + 项目全量依赖并真实编译一次。
+# assembleDebug 校验代码可编译；compileReleaseKotlin 把 release 的 KSP/Kotlin
+# 编译产物写入 build cache，使同一 commit 的 CI 重跑直接命中编译缓存。
 # 构建完成后只保留 ~/.gradle/caches 与 wrapper/dists，删除源码与构建产物。
 COPY . /src
 WORKDIR /src
-RUN ./gradlew --no-daemon assembleDebug --console=plain \
+RUN ./gradlew --no-daemon assembleDebug compileReleaseKotlin --console=plain \
     && rm -rf /src/build /src/.gradle /src/.kotlin \
     && rm -rf /root/.gradle/daemon /root/.gradle/caches/*.lock
 
