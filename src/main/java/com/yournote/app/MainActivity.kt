@@ -6,16 +6,19 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
 import kotlinx.coroutines.delay
 
 import android.Manifest
 import android.content.pm.PackageManager
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.view.ViewTreeObserver
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -69,8 +72,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -177,6 +182,14 @@ class SettingsManager(context: Context) {
         get() = prefs.getString("sort_order", "created") ?: "created"
         set(value) = prefs.edit().putString("sort_order", value).apply()
 
+    // Debug: show measured keyboard height / IME insets in the editor and apply
+    // the conservative measured-height lift. Off by default (zero risk of
+    // regressions); used to diagnose OEM keyboards (vivo/iQOO) that never
+    // report IME insets.
+    var showKeyboardDebug: Boolean
+        get() = prefs.getBoolean("show_keyboard_debug", false)
+        set(value) = prefs.edit().putBoolean("show_keyboard_debug", value).apply()
+
 }
 
 // ─── App Theme State ─────────────────────────────────────────
@@ -186,6 +199,7 @@ class AppThemeState(settings: SettingsManager) {
     var language by mutableStateOf(settings.language)
     var themeColor by mutableStateOf(settings.themeColor)
     var sortOrder by mutableStateOf(settings.sortOrder)
+    var showKeyboardDebug by mutableStateOf(settings.showKeyboardDebug)
 }
 
 // ─── Main Activity ────────────────────────────────────────────
@@ -898,6 +912,40 @@ fun NoteEntryScreen(
     val primary = themeColorOf(themeState.themeColor).primary
     val scope = rememberCoroutineScope()
 
+    // ── Keyboard debug (off by default) ──────────────────────────────────────
+    // vivo/iQOO (e.g. iQOO Z9) never report IME insets, so imePadding() has no
+    // effect there. When the debug toggle is on we additionally measure the
+    // window's visible frame (always accurate on every ROM) and apply a
+    // conservative lift. The values shown let us see exactly what the device
+    // reports (IME) vs. the real keyboard height (KB).
+    val showKbDebug = themeState.showKeyboardDebug
+    val rootView = LocalView.current
+    val density = LocalDensity.current
+    var kbDebug by remember { mutableStateOf("") }
+    var measuredKb by remember { mutableIntStateOf(0) }
+    var imeInsetPx by remember { mutableIntStateOf(0) }
+    if (showKbDebug) {
+        DisposableEffect(rootView) {
+            val listener = ViewTreeObserver.OnGlobalLayoutListener {
+                val rect = Rect()
+                rootView.getWindowVisibleDisplayFrame(rect)
+                val diff = rootView.height - rect.bottom
+                // Conservative cap: never lift more than 60% of the screen.
+                val maxKb = (rootView.height * 0.6f).toInt()
+                val threshold = with(density) { 80.dp.toPx().toInt() }
+                measuredKb = if (diff > threshold) diff.coerceAtMost(maxKb) else 0
+                imeInsetPx = if (Build.VERSION.SDK_INT >= 30) {
+                    rootView.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.ime())?.bottom ?: 0
+                } else 0
+                kbDebug = "KB=$measuredKb IME=$imeInsetPx 屏高=${rootView.height}"
+            }
+            rootView.viewTreeObserver.addOnGlobalLayoutListener(listener)
+            onDispose { rootView.viewTreeObserver.removeOnGlobalLayoutListener(listener) }
+        }
+    }
+    // Y offset of each content block inside the scroll container (last layout).
+    val blockYOffsets = remember(blocks.size) { IntArray(blocks.size) }
+
     // Auto-open the keyboard only when creating a brand-new note.
     LaunchedEffect(autoFocusKeyboard) {
         if (autoFocusKeyboard) {
@@ -907,10 +955,23 @@ fun NoteEntryScreen(
     }
 
     // When a content block gains focus, scroll it fully into view so it is never
-    // hidden under the soft keyboard.
+    // hidden under the soft keyboard. In debug mode use the measured keyboard
+    // height (works on OEMs that hide input); otherwise use the built-in
+    // bring-into-view behaviour.
     fun scrollBlockIntoView(index: Int) {
-        if (index in blockBringIntoViewRequesters.indices) {
+        if (showKbDebug) {
+            if (index in blockYOffsets.indices) {
+                val target = (blockYOffsets[index] - measuredKb).coerceAtLeast(0)
+                scope.launch { scrollState.animateScrollTo(target) }
+            }
+        } else if (index in blockBringIntoViewRequesters.indices) {
             scope.launch { blockBringIntoViewRequesters[index].bringIntoView() }
+        }
+    }
+    // While the keyboard is animating in, keep the focused block above it.
+    LaunchedEffect(measuredKb, showKbDebug) {
+        if (showKbDebug && measuredKb > 0 && focusIndex in blocks.indices) {
+            scrollBlockIntoView(focusIndex)
         }
     }
 
@@ -1025,11 +1086,19 @@ fun NoteEntryScreen(
     // Edge-to-edge: on Android 15+ the system ignores windowSoftInputMode, so
     // the keyboard inset must be consumed manually. Wrapping the whole editor
     // (top bar + title + content) in imePadding pushes everything above the
-    // soft keyboard on every device.
+    // soft keyboard on devices that DO report IME insets. When the keyboard
+    // debug toggle is on, the measured keyboard height is used instead (covers
+    // OEMs like vivo/iQOO that never report IME insets).
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .imePadding()
+            .then(
+                if (showKbDebug) {
+                    Modifier.padding(bottom = measuredKb.dp)
+                } else {
+                    Modifier.imePadding()
+                }
+            )
     ) {
     Scaffold(
         topBar = {
@@ -1177,6 +1246,7 @@ fun NoteEntryScreen(
                                         }
                                     )
                                     .bringIntoViewRequester(blockBringIntoViewRequesters[index])
+                                    .onGloballyPositioned { blockYOffsets[index] = it.positionInParent().y.toInt() }
                                     .onFocusChanged {
                                         if (it.isFocused) {
                                             focusIndex = index
@@ -1243,6 +1313,18 @@ fun NoteEntryScreen(
             // silently in the background).
         }
     }
+    // Keyboard debug overlay (only when the toggle is on): shows the measured
+    // keyboard height vs. the IME insets the system actually reports.
+    if (showKbDebug) {
+        Text(
+            text = kbDebug.ifBlank { "KB=? IME=? 屏高=?" },
+            fontSize = 10.sp,
+            color = subtextColor.copy(alpha = 0.8f),
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(6.dp)
+        )
+    }
     }
 }
 
@@ -1302,6 +1384,22 @@ fun SettingsScreen(
                             onCheckedChange = {
                                 themeState.darkMode = it
                                 settingsManager.darkMode = it
+                            }
+                        )
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    // Keyboard debug (diagnoses OEM keyboards that hide input)
+                    SettingsRow(
+                        title = "键盘调试信息",
+                        subtitle = "在编辑页显示键盘高度/IME值并应用保守上移（排查键盘遮挡）",
+                        textColor = textColor,
+                        subtextColor = subtextColor
+                    ) {
+                        Switch(
+                            checked = themeState.showKeyboardDebug,
+                            onCheckedChange = {
+                                themeState.showKeyboardDebug = it
+                                settingsManager.showKeyboardDebug = it
                             }
                         )
                     }
