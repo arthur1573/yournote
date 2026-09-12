@@ -278,26 +278,3 @@ private fun removeStyleFrom(
     }
     return b.toAnnotatedString()
 }
-
-/** Prepends plain text (e.g. "1. " or a tab) to an annotated string. */
-fun prependToAnnotated(annotated: AnnotatedString, prefix: String): AnnotatedString =
-    buildAnnotatedString {
-        append(prefix)
-        append(annotated)
-    }
-
-/** Removes the first [n] characters, shifting all spans back. */
-fun removeFromStart(annotated: AnnotatedString, n: Int): AnnotatedString {
-    if (n <= 0) return annotated
-    val keep = (annotated.length - n).coerceAtLeast(0)
-    if (keep == 0) return AnnotatedString("")
-    val b = AnnotatedString.Builder()
-    b.append(annotated.text.substring(n))
-    for (span in annotated.spanStyles) {
-        val s = span.start - n
-        val e = span.end - n
-        if (e <= 0 || s >= keep) continue
-        b.addStyle(span.item, maxOf(s, 0), minOf(e, keep))
-    }
-    return b.toAnnotatedString()
-}

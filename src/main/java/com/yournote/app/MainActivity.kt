@@ -876,7 +876,6 @@ fun NoteEntryScreen(
     var blocks by remember { mutableStateOf(parseBlocks(initialContent)) }
     var focusIndex by remember { mutableIntStateOf(0) }
     var viewerImage by remember { mutableStateOf<String?>(null) }
-    var showImageGallery by remember { mutableStateOf(false) }
     var showEditorMenu by remember { mutableStateOf(false) }
     // Undo/redo stacks for the editor (title + content blocks).
     var undoStack by remember { mutableStateOf<List<EditorSnapshot>>(emptyList()) }
@@ -889,12 +888,6 @@ fun NoteEntryScreen(
     // When set to a block index, that block gains focus after the next layout pass.
     var pendingFocus by remember { mutableIntStateOf(-1) }
     val keyboardController = LocalSoftwareKeyboardController.current
-    // Content Y position of each inserted image, used to scroll it to the center.
-    var imageYPositions by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
-    // Editor viewport height, used to center the inserted image.
-    var viewportHeight by remember { mutableIntStateOf(0) }
-    // Top Y of the scroll container (below the fixed title), in root coordinates.
-    var scrollContainerTop by remember { mutableIntStateOf(0) }
     val scrollState = rememberScrollState()
     val context = LocalContext.current
     val strings = resolveStrings(themeState.language)
@@ -957,38 +950,6 @@ fun NoteEntryScreen(
         blocks = next.blocks
     }
 
-    fun insertImageBlock(fileName: String) {
-        pushHistory()
-        val newBlocks = blocks.toMutableList()
-        if (newBlocks.isEmpty()) newBlocks.add(Block.Text(TextFieldValue("")))
-        val idx = if (newBlocks.getOrNull(focusIndex) is Block.Text) focusIndex else 0
-        val t = (newBlocks[idx] as Block.Text).value
-        val sel = t.selection
-        val annotated = t.annotatedString
-        val before = annotated.subSequence(0, sel.start)
-        val after = annotated.subSequence(sel.end, annotated.length)
-        newBlocks[idx] = Block.Text(TextFieldValue(before))
-        newBlocks.add(idx + 1, Block.Image(fileName))
-        newBlocks.add(idx + 2, Block.Text(TextFieldValue(after)))
-        blocks = newBlocks
-        focusIndex = idx + 2
-        // Keep the caret in the text block right below the image (selection
-        // starts at 0 of that block) so it never jumps back to the top of the
-        // note. The keyboard stays as it was, and the image is centered in the
-        // viewport so the user sees the result and can keep typing below it.
-        pendingFocus = idx + 2
-        scope.launch {
-            delay(120)
-            val y = imageYPositions[fileName]
-            if (y != null) {
-                val contentY = y - scrollContainerTop
-                scrollState.animateScrollTo(
-                    (contentY - viewportHeight / 2).coerceAtLeast(0)
-                )
-            }
-        }
-    }
-
     fun updateTextBlock(index: Int, value: TextFieldValue) {
         val old = (blocks.getOrNull(index) as? Block.Text)?.value
         if (value != old) pushHistory()
@@ -1033,105 +994,6 @@ fun NoteEntryScreen(
         pushHistory()
         blocks = blocks.toMutableList().apply {
             this[idx] = Block.Text(TextFieldValue(newAnn, selection = sel))
-        }
-    }
-
-    fun toggleBlockPrefix(prefix: String) {
-        val idx = focusIndex
-        val block = blocks.getOrNull(idx) as? Block.Text ?: return
-        val t = block.value
-        val ann = t.annotatedString
-        val sel = t.selection
-        val has = ann.text.startsWith(prefix)
-        val newAnn = if (has) removeFromStart(ann, prefix.length) else prependToAnnotated(ann, prefix)
-        pushHistory()
-        val shift = if (has) -prefix.length else prefix.length
-        val newSel = TextRange(
-            (sel.start + shift).coerceAtLeast(0),
-            (sel.end + shift).coerceAtLeast(0)
-        )
-        blocks = blocks.toMutableList().apply {
-            this[idx] = Block.Text(TextFieldValue(newAnn, selection = newSel))
-        }
-    }
-
-    fun toggleNumberedList() = toggleBlockPrefix("1. ")
-
-    fun toggleIndent() = toggleBlockPrefix("\t")
-
-    // Image picker: save the picked image, then insert it into the content at
-    // the focused text block's caret position.
-    val imagePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia(),
-        onResult = { uri ->
-            uri?.let {
-                scope.launch {
-                    val fileName = withContext(Dispatchers.IO) {
-                        ImageStore.saveImage(context, it)
-                    }
-                    if (fileName == null) {
-                        Toast.makeText(context, strings.imageAddFailed, Toast.LENGTH_SHORT).show()
-                        return@launch
-                    }
-                    insertImageBlock(fileName)
-                }
-            }
-        }
-    )
-
-    fun launchImagePicker() {
-        imagePicker.launch(
-            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-        )
-    }
-
-    fun hasImageAccess(): Boolean = when {
-        Build.VERSION.SDK_INT >= 34 -> {
-            context.checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED ||
-                context.checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED
-        }
-        Build.VERSION.SDK_INT >= 33 -> {
-            context.checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED
-        }
-        else -> {
-            context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
-        }
-    }
-
-    val imagePermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-        onResult = { _ ->
-            // Do NOT trust the granted flag. Some OEMs (vivo/OriginOS) report
-            // granted=false even when the user picked "select photos" (limited
-            // access) and limited access was really granted. Re-check the real
-            // permission state: limited access still counts as granted, and the
-            // media store then lists exactly the picked photos.
-            if (hasImageAccess()) {
-                showImageGallery = true
-            } else {
-                Toast.makeText(context, strings.imagePermissionDenied, Toast.LENGTH_SHORT).show()
-                // No permission: fall back to the system photo picker.
-                launchImagePicker()
-            }
-        }
-    )
-
-    // Ask the system for photo access first. The system permission dialog is
-    // the ask; the system photo picker opens afterwards in either case.
-    fun requestImageAccess() {
-        val hasAccess = hasImageAccess()
-        if (hasAccess) {
-            // Already granted (full or limited): open the in-app gallery.
-            // The media store returns all photos for full access and only the
-            // picked photos for limited access.
-            showImageGallery = true
-        } else {
-            val permission = if (Build.VERSION.SDK_INT >= 33) {
-                Manifest.permission.READ_MEDIA_IMAGES
-            } else {
-                Manifest.permission.READ_EXTERNAL_STORAGE
-            }
-            imagePermissionLauncher.launch(permission)
         }
     }
 
@@ -1276,10 +1138,6 @@ fun NoteEntryScreen(
                     .fillMaxSize()
                     .weight(1f)
                     .verticalScroll(scrollState)
-                    .onSizeChanged { viewportHeight = it.height }
-                    .onGloballyPositioned { coords ->
-                        scrollContainerTop = coords.localToRoot(Offset.Zero).y.toInt()
-                    }
             ) {
                 Column(
                     modifier = Modifier
@@ -1326,12 +1184,7 @@ fun NoteEntryScreen(
                                     cursorColor = primary
                                 )
                             )
-                            is Block.Image -> Box(
-                                modifier = Modifier.onGloballyPositioned { coords ->
-                                    imageYPositions = imageYPositions +
-                                        (block.fileName to coords.localToRoot(Offset.Zero).y.toInt())
-                                }
-                            ) {
+                            is Block.Image -> Box {
                                 InlineImageBlock(
                                     fileName = block.fileName,
                                     context = context,
@@ -1345,31 +1198,6 @@ fun NoteEntryScreen(
                     }
                 }
             }
-            }
-
-            // In-app gallery after photo access is granted
-            if (showImageGallery) {
-                ImageGalleryDialog(
-                    strings = strings,
-                    onFallbackToSystemPicker = {
-                        showImageGallery = false
-                        launchImagePicker()
-                    },
-                    onPick = { uri ->
-                        showImageGallery = false
-                        scope.launch {
-                            val fileName = withContext(Dispatchers.IO) {
-                                ImageStore.saveImage(context, uri)
-                            }
-                            if (fileName == null) {
-                                Toast.makeText(context, strings.imageAddFailed, Toast.LENGTH_SHORT).show()
-                            } else {
-                                insertImageBlock(fileName)
-                            }
-                        }
-                    },
-                    onDismiss = { showImageGallery = false }
-                )
             }
 
             // Full-screen image viewer
@@ -1414,8 +1242,8 @@ fun NoteEntryScreen(
                 )
             }
 
-            // Formatting toolbar: image entry + text formats. imePadding keeps
-            // it directly above the soft keyboard while it is open.
+            // Formatting toolbar: text formats only. imePadding keeps it
+            // directly above the soft keyboard while it is open.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1425,11 +1253,6 @@ fun NoteEntryScreen(
                     .padding(horizontal = 4.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                EditorToolbarButton(
-                    label = strings.addImage,
-                    color = primary,
-                    onClick = { requestImageAccess() }
-                )
                 EditorToolbarButton(
                     label = strings.bold,
                     color = primary,
@@ -1444,16 +1267,6 @@ fun NoteEntryScreen(
                     label = strings.strikethrough,
                     color = primary,
                     onClick = { applyFormat(FormatStyle.Strikethrough) }
-                )
-                EditorToolbarButton(
-                    label = strings.numberedList,
-                    color = primary,
-                    onClick = { toggleNumberedList() }
-                )
-                EditorToolbarButton(
-                    label = strings.indent,
-                    color = primary,
-                    onClick = { toggleIndent() }
                 )
             }
         }
@@ -1525,10 +1338,9 @@ fun SettingsScreen(
         ) {
             // Appearance section
             item {
-                SettingsSectionCard(title = strings.appearance, icon = AppIcons.Palette, cardBg = cardBg, textColor = textColor) {
+                SettingsSectionCard(title = strings.appearance, cardBg = cardBg, textColor = textColor) {
                     // Dark mode toggle
                     SettingsRow(
-                        icon = AppIcons.DarkMode,
                         title = strings.darkMode,
                         subtitle = strings.darkModeDesc,
                         textColor = textColor,
@@ -1545,7 +1357,6 @@ fun SettingsScreen(
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                     // Font size
                     SettingsRow(
-                        icon = AppIcons.FormatSize,
                         title = strings.fontSize,
                         subtitle = strings.fontSizeDesc,
                         textColor = textColor,
@@ -1580,8 +1391,6 @@ fun SettingsScreen(
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                     // Theme color
                     SettingsRow(
-                        icon = AppIcons.Colorize,
-                        iconTint = primary,
                         title = strings.themeColor,
                         subtitle = strings.themeColorDesc,
                         textColor = textColor,
@@ -1633,7 +1442,6 @@ fun SettingsScreen(
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                     // Language
                     SettingsRow(
-                        icon = AppIcons.Language,
                         title = strings.language,
                         subtitle = strings.languageDesc,
                         textColor = textColor,
@@ -1671,7 +1479,6 @@ fun SettingsScreen(
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                     // Note sorting
                     SettingsRow(
-                        icon = AppIcons.Sort,
                         title = strings.noteSorting,
                         subtitle = strings.noteSortingDesc,
                         textColor = textColor,
@@ -1712,9 +1519,8 @@ fun SettingsScreen(
 
             // Data section
             item {
-                SettingsSectionCard(title = strings.data, icon = AppIcons.Storage, cardBg = cardBg, textColor = textColor) {
+                SettingsSectionCard(title = strings.data, cardBg = cardBg, textColor = textColor) {
                     SettingsRow(
-                        icon = Icons.Default.Delete,
                         title = strings.clearAllNotes,
                         subtitle = strings.clearAllNotesDesc,
                         textColor = Color.Red,
@@ -1729,10 +1535,8 @@ fun SettingsScreen(
 
             // About section
             item {
-                SettingsSectionCard(title = strings.about, icon = Icons.Default.Info, cardBg = cardBg, textColor = textColor) {
+                SettingsSectionCard(title = strings.about, cardBg = cardBg, textColor = textColor) {
                     SettingsRow(
-                        icon = Icons.Default.DateRange,
-                        iconPainter = painterResource(R.drawable.app_icon),
                         title = strings.appName,
                         subtitle = strings.version("0.0.6"),
                         textColor = textColor,
@@ -1742,7 +1546,6 @@ fun SettingsScreen(
                     }
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                     SettingsRow(
-                        icon = AppIcons.Code,
                         title = strings.inspiredBy,
                         subtitle = strings.inspiredByDesc,
                         textColor = textColor,
@@ -1780,7 +1583,6 @@ fun SettingsScreen(
 @Composable
 fun SettingsSectionCard(
     title: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
     cardBg: Color,
     textColor: Color,
     content: @Composable ColumnScope.() -> Unit
@@ -1795,8 +1597,6 @@ fun SettingsSectionCard(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(icon, contentDescription = null, tint = textColor, modifier = Modifier.size(20.dp))
-                Spacer(modifier = Modifier.width(10.dp))
                 Text(title, fontWeight = FontWeight.Bold, color = textColor, style = MaterialTheme.typography.titleSmall)
             }
             content()
@@ -1806,13 +1606,10 @@ fun SettingsSectionCard(
 
 @Composable
 fun SettingsRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    iconTint: Color = AppPrimary,
     title: String,
     subtitle: String,
     textColor: Color,
     subtextColor: Color,
-    iconPainter: Painter? = null,
     trailing: @Composable () -> Unit
 ) {
     Row(
@@ -1821,18 +1618,6 @@ fun SettingsRow(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (iconPainter != null) {
-            Image(
-                iconPainter,
-                contentDescription = null,
-                modifier = Modifier
-                    .size(22.dp)
-                    .clip(RoundedCornerShape(percent = 22))
-            )
-        } else {
-            Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(22.dp))
-        }
-        Spacer(modifier = Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(title, color = textColor, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             if (subtitle.isNotBlank()) {
