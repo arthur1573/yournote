@@ -36,8 +36,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
@@ -898,11 +896,6 @@ fun NoteEntryScreen(
     // One focus requester per content block; recreated only when the block count
     // changes (insert/remove image), so typing keeps focus stable.
     val blockFocusRequesters = remember(blocks.size) { List(blocks.size) { FocusRequester() } }
-    // One bring-into-view requester per content block: when a block gains focus
-    // (or the caret moves into it), scroll the scroll container so the whole
-    // block sits above the soft keyboard.
-    val blockBringIntoViewRequesters =
-        remember(blocks.size) { List(blocks.size) { BringIntoViewRequester() } }
     // When set to a block index, that block gains focus after the next layout pass.
     var pendingFocus by remember { mutableIntStateOf(-1) }
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -918,9 +911,9 @@ fun NoteEntryScreen(
     // insets the system reports. No state, no padding, no scrolling is touched,
     // so this mode can never cause layout loops / white screens.
     val showKbDebug = themeState.showKeyboardDebug
+    val density = LocalDensity.current
     if (showKbDebug) {
         val rootView = LocalView.current
-        val density = LocalDensity.current
         DisposableEffect(rootView) {
             var lastShown = false
             var lastToastAt = 0L
@@ -950,6 +943,13 @@ fun NoteEntryScreen(
         }
     }
 
+    // Y offset of each content block inside the scroll container (last layout),
+    // used to scroll the focused block above the keyboard.
+    val blockYOffsets = remember(blocks.size) { IntArray(blocks.size) }
+    // Current IME insets bottom (keyboard height). Read-only here — no state is
+    // written from layout callbacks, so no measure/layout loop is possible.
+    val imeBottomPx = WindowInsets.ime.getBottom(density)
+
     // Auto-open the keyboard only when creating a brand-new note.
     LaunchedEffect(autoFocusKeyboard) {
         if (autoFocusKeyboard) {
@@ -958,11 +958,16 @@ fun NoteEntryScreen(
         }
     }
 
-    // When a content block gains focus, scroll it fully into view so it is never
-    // hidden under the soft keyboard (built-in bring-into-view behaviour).
+    // When a content block gains focus, scroll it fully into view so it is
+    // never hidden under the soft keyboard. Exact scroll: bring the block to
+    // just above the keyboard (IME height, which iQOO Z9 reports correctly).
+    // A single scroll per focus — nothing is re-scrolled from layout callbacks,
+    // so no measure/layout loop is possible.
     fun scrollBlockIntoView(index: Int) {
-        if (index in blockBringIntoViewRequesters.indices) {
-            scope.launch { blockBringIntoViewRequesters[index].bringIntoView() }
+        if (index in blockYOffsets.indices) {
+            val buffer = with(density) { 8.dp.toPx().toInt() }
+            val target = (blockYOffsets[index] - imeBottomPx - buffer).coerceAtLeast(0)
+            scope.launch { scrollState.animateScrollTo(target) }
         }
     }
 
@@ -1228,7 +1233,7 @@ fun NoteEntryScreen(
                                             Modifier.focusRequester(blockFocusRequesters[index])
                                         }
                                     )
-                                    .bringIntoViewRequester(blockBringIntoViewRequesters[index])
+                                    .onGloballyPositioned { blockYOffsets[index] = it.positionInParent().y.toInt() }
                                     .onFocusChanged {
                                         if (it.isFocused) {
                                             focusIndex = index
