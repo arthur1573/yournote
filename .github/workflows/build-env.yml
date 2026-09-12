@@ -38,28 +38,29 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Docker Hub 推送（开源分发用）。DOCKERHUB secret 为单个值，格式：
-      #   <DockerHub用户名>:<访问令牌>
+      # Docker Hub 推送（开源分发用）。DOCKERHUB secret 支持两种格式：
+      #   <DockerHub用户名>:<访问令牌>   （推荐）
+      #   <访问令牌>                     （无冒号时用户名固定为 arthur1573）
       # 未配置该 secret 时跳过登录（后续 docker.io tag 推送会失败，需配置后再跑）。
-      - name: Diagnose DOCKERHUB secret shape (no value printed)
-        env:
-          DOCKERHUB_CRED: ${{ secrets.DOCKERHUB }}
-        run: |
-          V="$DOCKERHUB_CRED"
-          echo "len=${#V} contains_colon=$([[ "$V" == *:* ]] && echo yes || echo no) starts_brace=$([[ "$V" == \{* ]] && echo yes || echo no) starts_dckr=$([[ "$V" == dckr_pat_* ]] && echo yes || echo no) starts_arthur=$([[ "$V" == arthur1573:* ]] && echo yes || echo no)"
-
       - name: Login to Docker Hub
         env:
           DOCKERHUB_CRED: ${{ secrets.DOCKERHUB }}
         run: |
           if [ -z "$DOCKERHUB_CRED" ]; then
-            echo "::warning::DOCKERHUB secret 未配置（格式 用户名:token），跳过 Docker Hub 登录"
+            echo "::warning::DOCKERHUB secret 未配置（格式 用户名:token 或 token），跳过 Docker Hub 登录"
             exit 0
           fi
-          HUB_USER="$(printf '%s' "$DOCKERHUB_CRED" | cut -d: -f1 | tr -d '[:space:]')"
-          HUB_PASS="$(printf '%s' "$DOCKERHUB_CRED" | cut -d: -f2- | tr -d '\r\n')"
+          if [[ "$DOCKERHUB_CRED" == *:* ]]; then
+            HUB_USER="${DOCKERHUB_CRED%%:*}"
+            HUB_PASS="${DOCKERHUB_CRED#*:}"
+          else
+            HUB_USER="arthur1573"
+            HUB_PASS="$DOCKERHUB_CRED"
+          fi
+          HUB_USER="$(printf '%s' "$HUB_USER" | tr -d '[:space:]')"
+          HUB_PASS="$(printf '%s' "$HUB_PASS" | tr -d '\r\n')"
           if [ -z "$HUB_USER" ] || [ -z "$HUB_PASS" ]; then
-            echo "::error::DOCKERHUB secret 应形如 <用户名>:<访问令牌>，当前值无法拆分（长度 ${#DOCKERHUB_CRED}）"
+            echo "::error::DOCKERHUB secret 无法解析出用户名与令牌"
             exit 1
           fi
           echo "$HUB_PASS" | docker login docker.io -u "$HUB_USER" --password-stdin
