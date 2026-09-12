@@ -49,10 +49,10 @@ jobs:
             echo "::warning::DOCKERHUB secret 未配置（格式 用户名:token），跳过 Docker Hub 登录"
             exit 0
           fi
-          HUB_USER="${DOCKERHUB_CRED%%:*}"
-          HUB_PASS="${DOCKERHUB_CRED#*:}"
+          HUB_USER="$(printf '%s' "$DOCKERHUB_CRED" | cut -d: -f1 | tr -d '[:space:]')"
+          HUB_PASS="$(printf '%s' "$DOCKERHUB_CRED" | cut -d: -f2- | tr -d '\r\n')"
           if [ -z "$HUB_USER" ] || [ -z "$HUB_PASS" ]; then
-            echo "::error::DOCKERHUB secret 格式应为 <用户名>:<token>，当前无法拆分"
+            echo "::error::DOCKERHUB secret 应形如 <用户名>:<访问令牌>，当前值无法拆分（长度 ${#DOCKERHUB_CRED}）"
             exit 1
           fi
           echo "$HUB_PASS" | docker login docker.io -u "$HUB_USER" --password-stdin
