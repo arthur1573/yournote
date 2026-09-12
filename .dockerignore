@@ -1,0 +1,18 @@
+# Docker 构建上下文排除：只保留构建镜像所需的最小集合（源码 + gradle 配置）
+.git
+build
+.gradle
+.gradle-user
+.kotlin
+.idea
+local.properties
+keystore.properties
+*.keystore
+*.apk
+*.log
+*.zip
+*.tar.gz
+scripts
+tools
+test_images
+README.md
