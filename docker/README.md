@@ -54,6 +54,35 @@ docker run --rm -v "$PWD":/src ghcr.io/arthur1573/yournote/build-env:0.2 \
 
 > 首次运行容器内会生成独立 Gradle 缓存（镜像自带的是只读缓存），构建后产物在本地 `build/` 目录。
 
+## 开源 / 自建（fork 后如何构建自己的镜像）
+
+任何人拿到本仓库都能构建自己的构建环境镜像，不依赖本项目的 GHCR/Docker Hub：
+
+### 方式一：fork 后自动（零配置）
+
+主 CI 的镜像地址写的是 `ghcr.io/${{ github.repository }}/build-env:0.2`，
+fork 后 `github.repository` 自动变成你的名字（如 `you/yournote`）。第一次 push 命中 `docker/Dockerfile`
+时，`build-env.yml` 会自动在**你自己的 GHCR 命名空间**下构建并推送镜像，主 CI 随即使用。
+
+### 方式二：本地 docker build（不依赖 GitHub Actions）
+
+```bash
+docker build -f docker/Dockerfile -t yournote-build-env:0.2 .
+# 然后推送到你自己的任意 registry
+docker tag yournote-build-env:0.2 registry.example.com/you/yournote-build-env:0.2
+docker push registry.example.com/you/yournote-build-env:0.2
+```
+
+构建耗时约 8-10 分钟（含 JDK/SDK/依赖预热），之后本地或 CI 都直接复用。
+
+### 分发位置建议
+
+| 场景 | 用什么 |
+|---|---|
+| 开源给社区直接用 | Docker Hub（`docker pull` 免登录、无平台限制） |
+| fork 后自己 CI 用 | 自己的 GHCR（workflow 自动跟随） |
+| 私有仓库内协作 | 私有 GHCR（当前默认） |
+
 ## 为什么用容器
 
 | 步骤 | 旧流程（runner 现装） | 容器流程 |
