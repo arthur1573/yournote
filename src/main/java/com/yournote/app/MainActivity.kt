@@ -885,7 +885,7 @@ fun NoteEntryScreen(
 ) {
     var title by remember { mutableStateOf(initialTitle) }
     var blocks by remember { mutableStateOf(parseBlocks(initialContent)) }
-    var focusIndex by remember { mutableIntStateOf(0) }
+    var focusIndex by remember { mutableIntStateOf(-1) }
     var viewerImage by remember { mutableStateOf<String?>(null) }
     var showEditorMenu by remember { mutableStateOf(false) }
     // Undo/redo stacks for the editor (title + content blocks).
@@ -959,15 +959,25 @@ fun NoteEntryScreen(
     }
 
     // When a content block gains focus, scroll it fully into view so it is
-    // never hidden under the soft keyboard. Exact scroll: bring the block to
-    // just above the keyboard (IME height, which iQOO Z9 reports correctly).
-    // A single scroll per focus — nothing is re-scrolled from layout callbacks,
-    // so no measure/layout loop is possible.
+    // never hidden under the soft keyboard. imeBottomPx is read at composition
+    // time and refreshed on every recomposition (IME animation triggers
+    // recomposition), so the value used here tracks the keyboard. A single
+    // scroll per focus.
     fun scrollBlockIntoView(index: Int) {
         if (index in blockYOffsets.indices) {
             val buffer = with(density) { 8.dp.toPx().toInt() }
             val target = (blockYOffsets[index] - imeBottomPx - buffer).coerceAtLeast(0)
             scope.launch { scrollState.animateScrollTo(target) }
+        }
+    }
+    // When the keyboard pops up after a block already has focus, re-scroll the
+    // focused block above it once the keyboard animation has settled. The key
+    // is the IME inset, so this only runs on keyboard changes; the last
+    // animation frame wins and earlier launches are cancelled — no loop.
+    LaunchedEffect(imeBottomPx) {
+        if (imeBottomPx > 0 && focusIndex >= 0) {
+            delay(300)
+            scrollBlockIntoView(focusIndex)
         }
     }
 
