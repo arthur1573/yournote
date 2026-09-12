@@ -1081,7 +1081,6 @@ fun NoteEntryScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .imePadding()
         ) {
             // Fixed title area: stays visible while content scrolls
             Column(
