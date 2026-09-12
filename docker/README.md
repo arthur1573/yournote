@@ -5,7 +5,8 @@ GitHub Actions 主 CI 直接以容器方式运行，冷启动即可构建，无�
 
 ## 镜像
 
-- 仓库：`ghcr.io/arthur1573/yournote/build-env`
+- GHCR（主分发，私有仓库下默认私有）：`ghcr.io/arthur1573/yournote/build-env`
+- Docker Hub（开源分发）：`docker.io/arthur1573/yournote-build-env`
 - Tag：`:0.2`（当前分支）/ `:latest`
 - 内容：
   - JDK 21（openjdk-21-headless）
@@ -21,6 +22,8 @@ GitHub Actions 主 CI 直接以容器方式运行，冷启动即可构建，无�
 - 镜像由 `.github/workflows/build-env.yml` 构建推送：
   - 手动触发（workflow_dispatch）
   - 或 push 命中 `docker/Dockerfile` 时自动重建（`docker/README.md`、`docker-compose.yml` 等文档改动不会触发）
+  - 同时推送 GHCR 与 Docker Hub 双仓库
+  - Docker Hub 需要仓库 Secret `DOCKERHUB`（单个值，格式 `用户名:访问令牌`；在 hub.docker.com → Account Settings → Security 生成）；未配置时登录步骤跳过、docker.io 推送会失败
 
 ## 本地使用（需要本机装有 Docker）
 
