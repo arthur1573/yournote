@@ -913,51 +913,42 @@ fun NoteEntryScreen(
     val scope = rememberCoroutineScope()
 
     // ── Keyboard debug (off by default) ──────────────────────────────────────
-    // vivo/iQOO (e.g. iQOO Z9) never report IME insets, so imePadding() has no
-    // effect there. When the debug toggle is on we additionally measure the
-    // window's visible frame (always accurate on every ROM) and apply a
-    // conservative lift. The values shown let us see exactly what the device
-    // reports (IME) vs. the real keyboard height (KB).
-    //
-    // IMPORTANT (white-screen fix): the layout callback must NOT push state
-    // updates on every frame — that creates a measure → state → layout →
-    // measure loop that ANRs on some OEM ROMs. State is only updated when the
-    // keyboard open/closed state flips, or when the height changes by >100px.
+    // Pure diagnostics: when the toggle is on, a Toast shows the measured
+    // keyboard height (visible-frame diff, accurate on every ROM) vs. the IME
+    // insets the system reports. No state, no padding, no scrolling is touched,
+    // so this mode can never cause layout loops / white screens.
     val showKbDebug = themeState.showKeyboardDebug
-    val rootView = LocalView.current
-    val density = LocalDensity.current
-    var kbDebug by remember { mutableStateOf("") }
-    var measuredKb by remember { mutableIntStateOf(0) }
-    var imeInsetPx by remember { mutableIntStateOf(0) }
     if (showKbDebug) {
+        val rootView = LocalView.current
+        val density = LocalDensity.current
         DisposableEffect(rootView) {
             var lastShown = false
-            var lastH = 0
+            var lastToastAt = 0L
             val listener = ViewTreeObserver.OnGlobalLayoutListener {
                 val rect = Rect()
                 rootView.getWindowVisibleDisplayFrame(rect)
                 val diff = rootView.height - rect.bottom
-                val maxKb = (rootView.height * 0.6f).toInt()
-                // Keyboard clearly open: taller than any nav bar.
                 val shown = diff > with(density) { 120.dp.toPx().toInt() }
-                val newH = if (shown) diff.coerceAtMost(maxKb) else 0
-                // Debounce: only update when state flips or height moves a lot.
-                if (shown != lastShown || kotlin.math.abs(newH - lastH) > 100) {
+                if (shown != lastShown) {
                     lastShown = shown
-                    lastH = newH
-                    measuredKb = newH
+                    val now = System.currentTimeMillis()
+                    if (shown && now - lastToastAt > 3000) {
+                        lastToastAt = now
+                        val ime = if (Build.VERSION.SDK_INT >= 30) {
+                            rootView.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.ime())?.bottom ?: 0
+                        } else 0
+                        Toast.makeText(
+                            context,
+                            "键盘高=$diff IME=$ime 屏高=${rootView.height}",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
                 }
-                imeInsetPx = if (Build.VERSION.SDK_INT >= 30) {
-                    rootView.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.ime())?.bottom ?: 0
-                } else 0
-                kbDebug = "KB=$newH IME=$imeInsetPx 屏高=${rootView.height}"
             }
             rootView.viewTreeObserver.addOnGlobalLayoutListener(listener)
             onDispose { rootView.viewTreeObserver.removeOnGlobalLayoutListener(listener) }
         }
     }
-    // Y offset of each content block inside the scroll container (last layout).
-    val blockYOffsets = remember(blocks.size) { IntArray(blocks.size) }
 
     // Auto-open the keyboard only when creating a brand-new note.
     LaunchedEffect(autoFocusKeyboard) {
@@ -968,17 +959,9 @@ fun NoteEntryScreen(
     }
 
     // When a content block gains focus, scroll it fully into view so it is never
-    // hidden under the soft keyboard. In debug mode use the measured keyboard
-    // height (works on OEMs that hide input); otherwise use the built-in
-    // bring-into-view behaviour. (A single scroll per focus — no continuous
-    // re-scroll loop while the keyboard animates, to keep the layout stable.)
+    // hidden under the soft keyboard (built-in bring-into-view behaviour).
     fun scrollBlockIntoView(index: Int) {
-        if (showKbDebug) {
-            if (index in blockYOffsets.indices) {
-                val target = (blockYOffsets[index] - measuredKb).coerceAtLeast(0)
-                scope.launch { scrollState.animateScrollTo(target) }
-            }
-        } else if (index in blockBringIntoViewRequesters.indices) {
+        if (index in blockBringIntoViewRequesters.indices) {
             scope.launch { blockBringIntoViewRequesters[index].bringIntoView() }
         }
     }
@@ -1094,19 +1077,11 @@ fun NoteEntryScreen(
     // Edge-to-edge: on Android 15+ the system ignores windowSoftInputMode, so
     // the keyboard inset must be consumed manually. Wrapping the whole editor
     // (top bar + title + content) in imePadding pushes everything above the
-    // soft keyboard on devices that DO report IME insets. When the keyboard
-    // debug toggle is on, the measured keyboard height is used instead (covers
-    // OEMs like vivo/iQOO that never report IME insets).
+    // soft keyboard on devices that DO report IME insets.
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .then(
-                if (showKbDebug) {
-                    Modifier.padding(bottom = measuredKb.dp)
-                } else {
-                    Modifier.imePadding()
-                }
-            )
+            .imePadding()
     ) {
     Scaffold(
         topBar = {
@@ -1254,7 +1229,6 @@ fun NoteEntryScreen(
                                         }
                                     )
                                     .bringIntoViewRequester(blockBringIntoViewRequesters[index])
-                                    .onGloballyPositioned { blockYOffsets[index] = it.positionInParent().y.toInt() }
                                     .onFocusChanged {
                                         if (it.isFocused) {
                                             focusIndex = index
@@ -1320,18 +1294,6 @@ fun NoteEntryScreen(
             // Bottom status bar: auto-save indicator removed (save happens
             // silently in the background).
         }
-    }
-    // Keyboard debug overlay (only when the toggle is on): shows the measured
-    // keyboard height vs. the IME insets the system actually reports.
-    if (showKbDebug) {
-        Text(
-            text = kbDebug.ifBlank { "KB=? IME=? 屏高=?" },
-            fontSize = 10.sp,
-            color = subtextColor.copy(alpha = 0.8f),
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(6.dp)
-        )
     }
     }
 }
