@@ -9,6 +9,7 @@ on:
       - 'scripts/**'
       - 'tools/**'
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -17,10 +18,15 @@ concurrency:
 permissions:
   contents: write
   actions: write
+  packages: read
 
 jobs:
   build-and-release:
     runs-on: ubuntu-latest
+    # 预构建的依赖环境镜像（JDK 21 + Android SDK + Gradle 依赖缓存 + wrangler），
+    # 由 .github/workflows/build-env.yml 构建推送，冷启动即复用全部依赖缓存。
+    container:
+      image: ghcr.io/${{ github.repository }}/build-env:0.2
 
     steps:
       - name: Checkout
@@ -28,38 +34,13 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Set up JDK 21
-        uses: actions/setup-java@v5
-        with:
-          distribution: 'temurin'
-          java-version: '21'
-
-      - name: Cache Gradle dependencies (survives source changes)
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.gradle/caches/modules-2
-            ~/.gradle/wrapper/dists
-          key: gradle-deps-${{ runner.os }}-${{ hashFiles('**/*.gradle', '**/gradle.properties', '**/libs.versions.toml') }}
-          restore-keys: |
-            gradle-deps-${{ runner.os }}-
-
       - name: Restore Gradle build cache (dependency-keyed, survives source changes)
         uses: actions/cache@v4
         with:
-          path: ~/.gradle/caches/build-cache-1
+          path: /root/.gradle/caches/build-cache-1
           key: buildcache-${{ runner.os }}-${{ hashFiles('**/*.gradle', '**/gradle.properties', '**/libs.versions.toml') }}
           restore-keys: |
             buildcache-${{ runner.os }}-
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@af1da67850ed9a4cedd57bfd976089dd991e2582 # v4.0.0
-        with:
-          gradle-home-cache-cleanup: true
-          gradle-home-cache-excludes: |
-            build-cache-1
-            modules-2
-            wrapper
 
       # PRs only validate the build; releases are built and published on pushes.
       - name: Build debug APK (PR validation)
@@ -118,14 +99,6 @@ jobs:
               --title "yournote v$VERSION" --generate-notes
           fi
 
-      - name: Cache wrangler (Cloudflare CLI, used by Pages + R2 steps)
-        uses: actions/cache@v4
-        with:
-          path: ~/.npm
-          key: wrangler-npm-${{ runner.os }}-4.131.1
-          restore-keys: |
-            wrangler-npm-${{ runner.os }}-
-
       - name: Deploy APK to Cloudflare Pages
         if: github.event_name == 'push'
         env:
@@ -135,9 +108,7 @@ jobs:
           VERSION=$(git rev-parse --abbrev-ref HEAD)
           mkdir -p cf-deploy
           cp build/outputs/apk/release/yournote-release.apk "cf-deploy/yournote-${VERSION}.apk"
-          # Pinned wrangler version + --prefer-offline: reuse the ~/.npm cache
-          # instead of re-resolving "latest" from the registry (~5s saved).
-          npx --yes --prefer-offline wrangler@4.131.1 pages deploy cf-deploy --project-name yournote --branch main
+          wrangler pages deploy cf-deploy --project-name yournote --branch main
 
       - name: Update README download link to current version
         if: github.event_name == 'push'
@@ -171,5 +142,5 @@ jobs:
         run: |
           set -euo pipefail
           VERSION=$(git rev-parse --abbrev-ref HEAD)
-          npx --yes --prefer-offline wrangler@4.131.1 r2 bucket create yournote-apk >/dev/null 2>&1 && echo "bucket created" || echo "bucket exists or create skipped"
-          npx --yes --prefer-offline wrangler@4.131.1 r2 object put "yournote-apk/yournote-${VERSION}.apk" --file build/outputs/apk/release/yournote-release.apk --remote
+          wrangler r2 bucket create yournote-apk >/dev/null 2>&1 && echo "bucket created" || echo "bucket exists or create skipped"
+          wrangler r2 object put "yournote-apk/yournote-${VERSION}.apk" --file build/outputs/apk/release/yournote-release.apk --remote
