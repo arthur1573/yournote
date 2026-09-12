@@ -918,6 +918,11 @@ fun NoteEntryScreen(
     // window's visible frame (always accurate on every ROM) and apply a
     // conservative lift. The values shown let us see exactly what the device
     // reports (IME) vs. the real keyboard height (KB).
+    //
+    // IMPORTANT (white-screen fix): the layout callback must NOT push state
+    // updates on every frame — that creates a measure → state → layout →
+    // measure loop that ANRs on some OEM ROMs. State is only updated when the
+    // keyboard open/closed state flips, or when the height changes by >100px.
     val showKbDebug = themeState.showKeyboardDebug
     val rootView = LocalView.current
     val density = LocalDensity.current
@@ -926,18 +931,26 @@ fun NoteEntryScreen(
     var imeInsetPx by remember { mutableIntStateOf(0) }
     if (showKbDebug) {
         DisposableEffect(rootView) {
+            var lastShown = false
+            var lastH = 0
             val listener = ViewTreeObserver.OnGlobalLayoutListener {
                 val rect = Rect()
                 rootView.getWindowVisibleDisplayFrame(rect)
                 val diff = rootView.height - rect.bottom
-                // Conservative cap: never lift more than 60% of the screen.
                 val maxKb = (rootView.height * 0.6f).toInt()
-                val threshold = with(density) { 80.dp.toPx().toInt() }
-                measuredKb = if (diff > threshold) diff.coerceAtMost(maxKb) else 0
+                // Keyboard clearly open: taller than any nav bar.
+                val shown = diff > with(density) { 120.dp.toPx().toInt() }
+                val newH = if (shown) diff.coerceAtMost(maxKb) else 0
+                // Debounce: only update when state flips or height moves a lot.
+                if (shown != lastShown || kotlin.math.abs(newH - lastH) > 100) {
+                    lastShown = shown
+                    lastH = newH
+                    measuredKb = newH
+                }
                 imeInsetPx = if (Build.VERSION.SDK_INT >= 30) {
                     rootView.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.ime())?.bottom ?: 0
                 } else 0
-                kbDebug = "KB=$measuredKb IME=$imeInsetPx 屏高=${rootView.height}"
+                kbDebug = "KB=$newH IME=$imeInsetPx 屏高=${rootView.height}"
             }
             rootView.viewTreeObserver.addOnGlobalLayoutListener(listener)
             onDispose { rootView.viewTreeObserver.removeOnGlobalLayoutListener(listener) }
@@ -957,7 +970,8 @@ fun NoteEntryScreen(
     // When a content block gains focus, scroll it fully into view so it is never
     // hidden under the soft keyboard. In debug mode use the measured keyboard
     // height (works on OEMs that hide input); otherwise use the built-in
-    // bring-into-view behaviour.
+    // bring-into-view behaviour. (A single scroll per focus — no continuous
+    // re-scroll loop while the keyboard animates, to keep the layout stable.)
     fun scrollBlockIntoView(index: Int) {
         if (showKbDebug) {
             if (index in blockYOffsets.indices) {
@@ -966,12 +980,6 @@ fun NoteEntryScreen(
             }
         } else if (index in blockBringIntoViewRequesters.indices) {
             scope.launch { blockBringIntoViewRequesters[index].bringIntoView() }
-        }
-    }
-    // While the keyboard is animating in, keep the focused block above it.
-    LaunchedEffect(measuredKb, showKbDebug) {
-        if (showKbDebug && measuredKb > 0 && focusIndex in blocks.indices) {
-            scrollBlockIntoView(focusIndex)
         }
     }
 
