@@ -113,4 +113,34 @@ object AppIcons {
         "AppIcons.Backup",
         "M19.35,10.04C18.67,6.59 15.64,4 12,4 9.11,4 6.6,5.64 5.35,8.04 2.34,8.36 0,10.91 0,14c0,3.31 2.69,6 6,6h13c2.76,0 5,-2.24 5,-5 0,-2.64 -2.05,-4.78 -4.65,-4.96zM14,13v4h-4v-4H7l5,-5 5,5h-3z"
     )
+
+    /** Bold "B": toggle bold on the selection. */
+    val FormatBold = materialIcon(
+        "AppIcons.FormatBold",
+        "M15.6,10.79c0.97,-0.67 1.65,-1.77 1.65,-2.79 0,-2.26 -1.75,-4 -4,-4H7v14h7.04c2.09,0 3.71,-1.7 3.71,-3.79 0,-1.52 -0.86,-2.82 -2.15,-3.42zM10,6.5h3c0.83,0 1.5,0.67 1.5,1.5s-0.67,1.5 -1.5,1.5h-3V6.5zM13.5,15.5H10v-3h3.5c0.83,0 1.5,0.67 1.5,1.5s-0.67,1.5 -1.5,1.5z"
+    )
+
+    /** Slanted "I": toggle italic on the selection. */
+    val FormatItalic = materialIcon(
+        "AppIcons.FormatItalic",
+        "M10,4v3h2.21l-3.42,8H6v3h8v-3h-2.21l3.42,-8H18V4z"
+    )
+
+    /** "S" with a line through it: toggle strikethrough. */
+    val FormatStrikethrough = materialIcon(
+        "AppIcons.FormatStrikethrough",
+        "M10,19h4v-3h-4v3zM5,4v3h5v3h4V7h5V4H5zM3,14h18v-2H3v2z"
+    )
+
+    /** "1." numbered list: toggle a list prefix on the block. */
+    val FormatListNumbered = materialIcon(
+        "AppIcons.FormatListNumbered",
+        "M2,17h2v0.5H3v1h1v0.5H2v1h3v-4H2v1zM3,8h1V4H2v1h1v3zM2,11h1.8L2,13.1v0.9h3v-1H3.2L5,10.9V10H2v1zM7,5v2h14V5H7zM7,19h14v-2H7v2zM7,13h14v-2H7v2z"
+    )
+
+    /** Right-pointing arrows: indent the block. */
+    val FormatIndentIncrease = materialIcon(
+        "AppIcons.FormatIndentIncrease",
+        "M3,21h18v-2H3V21zM3,8v8l4,-4L3,8zM3,3v2h18V3H3zM11,10h12v2H11V10zM11,14h12v2H11V14zM11,6h12v2H11V6z"
+    )
 }

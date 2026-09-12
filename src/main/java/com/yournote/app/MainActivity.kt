@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -68,6 +69,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
@@ -804,13 +806,13 @@ private fun parseBlocks(content: String): List<Block> {
     var last = 0
     for (m in regex.findAll(content)) {
         if (m.range.first > last) {
-            out.add(Block.Text(TextFieldValue(content.substring(last, m.range.first))))
+            out.add(Block.Text(TextFieldValue(parseRichText(content.substring(last, m.range.first)))))
         }
         out.add(Block.Image(m.value.substring(5, m.value.length - 1)))
         last = m.range.last + 1
     }
     if (last < content.length) {
-        out.add(Block.Text(TextFieldValue(content.substring(last))))
+        out.add(Block.Text(TextFieldValue(parseRichText(content.substring(last)))))
     }
     if (out.isEmpty()) out.add(Block.Text(TextFieldValue("")))
     return out
@@ -889,7 +891,6 @@ fun NoteEntryScreen(
     // When set to a block index, that block gains focus after the next layout pass.
     var pendingFocus by remember { mutableIntStateOf(-1) }
     val keyboardController = LocalSoftwareKeyboardController.current
-    val focusManager = LocalFocusManager.current
     // Content Y position of each inserted image, used to scroll it to the center.
     var imageYPositions by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     // Editor viewport height, used to center the inserted image.
@@ -921,6 +922,14 @@ fun NoteEntryScreen(
     }
 
     fun buildContent(): String = blocks.joinToString("") { b ->
+        when (b) {
+            is Block.Text -> serializeRichText(b.value.annotatedString)
+            is Block.Image -> "[img:${b.fileName}]"
+        }
+    }
+
+    /** Plain text variant (formatting markers stripped) for PDF export. */
+    fun buildPlainContent(): String = blocks.joinToString("") { b ->
         when (b) {
             is Block.Text -> b.value.text
             is Block.Image -> "[img:${b.fileName}]"
@@ -957,20 +966,21 @@ fun NoteEntryScreen(
         val idx = if (newBlocks.getOrNull(focusIndex) is Block.Text) focusIndex else 0
         val t = (newBlocks[idx] as Block.Text).value
         val sel = t.selection
-        val before = t.text.substring(0, sel.start)
-        val after = t.text.substring(sel.end)
+        val annotated = t.annotatedString
+        val before = annotated.subSequence(0, sel.start)
+        val after = annotated.subSequence(sel.end, annotated.length)
         newBlocks[idx] = Block.Text(TextFieldValue(before))
         newBlocks.add(idx + 1, Block.Image(fileName))
         newBlocks.add(idx + 2, Block.Text(TextFieldValue(after)))
         blocks = newBlocks
         focusIndex = idx + 2
-        pendingFocus = -1
-        // After insertion: hide the caret and keyboard, then scroll the image
-        // to the vertical center of the editor viewport.
+        // Keep the caret in the text block right below the image (selection
+        // starts at 0 of that block) so it never jumps back to the top of the
+        // note. The keyboard stays as it was, and the image is centered in the
+        // viewport so the user sees the result and can keep typing below it.
+        pendingFocus = idx + 2
         scope.launch {
-            delay(150)
-            focusManager.clearFocus()
-            keyboardController?.hide()
+            delay(120)
             val y = imageYPositions[fileName]
             if (y != null) {
                 val contentY = y - scrollContainerTop
@@ -995,9 +1005,13 @@ fun NoteEntryScreen(
         if (index > 0 && index < newBlocks.size &&
             newBlocks[index - 1] is Block.Text && newBlocks[index] is Block.Text
         ) {
-            val a = (newBlocks[index - 1] as Block.Text).value.text
-            val b = (newBlocks[index] as Block.Text).value.text
-            newBlocks[index - 1] = Block.Text(TextFieldValue(a + b))
+            val a = (newBlocks[index - 1] as Block.Text).value.annotatedString
+            val b = (newBlocks[index] as Block.Text).value.annotatedString
+            val merged = buildAnnotatedString {
+                append(a)
+                append(b)
+            }
+            newBlocks[index - 1] = Block.Text(TextFieldValue(merged))
             newBlocks.removeAt(index)
         }
         if (newBlocks.isEmpty()) newBlocks.add(Block.Text(TextFieldValue("")))
@@ -1007,6 +1021,45 @@ fun NoteEntryScreen(
         pendingFocus = target
         ImageStore.imageFile(context, fileName).delete()
     }
+
+    // Formatting: operate on the focused text block's selection (WYSIWYG
+    // spans; stored as markdown markers on save via serializeRichText).
+    fun applyFormat(style: FormatStyle) {
+        val idx = focusIndex
+        val block = blocks.getOrNull(idx) as? Block.Text ?: return
+        val t = block.value
+        val sel = t.selection
+        if (sel.collapsed) return
+        val newAnn = toggleStyleIn(t.annotatedString, sel.start, sel.end, style)
+        if (newAnn == t.annotatedString) return
+        pushHistory()
+        blocks = blocks.toMutableList().apply {
+            this[idx] = Block.Text(TextFieldValue(newAnn, selection = sel))
+        }
+    }
+
+    fun toggleBlockPrefix(prefix: String) {
+        val idx = focusIndex
+        val block = blocks.getOrNull(idx) as? Block.Text ?: return
+        val t = block.value
+        val ann = t.annotatedString
+        val sel = t.selection
+        val has = ann.text.startsWith(prefix)
+        val newAnn = if (has) removeFromStart(ann, prefix.length) else prependToAnnotated(ann, prefix)
+        pushHistory()
+        val shift = if (has) -prefix.length else prefix.length
+        val newSel = TextRange(
+            (sel.start + shift).coerceAtLeast(0),
+            (sel.end + shift).coerceAtLeast(0)
+        )
+        blocks = blocks.toMutableList().apply {
+            this[idx] = Block.Text(TextFieldValue(newAnn, selection = newSel))
+        }
+    }
+
+    fun toggleNumberedList() = toggleBlockPrefix("1. ")
+
+    fun toggleIndent() = toggleBlockPrefix("\t")
 
     // Image picker: save the picked image, then insert it into the content at
     // the focused text block's caret position.
@@ -1091,7 +1144,7 @@ fun NoteEntryScreen(
                 try {
                     context.contentResolver.openOutputStream(it)?.use { stream ->
                         PdfExporter.export(
-                            title, buildContent(), initialTimestamp,
+                            title, buildPlainContent(), initialTimestamp,
                             stream, strings, ImageStore.imagesDir(context)
                         )
                     }
@@ -1149,14 +1202,6 @@ fun NoteEntryScreen(
                             expanded = showEditorMenu,
                             onDismissRequest = { showEditorMenu = false }
                         ) {
-                            DropdownMenuItem(
-                                text = { Text(strings.addImage) },
-                                onClick = {
-                                    showEditorMenu = false
-                                    requestImageAccess()
-                                },
-                                leadingIcon = { Icon(AppIcons.AddPhotoAlternate, contentDescription = null) }
-                            )
                             DropdownMenuItem(
                                 text = { Text(strings.saveAsPdf) },
                                 onClick = {
@@ -1369,7 +1414,74 @@ fun NoteEntryScreen(
                     fontWeight = FontWeight.Medium
                 )
             }
+
+            // Formatting toolbar: image entry + text formats. imePadding keeps
+            // it directly above the soft keyboard while it is open.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .imePadding()
+                    .background(bgColor)
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                EditorToolbarButton(
+                    label = strings.addImage,
+                    onClick = { requestImageAccess() }
+                ) {
+                    Icon(AppIcons.AddPhotoAlternate, contentDescription = strings.addImage, tint = primary)
+                }
+                EditorToolbarButton(
+                    label = strings.bold,
+                    onClick = { applyFormat(FormatStyle.Bold) }
+                ) {
+                    Icon(AppIcons.FormatBold, contentDescription = strings.bold, tint = primary)
+                }
+                EditorToolbarButton(
+                    label = strings.italic,
+                    onClick = { applyFormat(FormatStyle.Italic) }
+                ) {
+                    Icon(AppIcons.FormatItalic, contentDescription = strings.italic, tint = primary)
+                }
+                EditorToolbarButton(
+                    label = strings.strikethrough,
+                    onClick = { applyFormat(FormatStyle.Strikethrough) }
+                ) {
+                    Icon(AppIcons.FormatStrikethrough, contentDescription = strings.strikethrough, tint = primary)
+                }
+                EditorToolbarButton(
+                    label = strings.numberedList,
+                    onClick = { toggleNumberedList() }
+                ) {
+                    Icon(AppIcons.FormatListNumbered, contentDescription = strings.numberedList, tint = primary)
+                }
+                EditorToolbarButton(
+                    label = strings.indent,
+                    onClick = { toggleIndent() }
+                ) {
+                    Icon(AppIcons.FormatIndentIncrease, contentDescription = strings.indent, tint = primary)
+                }
+            }
         }
+    }
+}
+
+/** One tappable button of the editor's bottom formatting toolbar. */
+@Composable
+private fun EditorToolbarButton(
+    label: String,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 13.dp, vertical = 9.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        content()
     }
 }
 // ─── Settings Screen ──────────────────────────────────────────

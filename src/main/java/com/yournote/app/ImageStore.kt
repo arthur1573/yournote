@@ -76,9 +76,9 @@ object ImageStore {
             .map { it.value.substring(5, it.value.length - 1) }
             .toList()
 
-    /** Removes image marks entirely (used for list previews / PDF text). */
+    /** Removes image marks and inline formatting markers (used for list previews). */
     fun cleanContent(content: String): String =
-        content.replace(MARK_REGEX, "")
+        stripInlineMarkdown(content.replace(MARK_REGEX, ""))
 
     /** Replaces image marks with equal-length spaces so match indexes stay aligned. */
     fun maskImageMarks(content: String): String =
