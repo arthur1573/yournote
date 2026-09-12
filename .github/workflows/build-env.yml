@@ -1,0 +1,50 @@
+# Builds and pushes the CI build-env Docker image to GHCR.
+#
+# Trigger:
+#   - workflow_dispatch (manual)
+#   - push touching docker/** on branch 0.2
+#
+# The main workflow (android-build.yml) runs inside this image as a container,
+# so it never has to install JDK / Android SDK / Gradle dependencies again.
+name: Build CI env image
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'docker/**'
+    branches:
+      - '0.2'
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-push:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}/build-env:0.2
+            ghcr.io/${{ github.repository }}/build-env:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
