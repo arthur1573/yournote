@@ -41,6 +41,13 @@ RUN mkdir -p "${ANDROID_HOME}/cmdline-tools" \
 # 全局 wrangler：Pages/R2 部署步骤直接调用
 RUN npm install -g wrangler@4.131.1
 
+# GitHub CLI：release 创建/上传用（apt 源不可靠时用官方二进制）
+RUN wget -q https://github.com/cli/cli/releases/download/v2.63.2/gh_2.63.2_linux_amd64.tar.gz -O /tmp/gh.tgz \
+    && tar -xzf /tmp/gh.tgz -C /opt \
+    && mv /opt/gh_2.63.2_linux_amd64/bin/gh /usr/local/bin/ \
+    && rm -rf /opt/gh_2.63.2_linux_amd64 /tmp/gh.tgz \
+    && gh --version | head -1
+
 # 预下载 Gradle wrapper 发行版 + 项目全量依赖并真实编译一次。
 # 构建完成后只保留 ~/.gradle/caches 与 wrapper/dists，删除源码与构建产物。
 COPY . /src

@@ -6,6 +6,7 @@ on:
     paths-ignore:
       - 'README.md'
       - '.github/**'
+      - 'docker/**'
       - 'scripts/**'
       - 'tools/**'
   pull_request:
@@ -50,7 +51,7 @@ jobs:
           ./gradlew assembleDebug --build-cache
 
       - name: Decode signing keystore from secrets
-        if: github.event_name == 'push'
+        if: github.event_name != 'pull_request'
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -70,7 +71,7 @@ jobs:
           EOF
 
       - name: Build signed release APK
-        if: github.event_name == 'push'
+        if: github.event_name != 'pull_request'
         run: |
           chmod +x ./gradlew
           # Exclude both the AGP 8 name (lintVitalRelease) and the AGP 9 split
@@ -79,7 +80,7 @@ jobs:
           ./gradlew assembleRelease --build-cache --parallel -x lintVitalRelease -x lintVitalAnalyzeRelease -x lintVitalReportRelease
 
       - name: Create or update GitHub Release
-        if: github.event_name == 'push'
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -100,7 +101,7 @@ jobs:
           fi
 
       - name: Deploy APK to Cloudflare Pages
-        if: github.event_name == 'push'
+        if: github.event_name != 'pull_request'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
         run: |
@@ -111,7 +112,7 @@ jobs:
           wrangler pages deploy cf-deploy --project-name yournote --branch main
 
       - name: Update README download link to current version
-        if: github.event_name == 'push'
+        if: github.event_name != 'pull_request'
         run: |
           set -euo pipefail
           VERSION=$(git rev-parse --abbrev-ref HEAD)
@@ -135,7 +136,7 @@ jobs:
           git push origin HEAD:${GITHUB_REF_NAME}
 
       - name: Upload APK to Cloudflare R2 (backup link)
-        if: github.event_name == 'push'
+        if: github.event_name != 'pull_request'
         continue-on-error: true
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
