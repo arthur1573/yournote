@@ -192,18 +192,11 @@ class SettingsManager(context: Context) {
         get() = prefs.getString("sort_order", "created") ?: "created"
         set(value) = prefs.edit().putString("sort_order", value).apply()
 
-    // Debug: show measured keyboard height / IME insets in the editor and apply
-    // the conservative measured-height lift. Off by default (zero risk of
-    // regressions); used to diagnose OEM keyboards (vivo/iQOO) that never
-    // report IME insets.
-    var showKeyboardDebug: Boolean
-        get() = prefs.getBoolean("show_keyboard_debug", false)
-        set(value) = prefs.edit().putBoolean("show_keyboard_debug", value).apply()
-
     // Debug mode: record editor actions (focus/keyboard/scroll/taps) into a
-    // log file so the user can upload it for diagnosis. Off by default.
+    // log file in Downloads so the user can always view/upload it. On by
+    // default — the log is a local file the user can delete anytime.
     var debugMode: Boolean
-        get() = prefs.getBoolean("debug_mode", false)
+        get() = prefs.getBoolean("debug_mode", true)
         set(value) = prefs.edit().putBoolean("debug_mode", value).apply()
 
     // Whether the user allows the app to go online to upload the log file.
@@ -220,7 +213,6 @@ class AppThemeState(settings: SettingsManager) {
     var language by mutableStateOf(settings.language)
     var themeColor by mutableStateOf(settings.themeColor)
     var sortOrder by mutableStateOf(settings.sortOrder)
-    var showKeyboardDebug by mutableStateOf(settings.showKeyboardDebug)
     var debugMode by mutableStateOf(settings.debugMode)
     var logUploadEnabled by mutableStateOf(settings.logUploadEnabled)
 }
@@ -236,6 +228,11 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         DebugLog.installCrashHandler(this)
         settingsManager = SettingsManager(this)
+        // Debug log is on by default: the app always records editor actions to
+        // a Downloads log the user can view/upload anytime.
+        if (settingsManager.debugMode) {
+            DebugLog.start(this)
+        }
         themeState = AppThemeState(settingsManager)
 
         setContent {
@@ -935,18 +932,11 @@ fun NoteEntryScreen(
     // listener so it is visible there.
     var screenHeight by remember { mutableIntStateOf(2400) }
 
-    // ── Keyboard debug (off by default) ──────────────────────────────────────
-    // Pure diagnostics: when the toggle is on, a Toast shows the measured
-    // keyboard height (visible-frame diff, accurate on every ROM) vs. the IME
-    // insets the system reports. No state, no padding, no scrolling is touched,
-    // so this mode can never cause layout loops / white screens.
-    val showKbDebug = themeState.showKeyboardDebug
     val density = LocalDensity.current
-    if (themeState.debugMode || showKbDebug) {
+    if (themeState.debugMode) {
         val rootView = LocalView.current
         DisposableEffect(rootView) {
             var lastShown = false
-            var lastToastAt = 0L
             val listener = ViewTreeObserver.OnGlobalLayoutListener {
                 val rect = Rect()
                 rootView.getWindowVisibleDisplayFrame(rect)
@@ -956,19 +946,10 @@ fun NoteEntryScreen(
                 DebugLog.log("kb", "shown=$shown diff=$diff screenH=${rootView.height}")
                 if (shown != lastShown) {
                     lastShown = shown
-                    val now = System.currentTimeMillis()
-                    if (shown && now - lastToastAt > 3000) {
-                        lastToastAt = now
-                        val ime = if (Build.VERSION.SDK_INT >= 30) {
-                            rootView.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.ime())?.bottom ?: 0
-                        } else 0
-                        DebugLog.log("kb", "ime=$ime")
-                        Toast.makeText(
-                            context,
-                            "键盘高=$diff IME=$ime 屏高=${rootView.height}",
-                            Toast.LENGTH_LONG
-                        ).show()
-                    }
+                    val ime = if (Build.VERSION.SDK_INT >= 30) {
+                        rootView.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.ime())?.bottom ?: 0
+                    } else 0
+                    DebugLog.log("kb", "ime=$ime")
                 }
             }
             rootView.viewTreeObserver.addOnGlobalLayoutListener(listener)
@@ -1026,9 +1007,6 @@ fun NoteEntryScreen(
     LaunchedEffect(imeBottomPx) {
         if (imeBottomPx > 0 && focusIndex >= 0) {
             delay(300)
-            if (showKbDebug) {
-                Toast.makeText(context, "补滚: kb=$imeBottomPx idx=$focusIndex", Toast.LENGTH_SHORT).show()
-            }
             scrollCaretIntoView(focusIndex)
         }
     }
@@ -1332,9 +1310,6 @@ fun NoteEntryScreen(
                                     .onGloballyPositioned { blockWindowY[index] = it.positionInWindow().y.toInt() }
                                     .onFocusChanged {
                                         DebugLog.log("focus", "idx=$index focused=${it.isFocused}")
-                                        if (showKbDebug) {
-                                            Toast.makeText(context, "焦点: idx=$index 聚焦=${it.isFocused}", Toast.LENGTH_SHORT).show()
-                                        }
                                         if (it.isFocused) {
                                             focusIndex = index
                                         }
@@ -1696,26 +1671,6 @@ fun SettingsScreen(
                     }
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                     SettingsRow(
-                        title = "键盘调试信息",
-                        subtitle = "在编辑页显示键盘高度/IME值（配合调试模式记录到日志）",
-                        textColor = textColor,
-                        subtextColor = subtextColor
-                    ) {
-                        Switch(
-                            checked = themeState.showKeyboardDebug,
-                            onCheckedChange = {
-                                themeState.showKeyboardDebug = it
-                                settingsManager.showKeyboardDebug = it
-                                Toast.makeText(
-                                    context,
-                                    if (it) "键盘调试已开启" else "键盘调试已关闭",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        )
-                    }
-                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
-                    SettingsRow(
                         title = "联网上传日志",
                         subtitle = "允许联网把生成的日志上传到云端（Cloudflare R2），便于分析问题",
                         textColor = textColor,
@@ -1733,6 +1688,14 @@ fun SettingsScreen(
                     var uploading by remember { mutableStateOf(false) }
                     var showUploadConfirm by remember { mutableStateOf(false) }
                     var lastLogInfo by remember { mutableStateOf<String?>(null) }
+                    // Auto-refresh the shown log file name while debug logging
+                    // writes it in the background.
+                    LaunchedEffect(Unit) {
+                        while (true) {
+                            lastLogInfo = lastLogInfo ?: DebugLog.lastSavedName
+                            kotlinx.coroutines.delay(3000)
+                        }
+                    }
                     val scope = rememberCoroutineScope()
                     SettingsRow(
                         title = "日志保存位置",
