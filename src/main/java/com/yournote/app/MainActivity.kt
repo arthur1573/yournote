@@ -84,7 +84,10 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
@@ -1814,6 +1817,8 @@ fun SettingsScreen(
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                     var uploading by remember { mutableStateOf(false) }
                     var showUploadConfirm by remember { mutableStateOf(false) }
+                    var uploadResultLink by remember { mutableStateOf<String?>(null) }
+                    var uploadResultPath by remember { mutableStateOf<String?>(null) }
                     var lastLogInfo by remember { mutableStateOf<String?>(null) }
                     var showLogViewer by remember { mutableStateOf(false) }
                     // Auto-refresh the shown log file name while debug logging
@@ -1851,9 +1856,37 @@ fun SettingsScreen(
                         }
                     }
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    // Save log locally (no upload)
                     SettingsRow(
-                        title = strings.createAndUpload,
-                        subtitle = strings.createAndUploadDesc,
+                        title = strings.saveLogLocally,
+                        subtitle = strings.saveLogLocallyDesc,
+                        textColor = textColor,
+                        subtextColor = subtextColor
+                    ) {
+                        TextButton(
+                            enabled = !uploading,
+                            onClick = {
+                                scope.launch {
+                                    uploading = true
+                                    val saved = DebugLog.save(context)
+                                    lastLogInfo = saved.name
+                                    Toast.makeText(
+                                        context,
+                                        strings.logSavedTo(saved.displayPath(strings)),
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                    uploading = false
+                                }
+                            }
+                        ) {
+                            Text(strings.saveLog, color = primary)
+                        }
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    // Upload log to server (asks first; shows a copyable link)
+                    SettingsRow(
+                        title = strings.uploadToServer,
+                        subtitle = strings.uploadToServerDesc,
                         textColor = textColor,
                         subtextColor = subtextColor
                     ) {
@@ -1863,21 +1896,11 @@ fun SettingsScreen(
                                 if (themeState.logUploadEnabled) {
                                     showUploadConfirm = true
                                 } else {
-                                    scope.launch {
-                                        uploading = true
-                                        val saved = DebugLog.save(context)
-                                        lastLogInfo = saved.name
-                                        Toast.makeText(
-                                            context,
-                                            strings.logSavedTo(saved.displayPath(strings)),
-                                            Toast.LENGTH_LONG
-                                        ).show()
-                                        uploading = false
-                                    }
+                                    Toast.makeText(context, strings.uploadEnableFirst, Toast.LENGTH_SHORT).show()
                                 }
                             }
                         ) {
-                            Text(if (uploading) strings.processing else strings.uploadNow, color = primary)
+                            Text(if (uploading) strings.processing else strings.uploadLog, color = primary)
                         }
                     }
                     if (showUploadConfirm) {
@@ -1910,14 +1933,22 @@ fun SettingsScreen(
                                         } catch (e: Exception) {
                                             strings.uploadFailed(e.message ?: "")
                                         }
-                                        val successPrefix = strings.uploadSuccessLink("").substringBefore("\n")
-                                        val finalMsg = if (!result.startsWith(successPrefix)) {
-                                            result + strings.uploadFailedHint
-                                        } else {
-                                            result
-                                        }
-                                        Toast.makeText(context, finalMsg, Toast.LENGTH_LONG).show()
+                                        // Extract the download link (language-independent) and
+                                        // show a copyable/tappable dialog on success.
+                                        val link = Regex("https?://\\S+").find(result)?.value
                                         uploading = false
+                                        if (link != null) {
+                                            uploadResultLink = link
+                                            uploadResultPath = saved.displayPath(strings)
+                                        } else {
+                                            val successPrefix = strings.uploadSuccessLink("").substringBefore("\n")
+                                            val finalMsg = if (!result.startsWith(successPrefix)) {
+                                                result + strings.uploadFailedHint
+                                            } else {
+                                                result
+                                            }
+                                            Toast.makeText(context, finalMsg, Toast.LENGTH_LONG).show()
+                                        }
                                     }
                                 }) {
                                     Text(strings.allowAndUpload, color = primary)
@@ -1939,6 +1970,50 @@ fun SettingsScreen(
                                     }
                                 }) {
                                     Text(strings.cancelLocalOnly, color = textColor)
+                                }
+                            }
+                        )
+                    }
+                    // Upload success: show the shareable, copyable download link.
+                    val shareLink = uploadResultLink
+                    if (shareLink != null) {
+                        val clipboard = LocalClipboardManager.current
+                        AlertDialog(
+                            onDismissRequest = { uploadResultLink = null },
+                            title = { Text(strings.uploadSucceededTitle) },
+                            text = {
+                                Column {
+                                    Text(strings.uploadedShareHint(uploadResultPath ?: ""))
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    // Tappable link (opens in browser)
+                                    Text(
+                                        text = shareLink,
+                                        color = primary,
+                                        textDecoration = TextDecoration.Underline,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        modifier = Modifier.clickable {
+                                            runCatching {
+                                                val intent = Intent(
+                                                    Intent.ACTION_VIEW,
+                                                    Uri.parse(shareLink)
+                                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                context.startActivity(intent)
+                                            }
+                                        }
+                                    )
+                                }
+                            },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    clipboard.setText(AnnotatedString(shareLink))
+                                    Toast.makeText(context, strings.linkCopied, Toast.LENGTH_SHORT).show()
+                                }) {
+                                    Text(strings.copyLink, color = primary)
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { uploadResultLink = null }) {
+                                    Text(strings.done, color = textColor)
                                 }
                             }
                         )
