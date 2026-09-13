@@ -1,0 +1,9 @@
+# Root config used by `wrangler pages deploy` in CI: turns this repo into a
+# Pages project with an R2 binding, so functions/api/*.js can store logs.
+name = "yournote"
+pages_build_output_dir = "cf-deploy"
+compatibility_date = "2025-01-01"
+
+[[r2_buckets]]
+binding = "YOURNOTE_LOGS"
+bucket_name = "yournote-logs"

@@ -38,6 +38,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
@@ -89,6 +90,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import androidx.navigation.NavType
@@ -97,6 +100,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.BufferedReader
@@ -190,6 +194,17 @@ class SettingsManager(context: Context) {
         get() = prefs.getBoolean("show_keyboard_debug", false)
         set(value) = prefs.edit().putBoolean("show_keyboard_debug", value).apply()
 
+    // Debug mode: record editor actions (focus/keyboard/scroll/taps) into a
+    // log file so the user can upload it for diagnosis. Off by default.
+    var debugMode: Boolean
+        get() = prefs.getBoolean("debug_mode", false)
+        set(value) = prefs.edit().putBoolean("debug_mode", value).apply()
+
+    // Whether the user allows the app to go online to upload the log file.
+    var logUploadEnabled: Boolean
+        get() = prefs.getBoolean("log_upload_enabled", false)
+        set(value) = prefs.edit().putBoolean("log_upload_enabled", value).apply()
+
 }
 
 // ─── App Theme State ─────────────────────────────────────────
@@ -200,6 +215,8 @@ class AppThemeState(settings: SettingsManager) {
     var themeColor by mutableStateOf(settings.themeColor)
     var sortOrder by mutableStateOf(settings.sortOrder)
     var showKeyboardDebug by mutableStateOf(settings.showKeyboardDebug)
+    var debugMode by mutableStateOf(settings.debugMode)
+    var logUploadEnabled by mutableStateOf(settings.logUploadEnabled)
 }
 
 // ─── Main Activity ────────────────────────────────────────────
@@ -914,7 +931,7 @@ fun NoteEntryScreen(
     // so this mode can never cause layout loops / white screens.
     val showKbDebug = themeState.showKeyboardDebug
     val density = LocalDensity.current
-    if (showKbDebug) {
+    if (themeState.debugMode || showKbDebug) {
         val rootView = LocalView.current
         DisposableEffect(rootView) {
             var lastShown = false
@@ -924,6 +941,7 @@ fun NoteEntryScreen(
                 rootView.getWindowVisibleDisplayFrame(rect)
                 val diff = rootView.height - rect.bottom
                 val shown = diff > with(density) { 120.dp.toPx().toInt() }
+                DebugLog.log("kb", "shown=$shown diff=$diff screenH=${rootView.height}")
                 if (shown != lastShown) {
                     lastShown = shown
                     val now = System.currentTimeMillis()
@@ -932,6 +950,7 @@ fun NoteEntryScreen(
                         val ime = if (Build.VERSION.SDK_INT >= 30) {
                             rootView.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.ime())?.bottom ?: 0
                         } else 0
+                        DebugLog.log("kb", "ime=$ime")
                         Toast.makeText(
                             context,
                             "键盘高=$diff IME=$ime 屏高=${rootView.height}",
@@ -964,11 +983,31 @@ fun NoteEntryScreen(
         }
     }
 
+    // Entry log + IME inset changes (keyboard popping up/down). Runs whenever
+    // the IME height changes; the last animation frame wins — no loop.
+    LaunchedEffect(Unit) {
+        DebugLog.log(
+            "enter",
+            "blocks=${blocks.size} ime=$imeBottomPx autoFocus=$autoFocusKeyboard " +
+                "sdk=${Build.VERSION.SDK_INT} model=${Build.MODEL}"
+        )
+    }
+    LaunchedEffect(imeBottomPx) {
+        DebugLog.log("ime", "bottom=$imeBottomPx scrollValue=${scrollState.value} max=${scrollState.maxValue}")
+    }
+    // Log manual scrolling (throttled by snapshotFlow dedupe).
+    LaunchedEffect(Unit) {
+        snapshotFlow { scrollState.value }
+            .distinctUntilChanged()
+            .collect { DebugLog.log("scroll-state", "value=$it max=${scrollState.maxValue}") }
+    }
+
     // When a content block gains focus, ask the framework to bring the node
     // fully into the visible area of the scroll container (above the keyboard,
     // because the container is already compressed by imePadding).
     fun scrollBlockIntoView(index: Int) {
         if (index in blockBringIntoViewRequesters.indices) {
+            DebugLog.log("scroll", "idx=$index kb=$imeBottomPx max=${scrollState.maxValue}")
             if (showKbDebug) {
                 Toast.makeText(
                     context,
@@ -1223,6 +1262,20 @@ fun NoteEntryScreen(
                     .fillMaxSize()
                     .weight(1f)
                     .verticalScroll(scrollState)
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val ev = awaitPointerEvent()
+                                val down = ev.changes.firstOrNull { it.pressed }
+                                if (down != null) {
+                                    DebugLog.log(
+                                        "tap",
+                                        "x=${down.position.x.toInt()} y=${down.position.y.toInt()} scroll=${scrollState.value}"
+                                    )
+                                }
+                            }
+                        }
+                    }
             ) {
                 Column(
                     modifier = Modifier
@@ -1257,6 +1310,7 @@ fun NoteEntryScreen(
                                     )
                                     .bringIntoViewRequester(blockBringIntoViewRequesters[index])
                                     .onFocusChanged {
+                                        DebugLog.log("focus", "idx=$index focused=${it.isFocused}")
                                         if (showKbDebug) {
                                             Toast.makeText(context, "焦点: idx=$index 聚焦=${it.isFocused}", Toast.LENGTH_SHORT).show()
                                         }
@@ -1384,22 +1438,6 @@ fun SettingsScreen(
                             onCheckedChange = {
                                 themeState.darkMode = it
                                 settingsManager.darkMode = it
-                            }
-                        )
-                    }
-                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
-                    // Keyboard debug (diagnoses OEM keyboards that hide input)
-                    SettingsRow(
-                        title = "键盘调试信息",
-                        subtitle = "在编辑页显示键盘高度/IME值并应用保守上移（排查键盘遮挡）",
-                        textColor = textColor,
-                        subtextColor = subtextColor
-                    ) {
-                        Switch(
-                            checked = themeState.showKeyboardDebug,
-                            onCheckedChange = {
-                                themeState.showKeyboardDebug = it
-                                settingsManager.showKeyboardDebug = it
                             }
                         )
                     }
@@ -1577,6 +1615,94 @@ fun SettingsScreen(
                     ) {
                         TextButton(onClick = { showClearDialog = true }) {
                             Text(strings.clear, color = Color.Red)
+                        }
+                    }
+                }
+            }
+
+            // Debug section: record editor actions into a log file, optionally
+            // upload it to Cloudflare R2 (through a Worker proxy).
+            item {
+                SettingsSectionCard(title = "调试", cardBg = cardBg, textColor = textColor) {
+                    SettingsRow(
+                        title = "调试模式",
+                        subtitle = "开启后记录编辑操作（点击/键盘/滚动）生成日志，用于排查键盘遮挡等问题",
+                        textColor = textColor,
+                        subtextColor = subtextColor
+                    ) {
+                        Switch(
+                            checked = themeState.debugMode,
+                            onCheckedChange = {
+                                themeState.debugMode = it
+                                settingsManager.debugMode = it
+                                if (it) DebugLog.start() else DebugLog.stop()
+                            }
+                        )
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    SettingsRow(
+                        title = "键盘调试信息",
+                        subtitle = "在编辑页显示键盘高度/IME值（配合调试模式记录到日志）",
+                        textColor = textColor,
+                        subtextColor = subtextColor
+                    ) {
+                        Switch(
+                            checked = themeState.showKeyboardDebug,
+                            onCheckedChange = {
+                                themeState.showKeyboardDebug = it
+                                settingsManager.showKeyboardDebug = it
+                            }
+                        )
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    SettingsRow(
+                        title = "联网上传日志",
+                        subtitle = "允许联网把生成的日志上传到云端（Cloudflare R2），便于分析问题",
+                        textColor = textColor,
+                        subtextColor = subtextColor
+                    ) {
+                        Switch(
+                            checked = themeState.logUploadEnabled,
+                            onCheckedChange = {
+                                themeState.logUploadEnabled = it
+                                settingsManager.logUploadEnabled = it
+                            }
+                        )
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    SettingsRow(
+                        title = "生成并上传日志",
+                        subtitle = "生成当前日志文件；开启联网上传后会传到云端",
+                        textColor = textColor,
+                        subtextColor = subtextColor
+                    ) {
+                        var uploading by remember { mutableStateOf(false) }
+                        val scope = rememberCoroutineScope()
+                        TextButton(
+                            enabled = !uploading,
+                            onClick = {
+                                uploading = true
+                                scope.launch {
+                                    val file = DebugLog.save(context)
+                                    val result: String = try {
+                                        if (file != null && themeState.logUploadEnabled) {
+                                            val url = DebugLog.upload(context, file)
+                                            if (url != null) "已上传: $url"
+                                            else "上传失败，日志已保存到本地"
+                                        } else if (file != null) {
+                                            "日志已保存到本地: ${file.name}"
+                                        } else {
+                                            "没有可上传的日志"
+                                        }
+                                    } catch (e: Exception) {
+                                        "操作失败: ${e.message}"
+                                    }
+                                    Toast.makeText(context, result, Toast.LENGTH_LONG).show()
+                                    uploading = false
+                                }
+                            }
+                        ) {
+                            Text(if (uploading) "处理中…" else "立即上传", color = primary)
                         }
                     }
                 }
