@@ -36,6 +36,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
@@ -943,9 +945,13 @@ fun NoteEntryScreen(
         }
     }
 
-    // Y offset of each content block inside the scroll container (last layout),
-    // used to scroll the focused block above the keyboard.
-    val blockYOffsets = remember(blocks.size) { IntArray(blocks.size) }
+    // One BringIntoViewRequester per content block. bringIntoView() computes
+    // the correct scroll offset from the node's real position in the scroll
+    // content — no manual offset math (manual positionInParent() reading goes
+    // stale/becomes viewport-relative as the user scrolls, which made the
+    // focused block jump to the top).
+    val blockBringIntoViewRequesters =
+        remember(blocks.size) { List(blocks.size) { BringIntoViewRequester() } }
     // Current IME insets bottom (keyboard height). Read-only here — no state is
     // written from layout callbacks, so no measure/layout loop is possible.
     val imeBottomPx = WindowInsets.ime.getBottom(density)
@@ -958,31 +964,23 @@ fun NoteEntryScreen(
         }
     }
 
-    // When a content block gains focus, scroll it fully into view so it is
-    // never hidden under the soft keyboard. imeBottomPx is read at composition
-    // time and refreshed on every recomposition (IME animation triggers
-    // recomposition), so the value used here tracks the keyboard. Instant
-    // scrollTo (no animation) — animation can be cancelled by recomposition and
-    // look like nothing happened. With the debug toggle on, a Toast prints the
-    // computed values so we can verify the path on device.
+    // When a content block gains focus, ask the framework to bring the node
+    // fully into the visible area of the scroll container (above the keyboard,
+    // because the container is already compressed by imePadding).
     fun scrollBlockIntoView(index: Int) {
-        // Unconditional scroll + full debug print: if the condition guarded the
-        // call, a mismatch between index and the recorded array silently
-        // swallowed the scroll. Now we always scroll and always show why.
-        val y = if (index in blockYOffsets.indices) blockYOffsets[index] else -999
-        val buffer = with(density) { 8.dp.toPx().toInt() }
-        val target = (y - imeBottomPx - buffer).coerceAtLeast(0)
-        if (showKbDebug) {
-            Toast.makeText(
-                context,
-                "滚: idx=$index y=$y kb=$imeBottomPx target=$target max=${scrollState.maxValue} size=${blockYOffsets.size}",
-                Toast.LENGTH_LONG
-            ).show()
+        if (index in blockBringIntoViewRequesters.indices) {
+            if (showKbDebug) {
+                Toast.makeText(
+                    context,
+                    "滚: idx=$index kb=$imeBottomPx max=${scrollState.maxValue}",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            scope.launch { blockBringIntoViewRequesters[index].bringIntoView() }
         }
-        scope.launch { scrollState.scrollTo(target) }
     }
-    // When the keyboard pops up after a block already has focus, re-scroll the
-    // focused block above it once the keyboard animation has settled. The key
+    // When the keyboard pops up after a block already has focus, re-bring the
+    // focused block into view once the keyboard animation has settled. The key
     // is the IME inset, so this only runs on keyboard changes; the last
     // animation frame wins and earlier launches are cancelled — no loop.
     LaunchedEffect(imeBottomPx) {
@@ -1257,12 +1255,7 @@ fun NoteEntryScreen(
                                             Modifier.focusRequester(blockFocusRequesters[index])
                                         }
                                     )
-                                    .onGloballyPositioned {
-                                        blockYOffsets[index] = it.positionInParent().y.toInt()
-                                        if (showKbDebug) {
-                                            Toast.makeText(context, "位置: idx=$index y=${it.positionInParent().y.toInt()}", Toast.LENGTH_SHORT).show()
-                                        }
-                                    }
+                                    .bringIntoViewRequester(blockBringIntoViewRequesters[index])
                                     .onFocusChanged {
                                         if (showKbDebug) {
                                             Toast.makeText(context, "焦点: idx=$index 聚焦=${it.isFocused}", Toast.LENGTH_SHORT).show()
