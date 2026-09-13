@@ -961,13 +961,22 @@ fun NoteEntryScreen(
     // When a content block gains focus, scroll it fully into view so it is
     // never hidden under the soft keyboard. imeBottomPx is read at composition
     // time and refreshed on every recomposition (IME animation triggers
-    // recomposition), so the value used here tracks the keyboard. A single
-    // scroll per focus.
+    // recomposition), so the value used here tracks the keyboard. Instant
+    // scrollTo (no animation) — animation can be cancelled by recomposition and
+    // look like nothing happened. With the debug toggle on, a Toast prints the
+    // computed values so we can verify the path on device.
     fun scrollBlockIntoView(index: Int) {
         if (index in blockYOffsets.indices) {
             val buffer = with(density) { 8.dp.toPx().toInt() }
             val target = (blockYOffsets[index] - imeBottomPx - buffer).coerceAtLeast(0)
-            scope.launch { scrollState.animateScrollTo(target) }
+            if (showKbDebug) {
+                Toast.makeText(
+                    context,
+                    "滚: idx=$index y=${blockYOffsets[index]} kb=$imeBottomPx target=$target max=${scrollState.maxValue}",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            scope.launch { scrollState.scrollTo(target) }
         }
     }
     // When the keyboard pops up after a block already has focus, re-scroll the
