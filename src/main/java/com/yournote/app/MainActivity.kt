@@ -966,18 +966,20 @@ fun NoteEntryScreen(
     // look like nothing happened. With the debug toggle on, a Toast prints the
     // computed values so we can verify the path on device.
     fun scrollBlockIntoView(index: Int) {
-        if (index in blockYOffsets.indices) {
-            val buffer = with(density) { 8.dp.toPx().toInt() }
-            val target = (blockYOffsets[index] - imeBottomPx - buffer).coerceAtLeast(0)
-            if (showKbDebug) {
-                Toast.makeText(
-                    context,
-                    "滚: idx=$index y=${blockYOffsets[index]} kb=$imeBottomPx target=$target max=${scrollState.maxValue}",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-            scope.launch { scrollState.scrollTo(target) }
+        // Unconditional scroll + full debug print: if the condition guarded the
+        // call, a mismatch between index and the recorded array silently
+        // swallowed the scroll. Now we always scroll and always show why.
+        val y = if (index in blockYOffsets.indices) blockYOffsets[index] else -999
+        val buffer = with(density) { 8.dp.toPx().toInt() }
+        val target = (y - imeBottomPx - buffer).coerceAtLeast(0)
+        if (showKbDebug) {
+            Toast.makeText(
+                context,
+                "滚: idx=$index y=$y kb=$imeBottomPx target=$target max=${scrollState.maxValue} size=${blockYOffsets.size}",
+                Toast.LENGTH_LONG
+            ).show()
         }
+        scope.launch { scrollState.scrollTo(target) }
     }
     // When the keyboard pops up after a block already has focus, re-scroll the
     // focused block above it once the keyboard animation has settled. The key
