@@ -98,16 +98,48 @@ jobs:
           TAG="v$VERSION"
           RELEASE_APK="build/outputs/apk/release/yournote-${VERSION}.apk"
           cp build/outputs/apk/release/yournote-release.apk "$RELEASE_APK"
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release $TAG already exists; updating asset"
-            gh release upload "$TAG" "$RELEASE_APK" --repo "$GITHUB_REPOSITORY" --clobber
-          else
-            echo "Creating release $TAG"
-            git tag "$TAG" 2>/dev/null || true
-            git push origin "$TAG" 2>/dev/null || true
-            gh release create "$TAG" "$RELEASE_APK" --repo "$GITHUB_REPOSITORY" \
-              --title "yournote v$VERSION"
-          fi
+          # Drop any stale tag pointing at an old commit, then re-create it
+          # on the current HEAD (gh release create hit HTTP 500 in some states).
+          git push origin ":refs/tags/$TAG" 2>/dev/null || true
+          git tag -f "$TAG" >/dev/null 2>&1 || true
+          git push origin "$TAG" 2>/dev/null || true
+          # Create/update the release via the REST API directly.
+          python3 - "$TAG" "$VERSION" "$RELEASE_APK" <<'PY'
+          import json, os, sys, urllib.request, urllib.error
+          tag, version, apk = sys.argv[1:4]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          token = os.environ["GH_TOKEN"]
+          def req(url, data=None, headers=None, method=None):
+              r = urllib.request.Request(url, data=data, headers=headers or {}, method=method)
+              try:
+                  with urllib.request.urlopen(r) as resp:
+                      return resp.status, resp.read()
+              except urllib.error.HTTPError as e:
+                  return e.code, e.read()
+          h = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
+               "X-GitHub-Api-Version": "2022-11-28"}
+          st, body = req(f"https://api.github.com/repos/{repo}/releases/tags/{tag}", headers=h)
+          release_id = json.loads(body).get("id") if st == 200 else None
+          if release_id is None:
+              payload = json.dumps({"tag_name": tag, "name": f"yournote v{version}",
+                                    "target_commitish": version}).encode()
+              st, body = req(f"https://api.github.com/repos/{repo}/releases", data=payload, headers=h)
+              if st not in (201, 200):
+                  print("create release failed", st, body.decode()[:300]); sys.exit(1)
+              release_id = json.loads(body)["id"]
+          # Replace any existing asset with the same name.
+          asset_name = apk.rsplit("/", 1)[-1]
+          st, body = req(f"https://api.github.com/repos/{repo}/releases/{release_id}/assets?per_page=100", headers=h)
+          for a in json.loads(body) if st == 200 else []:
+              if a.get("name") == asset_name:
+                  req(f"https://api.github.com/repos/{repo}/releases/assets/{a['id']}", data=b"", headers=h, method="DELETE")
+          data = open(apk, "rb").read()
+          uh = dict(h); uh["Content-Type"] = "application/octet-stream"
+          st, body = req(f"https://uploads.github.com/repos/{repo}/releases/{release_id}/assets?name={asset_name}", data=data, headers=uh)
+          if st not in (201, 200):
+              print("upload asset failed", st, body.decode()[:300]); sys.exit(1)
+          print("release ok, id", release_id)
+          PY
 
       - name: Deploy APK to Cloudflare Pages
         if: github.event_name != 'pull_request'
