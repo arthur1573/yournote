@@ -821,11 +821,15 @@ fun NoteCard(
                     )
                 }
             }
-            TextButton(
+            IconButton(
                 onClick = onDelete,
                 modifier = Modifier.align(Alignment.CenterVertically)
             ) {
-                Text(strings.delete, color = subtextColor)
+                Icon(
+                    Icons.Filled.Delete,
+                    contentDescription = strings.delete,
+                    tint = subtextColor
+                )
             }
         }
     }
