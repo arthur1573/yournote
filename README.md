@@ -22,6 +22,28 @@
 - Coroutines
 - minSdk 24 / targetSdk 37
 
+## 疑难问题解决记录
+
+### 键盘弹出后看不见正在输入的文字（iQOO Z9 / Android 15）
+
+**现象**：vivo iQOO Z9（OriginOS，Android 15，SDK 36，机型 V2361A）上，键盘弹出后正在输入的行被键盘盖住，反复点击、滚动都无法看到光标。实测键盘高 979px、屏高 2400px，IME insets 上报正常，问题与"系统不上报键盘高度"无关。
+
+**排查关键点**（供后人参考，避免重复踩坑）：
+
+1. **Android 15 强制 edge-to-edge**，`adjustResize` 被系统忽略。编辑区必须用 `WindowInsets.ime` + `imePadding` 压缩，否则键盘不会顶起内容。
+2. **在编辑区写布局/测量/滚动副作用会在 iQOO 上白屏**：measure → state → layout 循环触发 ANR。纯 Toast 诊断不会白屏，这导致早期几版修复只能靠日志逐步逼近。
+3. **真正的根因**：笔记是**单个超长文本块**（内容高 8263px，远超屏高 2400px）。块级 `BringIntoViewRequester` 只保证"块的顶部"进入可视区——**块顶可见 ≠ 光标行可见**，光标所在位置永远在键盘下方。
+
+**最终方案：光标行精确滚动**
+
+- 编辑器改用 `BasicTextField`（新版 Material3 `TextField` 已移除 `onTextLayout` 参数，无法拿到布局结果）。
+- 通过 `onTextLayout` 保存每块的 `TextLayoutResult`，`onGloballyPositioned` 记录块在窗口中的 Y（`positionInWindow`，滚动后自动更新）。
+- 键盘弹出（IME insets 稳定后 300ms）：光标窗口位置 = 块窗口 Y + `getCursorRect(selection.end).top`；若低于"键盘顶部 − 40dp"，则 `scrollTo` 补足差值，把光标行完整滚到键盘上方（按行底部计算，避免只露出半个字）。
+- 输入时（`onValueChange`）同样跟随滚动，打字不会再次被盖住。
+- 键盘弹出期间，文本域内的垂直拖动转为滚动笔记（否则手势被输入框的光标手势吞掉，无法翻看上下文）。
+
+**调试辅助**：设置页内置"调试模式"，记录焦点 / 键盘高度 / 光标位置等事件到手机下载目录的 log 文件，可一键查看、联网上传（Cloudflare R2）；未捕获崩溃自动写入 `crash-*.log`，便于远程定位问题。
+
 ## 构建
 
 环境要求：JDK 17+、Android SDK（compileSdk 37）。
