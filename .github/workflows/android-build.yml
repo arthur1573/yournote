@@ -121,7 +121,7 @@ jobs:
           # Pages Functions (log upload) ship inside the deploy dir; the root
           # wrangler.toml provides the R2 binding for the functions.
           cp -r functions cf-deploy/
-          wrangler pages deploy cf-deploy --project-name yournote --branch main --config wrangler.toml
+          wrangler pages deploy cf-deploy --project-name yournote --branch main
 
       - name: Update README download link to current version
         if: github.event_name != 'pull_request'
