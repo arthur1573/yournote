@@ -169,6 +169,15 @@ val DarkCard = Color(0xFF0F3460)
 val DarkText = Color(0xFFE8E8E8)
 val DarkSubtext = Color(0xFFA0A0A0)
 
+// ─── Note fonts ───────────────────────────────────────────────
+// Only 思源黑体 (Noto Sans SC) is bundled; it covers Chinese + Latin.
+// "system" returns null so every text falls back to the system font.
+private val hanSansFamily by lazy { FontFamily(Font(R.font.noto_sans_sc_regular)) }
+fun noteFontFamily(key: String): FontFamily? = when (key) {
+    "noto_sans_sc" -> hanSansFamily
+    else -> null
+}
+
 // ─── Settings Manager ────────────────────────────────────────
 class SettingsManager(context: Context) {
     private val prefs: SharedPreferences =
@@ -396,6 +405,9 @@ fun NotesScreen(
     var noteToDelete by remember { mutableStateOf<Note?>(null) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
+    // Note font from Settings: null = system default (all texts system font);
+    // 思源黑体 = every note text (title/body/date) uses it.
+    val bodyFont: FontFamily? = noteFontFamily(themeState.fontFamily)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -634,6 +646,7 @@ fun NotesScreen(
                             query = searchQuery,
                             strings = strings,
                             highlight = SearchMatchColor,
+                            fontFamily = bodyFont,
                             textColor = textColor,
                             subtextColor = subtextColor,
                             cardBg = cardBg,
@@ -653,6 +666,7 @@ fun NotesScreen(
                             cardBg = cardBg,
                             textColor = textColor,
                             subtextColor = subtextColor,
+                            fontFamily = bodyFont,
                             onClick = { navController.navigate("edit/${note.id}") },
                             onDelete = {
                                 noteToDelete = note
@@ -764,6 +778,7 @@ fun NoteCard(
     cardBg: Color,
     textColor: Color,
     subtextColor: Color,
+    fontFamily: FontFamily?,
     onClick: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -794,7 +809,8 @@ fun NoteCard(
                     text = note.title.ifBlank { strings.untitledNote },
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontWeight = FontWeight.Bold,
-                        color = textColor
+                        color = textColor,
+                        fontFamily = fontFamily ?: FontFamily.Default
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -802,7 +818,10 @@ fun NoteCard(
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = ImageStore.cleanContent(note.content).ifBlank { strings.noContent },
-                    style = MaterialTheme.typography.bodyMedium.copy(color = subtextColor),
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        color = subtextColor,
+                        fontFamily = fontFamily ?: FontFamily.Default
+                    ),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -817,7 +836,10 @@ fun NoteCard(
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = dateStr,
-                        style = MaterialTheme.typography.labelSmall.copy(color = subtextColor)
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = subtextColor,
+                            fontFamily = fontFamily ?: FontFamily.Default
+                        )
                     )
                 }
             }
@@ -974,14 +996,9 @@ fun NoteEntryScreen(
 ) {
     var title by remember { mutableStateOf(initialTitle) }
     var blocks by remember { mutableStateOf(parseBlocks(initialContent)) }
-    // Note body font from Settings: null = system default.
-    val bodyFont: FontFamily? = remember(themeState.fontFamily) {
-        when (themeState.fontFamily) {
-            "noto_sans_sc" -> FontFamily(Font(R.font.noto_sans_sc_regular))
-            "noto_sans" -> FontFamily(Font(R.font.noto_sans_regular))
-            else -> null
-        }
-    }
+    // Note body font from Settings: null = system default (then every text
+    // uses the system font; when 思源黑体 is chosen, all note text uses it).
+    val bodyFont: FontFamily? = noteFontFamily(themeState.fontFamily)
     var focusIndex by remember { mutableIntStateOf(-1) }
     var viewerImage by remember { mutableStateOf<String?>(null) }
     var showEditorMenu by remember { mutableStateOf(false) }
@@ -1582,8 +1599,7 @@ fun SettingsScreen(
                         var expanded by remember { mutableStateOf(false) }
                         val fontOptions = listOf(
                             strings.fontSystemDefault to "system",
-                            strings.fontSourceHanSans to "noto_sans_sc",
-                            strings.fontNotoSans to "noto_sans"
+                            strings.fontSourceHanSans to "noto_sans_sc"
                         )
                         val currentFontLabel = fontOptions.firstOrNull { it.second == themeState.fontFamily }?.first ?: strings.fontSystemDefault
                         Box {

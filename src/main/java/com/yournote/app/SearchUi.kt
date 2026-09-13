@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
@@ -126,6 +127,7 @@ fun SearchResultCard(
     query: String,
     strings: Strings,
     highlight: Color,
+    fontFamily: FontFamily?,
     textColor: Color,
     subtextColor: Color,
     cardBg: Color,
@@ -153,7 +155,8 @@ fun SearchResultCard(
                 text = buildHighlighted(titleText, query, highlight),
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.Bold,
-                    color = textColor
+                    color = textColor,
+                    fontFamily = fontFamily ?: FontFamily.Default
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -162,13 +165,19 @@ fun SearchResultCard(
             if (snippets.isEmpty()) {
                 Text(
                     text = strings.noContent,
-                    style = MaterialTheme.typography.bodyMedium.copy(color = subtextColor)
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        color = subtextColor,
+                        fontFamily = fontFamily ?: FontFamily.Default
+                    )
                 )
             } else {
                 snippets.forEachIndexed { index, snippet ->
                     Text(
                         text = snippet,
-                        style = MaterialTheme.typography.bodyMedium.copy(color = subtextColor),
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            color = subtextColor,
+                            fontFamily = fontFamily ?: FontFamily.Default
+                        ),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
@@ -188,7 +197,10 @@ fun SearchResultCard(
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
                     text = dateStr,
-                    style = MaterialTheme.typography.labelSmall.copy(color = subtextColor)
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        color = subtextColor,
+                        fontFamily = fontFamily ?: FontFamily.Default
+                    )
                 )
             }
         }
@@ -209,6 +221,7 @@ fun SearchResultScreen(
     val strings = resolveStrings(themeState.language)
     val bgColor = if (themeState.darkMode) DarkBg else LightBg
     val textColor = if (themeState.darkMode) DarkText else LightText
+    val bodyFont: FontFamily? = noteFontFamily(themeState.fontFamily)
 
     val titleText = note.title.ifBlank { strings.untitledNote }
     val titleLen = titleText.length
@@ -312,7 +325,8 @@ fun SearchResultScreen(
                 text = full,
                 style = MaterialTheme.typography.bodyLarge.copy(
                     color = textColor,
-                    lineHeight = 26.sp
+                    lineHeight = 26.sp,
+                    fontFamily = bodyFont ?: FontFamily.Default
                 ),
                 onTextLayout = { layoutResult = it }
             )
