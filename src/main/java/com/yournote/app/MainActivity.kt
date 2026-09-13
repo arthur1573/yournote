@@ -1671,42 +1671,101 @@ fun SettingsScreen(
                         )
                     }
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    var uploading by remember { mutableStateOf(false) }
+                    var showUploadConfirm by remember { mutableStateOf(false) }
+                    val scope = rememberCoroutineScope()
                     SettingsRow(
                         title = "生成并上传日志",
-                        subtitle = "生成日志文件（保存在手机下载目录）；开启联网上传后会传到云端",
+                        subtitle = "生成日志文件（保存在手机下载目录）；开启联网上传后会先询问联网权限",
                         textColor = textColor,
                         subtextColor = subtextColor
                     ) {
-                        var uploading by remember { mutableStateOf(false) }
-                        val scope = rememberCoroutineScope()
                         TextButton(
                             enabled = !uploading,
                             onClick = {
-                                uploading = true
-                                scope.launch {
-                                    val saved = DebugLog.save(context)
-                                    val result: String = try {
-                                        if (themeState.logUploadEnabled) {
-                                            val r = withContext(Dispatchers.IO) {
-                                                DebugLog.upload(
-                                                    context,
-                                                    saved.file ?: File(context.filesDir, "logs/${saved.name}")
-                                                )
-                                            }
-                                            "$r（日志已保存到：${saved.displayPath()}）"
-                                        } else {
-                                            "日志已保存到：${saved.displayPath()}"
-                                        }
-                                    } catch (e: Exception) {
-                                        "操作失败: ${e.message}"
+                                if (themeState.logUploadEnabled) {
+                                    showUploadConfirm = true
+                                } else {
+                                    scope.launch {
+                                        uploading = true
+                                        val saved = DebugLog.save(context)
+                                        Toast.makeText(
+                                            context,
+                                            "日志已保存到：${saved.displayPath()}",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                        uploading = false
                                     }
-                                    Toast.makeText(context, result, Toast.LENGTH_LONG).show()
-                                    uploading = false
                                 }
                             }
                         ) {
                             Text(if (uploading) "处理中…" else "立即上传", color = primary)
                         }
+                    }
+                    if (showUploadConfirm) {
+                        AlertDialog(
+                            onDismissRequest = { showUploadConfirm = false },
+                            title = { Text("允许联网上传日志？") },
+                            text = {
+                                Text(
+                                    "将把调试日志文件发送到云端服务器（Cloudflare R2）用于分析键盘等显示问题。" +
+                                        "只上传日志，不上传任何笔记内容。是否允许？"
+                                )
+                            },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    showUploadConfirm = false
+                                    uploading = true
+                                    scope.launch {
+                                        val saved = DebugLog.save(context)
+                                        val netOk = withContext(Dispatchers.IO) {
+                                            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+                                            cm?.activeNetwork != null
+                                        }
+                                        val result: String = try {
+                                            if (netOk) {
+                                                val r = withContext(Dispatchers.IO) {
+                                                    DebugLog.upload(
+                                                        context,
+                                                        saved.file ?: File(context.filesDir, "logs/${saved.name}")
+                                                    )
+                                                }
+                                                "$r（日志已保存到：${saved.displayPath()}）"
+                                            } else {
+                                                "当前无网络连接，日志已保存到：${saved.displayPath()}"
+                                            }
+                                        } catch (e: Exception) {
+                                            "操作失败: ${e.message}"
+                                        }
+                                        if (!result.contains("已上传")) {
+                                            result + "。如仍失败，请在系统设置-应用-联网管理里确认本应用允许联网"
+                                        } else {
+                                            result
+                                        }.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+                                        uploading = false
+                                    }
+                                }) {
+                                    Text("允许并上传", color = primary)
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = {
+                                    showUploadConfirm = false
+                                    scope.launch {
+                                        uploading = true
+                                        val saved = DebugLog.save(context)
+                                        Toast.makeText(
+                                            context,
+                                            "已取消联网，日志仅保存到：${saved.displayPath()}",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                        uploading = false
+                                    }
+                                }) {
+                                    Text("取消（仅本地）", color = textColor)
+                                }
+                            }
+                        )
                     }
                 }
             }
