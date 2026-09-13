@@ -41,7 +41,7 @@
 
 最新 Release APK 通过 **Cloudflare Pages** 加速分发（国内可直连下载）：
 
-<https://yournote-4v0.pages.dev/yournote-0.4.apk>
+<https://yournote-4v0.pages.dev/yournote-0.4-cf9352a.apk>
 
 备用下载（Cloudflare R2，Pages 不可用时使用）：
 
