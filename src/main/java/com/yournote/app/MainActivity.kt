@@ -94,6 +94,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -194,6 +195,12 @@ class SettingsManager(context: Context) {
         get() = prefs.getString("sort_order", "created") ?: "created"
         set(value) = prefs.edit().putString("sort_order", value).apply()
 
+    // Note body font: "system" (default), "noto_sans_sc" (思源黑体),
+    // "noto_serif_sc" (思源宋体), "noto_sans", "noto_serif".
+    var fontFamily: String
+        get() = prefs.getString("font_family", "system") ?: "system"
+        set(value) = prefs.edit().putString("font_family", value).apply()
+
     // Debug mode: record editor actions (focus/keyboard/scroll/taps) into a
     // log file in Downloads so the user can always view/upload it. On by
     // default — the log is a local file the user can delete anytime.
@@ -215,6 +222,7 @@ class AppThemeState(settings: SettingsManager) {
     var language by mutableStateOf(settings.language)
     var themeColor by mutableStateOf(settings.themeColor)
     var sortOrder by mutableStateOf(settings.sortOrder)
+    var fontFamily by mutableStateOf(settings.fontFamily)
     var debugMode by mutableStateOf(settings.debugMode)
     var logUploadEnabled by mutableStateOf(settings.logUploadEnabled)
 }
@@ -961,6 +969,16 @@ fun NoteEntryScreen(
 ) {
     var title by remember { mutableStateOf(initialTitle) }
     var blocks by remember { mutableStateOf(parseBlocks(initialContent)) }
+    // Note body font from Settings: null = system default.
+    val bodyFont: FontFamily? = remember(themeState.fontFamily) {
+        when (themeState.fontFamily) {
+            "noto_sans_sc" -> FontFamily(Font(R.font.noto_sans_sc_regular))
+            "noto_serif_sc" -> FontFamily(Font(R.font.noto_serif_sc_regular))
+            "noto_sans" -> FontFamily(Font(R.font.noto_sans_regular))
+            "noto_serif" -> FontFamily(Font(R.font.noto_serif_regular))
+            else -> null
+        }
+    }
     var focusIndex by remember { mutableIntStateOf(-1) }
     var viewerImage by remember { mutableStateOf<String?>(null) }
     var showEditorMenu by remember { mutableStateOf(false) }
@@ -1296,7 +1314,8 @@ fun NoteEntryScreen(
                     textStyle = MaterialTheme.typography.headlineSmall.copy(
                         fontWeight = FontWeight.Bold,
                         color = textColor,
-                        fontSize = (24 * fontScale).sp
+                        fontSize = (24 * fontScale).sp,
+                        fontFamily = bodyFont ?: FontFamily.Default
                     ),
                     colors = TextFieldDefaults.colors(
                         focusedContainerColor = Color.Transparent,
@@ -1386,7 +1405,8 @@ fun NoteEntryScreen(
                                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                                     color = textColor,
                                     fontSize = (16 * fontScale).sp,
-                                    lineHeight = (24 * fontScale).sp
+                                    lineHeight = (24 * fontScale).sp,
+                                    fontFamily = bodyFont ?: FontFamily.Default
                                 ),
                                 cursorBrush = SolidColor(if (themeState.darkMode) Color.White else primary),
                                 decorationBox = { innerTextField ->
@@ -1396,7 +1416,8 @@ fun NoteEntryScreen(
                                                 strings.contentPlaceholder,
                                                 style = MaterialTheme.typography.bodyLarge.copy(
                                                     color = subtextColor,
-                                                    fontSize = (16 * fontScale).sp
+                                                    fontSize = (16 * fontScale).sp,
+                                                    fontFamily = bodyFont ?: FontFamily.Default
                                                 )
                                             )
                                         }
@@ -1540,6 +1561,41 @@ fun SettingsScreen(
                                         onClick = {
                                             themeState.fontSize = value
                                             settingsManager.fontSize = value
+                                            expanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    // Note font family (system default + Google open-source fonts)
+                    SettingsRow(
+                        title = "正文字体",
+                        subtitle = "笔记正文使用的字体（默认系统字体，可选谷歌开源字体）",
+                        textColor = textColor,
+                        subtextColor = subtextColor
+                    ) {
+                        var expanded by remember { mutableStateOf(false) }
+                        val fontOptions = listOf(
+                            "系统默认" to "system",
+                            "思源黑体" to "noto_sans_sc",
+                            "思源宋体" to "noto_serif_sc",
+                            "Noto Sans" to "noto_sans",
+                            "Noto Serif" to "noto_serif"
+                        )
+                        val currentFontLabel = fontOptions.firstOrNull { it.second == themeState.fontFamily }?.first ?: "系统默认"
+                        Box {
+                            TextButton(onClick = { expanded = true }) {
+                                Text(currentFontLabel, color = primary)
+                            }
+                            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                fontOptions.forEach { (label, value) ->
+                                    DropdownMenuItem(
+                                        text = { Text(label) },
+                                        onClick = {
+                                            themeState.fontFamily = value
+                                            settingsManager.fontFamily = value
                                             expanded = false
                                         }
                                     )
