@@ -1,3 +1,4 @@
+// yournote · 本地优先的 Android 笔记应用
 @file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 package com.yournote.app
 
