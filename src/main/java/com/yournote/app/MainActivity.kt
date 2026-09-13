@@ -1129,11 +1129,21 @@ fun NoteEntryScreen(
         }
     }
     // When the keyboard pops up after a block already has focus, scroll the
-    // caret line above it once the animation has settled. Key is the IME inset;
-    // the last animation frame wins — no loop.
+    // caret line above it. Key is the IME inset: every animation frame restarts
+    // this effect, so the last frame wins — no loop. A short delay (60ms)
+    // scrolls early (keyboard already visibly up) while the final frame still
+    // re-runs afterwards for a precise final position.
     LaunchedEffect(imeBottomPx) {
         if (imeBottomPx > 0 && focusIndex >= 0) {
-            delay(300)
+            delay(60)
+            scrollCaretIntoView(focusIndex)
+        }
+    }
+    // Also scroll immediately when focus moves to another block while the
+    // keyboard is already open (tapping elsewhere must reveal the caret line).
+    LaunchedEffect(focusIndex) {
+        if (focusIndex >= 0 && imeBottomPx > 0) {
+            delay(60)
             scrollCaretIntoView(focusIndex)
         }
     }
