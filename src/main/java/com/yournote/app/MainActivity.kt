@@ -1853,6 +1853,16 @@ fun SettingsScreen(
                     var uploadResultPath by remember { mutableStateOf<String?>(null) }
                     var lastLogInfo by remember { mutableStateOf<String?>(null) }
                     var showLogViewer by remember { mutableStateOf(false) }
+                    // Storage permission for saving logs on Android 9 (API 28)
+                    // and below; Android 10+ writes via MediaStore without it.
+                    val storagePermLauncher = rememberLauncherForActivityResult(
+                        ActivityResultContracts.RequestPermission()
+                    ) { /* granted -> the next save writes to public Downloads */ }
+                    fun needStoragePerm(): Boolean =
+                        Build.VERSION.SDK_INT <= 28 &&
+                        androidx.core.content.ContextCompat.checkSelfPermission(
+                            context, android.Manifest.permission.WRITE_EXTERNAL_STORAGE
+                        ) != android.content.pm.PackageManager.PERMISSION_GRANTED
                     // Auto-refresh the shown log file name while debug logging
                     // writes it in the background.
                     LaunchedEffect(Unit) {
@@ -1898,6 +1908,10 @@ fun SettingsScreen(
                         TextButton(
                             enabled = !uploading,
                             onClick = {
+                                if (needStoragePerm()) {
+                                    storagePermLauncher.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                                    return@TextButton
+                                }
                                 scope.launch {
                                     uploading = true
                                     val saved = DebugLog.save(context)
@@ -1945,6 +1959,10 @@ fun SettingsScreen(
                             confirmButton = {
                                 TextButton(onClick = {
                                     showUploadConfirm = false
+                                    if (needStoragePerm()) {
+                                        storagePermLauncher.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                                        return@TextButton
+                                    }
                                     uploading = true
                                     scope.launch {
                                         val saved = DebugLog.save(context)

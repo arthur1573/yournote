@@ -140,12 +140,34 @@ object DebugLog {
                         }
                     }
                 } else {
-                    val dir = File(ctx.filesDir, "logs").apply { mkdirs() }
-                    val name = lastSavedName ?: "yournote-debug.log"
-                    val f = File(dir, name)
-                    f.writeText(body)
-                    if (lastSavedName == null) lastSavedName = name
-                    if (lastSavedUri == null) lastSavedUri = Uri.fromFile(f).toString()
+                    // API 24-28: try public Downloads (requires the
+                    // WRITE_EXTERNAL_STORAGE runtime permission, requested from
+                    // the settings screen); fall back to app-private storage so
+                    // logging never fails silently.
+                    var written = false
+                    try {
+                        val pub = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                        if (pub != null && pub.canWrite()) {
+                            pub.mkdirs()
+                            val name = lastSavedName ?: "yournote-debug-" +
+                                SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".log"
+                            val f = File(pub, name)
+                            f.writeText(body)
+                            if (lastSavedName == null) {
+                                lastSavedName = name
+                                lastSavedUri = Uri.fromFile(f).toString()
+                            }
+                            written = true
+                        }
+                    } catch (_: Exception) { }
+                    if (!written) {
+                        val dir = File(ctx.filesDir, "logs").apply { mkdirs() }
+                        val name = lastSavedName ?: "yournote-debug.log"
+                        val f = File(dir, name)
+                        f.writeText(body)
+                        if (lastSavedName == null) lastSavedName = name
+                        if (lastSavedUri == null) lastSavedUri = Uri.fromFile(f).toString()
+                    }
                 }
             } catch (_: Exception) { }
         }.start()
