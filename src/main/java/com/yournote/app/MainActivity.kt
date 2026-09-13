@@ -20,6 +20,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.view.ViewTreeObserver
 import android.widget.Toast
@@ -40,6 +41,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
@@ -1322,6 +1324,18 @@ fun NoteEntryScreen(
                                         if (it.isFocused) {
                                             focusIndex = index
                                         }
+                                    }
+                                    // While the keyboard is up, a vertical drag on
+                                    // the text field must scroll the note instead
+                                    // of being swallowed by the field's caret
+                                    // gesture. Taps are untouched (no down consume).
+                                    .pointerInput(imeBottomPx) {
+                                        if (imeBottomPx > 0) {
+                                            detectVerticalDragGestures { change, dragAmount ->
+                                                change.consume()
+                                                scrollState.dispatchRawDelta(-dragAmount)
+                                            }
+                                        }
                                     },
                                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                                     color = textColor,
@@ -1694,16 +1708,18 @@ fun SettingsScreen(
                     ) {
                         TextButton(
                             onClick = {
-                                // Open the Downloads folder via DocumentsUI.
+                                // Open the Downloads folder. ACTION_VIEW with a
+                                // DocumentsContract uri has no handler on vivo
+                                // ROMs (falls through to the browser), so use the
+                                // system SAF tree picker pointed at Downloads.
                                 runCatching {
-                                    val intent = Intent(Intent.ACTION_VIEW)
+                                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
                                     if (Build.VERSION.SDK_INT >= 26) {
-                                        intent.data = android.provider.DocumentsContract.buildDocumentUri(
-                                            "com.android.externalstorage.documents", "primary:Download"
-                                        )
-                                    } else {
-                                        intent.data = Uri.fromFile(
-                                            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                                        intent.putExtra(
+                                            DocumentsContract.EXTRA_INITIAL_URI,
+                                            DocumentsContract.buildDocumentUri(
+                                                "com.android.externalstorage.documents", "primary:Download"
+                                            )
                                         )
                                     }
                                     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -1770,10 +1786,7 @@ fun SettingsScreen(
                                         val result: String = try {
                                             if (netOk) {
                                                 val r = withContext(Dispatchers.IO) {
-                                                    DebugLog.upload(
-                                                        context,
-                                                        saved.file ?: File(context.filesDir, "logs/${saved.name}")
-                                                    )
+                                                    DebugLog.upload(context, saved)
                                                 }
                                                 "$r（日志已保存到：${saved.displayPath()}）"
                                             } else {

@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.net.Uri
 import java.io.File
 import java.io.IOException
 import java.io.PrintWriter
@@ -40,10 +41,13 @@ object DebugLog {
     private const val UPLOAD_URL =
         "https://yournote-4v0.pages.dev/api/upload"
 
-    /** Result of saving a log file. uri (Android 10+ MediaStore) or file (fallback). */
+    /** Result of saving a log file. uri (Android 10+ MediaStore content uri) or file (fallback). */
     data class SavedLog(val name: String, val uri: String? = null, val file: File? = null) {
         /** Human-readable location the user can actually reach. */
-        fun displayPath(): String = uri ?: file?.absolutePath ?: "未知位置"
+        fun displayPath(): String {
+            if (uri != null) return "下载/$name"
+            return file?.absolutePath ?: "未知位置"
+        }
     }
 
     fun start() {
@@ -162,7 +166,7 @@ object DebugLog {
                 val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                 if (uri != null) {
                     resolver.openOutputStream(uri)?.use { it.write(body.toByteArray()) }
-                    SavedLog(name, uri = "下载/$name")
+                    SavedLog(name, uri = uri.toString())
                 } else {
                     savePrivate(context, name, body)
                 }
@@ -185,7 +189,7 @@ object DebugLog {
                 val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                 if (uri != null) {
                     context.contentResolver.openOutputStream(uri)?.use { it.write(body.toByteArray()) }
-                    SavedLog(name, uri = "下载/$name")
+                    SavedLog(name, uri = uri.toString())
                 } else {
                     savePrivate(context, name, body)
                 }
@@ -208,20 +212,31 @@ object DebugLog {
         }
     }
 
-    /** POST the file to the Pages Function (raw body + filename header).
-     * Returns a human-readable result, not null/boolean, so the UI can tell
-     * the user exactly what happened. */
-    fun upload(context: Context, file: File): String {
+    /** Read the saved log back — from the MediaStore uri on API 29+, else the
+     * private file — and POST it to the Pages Function (raw body + filename
+     * header). Returns a human-readable result so the UI can tell the user
+     * exactly what happened (success link or the precise failure). */
+    fun upload(context: Context, saved: SavedLog): String {
         return try {
+            val content: String = when {
+                Build.VERSION.SDK_INT >= 29 && saved.uri != null -> {
+                    context.contentResolver.openInputStream(Uri.parse(saved.uri))
+                        ?.bufferedReader()?.use { it.readText() }
+                }
+                saved.file != null -> saved.file.readText()
+                else -> null
+            } ?: return "上传失败: 找不到已保存的日志文件（${saved.displayPath()}）"
+                .also { recordUploadResult(context, it) }
+
             val conn = URL(UPLOAD_URL).openConnection() as HttpURLConnection
             conn.requestMethod = "POST"
             conn.doOutput = true
             conn.connectTimeout = 20_000
             conn.readTimeout = 40_000
-            conn.setRequestProperty("Content-Type", "application/octet-stream")
-            conn.setRequestProperty("X-Filename", file.name)
-            file.inputStream().use { input ->
-                conn.outputStream.use { output -> input.copyTo(output) }
+            conn.setRequestProperty("Content-Type", "text/plain; charset=utf-8")
+            conn.setRequestProperty("X-Filename", saved.name)
+            conn.outputStream.use { output ->
+                output.write(content.toByteArray(Charsets.UTF_8))
             }
             val code = conn.responseCode
             val body = runCatching {
