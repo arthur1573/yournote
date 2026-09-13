@@ -93,6 +93,8 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.input.pointer.pointerInput
@@ -897,6 +899,57 @@ private fun InlineImageBlock(
 // ─── Note Editor Screen ───────────────────────────────────────
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
+private fun ReadOnlyLogDialog(
+    content: String,
+    fileName: String?,
+    onDismiss: () -> Unit,
+    textColor: Color,
+    subtextColor: Color,
+    cardBg: Color
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = cardBg,
+            modifier = Modifier.fillMaxWidth(0.95f).fillMaxHeight(0.85f)
+        ) {
+            Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "调试日志${fileName?.let { " · $it" } ?: ""}",
+                        color = textColor,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    TextButton(onClick = onDismiss) { Text("关闭", color = textColor) }
+                }
+                HorizontalDivider(color = subtextColor.copy(alpha = 0.3f))
+                Spacer(modifier = Modifier.height(8.dp))
+                // Read-only, note-style body: monospace for easy reading of
+                // timestamps/log lines. Selection enabled (can copy), editing off.
+                SelectionContainer {
+                    Text(
+                        text = content.ifBlank { "（暂无日志内容）" },
+                        color = textColor,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 13.sp
+                        ),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
+@Composable
 fun NoteEntryScreen(
     initialTitle: String = "",
     initialContent: String = "",
@@ -1688,6 +1741,7 @@ fun SettingsScreen(
                     var uploading by remember { mutableStateOf(false) }
                     var showUploadConfirm by remember { mutableStateOf(false) }
                     var lastLogInfo by remember { mutableStateOf<String?>(null) }
+                    var showLogViewer by remember { mutableStateOf(false) }
                     // Auto-refresh the shown log file name while debug logging
                     // writes it in the background.
                     LaunchedEffect(Unit) {
@@ -1697,6 +1751,18 @@ fun SettingsScreen(
                         }
                     }
                     val scope = rememberCoroutineScope()
+                    // In-app read-only log viewer (note-style, never editable,
+                    // never shown in the note list).
+                    if (showLogViewer) {
+                        ReadOnlyLogDialog(
+                            content = DebugLog.text(),
+                            fileName = lastLogInfo ?: DebugLog.lastSavedName,
+                            onDismiss = { showLogViewer = false },
+                            textColor = textColor,
+                            subtextColor = subtextColor,
+                            cardBg = cardBg
+                        )
+                    }
                     SettingsRow(
                         title = "日志保存位置",
                         subtitle = "调试模式下日志自动保存在手机「下载」文件夹（含上传失败与崩溃信息）：${lastLogInfo ?: DebugLog.lastSavedName ?: "尚未生成，开启调试模式后自动生成"}",
@@ -1704,45 +1770,9 @@ fun SettingsScreen(
                         subtextColor = subtextColor
                     ) {
                         TextButton(
-                            onClick = {
-                                // Open the latest log file directly in a text
-                                // viewer (works on every ROM). If no log has been
-                                // generated yet, open an empty one. SAF tree
-                                // picker as a last-resort fallback.
-                                val uriStr = DebugLog.lastSavedUri
-                                    ?: DebugLog.createEmptyLogFile(context)
-                                val opened = runCatching {
-                                    val intent = Intent(Intent.ACTION_VIEW).apply {
-                                        setDataAndType(Uri.parse(uriStr), "text/plain")
-                                        addFlags(
-                                            Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                                                Intent.FLAG_ACTIVITY_NEW_TASK
-                                        )
-                                    }
-                                    if (intent.resolveActivity(context.packageManager) != null) {
-                                        context.startActivity(intent); true
-                                    } else false
-                                }.getOrDefault(false)
-                                if (!opened) {
-                                    runCatching {
-                                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
-                                        if (Build.VERSION.SDK_INT >= 26) {
-                                            intent.putExtra(
-                                                DocumentsContract.EXTRA_INITIAL_URI,
-                                                DocumentsContract.buildDocumentUri(
-                                                    "com.android.externalstorage.documents", "primary:Download"
-                                                )
-                                            )
-                                        }
-                                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        context.startActivity(intent)
-                                    }.onFailure {
-                                        Toast.makeText(context, "无法打开，请到手机「文件管理-下载」查看", Toast.LENGTH_LONG).show()
-                                    }
-                                }
-                            }
+                            onClick = { showLogViewer = true }
                         ) {
-                            Text("查看日志文件", color = primary)
+                            Text("查看日志", color = primary)
                         }
                     }
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
