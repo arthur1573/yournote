@@ -7,6 +7,8 @@ import android.os.Environment
 import android.provider.MediaStore
 import java.io.File
 import java.io.IOException
+import java.io.PrintWriter
+import java.io.StringWriter
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
 import java.net.URL
@@ -17,15 +19,20 @@ import java.util.Locale
 /**
  * Lightweight in-app debug logger. When the user turns on "调试模式" in
  * Settings, every relevant editor event (focus, keyboard insets, scroll,
- * taps) is appended with a timestamp. The user can then choose to upload the
- * generated log file to Cloudflare R2 (through the Pages Function) or keep it
- * locally.
+ * taps) is appended with a timestamp, along with upload failures and crashes.
+ * Logs are saved to the phone's Downloads folder; the user can open that
+ * folder from Settings and optionally upload the file to Cloudflare R2
+ * (through the Pages Function).
  */
 object DebugLog {
 
     private val buffer = StringBuilder(4096)
     private val lock = Any()
     var enabled = false
+        private set
+
+    /** Name of the most recently saved log file (shown in Settings). */
+    var lastSavedName: String? = null
         private set
 
     /** Pages Function that receives the log and stores it into R2. Same origin
@@ -57,16 +64,81 @@ object DebugLog {
         if (!e) return
         synchronized(lock) {
             if (!enabled) return
-            buffer.appendLine("${System.currentTimeMillis()} [$tag] $msg")
-            // Keep the buffer bounded so a long session cannot blow up memory.
-            if (buffer.length > 200_000) {
-                buffer.delete(0, 100_000)
-                buffer.insert(0, "...(truncated)...\n")
-            }
+            appendLineInternal(tag, msg)
+        }
+    }
+
+    private fun appendLineInternal(tag: String, msg: String) {
+        buffer.appendLine("${System.currentTimeMillis()} [$tag] $msg")
+        // Keep the buffer bounded so a long session cannot blow up memory.
+        if (buffer.length > 300_000) {
+            buffer.delete(0, 150_000)
+            buffer.insert(0, "...(truncated)...\n")
         }
     }
 
     fun text(): String = synchronized(lock) { buffer.toString() }
+
+    /** Install a crash handler that appends the crash to the log and saves a
+     * crash file to Downloads. Safe: all IO is wrapped, the previous handler
+     * still runs so the system crashes normally. Call once from Application /
+     * Activity onCreate. */
+    fun installCrashHandler(context: Context) {
+        val prev = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            try {
+                val sw = StringWriter()
+                throwable.printStackTrace(PrintWriter(sw))
+                val msg = "CRASH thread=${thread.name}\n${sw}"
+                synchronized(lock) {
+                    appendLineInternal("crash", msg)
+                }
+                saveCrash(context, "crash-" +
+                    SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".log", msg)
+            } catch (_: Throwable) {
+                // Never recurse in the crash handler.
+            } finally {
+                prev?.uncaughtException(thread, throwable)
+            }
+        }
+    }
+
+    /** Record an upload outcome (success or failure) into the buffer AND append
+     * it to the already-saved log file if we know one. */
+    fun recordUploadResult(context: Context, msg: String) {
+        synchronized(lock) {
+            appendLineInternal("upload", msg)
+        }
+        // Also append to the saved file so the upload failure survives a later
+        // save/upload cycle.
+        val name = lastSavedName
+        if (name != null) {
+            try {
+                val appended = "\n${System.currentTimeMillis()} [upload] $msg\n"
+                if (Build.VERSION.SDK_INT >= 29) {
+                    val resolver = context.contentResolver
+                    val uri = resolver.query(
+                        MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                        arrayOf(MediaStore.Downloads._ID, MediaStore.Downloads.DISPLAY_NAME),
+                        "${MediaStore.Downloads.DISPLAY_NAME}=?",
+                        arrayOf(name), null
+                    )?.use { c ->
+                        if (c.moveToFirst()) {
+                            MediaStore.Downloads.EXTERNAL_CONTENT_URI
+                                .buildUpon()
+                                .appendPath(c.getLong(0).toString())
+                                .build()
+                        } else null
+                    }
+                    if (uri != null) {
+                        resolver.openOutputStream(uri, "wa")?.use { it.write(appended.toByteArray()) }
+                    }
+                } else {
+                    File(context.filesDir, "logs/$name").appendText(appended)
+                }
+            } catch (_: Throwable) { }
+        }
+    }
 
     /**
      * Save the log somewhere the user can actually find it:
@@ -78,6 +150,7 @@ object DebugLog {
         val name = "yournote-debug-" +
             SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".log"
         val body = text()
+        lastSavedName = name
         return try {
             if (Build.VERSION.SDK_INT >= 29) {
                 val resolver = context.contentResolver
@@ -89,6 +162,29 @@ object DebugLog {
                 val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                 if (uri != null) {
                     resolver.openOutputStream(uri)?.use { it.write(body.toByteArray()) }
+                    SavedLog(name, uri = "下载/$name")
+                } else {
+                    savePrivate(context, name, body)
+                }
+            } else {
+                savePrivate(context, name, body)
+            }
+        } catch (e: Exception) {
+            savePrivate(context, name, body)
+        }
+    }
+
+    private fun saveCrash(context: Context, name: String, body: String): SavedLog {
+        return try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, name)
+                    put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                }
+                val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                if (uri != null) {
+                    context.contentResolver.openOutputStream(uri)?.use { it.write(body.toByteArray()) }
                     SavedLog(name, uri = "下载/$name")
                 } else {
                     savePrivate(context, name, body)
@@ -132,19 +228,24 @@ object DebugLog {
                 (if (code in 200..299) conn.inputStream else conn.errorStream)
                     ?.bufferedReader()?.use { it.readText() }.orEmpty()
             }.getOrDefault("")
-            if (code in 200..299 && body.isNotBlank()) {
+            val result = if (code in 200..299 && body.isNotBlank()) {
                 "已上传: $body"
             } else if (code in 200..299) {
                 "已上传（服务端无返回链接）"
             } else {
                 "上传失败(HTTP $code): ${body.take(120)}"
             }
+            recordUploadResult(context, result)
+            result
         } catch (e: SocketTimeoutException) {
-            "上传失败: 网络超时"
+            val r = "上传失败: 网络超时"
+            recordUploadResult(context, r); r
         } catch (e: IOException) {
-            "上传失败: 网络错误 ${e.message}"
+            val r = "上传失败: 网络错误 ${e.message}"
+            recordUploadResult(context, r); r
         } catch (e: Exception) {
-            "上传失败: ${e.message}"
+            val r = "上传失败: ${e.message}"
+            recordUploadResult(context, r); r
         }
     }
 }

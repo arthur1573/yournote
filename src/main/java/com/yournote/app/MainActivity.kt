@@ -7,16 +7,19 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.positionInWindow
 import kotlinx.coroutines.delay
 
 import android.Manifest
 import android.content.pm.PackageManager
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.provider.OpenableColumns
 import android.view.ViewTreeObserver
 import android.widget.Toast
@@ -36,12 +39,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
@@ -70,6 +72,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
@@ -229,6 +232,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        DebugLog.installCrashHandler(this)
         settingsManager = SettingsManager(this)
         themeState = AppThemeState(settingsManager)
 
@@ -925,6 +929,10 @@ fun NoteEntryScreen(
     val primary = themeColorOf(themeState.themeColor).primary
     val scope = rememberCoroutineScope()
 
+    // Screen height (px, updated on every layout). Declared before the kb
+    // listener so it is visible there.
+    var screenHeight by remember { mutableIntStateOf(2400) }
+
     // ── Keyboard debug (off by default) ──────────────────────────────────────
     // Pure diagnostics: when the toggle is on, a Toast shows the measured
     // keyboard height (visible-frame diff, accurate on every ROM) vs. the IME
@@ -942,6 +950,7 @@ fun NoteEntryScreen(
                 rootView.getWindowVisibleDisplayFrame(rect)
                 val diff = rootView.height - rect.bottom
                 val shown = diff > with(density) { 120.dp.toPx().toInt() }
+                screenHeight = rootView.height
                 DebugLog.log("kb", "shown=$shown diff=$diff screenH=${rootView.height}")
                 if (shown != lastShown) {
                     lastShown = shown
@@ -965,13 +974,12 @@ fun NoteEntryScreen(
         }
     }
 
-    // One BringIntoViewRequester per content block. bringIntoView() computes
-    // the correct scroll offset from the node's real position in the scroll
-    // content — no manual offset math (manual positionInParent() reading goes
-    // stale/becomes viewport-relative as the user scrolls, which made the
-    // focused block jump to the top).
-    val blockBringIntoViewRequesters =
-        remember(blocks.size) { List(blocks.size) { BringIntoViewRequester() } }
+    // Per-block text layout + window position, used to scroll the *caret line*
+    // above the keyboard. Block-level bringIntoView is not enough: a single
+    // very long text block (your notes are one big block) fits its top into the
+    // viewport while the caret line stays hidden under the keyboard.
+    val blockLayouts = remember(blocks.size) { arrayOfNulls<androidx.compose.ui.text.TextLayoutResult>(blocks.size) }
+    val blockWindowY = remember(blocks.size) { IntArray(blocks.size) }
     // Current IME insets bottom (keyboard height). Read-only here — no state is
     // written from layout callbacks, so no measure/layout loop is possible.
     val imeBottomPx = WindowInsets.ime.getBottom(density)
@@ -981,6 +989,37 @@ fun NoteEntryScreen(
         if (autoFocusKeyboard) {
             titleFocusRequester.requestFocus()
             keyboardController?.show()
+        }
+    }
+
+    // Scroll so the caret line of the focused block sits just above the
+    // keyboard. Uses window coordinates (positionInWindow, which already
+    // accounts for scrolling) + the caret's rect inside the text layout, so
+    // the math holds for long single-block notes. No measure/layout writes.
+    fun scrollCaretIntoView(index: Int) {
+        val layout = blockLayouts.getOrNull(index) ?: return
+        val tf = (blocks.getOrNull(index) as? Block.Text)?.value ?: return
+        if (tf.selection.start != tf.selection.end) return // selection, not caret
+        val caretRect = layout.getCursorRect(tf.selection.end)
+        val caretWinY = blockWindowY[index] + caretRect.top.toInt()
+        val kbTop = screenHeight - imeBottomPx
+        val buffer = with(density) { 8.dp.toPx().toInt() }
+        val below = caretWinY - (kbTop - buffer)
+        DebugLog.log("caret", "idx=$index caretWinY=$caretWinY kbTop=$kbTop need=$below scroll=${scrollState.value}")
+        if (below > 0) {
+            scope.launch { scrollState.scrollTo(scrollState.value + below) }
+        }
+    }
+    // When the keyboard pops up after a block already has focus, scroll the
+    // caret line above it once the animation has settled. Key is the IME inset;
+    // the last animation frame wins — no loop.
+    LaunchedEffect(imeBottomPx) {
+        if (imeBottomPx > 0 && focusIndex >= 0) {
+            delay(300)
+            if (showKbDebug) {
+                Toast.makeText(context, "补滚: kb=$imeBottomPx idx=$focusIndex", Toast.LENGTH_SHORT).show()
+            }
+            scrollCaretIntoView(focusIndex)
         }
     }
 
@@ -1003,35 +1042,7 @@ fun NoteEntryScreen(
             .collect { DebugLog.log("scroll-state", "value=$it max=${scrollState.maxValue}") }
     }
 
-    // When a content block gains focus, ask the framework to bring the node
-    // fully into the visible area of the scroll container (above the keyboard,
-    // because the container is already compressed by imePadding).
-    fun scrollBlockIntoView(index: Int) {
-        if (index in blockBringIntoViewRequesters.indices) {
-            DebugLog.log("scroll", "idx=$index kb=$imeBottomPx max=${scrollState.maxValue}")
-            if (showKbDebug) {
-                Toast.makeText(
-                    context,
-                    "滚: idx=$index kb=$imeBottomPx max=${scrollState.maxValue}",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-            scope.launch { blockBringIntoViewRequesters[index].bringIntoView() }
-        }
-    }
-    // When the keyboard pops up after a block already has focus, re-bring the
-    // focused block into view once the keyboard animation has settled. The key
-    // is the IME inset, so this only runs on keyboard changes; the last
-    // animation frame wins and earlier launches are cancelled — no loop.
-    LaunchedEffect(imeBottomPx) {
-        if (imeBottomPx > 0 && focusIndex >= 0) {
-            delay(300)
-            if (showKbDebug) {
-                Toast.makeText(context, "补滚: kb=$imeBottomPx idx=$focusIndex", Toast.LENGTH_SHORT).show()
-            }
-            scrollBlockIntoView(focusIndex)
-        }
-    }
+
 
     // After inserting/removing an image, move the caret to the block right below
     // the image instead of letting focus jump back to the top of the note.
@@ -1086,6 +1097,9 @@ fun NoteEntryScreen(
         if (value != old) pushHistory()
         blocks = blocks.toMutableList().apply { this[index] = Block.Text(value) }
         focusIndex = index
+        // While typing, keep the caret line above the keyboard (no-op when the
+        // caret is already visible — the cheap check is inside).
+        if (imeBottomPx > 0) scrollCaretIntoView(index)
     }
 
     fun removeImageBlock(index: Int, fileName: String) {
@@ -1286,20 +1300,10 @@ fun NoteEntryScreen(
                 blocks.forEachIndexed { index, block ->
                     key(index) {
                         when (block) {
-                            is Block.Text -> TextField(
+                            is Block.Text -> BasicTextField(
                                 value = block.value,
                                 onValueChange = { updateTextBlock(index, it) },
-                                placeholder = {
-                                    if (index == 0) {
-                                        Text(
-                                            strings.contentPlaceholder,
-                                            style = MaterialTheme.typography.bodyLarge.copy(
-                                                color = subtextColor,
-                                                fontSize = (16 * fontScale).sp
-                                            )
-                                        )
-                                    }
-                                },
+                                onTextLayout = { blockLayouts[index] = it },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .then(
@@ -1309,7 +1313,7 @@ fun NoteEntryScreen(
                                             Modifier.focusRequester(blockFocusRequesters[index])
                                         }
                                     )
-                                    .bringIntoViewRequester(blockBringIntoViewRequesters[index])
+                                    .onGloballyPositioned { blockWindowY[index] = it.positionInWindow().y.toInt() }
                                     .onFocusChanged {
                                         DebugLog.log("focus", "idx=$index focused=${it.isFocused}")
                                         if (showKbDebug) {
@@ -1317,7 +1321,6 @@ fun NoteEntryScreen(
                                         }
                                         if (it.isFocused) {
                                             focusIndex = index
-                                            scrollBlockIntoView(index)
                                         }
                                     },
                                 textStyle = MaterialTheme.typography.bodyLarge.copy(
@@ -1325,13 +1328,21 @@ fun NoteEntryScreen(
                                     fontSize = (16 * fontScale).sp,
                                     lineHeight = (24 * fontScale).sp
                                 ),
-                                colors = TextFieldDefaults.colors(
-                                    focusedContainerColor = Color.Transparent,
-                                    unfocusedContainerColor = Color.Transparent,
-                                    focusedIndicatorColor = Color.Transparent,
-                                    unfocusedIndicatorColor = Color.Transparent,
-                                    cursorColor = if (themeState.darkMode) Color.White else primary
-                                )
+                                cursorBrush = SolidColor(if (themeState.darkMode) Color.White else primary),
+                                decorationBox = { innerTextField ->
+                                    Box {
+                                        if (index == 0 && block.value.text.isEmpty()) {
+                                            Text(
+                                                strings.contentPlaceholder,
+                                                style = MaterialTheme.typography.bodyLarge.copy(
+                                                    color = subtextColor,
+                                                    fontSize = (16 * fontScale).sp
+                                                )
+                                            )
+                                        }
+                                        innerTextField()
+                                    }
+                                }
                             )
                             is Block.Image -> Box {
                                 InlineImageBlock(
@@ -1673,7 +1684,39 @@ fun SettingsScreen(
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                     var uploading by remember { mutableStateOf(false) }
                     var showUploadConfirm by remember { mutableStateOf(false) }
+                    var lastLogInfo by remember { mutableStateOf<String?>(null) }
                     val scope = rememberCoroutineScope()
+                    SettingsRow(
+                        title = "日志保存位置",
+                        subtitle = "日志文件保存在手机「下载」文件夹（含上传失败与崩溃信息）：${lastLogInfo ?: "尚未生成，点击下方按钮生成"}",
+                        textColor = textColor,
+                        subtextColor = subtextColor
+                    ) {
+                        TextButton(
+                            onClick = {
+                                // Open the Downloads folder via DocumentsUI.
+                                runCatching {
+                                    val intent = Intent(Intent.ACTION_VIEW)
+                                    if (Build.VERSION.SDK_INT >= 26) {
+                                        intent.data = android.provider.DocumentsContract.buildDocumentUri(
+                                            "com.android.externalstorage.documents", "primary:Download"
+                                        )
+                                    } else {
+                                        intent.data = Uri.fromFile(
+                                            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                                        )
+                                    }
+                                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    context.startActivity(intent)
+                                }.onFailure {
+                                    Toast.makeText(context, "无法打开文件夹，请到手机「文件管理-下载」查看", Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        ) {
+                            Text("打开文件夹", color = primary)
+                        }
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                     SettingsRow(
                         title = "生成并上传日志",
                         subtitle = "生成日志文件（保存在手机下载目录）；开启联网上传后会先询问联网权限",
@@ -1689,6 +1732,7 @@ fun SettingsScreen(
                                     scope.launch {
                                         uploading = true
                                         val saved = DebugLog.save(context)
+                                        lastLogInfo = saved.name
                                         Toast.makeText(
                                             context,
                                             "日志已保存到：${saved.displayPath()}",
@@ -1718,6 +1762,7 @@ fun SettingsScreen(
                                     uploading = true
                                     scope.launch {
                                         val saved = DebugLog.save(context)
+                                        lastLogInfo = saved.name
                                         val netOk = withContext(Dispatchers.IO) {
                                             val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
                                             cm?.activeNetwork != null
@@ -1754,6 +1799,7 @@ fun SettingsScreen(
                                     scope.launch {
                                         uploading = true
                                         val saved = DebugLog.save(context)
+                                        lastLogInfo = saved.name
                                         Toast.makeText(
                                             context,
                                             "已取消联网，日志仅保存到：${saved.displayPath()}",
