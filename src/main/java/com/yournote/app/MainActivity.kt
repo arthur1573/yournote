@@ -1023,6 +1023,38 @@ fun NoteEntryScreen(
     val primary = themeColorOf(themeState.themeColor).primary
     val scope = rememberCoroutineScope()
 
+    // Copy/cut feedback: watch the system clipboard. When a change happens and
+    // the new clip content is present in the focused block's text at trigger
+    // time, it came from this note. Check again a moment later: if the text
+    // still contains it -> copied; if it was removed -> cut. (The clipboard is
+    // written before the text is deleted, so the trigger-time check succeeds
+    // for both; clips from other apps / dialogs fail the initial check and are
+    // ignored.)
+    val composeClipboard = LocalClipboardManager.current
+    val sysClipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+    DisposableEffect(sysClipboard) {
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        val listener = android.content.ClipboardManager.OnPrimaryClipChangedListener {
+            val clip = composeClipboard.getText()?.text ?: return@OnPrimaryClipChangedListener
+            if (clip.isBlank()) return@OnPrimaryClipChangedListener
+            val t0 = (blocks.getOrNull(focusIndex) as? Block.Text)?.value?.text ?: return@OnPrimaryClipChangedListener
+            if (!t0.contains(clip)) return@OnPrimaryClipChangedListener
+            handler.postDelayed({
+                val t1 = (blocks.getOrNull(focusIndex) as? Block.Text)?.value?.text ?: return@postDelayed
+                Toast.makeText(
+                    context,
+                    if (t1.contains(clip)) strings.copyToast else strings.cutToast,
+                    Toast.LENGTH_SHORT
+                ).show()
+            }, 200)
+        }
+        sysClipboard?.addPrimaryClipChangedListener(listener)
+        onDispose {
+            sysClipboard?.removePrimaryClipChangedListener(listener)
+            handler.removeCallbacksAndMessages(null)
+        }
+    }
+
     // Screen height (px, updated on every layout). Declared before the kb
     // listener so it is visible there.
     var screenHeight by remember { mutableIntStateOf(2400) }
