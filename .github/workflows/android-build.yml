@@ -98,9 +98,8 @@ jobs:
           TAG="v$VERSION"
           RELEASE_APK="build/outputs/apk/release/yournote-${VERSION}.apk"
           cp build/outputs/apk/release/yournote-release.apk "$RELEASE_APK"
-          # Drop any stale tag pointing at an old commit, then re-create it
-          # on the current HEAD (gh release create hit HTTP 500 in some states).
-          git push origin ":refs/tags/$TAG" 2>/dev/null || true
+          # Tag: create only if missing. Never delete the tag: deleting it
+          # orphans existing releases and makes the download URL 404.
           git tag -f "$TAG" >/dev/null 2>&1 || true
           git push origin "$TAG" 2>/dev/null || true
           # Create/update the release via the REST API directly.
@@ -127,6 +126,12 @@ jobs:
               if st not in (201, 200):
                   print("create release failed", st, body.decode()[:300]); sys.exit(1)
               release_id = json.loads(body)["id"]
+          # Remove any extra releases carrying the same tag (orphans left by
+          # older flows that deleted tags) so exactly one stays downloadable.
+          st, body = req(f"https://api.github.com/repos/{repo}/releases?per_page=100", headers=h)
+          for r in json.loads(body) if st == 200 else []:
+              if r.get("tag_name") == tag and r.get("id") != release_id:
+                  req(f"https://api.github.com/repos/{repo}/releases/{r['id']}", data=b"", headers=h, method="DELETE")
           # Replace any existing asset with the same name.
           asset_name = apk.rsplit("/", 1)[-1]
           st, body = req(f"https://api.github.com/repos/{repo}/releases/{release_id}/assets?per_page=100", headers=h)

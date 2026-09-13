@@ -1130,22 +1130,31 @@ fun NoteEntryScreen(
     }
     // When the keyboard pops up after a block already has focus, scroll the
     // caret line above it. Key is the IME inset: every animation frame restarts
-    // this effect, so the last frame wins — no loop. A short delay (60ms)
-    // scrolls early (keyboard already visibly up) while the final frame still
+    // this effect, so the last frame wins — no loop. A short delay (20ms)
+    // scrolls as early as the keyboard is visibly up; the final animation frame
     // re-runs afterwards for a precise final position.
     LaunchedEffect(imeBottomPx) {
         if (imeBottomPx > 0 && focusIndex >= 0) {
-            delay(60)
+            delay(20)
             scrollCaretIntoView(focusIndex)
         }
     }
-    // Also scroll immediately when focus moves to another block while the
-    // keyboard is already open (tapping elsewhere must reveal the caret line).
+    // Also scroll as soon as the caret moves while the keyboard is open: both
+    // focus switching to another block and tapping/dragging inside the same
+    // block change the selection (snapshotFlow picks up either). Skipped while
+    // a multi-char selection is active (scrollCaretIntoView guards that).
     LaunchedEffect(focusIndex) {
-        if (focusIndex >= 0 && imeBottomPx > 0) {
-            delay(60)
-            scrollCaretIntoView(focusIndex)
+        if (focusIndex < 0) return@LaunchedEffect
+        snapshotFlow {
+            (blocks.getOrNull(focusIndex) as? Block.Text)?.value?.selection
         }
+            .distinctUntilChanged()
+            .collect {
+                if (focusIndex >= 0 && imeBottomPx > 0) {
+                    delay(20)
+                    scrollCaretIntoView(focusIndex)
+                }
+            }
     }
 
     // Entry log + IME inset changes (keyboard popping up/down). Runs whenever
