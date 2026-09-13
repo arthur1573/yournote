@@ -104,6 +104,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.BufferedReader
+import java.io.File
 import java.io.InputStreamReader
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -1672,7 +1673,7 @@ fun SettingsScreen(
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                     SettingsRow(
                         title = "生成并上传日志",
-                        subtitle = "生成当前日志文件；开启联网上传后会传到云端",
+                        subtitle = "生成日志文件（保存在手机下载目录）；开启联网上传后会传到云端",
                         textColor = textColor,
                         subtextColor = subtextColor
                     ) {
@@ -1683,16 +1684,18 @@ fun SettingsScreen(
                             onClick = {
                                 uploading = true
                                 scope.launch {
-                                    val file = DebugLog.save(context)
+                                    val saved = DebugLog.save(context)
                                     val result: String = try {
-                                        if (file != null && themeState.logUploadEnabled) {
-                                            val url = DebugLog.upload(context, file)
-                                            if (url != null) "已上传: $url"
-                                            else "上传失败，日志已保存到本地"
-                                        } else if (file != null) {
-                                            "日志已保存到本地: ${file.name}"
+                                        if (themeState.logUploadEnabled) {
+                                            val r = withContext(Dispatchers.IO) {
+                                                DebugLog.upload(
+                                                    context,
+                                                    saved.file ?: File(context.filesDir, "logs/${saved.name}")
+                                                )
+                                            }
+                                            "$r（日志已保存到：${saved.displayPath()}）"
                                         } else {
-                                            "没有可上传的日志"
+                                            "日志已保存到：${saved.displayPath()}"
                                         }
                                     } catch (e: Exception) {
                                         "操作失败: ${e.message}"
