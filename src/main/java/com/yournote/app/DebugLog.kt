@@ -55,9 +55,9 @@ object DebugLog {
     /** Result of saving a log file. uri (Android 10+ MediaStore content uri) or file (fallback). */
     data class SavedLog(val name: String, val uri: String? = null, val file: File? = null) {
         /** Human-readable location the user can actually reach. */
-        fun displayPath(): String {
-            if (uri != null) return "下载/$name"
-            return file?.absolutePath ?: "未知位置"
+        fun displayPath(strings: Strings): String {
+            if (uri != null) return "${strings.downloadsFolder}/$name"
+            return file?.absolutePath ?: strings.unknownLocation
         }
     }
 
@@ -305,7 +305,7 @@ object DebugLog {
             f.writeText(body)
             SavedLog(name, file = f)
         } catch (e: Exception) {
-            SavedLog(name, uri = "保存失败: ${e.message}")
+            SavedLog(name, uri = "save_failed:${e.message}")
         }
     }
 
@@ -313,7 +313,7 @@ object DebugLog {
      * private file — and POST it to the Pages Function (raw body + filename
      * header). Returns a human-readable result so the UI can tell the user
      * exactly what happened (success link or the precise failure). */
-    fun upload(context: Context, saved: SavedLog): String {
+    fun upload(context: Context, saved: SavedLog, strings: Strings): String {
         return try {
             val content: String = when {
                 Build.VERSION.SDK_INT >= 29 && saved.uri != null -> {
@@ -322,11 +322,11 @@ object DebugLog {
                 }
                 saved.file != null -> saved.file.readText()
                 else -> null
-            } ?: return "上传失败: 找不到已保存的日志文件（${saved.displayPath()}）"
+            } ?: return strings.uploadMissingFile(saved.displayPath(strings))
                 .also { recordUploadResult(context, it) }
 
             if (content.isBlank()) {
-                val r = "上传失败: 日志内容为空（调试模式未开启？请先在设置里开启「调试模式」再生成日志）"
+                val r = strings.uploadEmptyContent
                 recordUploadResult(context, r); return r
             }
 
@@ -346,22 +346,22 @@ object DebugLog {
                     ?.bufferedReader()?.use { it.readText() }.orEmpty()
             }.getOrDefault("")
             val result = if (code in 200..299 && body.isNotBlank()) {
-                "上传成功\n下载链接：${body.trim()}"
+                strings.uploadSuccessLink(body.trim())
             } else if (code in 200..299) {
-                "上传成功（服务端未返回链接）"
+                strings.uploadSuccessNoLink
             } else {
-                "上传失败(HTTP $code): ${body.take(120)}"
+                strings.uploadHttpError(code, body.take(120))
             }
             recordUploadResult(context, result)
             result
         } catch (e: SocketTimeoutException) {
-            val r = "上传失败: 网络超时"
+            val r = strings.uploadTimeout
             recordUploadResult(context, r); r
         } catch (e: IOException) {
-            val r = "上传失败: 网络错误 ${e.message}"
+            val r = strings.uploadNetError(e.message ?: "")
             recordUploadResult(context, r); r
         } catch (e: Exception) {
-            val r = "上传失败: ${e.message}"
+            val r = strings.uploadUnknownError(e.message ?: "")
             recordUploadResult(context, r); r
         }
     }

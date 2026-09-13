@@ -196,7 +196,7 @@ class SettingsManager(context: Context) {
         set(value) = prefs.edit().putString("sort_order", value).apply()
 
     // Note body font: "system" (default), "noto_sans_sc" (思源黑体),
-    // "noto_serif_sc" (思源宋体), "noto_sans", "noto_serif".
+    // "noto_sans".
     var fontFamily: String
         get() = prefs.getString("font_family", "system") ?: "system"
         set(value) = prefs.edit().putString("font_family", value).apply()
@@ -911,6 +911,7 @@ private fun ReadOnlyLogDialog(
     content: String,
     fileName: String?,
     onDismiss: () -> Unit,
+    strings: Strings,
     textColor: Color,
     subtextColor: Color,
     cardBg: Color
@@ -928,11 +929,11 @@ private fun ReadOnlyLogDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "调试日志${fileName?.let { " · $it" } ?: ""}",
+                        strings.debugLogTitle(fileName),
                         color = textColor,
                         style = MaterialTheme.typography.titleMedium
                     )
-                    TextButton(onClick = onDismiss) { Text("关闭", color = textColor) }
+                    TextButton(onClick = onDismiss) { Text(strings.close, color = textColor) }
                 }
                 HorizontalDivider(color = subtextColor.copy(alpha = 0.3f))
                 Spacer(modifier = Modifier.height(8.dp))
@@ -940,7 +941,7 @@ private fun ReadOnlyLogDialog(
                 // timestamps/log lines. Selection enabled (can copy), editing off.
                 SelectionContainer {
                     Text(
-                        text = content.ifBlank { "（暂无日志内容）" },
+                        text = content.ifBlank { strings.noLogContent },
                         color = textColor,
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontFamily = FontFamily.Monospace,
@@ -973,9 +974,7 @@ fun NoteEntryScreen(
     val bodyFont: FontFamily? = remember(themeState.fontFamily) {
         when (themeState.fontFamily) {
             "noto_sans_sc" -> FontFamily(Font(R.font.noto_sans_sc_regular))
-            "noto_serif_sc" -> FontFamily(Font(R.font.noto_serif_sc_regular))
             "noto_sans" -> FontFamily(Font(R.font.noto_sans_regular))
-            "noto_serif" -> FontFamily(Font(R.font.noto_serif_regular))
             else -> null
         }
     }
@@ -1571,20 +1570,18 @@ fun SettingsScreen(
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                     // Note font family (system default + Google open-source fonts)
                     SettingsRow(
-                        title = "正文字体",
-                        subtitle = "笔记正文使用的字体（默认系统字体，可选谷歌开源字体）",
+                        title = strings.noteFont,
+                        subtitle = strings.noteFontDesc,
                         textColor = textColor,
                         subtextColor = subtextColor
                     ) {
                         var expanded by remember { mutableStateOf(false) }
                         val fontOptions = listOf(
-                            "系统默认" to "system",
-                            "思源黑体" to "noto_sans_sc",
-                            "思源宋体" to "noto_serif_sc",
-                            "Noto Sans" to "noto_sans",
-                            "Noto Serif" to "noto_serif"
+                            strings.fontSystemDefault to "system",
+                            strings.fontSourceHanSans to "noto_sans_sc",
+                            strings.fontNotoSans to "noto_sans"
                         )
-                        val currentFontLabel = fontOptions.firstOrNull { it.second == themeState.fontFamily }?.first ?: "系统默认"
+                        val currentFontLabel = fontOptions.firstOrNull { it.second == themeState.fontFamily }?.first ?: strings.fontSystemDefault
                         Box {
                             TextButton(onClick = { expanded = true }) {
                                 Text(currentFontLabel, color = primary)
@@ -1665,12 +1662,12 @@ fun SettingsScreen(
                         var expanded by remember { mutableStateOf(false) }
                         val langOptions = listOf(
                             strings.languageSystem to "system",
-                            "中文" to "zh",
-                            "English" to "en"
+                            strings.languageChinese to "zh",
+                            strings.languageEnglish to "en"
                         )
                         val currentLabel = when (themeState.language) {
-                            "zh" -> "中文"
-                            "en" -> "English"
+                            "zh" -> strings.languageChinese
+                            "en" -> strings.languageEnglish
                             else -> strings.languageSystem
                         }
                         Box {
@@ -1751,10 +1748,10 @@ fun SettingsScreen(
             // Debug section: record editor actions into a log file, optionally
             // upload it to Cloudflare R2 (through a Worker proxy).
             item {
-                SettingsSectionCard(title = "调试", cardBg = cardBg, textColor = textColor) {
+                SettingsSectionCard(title = strings.debugSection, cardBg = cardBg, textColor = textColor) {
                     SettingsRow(
-                        title = "调试模式",
-                        subtitle = "开启后记录编辑操作（点击/键盘/滚动）并自动保存日志到手机下载目录，无需手动生成",
+                        title = strings.debugMode,
+                        subtitle = strings.debugModeDesc,
                         textColor = textColor,
                         subtextColor = subtextColor
                     ) {
@@ -1765,13 +1762,13 @@ fun SettingsScreen(
                                 settingsManager.debugMode = it
                                 if (it) {
                                     DebugLog.start(context)
-                                    Toast.makeText(context, "调试已开启，日志将自动保存到下载目录", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, strings.debugOnToast, Toast.LENGTH_SHORT).show()
                                 } else {
                                     DebugLog.stop()
                                     val n = DebugLog.lastSavedName
                                     Toast.makeText(
                                         context,
-                                        "调试已关闭，日志已保存：${n ?: "（无日志）"}",
+                                        strings.debugOffToast(n ?: strings.noLog),
                                         Toast.LENGTH_LONG
                                     ).show()
                                 }
@@ -1780,8 +1777,8 @@ fun SettingsScreen(
                     }
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                     SettingsRow(
-                        title = "联网上传日志",
-                        subtitle = "允许联网把生成的日志上传到云端（Cloudflare R2），便于分析问题",
+                        title = strings.networkUpload,
+                        subtitle = strings.networkUploadDesc,
                         textColor = textColor,
                         subtextColor = subtextColor
                     ) {
@@ -1814,27 +1811,28 @@ fun SettingsScreen(
                             content = DebugLog.text(),
                             fileName = lastLogInfo ?: DebugLog.lastSavedName,
                             onDismiss = { showLogViewer = false },
+                            strings = strings,
                             textColor = textColor,
                             subtextColor = subtextColor,
                             cardBg = cardBg
                         )
                     }
                     SettingsRow(
-                        title = "日志保存位置",
-                        subtitle = "调试模式下日志自动保存在手机「下载」文件夹（含上传失败与崩溃信息）：${lastLogInfo ?: DebugLog.lastSavedName ?: "尚未生成，开启调试模式后自动生成"}",
+                        title = strings.logLocation,
+                        subtitle = strings.logLocationDesc(lastLogInfo ?: DebugLog.lastSavedName ?: strings.logNotGenerated),
                         textColor = textColor,
                         subtextColor = subtextColor
                     ) {
                         TextButton(
                             onClick = { showLogViewer = true }
                         ) {
-                            Text("查看日志", color = primary)
+                            Text(strings.viewLog, color = primary)
                         }
                     }
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                     SettingsRow(
-                        title = "生成并上传日志",
-                        subtitle = "生成日志文件（保存在手机下载目录）；开启联网上传后会先询问联网权限",
+                        title = strings.createAndUpload,
+                        subtitle = strings.createAndUploadDesc,
                         textColor = textColor,
                         subtextColor = subtextColor
                     ) {
@@ -1850,7 +1848,7 @@ fun SettingsScreen(
                                         lastLogInfo = saved.name
                                         Toast.makeText(
                                             context,
-                                            "日志已保存到：${saved.displayPath()}",
+                                            strings.logSavedTo(saved.displayPath(strings)),
                                             Toast.LENGTH_LONG
                                         ).show()
                                         uploading = false
@@ -1858,18 +1856,15 @@ fun SettingsScreen(
                                 }
                             }
                         ) {
-                            Text(if (uploading) "处理中…" else "立即上传", color = primary)
+                            Text(if (uploading) strings.processing else strings.uploadNow, color = primary)
                         }
                     }
                     if (showUploadConfirm) {
                         AlertDialog(
                             onDismissRequest = { showUploadConfirm = false },
-                            title = { Text("允许联网上传日志？") },
+                            title = { Text(strings.uploadTitle) },
                             text = {
-                                Text(
-                                    "将把调试日志文件发送到云端服务器（Cloudflare R2）用于分析键盘等显示问题。" +
-                                        "只上传日志，不上传任何笔记内容。是否允许？"
-                                )
+                                Text(strings.uploadText)
                             },
                             confirmButton = {
                                 TextButton(onClick = {
@@ -1885,24 +1880,26 @@ fun SettingsScreen(
                                         val result: String = try {
                                             if (netOk) {
                                                 val r = withContext(Dispatchers.IO) {
-                                                    DebugLog.upload(context, saved)
+                                                    DebugLog.upload(context, saved, strings)
                                                 }
-                                                "$r（日志已保存到：${saved.displayPath()}）"
+                                                strings.uploadedResult(r, saved.displayPath(strings))
                                             } else {
-                                                "当前无网络连接，日志已保存到：${saved.displayPath()}"
+                                                strings.noNetwork(saved.displayPath(strings))
                                             }
                                         } catch (e: Exception) {
-                                            "操作失败: ${e.message}"
+                                            strings.uploadFailed(e.message ?: "")
                                         }
-                                        if (!result.contains("已上传")) {
-                                            result + "。如仍失败，请在系统设置-应用-联网管理里确认本应用允许联网"
+                                        val successPrefix = strings.uploadSuccessLink("").substringBefore("\n")
+                                        val finalMsg = if (!result.startsWith(successPrefix)) {
+                                            result + strings.uploadFailedHint
                                         } else {
                                             result
-                                        }.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+                                        }
+                                        Toast.makeText(context, finalMsg, Toast.LENGTH_LONG).show()
                                         uploading = false
                                     }
                                 }) {
-                                    Text("允许并上传", color = primary)
+                                    Text(strings.allowAndUpload, color = primary)
                                 }
                             },
                             dismissButton = {
@@ -1914,13 +1911,13 @@ fun SettingsScreen(
                                         lastLogInfo = saved.name
                                         Toast.makeText(
                                             context,
-                                            "已取消联网，日志仅保存到：${saved.displayPath()}",
+                                            strings.canceledNetwork(saved.displayPath(strings)),
                                             Toast.LENGTH_LONG
                                         ).show()
                                         uploading = false
                                     }
                                 }) {
-                                    Text("取消（仅本地）", color = textColor)
+                                    Text(strings.cancelLocalOnly, color = textColor)
                                 }
                             }
                         )
