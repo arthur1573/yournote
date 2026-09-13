@@ -106,7 +106,7 @@ jobs:
             git tag "$TAG" 2>/dev/null || true
             git push origin "$TAG" 2>/dev/null || true
             gh release create "$TAG" "$RELEASE_APK" --repo "$GITHUB_REPOSITORY" \
-              --title "yournote v$VERSION" --generate-notes
+              --title "yournote v$VERSION"
           fi
 
       - name: Deploy APK to Cloudflare Pages
