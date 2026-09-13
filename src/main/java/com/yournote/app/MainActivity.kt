@@ -986,6 +986,9 @@ fun NoteEntryScreen(
     LaunchedEffect(imeBottomPx) {
         if (imeBottomPx > 0 && focusIndex >= 0) {
             delay(300)
+            if (showKbDebug) {
+                Toast.makeText(context, "补滚: kb=$imeBottomPx idx=$focusIndex", Toast.LENGTH_SHORT).show()
+            }
             scrollBlockIntoView(focusIndex)
         }
     }
@@ -1252,8 +1255,16 @@ fun NoteEntryScreen(
                                             Modifier.focusRequester(blockFocusRequesters[index])
                                         }
                                     )
-                                    .onGloballyPositioned { blockYOffsets[index] = it.positionInParent().y.toInt() }
+                                    .onGloballyPositioned {
+                                        blockYOffsets[index] = it.positionInParent().y.toInt()
+                                        if (showKbDebug) {
+                                            Toast.makeText(context, "位置: idx=$index y=${it.positionInParent().y.toInt()}", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
                                     .onFocusChanged {
+                                        if (showKbDebug) {
+                                            Toast.makeText(context, "焦点: idx=$index 聚焦=${it.isFocused}", Toast.LENGTH_SHORT).show()
+                                        }
                                         if (it.isFocused) {
                                             focusIndex = index
                                             scrollBlockIntoView(index)
