@@ -149,6 +149,32 @@ object DebugLog {
     }
 
     /**
+     * Create an empty log file in Downloads and return its content uri, so the
+     * "查看日志文件" button can open something even before any log was saved.
+     */
+    fun createEmptyLogFile(context: Context): String? {
+        return try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME,
+                        "yournote-debug-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".log")
+                    put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                }
+                val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                uri?.toString()
+            } else {
+                val dir = File(context.filesDir, "logs").apply { mkdirs() }
+                val f = File(dir, "yournote-debug-empty.log")
+                f.writeText("")
+                Uri.fromFile(f).toString()
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /**
      * Save the log somewhere the user can actually find it:
      *  - Android 10+ (API 29+): MediaStore Downloads (no permission needed).
      *  - Older: app-private logs/ dir, since writing public Downloads needs a

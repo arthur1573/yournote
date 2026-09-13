@@ -1726,42 +1726,39 @@ fun SettingsScreen(
                     ) {
                         TextButton(
                             onClick = {
-                                // Prefer opening the latest log file directly in
-                                // a text viewer (works on every ROM). If there is
-                                // none, fall back to the system SAF tree picker
-                                // pointed at the Downloads folder.
+                                // Open the latest log file directly in a text
+                                // viewer (works on every ROM). If no log has been
+                                // generated yet, open an empty one. SAF tree
+                                // picker as a last-resort fallback.
                                 val uriStr = DebugLog.lastSavedUri
-                                if (uriStr == null) {
-                                    Toast.makeText(context, "还没有日志文件，请先点击下方「生成并上传日志」", Toast.LENGTH_LONG).show()
-                                } else {
-                                    val opened = runCatching {
-                                        val intent = Intent(Intent.ACTION_VIEW).apply {
-                                            setDataAndType(Uri.parse(uriStr), "text/plain")
-                                            addFlags(
-                                                Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                                                    Intent.FLAG_ACTIVITY_NEW_TASK
+                                    ?: DebugLog.createEmptyLogFile(context)
+                                val opened = runCatching {
+                                    val intent = Intent(Intent.ACTION_VIEW).apply {
+                                        setDataAndType(Uri.parse(uriStr), "text/plain")
+                                        addFlags(
+                                            Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                                Intent.FLAG_ACTIVITY_NEW_TASK
+                                        )
+                                    }
+                                    if (intent.resolveActivity(context.packageManager) != null) {
+                                        context.startActivity(intent); true
+                                    } else false
+                                }.getOrDefault(false)
+                                if (!opened) {
+                                    runCatching {
+                                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                                        if (Build.VERSION.SDK_INT >= 26) {
+                                            intent.putExtra(
+                                                DocumentsContract.EXTRA_INITIAL_URI,
+                                                DocumentsContract.buildDocumentUri(
+                                                    "com.android.externalstorage.documents", "primary:Download"
+                                                )
                                             )
                                         }
-                                        if (intent.resolveActivity(context.packageManager) != null) {
-                                            context.startActivity(intent); true
-                                        } else false
-                                    }.getOrDefault(false)
-                                    if (!opened) {
-                                        runCatching {
-                                            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
-                                            if (Build.VERSION.SDK_INT >= 26) {
-                                                intent.putExtra(
-                                                    DocumentsContract.EXTRA_INITIAL_URI,
-                                                    DocumentsContract.buildDocumentUri(
-                                                        "com.android.externalstorage.documents", "primary:Download"
-                                                    )
-                                                )
-                                            }
-                                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                            context.startActivity(intent)
-                                        }.onFailure {
-                                            Toast.makeText(context, "无法打开文件夹，请到手机「文件管理-下载」查看", Toast.LENGTH_LONG).show()
-                                        }
+                                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        context.startActivity(intent)
+                                    }.onFailure {
+                                        Toast.makeText(context, "无法打开，请到手机「文件管理-下载」查看", Toast.LENGTH_LONG).show()
                                     }
                                 }
                             }
