@@ -40,6 +40,13 @@ object DebugLog {
     var lastSavedUri: String? = null
         private set
 
+    // Auto-save: while debug mode is on, the log is flushed to the Downloads
+    // file every couple of seconds so the user can open it at any time without
+    // pressing "生成并上传".
+    private var autoCtx: Context? = null
+    @Volatile private var lastFlushAt = 0L
+    private val flushLock = Any()
+
     /** Pages Function that receives the log and stores it into R2. Same origin
      * as the APK downloads, so it works in mainland-China networks. */
     private const val UPLOAD_URL =
@@ -54,17 +61,21 @@ object DebugLog {
         }
     }
 
-    fun start() {
+    fun start(context: Context) {
         synchronized(lock) {
             buffer.setLength(0)
             buffer.appendLine("== YourNote debug log ==")
             buffer.appendLine("time=${System.currentTimeMillis()} started=${Date().toString()}")
             enabled = true
+            autoCtx = context.applicationContext
+            lastFlushAt = 0L // force an immediate initial file
         }
+        flushToDisk()
     }
 
     fun stop() {
         synchronized(lock) { enabled = false }
+        flushToDisk()
     }
 
     fun log(tag: String, msg: String) {
@@ -74,6 +85,7 @@ object DebugLog {
             if (!enabled) return
             appendLineInternal(tag, msg)
         }
+        maybeAutoFlush()
     }
 
     private fun appendLineInternal(tag: String, msg: String) {
@@ -86,6 +98,58 @@ object DebugLog {
     }
 
     fun text(): String = synchronized(lock) { buffer.toString() }
+
+    /** Flush the in-memory buffer to the auto-save file (throttled to ~2s). */
+    private fun maybeAutoFlush() {
+        val now = System.currentTimeMillis()
+        if (now - lastFlushAt < 2000) return
+        flushToDisk()
+    }
+
+    /** Write the whole buffer into the current Downloads log file, creating it
+     * on first flush. Runs on a worker thread; never touches the caller. */
+    private fun flushToDisk() {
+        val ctx = autoCtx ?: return
+        val body = text()
+        if (body.isBlank()) return
+        synchronized(flushLock) {
+            lastFlushAt = System.currentTimeMillis()
+        }
+        Thread {
+            try {
+                if (Build.VERSION.SDK_INT >= 29) {
+                    val resolver = ctx.contentResolver
+                    val existing = lastSavedUri
+                    if (existing != null) {
+                        resolver.openOutputStream(Uri.parse(existing), "wt")?.use {
+                            it.write(body.toByteArray())
+                        }
+                    } else {
+                        val name = "yournote-debug-" +
+                            SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".log"
+                        val values = ContentValues().apply {
+                            put(MediaStore.Downloads.DISPLAY_NAME, name)
+                            put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+                            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                        }
+                        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        if (uri != null) {
+                            resolver.openOutputStream(uri)?.use { it.write(body.toByteArray()) }
+                            lastSavedName = name
+                            lastSavedUri = uri.toString()
+                        }
+                    }
+                } else {
+                    val dir = File(ctx.filesDir, "logs").apply { mkdirs() }
+                    val name = lastSavedName ?: "yournote-debug.log"
+                    val f = File(dir, name)
+                    f.writeText(body)
+                    if (lastSavedName == null) lastSavedName = name
+                    if (lastSavedUri == null) lastSavedUri = Uri.fromFile(f).toString()
+                }
+            } catch (_: Exception) { }
+        }.start()
+    }
 
     /** Install a crash handler that appends the crash to the log and saves a
      * crash file to Downloads. Safe: all IO is wrapped, the previous handler
@@ -117,6 +181,7 @@ object DebugLog {
         synchronized(lock) {
             appendLineInternal("upload", msg)
         }
+        maybeAutoFlush()
         // Also append to the saved file so the upload failure survives a later
         // save/upload cycle.
         val name = lastSavedName
@@ -281,9 +346,9 @@ object DebugLog {
                     ?.bufferedReader()?.use { it.readText() }.orEmpty()
             }.getOrDefault("")
             val result = if (code in 200..299 && body.isNotBlank()) {
-                "已上传: $body"
+                "上传成功\n下载链接：${body.trim()}"
             } else if (code in 200..299) {
-                "已上传（服务端无返回链接）"
+                "上传成功（服务端未返回链接）"
             } else {
                 "上传失败(HTTP $code): ${body.take(120)}"
             }

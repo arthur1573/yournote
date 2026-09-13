@@ -1670,7 +1670,7 @@ fun SettingsScreen(
                 SettingsSectionCard(title = "调试", cardBg = cardBg, textColor = textColor) {
                     SettingsRow(
                         title = "调试模式",
-                        subtitle = "开启后记录编辑操作（点击/键盘/滚动）生成日志，用于排查键盘遮挡等问题",
+                        subtitle = "开启后记录编辑操作（点击/键盘/滚动）并自动保存日志到手机下载目录，无需手动生成",
                         textColor = textColor,
                         subtextColor = subtextColor
                     ) {
@@ -1679,7 +1679,18 @@ fun SettingsScreen(
                             onCheckedChange = {
                                 themeState.debugMode = it
                                 settingsManager.debugMode = it
-                                if (it) DebugLog.start() else DebugLog.stop()
+                                if (it) {
+                                    DebugLog.start(context)
+                                    Toast.makeText(context, "调试已开启，日志将自动保存到下载目录", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    DebugLog.stop()
+                                    val n = DebugLog.lastSavedName
+                                    Toast.makeText(
+                                        context,
+                                        "调试已关闭，日志已保存：${n ?: "（无日志）"}",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
                             }
                         )
                     }
@@ -1695,6 +1706,11 @@ fun SettingsScreen(
                             onCheckedChange = {
                                 themeState.showKeyboardDebug = it
                                 settingsManager.showKeyboardDebug = it
+                                Toast.makeText(
+                                    context,
+                                    if (it) "键盘调试已开启" else "键盘调试已关闭",
+                                    Toast.LENGTH_SHORT
+                                ).show()
                             }
                         )
                     }
@@ -1720,7 +1736,7 @@ fun SettingsScreen(
                     val scope = rememberCoroutineScope()
                     SettingsRow(
                         title = "日志保存位置",
-                        subtitle = "日志文件保存在手机「下载」文件夹（含上传失败与崩溃信息）：${lastLogInfo ?: "尚未生成，点击下方按钮生成"}",
+                        subtitle = "调试模式下日志自动保存在手机「下载」文件夹（含上传失败与崩溃信息）：${lastLogInfo ?: DebugLog.lastSavedName ?: "尚未生成，开启调试模式后自动生成"}",
                         textColor = textColor,
                         subtextColor = subtextColor
                     ) {
