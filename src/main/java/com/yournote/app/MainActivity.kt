@@ -998,18 +998,26 @@ fun NoteEntryScreen(
     // keyboard. Uses window coordinates (positionInWindow, which already
     // accounts for scrolling) + the caret's rect inside the text layout, so
     // the math holds for long single-block notes. No measure/layout writes.
+    // Fully guarded: an unexpected layout edge case must never crash the editor.
     fun scrollCaretIntoView(index: Int) {
-        val layout = blockLayouts.getOrNull(index) ?: return
-        val tf = (blocks.getOrNull(index) as? Block.Text)?.value ?: return
-        if (tf.selection.start != tf.selection.end) return // selection, not caret
-        val caretRect = layout.getCursorRect(tf.selection.end)
-        val caretWinY = blockWindowY[index] + caretRect.top.toInt()
-        val kbTop = screenHeight - imeBottomPx
-        val buffer = with(density) { 8.dp.toPx().toInt() }
-        val below = caretWinY - (kbTop - buffer)
-        DebugLog.log("caret", "idx=$index caretWinY=$caretWinY kbTop=$kbTop need=$below scroll=${scrollState.value}")
-        if (below > 0) {
-            scope.launch { scrollState.scrollTo(scrollState.value + below) }
+        try {
+            val layout = blockLayouts.getOrNull(index) ?: return
+            val tf = (blocks.getOrNull(index) as? Block.Text)?.value ?: return
+            if (tf.selection.start != tf.selection.end) return // selection, not caret
+            val caretRect = layout.getCursorRect(tf.selection.end)
+            val caretWinY = blockWindowY[index] + caretRect.top.toInt()
+            val kbTop = screenHeight - imeBottomPx
+            // A generous buffer (~2 lines): the visible frame already covers the
+            // keyboard, the IME line keeps a bit more, and the user wants to see
+            // at least one full line above the keyboard.
+            val buffer = with(density) { 40.dp.toPx().toInt() }
+            val below = caretWinY + caretRect.height.toInt() - (kbTop - buffer)
+            DebugLog.log("caret", "idx=$index caretWinY=$caretWinY caretH=${caretRect.height.toInt()} kbTop=$kbTop need=$below scroll=${scrollState.value}")
+            if (below > 0) {
+                scope.launch { scrollState.scrollTo(scrollState.value + below) }
+            }
+        } catch (e: Exception) {
+            DebugLog.log("caret", "err idx=$index ${e.javaClass.simpleName}: ${e.message}")
         }
     }
     // When the keyboard pops up after a block already has focus, scroll the
@@ -1305,7 +1313,13 @@ fun NoteEntryScreen(
                             is Block.Text -> BasicTextField(
                                 value = block.value,
                                 onValueChange = { updateTextBlock(index, it) },
-                                onTextLayout = { blockLayouts[index] = it },
+                                onTextLayout = { layout ->
+                                    try {
+                                        blockLayouts[index] = layout
+                                    } catch (e: Exception) {
+                                        DebugLog.log("textlayout", "err idx=$index ${e.javaClass.simpleName}")
+                                    }
+                                },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .then(
@@ -1331,9 +1345,13 @@ fun NoteEntryScreen(
                                     // gesture. Taps are untouched (no down consume).
                                     .pointerInput(imeBottomPx) {
                                         if (imeBottomPx > 0) {
-                                            detectVerticalDragGestures { change, dragAmount ->
-                                                change.consume()
-                                                scrollState.dispatchRawDelta(-dragAmount)
+                                            try {
+                                                detectVerticalDragGestures { change, dragAmount ->
+                                                    change.consume()
+                                                    scrollState.dispatchRawDelta(-dragAmount)
+                                                }
+                                            } catch (e: Exception) {
+                                                DebugLog.log("drag", "err idx=$index ${e.javaClass.simpleName}: ${e.message}")
                                             }
                                         }
                                     },
@@ -1708,28 +1726,47 @@ fun SettingsScreen(
                     ) {
                         TextButton(
                             onClick = {
-                                // Open the Downloads folder. ACTION_VIEW with a
-                                // DocumentsContract uri has no handler on vivo
-                                // ROMs (falls through to the browser), so use the
-                                // system SAF tree picker pointed at Downloads.
-                                runCatching {
-                                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
-                                    if (Build.VERSION.SDK_INT >= 26) {
-                                        intent.putExtra(
-                                            DocumentsContract.EXTRA_INITIAL_URI,
-                                            DocumentsContract.buildDocumentUri(
-                                                "com.android.externalstorage.documents", "primary:Download"
+                                // Prefer opening the latest log file directly in
+                                // a text viewer (works on every ROM). If there is
+                                // none, fall back to the system SAF tree picker
+                                // pointed at the Downloads folder.
+                                val uriStr = DebugLog.lastSavedUri
+                                if (uriStr == null) {
+                                    Toast.makeText(context, "还没有日志文件，请先点击下方「生成并上传日志」", Toast.LENGTH_LONG).show()
+                                } else {
+                                    val opened = runCatching {
+                                        val intent = Intent(Intent.ACTION_VIEW).apply {
+                                            setDataAndType(Uri.parse(uriStr), "text/plain")
+                                            addFlags(
+                                                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                                    Intent.FLAG_ACTIVITY_NEW_TASK
                                             )
-                                        )
+                                        }
+                                        if (intent.resolveActivity(context.packageManager) != null) {
+                                            context.startActivity(intent); true
+                                        } else false
+                                    }.getOrDefault(false)
+                                    if (!opened) {
+                                        runCatching {
+                                            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                                            if (Build.VERSION.SDK_INT >= 26) {
+                                                intent.putExtra(
+                                                    DocumentsContract.EXTRA_INITIAL_URI,
+                                                    DocumentsContract.buildDocumentUri(
+                                                        "com.android.externalstorage.documents", "primary:Download"
+                                                    )
+                                                )
+                                            }
+                                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            context.startActivity(intent)
+                                        }.onFailure {
+                                            Toast.makeText(context, "无法打开文件夹，请到手机「文件管理-下载」查看", Toast.LENGTH_LONG).show()
+                                        }
                                     }
-                                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    context.startActivity(intent)
-                                }.onFailure {
-                                    Toast.makeText(context, "无法打开文件夹，请到手机「文件管理-下载」查看", Toast.LENGTH_LONG).show()
                                 }
                             }
                         ) {
-                            Text("打开文件夹", color = primary)
+                            Text("查看日志文件", color = primary)
                         }
                     }
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))

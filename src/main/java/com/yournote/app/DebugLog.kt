@@ -36,6 +36,10 @@ object DebugLog {
     var lastSavedName: String? = null
         private set
 
+    /** Content uri of the most recently saved log file (for "open file"). */
+    var lastSavedUri: String? = null
+        private set
+
     /** Pages Function that receives the log and stores it into R2. Same origin
      * as the APK downloads, so it works in mainland-China networks. */
     private const val UPLOAD_URL =
@@ -155,6 +159,7 @@ object DebugLog {
             SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".log"
         val body = text()
         lastSavedName = name
+        lastSavedUri = null
         return try {
             if (Build.VERSION.SDK_INT >= 29) {
                 val resolver = context.contentResolver
@@ -166,6 +171,7 @@ object DebugLog {
                 val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                 if (uri != null) {
                     resolver.openOutputStream(uri)?.use { it.write(body.toByteArray()) }
+                    lastSavedUri = uri.toString()
                     SavedLog(name, uri = uri.toString())
                 } else {
                     savePrivate(context, name, body)
@@ -227,6 +233,11 @@ object DebugLog {
                 else -> null
             } ?: return "上传失败: 找不到已保存的日志文件（${saved.displayPath()}）"
                 .also { recordUploadResult(context, it) }
+
+            if (content.isBlank()) {
+                val r = "上传失败: 日志内容为空（调试模式未开启？请先在设置里开启「调试模式」再生成日志）"
+                recordUploadResult(context, r); return r
+            }
 
             val conn = URL(UPLOAD_URL).openConnection() as HttpURLConnection
             conn.requestMethod = "POST"
