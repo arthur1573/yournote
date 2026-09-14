@@ -1,7 +1,7 @@
 # yournote · 你的笔记
 
 一款本地优先的 Android 笔记应用，使用 Kotlin + Jetpack Compose + Room 构建。
-所有笔记数据只保存在设备本地，不依赖任何云服务。
+所有笔记数据只保存在设备本地，不依赖任何云服务（唯一联网能力是**手动**上传调试日志，用于排查问题）。
 
 ## 功能
 
@@ -11,9 +11,16 @@
 - 单个笔记另存为 PDF
 - 回收站：删除的笔记 30 天后自动彻底删除
 - 自定义主题色（绿/蓝/紫/橙/红/青/粉/靛）、深色模式、字号调节
-- 正文字体可选谷歌开源字体：思源黑体（Noto Sans SC，中英文黑体）与 Noto Sans（西文），默认系统字体
+- 正文字体：默认系统字体，或选择内置**思源黑体（Noto Sans SC）**——选择后笔记内全部文字使用思源黑体；保持系统默认则全部使用系统字体
 - 中英双语，默认跟随系统；界面文案不会中英混杂（中文界面全中文、英文界面全英文）
 - 加密备份：导出/导入 `.yournote` 备份文件，用你设置的密码加密（PBKDF2 + AES-GCM）
+- 文本复制/剪切后 Toast 提示（已复制 / 已剪切）
+- **调试日志**（设置页）：
+  - 调试模式默认开启，记录点击 / 键盘 / 焦点 / 光标等事件
+  - 日志文件保存到手机「下载」目录（Android 10+ 走 MediaStore 免权限；Android 9 及以下首次保存会请求存储权限，可在系统设置中管理）
+  - 「保存日志到本地」与「上传日志到服务器」是两个独立功能
+  - 上传成功后会显示**可点击、可复制的下载链接**，方便转送给他人
+  - 未捕获崩溃自动写入 `crash-*.log`，上传失败与崩溃信息也都会写进日志
 
 ## 技术栈
 
@@ -35,19 +42,23 @@
 ./gradlew assembleDebug
 ```
 
-发布版（签名）由 GitHub Actions 自动构建。
+发布版（签名）由 GitHub Actions 自动构建；CI 使用 Docker 构建镜像（ghcr.io/arthur1573/yournote/build-env），流水线包含：构建 → 上传 GitHub Release → 部署 Cloudflare Pages → 更新 README 下载链接 → 上传 Cloudflare R2 备份。
 
 ## 下载
 
-最新 Release APK 通过 **Cloudflare Pages** 加速分发（国内可直连下载）：
+**动态入口（推荐）**：每次访问都会重定向到带随机参数的全新下载地址，浏览器永不命中旧缓存：
 
-<https://yournote-4v0.pages.dev/yournote-0.4-ac93482.apk>
+- Pages（CDN 加速，国内一般更快）：<https://yournote-4v0.pages.dev/api/dl>
+- R2（对象存储直读）：<https://yournote-4v0.pages.dev/api/dl-r2>
 
-备用下载（Cloudflare R2，Pages 不可用时使用）：
+**固定链接**（每次发版自动更新为最新构建）：
 
-<https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-0.4.apk>
+- Pages 哈希名（文件名含构建哈希，发版后自动更新）：<https://yournote-4v0.pages.dev/yournote-0.4-ac93482.apk>
+- Pages 固定名：<https://yournote-4v0.pages.dev/yournote-0.4.apk>
+- Cloudflare R2：<https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-0.4.apk>
+- [GitHub Releases](https://github.com/arthur1573/yournote/releases)（私有仓库，直链需登录 GitHub）
 
-也可在 [GitHub Releases](https://github.com/arthur1573/yournote/releases) 下载。
+> 下载后建议核对文件大小：完整 APK 约 9.0 MB（9,030,559 字节）。若大小不符，说明下载中断，请删掉重下。
 
 ## 开源
 
