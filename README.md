@@ -24,6 +24,12 @@
   - 上传成功后会显示**可点击、可复制的下载链接**，方便转送给他人
   - 未捕获崩溃自动写入 `crash-*.log`，上传失败与崩溃信息也都会写进日志
 
+## 截图
+
+<img src="docs/screenshots/home.png" width="280" alt="主界面" />
+
+主界面：还没有笔记时的空状态提示（居中显示）。
+
 ## 技术栈
 
 - Kotlin + Jetpack Compose (Material 3)

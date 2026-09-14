@@ -23,6 +23,12 @@ network capability is **manually** uploading debug logs for troubleshooting).
   - After a successful upload, a **tappable, copyable download link** is shown so you can forward it to others
   - Uncaught crashes are written to `crash-*.log`; upload failures and crash info also go into the log
 
+## Screenshots
+
+<img src="docs/screenshots/home.png" width="280" alt="Home screen" />
+
+Home screen: empty state shown when there are no notes (centered).
+
 ## Tech Stack
 
 - Kotlin + Jetpack Compose (Material 3)
