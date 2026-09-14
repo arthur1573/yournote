@@ -1,5 +1,7 @@
 # yournote · 你的笔记
 
+> **中文** | [English](README_EN.md)
+
 一款本地优先的 Android 笔记应用，使用 Kotlin + Jetpack Compose + Room 构建。
 所有笔记数据只保存在设备本地，不依赖任何云服务（唯一联网能力是**手动**上传调试日志，用于排查问题）。
 
@@ -53,7 +55,7 @@
 
 **固定链接**（每次发版自动更新为最新构建）：
 
-- Pages 哈希名（文件名含构建哈希，发版后自动更新）：<https://yournote-4v0.pages.dev/yournote-0.4-2caf6a7.apk>
+- Pages 哈希名（文件名含构建哈希，发版后自动更新）：<https://yournote-4v0.pages.dev/yournote-0.4-5b5d71c.apk>
 - Pages 固定名：<https://yournote-4v0.pages.dev/yournote-0.4.apk>
 - Cloudflare R2：<https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-0.4.apk>
 - [GitHub Releases](https://github.com/arthur1573/yournote/releases)（私有仓库，直链需登录 GitHub）
