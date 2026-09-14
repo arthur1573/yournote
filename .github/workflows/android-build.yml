@@ -169,22 +169,8 @@ jobs:
         run: |
           set -euo pipefail
           VERSION=$(git rev-parse --abbrev-ref HEAD)
-          SHORTSHA=$(git rev-parse --short=7 HEAD)
-          export VERSION SHORTSHA
-          python3 - <<'PY'
-          import os, re, pathlib
-          VERSION = os.environ["VERSION"]
-          SHORTSHA = os.environ["SHORTSHA"]
-          p = pathlib.Path("README.md")
-          s = p.read_text(encoding="utf-8")
-          # Hash-named link never collides with a browser cache entry.
-          new_pages = f"https://yournote-4v0.pages.dev/yournote-{VERSION}-{SHORTSHA}.apk"
-          new_r2 = f"https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-{VERSION}.apk"
-          s2 = re.sub(r"https://yournote-4v0\.pages\.dev/yournote-[\d.]+(?:-[0-9a-f]+)?\.apk", new_pages, s)
-          s2 = re.sub(r"https://pub-a307354ef46d491a977537361a335951\.r2\.dev/yournote-[\d.]+\.apk", new_r2, s2)
-          p.write_text(s2, encoding="utf-8")
-          print("README links updated to", new_pages, "and", new_r2)
-          PY
+          export VERSION
+          bash scripts/sync_readme.sh
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           git add README.md
