@@ -42,7 +42,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -65,7 +64,6 @@ fun TrashScreen(
     val subtextColor = if (themeState.darkMode) DarkSubtext else LightSubtext
     val cardBg = if (themeState.darkMode) DarkCard else LightCard
     val bgColor = if (themeState.darkMode) DarkBg else LightBg
-    val bodyFont: FontFamily? = noteFontFamily(themeState.fontFamily)
     val context = LocalContext.current
 
     var noteToDelete by remember { mutableStateOf<Note?>(null) }
@@ -129,7 +127,6 @@ fun TrashScreen(
                     TrashCard(
                         note = note,
                         strings = strings,
-                        fontFamily = bodyFont,
                         textColor = textColor,
                         subtextColor = subtextColor,
                         cardBg = cardBg,
@@ -200,7 +197,6 @@ fun TrashScreen(
 fun TrashCard(
     note: Note,
     strings: Strings,
-    fontFamily: FontFamily?,
     textColor: Color,
     subtextColor: Color,
     cardBg: Color,
@@ -221,8 +217,7 @@ fun TrashCard(
                 text = note.title.ifBlank { strings.untitledNote },
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.Bold,
-                    color = textColor,
-                    fontFamily = fontFamily ?: FontFamily.Default
+                    color = textColor
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -231,16 +226,14 @@ fun TrashCard(
             Text(
                 text = strings.deletedAt(deletedDate),
                 style = MaterialTheme.typography.labelSmall.copy(
-                    color = subtextColor,
-                    fontFamily = fontFamily ?: FontFamily.Default
+                    color = subtextColor
                 )
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = note.content.ifBlank { strings.noContent },
                 style = MaterialTheme.typography.bodyMedium.copy(
-                    color = subtextColor,
-                    fontFamily = fontFamily ?: FontFamily.Default
+                    color = subtextColor
                 ),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis

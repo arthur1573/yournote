@@ -205,3 +205,291 @@ fun serializeRichText(annotated: AnnotatedString): String {
     }
     return sb.toString()
 }
+
+// ─── Selection-level style toggles (editor toolbar) ────────────
+
+enum class FormatStyle { Bold, Italic, Strikethrough }
+
+private fun spanHasStyle(item: SpanStyle, style: FormatStyle): Boolean = when (style) {
+    FormatStyle.Bold -> item.fontWeight == FontWeight.Bold
+    FormatStyle.Italic -> item.fontStyle == FontStyle.Italic
+    FormatStyle.Strikethrough -> item.textDecoration == TextDecoration.LineThrough
+}
+
+private fun styleSpan(style: FormatStyle): SpanStyle = when (style) {
+    FormatStyle.Bold -> SpanStyle(fontWeight = FontWeight.Bold)
+    FormatStyle.Italic -> SpanStyle(fontStyle = FontStyle.Italic)
+    FormatStyle.Strikethrough -> SpanStyle(textDecoration = TextDecoration.LineThrough)
+}
+
+private fun stripFlag(item: SpanStyle, style: FormatStyle): SpanStyle = when (style) {
+    FormatStyle.Bold -> item.copy(fontWeight = null)
+    FormatStyle.Italic -> item.copy(fontStyle = null)
+    FormatStyle.Strikethrough -> item.copy(textDecoration = null)
+}
+
+/** Returns true when every position in [start, end) carries the style. */
+fun isStyleApplied(annotated: AnnotatedString, start: Int, end: Int, style: FormatStyle): Boolean {
+    var covered = 0
+    for (span in annotated.spanStyles) {
+        val s = maxOf(span.start, start)
+        val e = minOf(span.end, end)
+        if (s >= e) continue
+        if (spanHasStyle(span.item, style)) covered += (e - s)
+    }
+    return covered >= (end - start)
+}
+
+/** Force-adds a style over [start, end), keeping every existing span. */
+fun addStyleTo(
+    annotated: AnnotatedString,
+    start: Int,
+    end: Int,
+    style: FormatStyle
+): AnnotatedString = buildAnnotatedString {
+    append(annotated)
+    val s = start.coerceIn(0, annotated.length)
+    val e = end.coerceIn(s, annotated.length)
+    if (e > s) addStyle(styleSpan(style), s, e)
+}
+
+private fun removeStyleFrom(
+    annotated: AnnotatedString,
+    start: Int,
+    end: Int,
+    style: FormatStyle
+): AnnotatedString {
+    val b = AnnotatedString.Builder()
+    b.append(annotated.text)
+    for (span in annotated.spanStyles) {
+        val s = span.start.coerceIn(0, annotated.length)
+        val e = span.end.coerceIn(0, annotated.length)
+        if (e <= s) continue
+        val item = span.item
+        if (e <= start || s >= end) {
+            b.addStyle(item, s, e)
+        } else {
+            if (s < start) b.addStyle(item, s, start)
+            if (e > end) b.addStyle(item, end, e)
+            b.addStyle(stripFlag(item, style), maxOf(s, start), minOf(e, end))
+        }
+    }
+    return b.toAnnotatedString()
+}
+
+/**
+ * Toggles a style over [start, end): adds it when the range is not fully
+ * styled yet, otherwise removes it (preserving all other style properties).
+ */
+fun toggleStyleIn(annotated: AnnotatedString, start: Int, end: Int, style: FormatStyle): AnnotatedString {
+    val s = start.coerceIn(0, annotated.length)
+    val e = end.coerceIn(s, annotated.length)
+    if (e <= s) return annotated
+    return if (isStyleApplied(annotated, s, e, style)) {
+        removeStyleFrom(annotated, s, e, style)
+    } else {
+        addStyleTo(annotated, s, e, style)
+    }
+}
+
+/** Prepends plain text (e.g. a list marker) to an annotated string. */
+fun prependToAnnotated(annotated: AnnotatedString, prefix: String): AnnotatedString =
+    buildAnnotatedString {
+        append(prefix)
+        append(annotated)
+    }
+
+/** Removes the first [n] characters, shifting all spans back. */
+fun removeFromStart(annotated: AnnotatedString, n: Int): AnnotatedString {
+    if (n <= 0) return annotated
+    val keep = (annotated.length - n).coerceAtLeast(0)
+    if (keep == 0) return AnnotatedString("")
+    val b = AnnotatedString.Builder()
+    b.append(annotated.text.substring(n))
+    for (span in annotated.spanStyles) {
+        val s = span.start - n
+        val e = span.end - n
+        if (e <= 0 || s >= keep) continue
+        b.addStyle(span.item, maxOf(s, 0), minOf(e, keep))
+    }
+    return b.toAnnotatedString()
+}
+
+// ─── Line-level list / to-do prefixes (OneNote-style tags) ─────
+//
+// To-do and list state is stored as ordinary leading characters on a line so
+// it survives the plain-string content model (database, search, PDF, backup):
+//   open to-do  ->  "☐ buy milk"
+//   done to-do  ->  "☑ buy milk"  (with a strikethrough span on the text)
+//   bullet      ->  "• item"
+//   numbered    ->  "1. item"
+
+const val TODO_OPEN_PREFIX = "☐ "   // U+2610 ballot box
+const val TODO_DONE_PREFIX = "☑ "   // U+2614 ballot box with check
+const val BULLET_PREFIX = "• "
+
+enum class LinePrefix { TODO, BULLET, NUMBER }
+
+// Internal: what transformation toggleLinePrefix applies to each selected line.
+private enum class LineEditAction { ADD_OPEN, ADD_DONE, ADD_BULLET, ADD_NUMBER, REMOVE }
+
+private enum class ExistingPrefix { NONE, TODO_OPEN, TODO_DONE, BULLET, NUMBER }
+
+private fun detectPrefix(line: String): Pair<ExistingPrefix, Int> {
+    if (line.startsWith(TODO_DONE_PREFIX)) return ExistingPrefix.TODO_DONE to TODO_DONE_PREFIX.length
+    if (line.startsWith(TODO_OPEN_PREFIX)) return ExistingPrefix.TODO_OPEN to TODO_OPEN_PREFIX.length
+    if (line.startsWith(BULLET_PREFIX)) return ExistingPrefix.BULLET to BULLET_PREFIX.length
+    // Numbered: one or more digits followed by ". "
+    var k = 0
+    while (k < line.length && line[k].isDigit()) k++
+    if (k >= 1 && k + 1 < line.length && line[k] == '.' && line[k + 1] == ' ') {
+        return ExistingPrefix.NUMBER to (k + 2)
+    }
+    return ExistingPrefix.NONE to 0
+}
+
+private data class LineRange(val start: Int, val end: Int)
+
+/**
+ * Toggles a to-do / bullet / numbered prefix on every line intersected by the
+ * selection (or the caret's line when collapsed). Existing spans are preserved
+ * and shifted; checking a to-do also (un)sets strikethrough on its text.
+ *
+ * Returns the new annotated string plus the adjusted selection.
+ */
+fun toggleLinePrefix(
+    annotated: AnnotatedString,
+    selStart: Int,
+    selEnd: Int,
+    mode: LinePrefix
+): Pair<AnnotatedString, IntRange> {
+    val text = annotated.text
+    val n = text.length
+
+    // Split into line ranges (newlines kept as separators, not in a range).
+    val lines = mutableListOf<LineRange>()
+    run {
+        var i = 0
+        while (i <= n) {
+            var j = text.indexOf('\n', i)
+            if (j < 0) j = n
+            lines.add(LineRange(i, j))
+            if (j == n) break
+            i = j + 1
+        }
+    }
+    if (lines.isEmpty()) lines.add(LineRange(0, 0))
+
+    val s = minOf(selStart, selEnd).coerceIn(0, n)
+    val e = maxOf(selStart, selEnd).coerceIn(0, n)
+    val selected = lines.indices.filter { idx ->
+        val l = lines[idx]
+        l.start <= e && l.end >= s
+    }.ifEmpty { listOf(0) }
+
+    // Decide the action from the first selected line's current marker.
+    val firstLineText = text.substring(lines[selected.first()].start, lines[selected.first()].end)
+    val firstKind = detectPrefix(firstLineText).first
+    // What each selected line should end up with.
+    val action: LineEditAction = when (mode) {
+        LinePrefix.TODO -> when (firstKind) {
+            ExistingPrefix.TODO_DONE -> LineEditAction.REMOVE
+            ExistingPrefix.TODO_OPEN -> LineEditAction.ADD_DONE
+            else -> LineEditAction.ADD_OPEN
+        }
+        LinePrefix.BULLET -> if (firstKind == ExistingPrefix.BULLET) LineEditAction.REMOVE else LineEditAction.ADD_BULLET
+        LinePrefix.NUMBER -> if (firstKind == ExistingPrefix.NUMBER) LineEditAction.REMOVE else LineEditAction.ADD_NUMBER
+    }
+
+    // oldToNew maps every original index to its index in the rebuilt text.
+    val oldToNew = IntArray(n + 1)
+    val newText = StringBuilder()
+    // Per affected line: new content range (after the marker) and whether it is done.
+    data class StrikeOp(val start: Int, val end: Int, val strike: Boolean)
+    val strikeOps = mutableListOf<StrikeOp>()
+    var numberCounter = 0
+
+    fun appendMapped(origStart: Int, origEnd: Int, newStart: Int) {
+        for (p in origStart until origEnd) oldToNew[p] = newStart + (p - origStart)
+    }
+
+    for ((idx, l) in lines.withIndex()) {
+        val affected = idx in selected
+        val lineText = text.substring(l.start, l.end)
+        val markerLen = detectPrefix(lineText).second
+        val contentOrigStart = l.start + markerLen
+        val contentOrigEnd = l.end
+
+        var newMarker = ""
+        var markDone = false
+        var forceUnstrike = false
+        if (affected) {
+            when (action) {
+                LineEditAction.ADD_OPEN -> { newMarker = TODO_OPEN_PREFIX; forceUnstrike = true }
+                LineEditAction.ADD_DONE -> { newMarker = TODO_DONE_PREFIX; markDone = true }
+                LineEditAction.ADD_BULLET -> { newMarker = BULLET_PREFIX }
+                LineEditAction.ADD_NUMBER -> {
+                    numberCounter++
+                    newMarker = "$numberCounter. "
+                }
+                LineEditAction.REMOVE -> { forceUnstrike = (mode == LinePrefix.TODO) }
+            }
+        } else {
+            // Unaffected lines are copied verbatim (marker included).
+            newMarker = ""
+        }
+
+        newText.append(newMarker)
+        val contentNewStart = newText.length
+        // Content text (original marker stripped for affected lines; kept otherwise).
+        val keepOrigFrom = if (affected) contentOrigStart else l.start
+        appendMapped(keepOrigFrom, contentOrigEnd, contentNewStart)
+        newText.append(text.substring(keepOrigFrom, contentOrigEnd))
+        val contentNewEnd = newText.length
+        // Original marker characters (removed on affected lines) clamp to content start.
+        if (affected && markerLen > 0) {
+            for (p in l.start until contentOrigStart) oldToNew[p] = contentNewStart
+        }
+        if (affected) {
+            strikeOps.add(StrikeOp(contentNewStart, contentNewEnd, markDone))
+            if (forceUnstrike) strikeOps.add(StrikeOp(contentNewStart, contentNewEnd, false))
+        }
+        // Append the newline separator (original '\n' at index l.end) if present.
+        if (l.end < n && text[l.end] == '\n') {
+            oldToNew[l.end] = newText.length
+            newText.append('\n')
+        }
+    }
+    oldToNew[n] = newText.length
+
+    // Replay original spans with mapped ranges.
+    var result = buildAnnotatedString {
+        append(newText.toString())
+        for (span in annotated.spanStyles) {
+            val ns = oldToNew[span.start.coerceIn(0, n)]
+            val ne = oldToNew[span.end.coerceIn(0, n)]
+            if (ne > ns) addStyle(span.item, ns, ne)
+        }
+    }
+    // Apply / clear strikethrough for to-do lines.
+    for (op in strikeOps) {
+        if (op.end <= op.start) continue
+        result = if (op.strike) {
+            addStyleTo(result, op.start, op.end, FormatStyle.Strikethrough)
+        } else {
+            removeStyleFrom(result, op.start, op.end, FormatStyle.Strikethrough)
+        }
+    }
+
+    val newSel = IntRange(oldToNew[s], oldToNew[e])
+    return result to newSel
+}
+
+fun toggleTodo(ann: AnnotatedString, selStart: Int, selEnd: Int) =
+    toggleLinePrefix(ann, selStart, selEnd, LinePrefix.TODO)
+
+fun toggleBullet(ann: AnnotatedString, selStart: Int, selEnd: Int) =
+    toggleLinePrefix(ann, selStart, selEnd, LinePrefix.BULLET)
+
+fun toggleNumbered(ann: AnnotatedString, selStart: Int, selEnd: Int) =
+    toggleLinePrefix(ann, selStart, selEnd, LinePrefix.NUMBER)

@@ -98,7 +98,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -173,15 +172,6 @@ val DarkCard = Color(0xFF0F3460)
 val DarkText = Color(0xFFE8E8E8)
 val DarkSubtext = Color(0xFFA0A0A0)
 
-// ─── Note fonts ───────────────────────────────────────────────
-// Only 思源黑体 (Noto Sans SC) is bundled; it covers Chinese + Latin.
-// "system" returns null so every text falls back to the system font.
-private val hanSansFamily by lazy { FontFamily(Font(R.font.noto_sans_sc_regular)) }
-fun noteFontFamily(key: String): FontFamily? = when (key) {
-    "noto_sans_sc" -> hanSansFamily
-    else -> null
-}
-
 // ─── Settings Manager ────────────────────────────────────────
 class SettingsManager(context: Context) {
     private val prefs: SharedPreferences =
@@ -208,12 +198,6 @@ class SettingsManager(context: Context) {
         get() = prefs.getString("sort_order", "created") ?: "created"
         set(value) = prefs.edit().putString("sort_order", value).apply()
 
-    // Note body font: "system" (default), "noto_sans_sc" (思源黑体),
-    // "noto_sans".
-    var fontFamily: String
-        get() = prefs.getString("font_family", "system") ?: "system"
-        set(value) = prefs.edit().putString("font_family", value).apply()
-
     // Debug mode: record editor actions (focus/keyboard/scroll/taps) into a
     // log file in Downloads so the user can always view/upload it. On by
     // default — the log is a local file the user can delete anytime.
@@ -235,7 +219,6 @@ class AppThemeState(settings: SettingsManager) {
     var language by mutableStateOf(settings.language)
     var themeColor by mutableStateOf(settings.themeColor)
     var sortOrder by mutableStateOf(settings.sortOrder)
-    var fontFamily by mutableStateOf(settings.fontFamily)
     var debugMode by mutableStateOf(settings.debugMode)
     var logUploadEnabled by mutableStateOf(settings.logUploadEnabled)
 }
@@ -321,9 +304,16 @@ class MainActivity : ComponentActivity() {
                                 initialTitle = n.title,
                                 initialContent = n.content,
                                 initialTimestamp = n.timestamp,
+                                initialPinned = n.pinned,
                                 onNavigateUp = { navController.navigateUp() },
                                 onContentChange = { title, content ->
                                     viewModel.autoSaveNote(title, content)
+                                },
+                                onTogglePin = {
+                                    val current = note
+                                    if (current != null) {
+                                        viewModel.setPinned(current, !current.pinned)
+                                    }
                                 },
                                 themeState = themeState
                             )
@@ -409,9 +399,6 @@ fun NotesScreen(
     var noteToDelete by remember { mutableStateOf<Note?>(null) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
-    // Note font from Settings: null = system default (all texts system font);
-    // 思源黑体 = every note text (title/body/date) uses it.
-    val bodyFont: FontFamily? = noteFontFamily(themeState.fontFamily)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -434,11 +421,16 @@ fun NotesScreen(
 
     // Sort by the user's preference: creation time (default) or modification time.
     val sortedNotes = remember(filteredNotes, themeState.sortOrder) {
-        if (themeState.sortOrder == "updated") {
-            filteredNotes.sortedByDescending { it.updatedAt }
+        // Pinned notes always float to the top (OneNote-style pin); within each
+        // group the chosen create/update time ordering still applies.
+        val timeKey: (Note) -> Long = if (themeState.sortOrder == "updated") {
+            { it.updatedAt }
         } else {
-            filteredNotes.sortedByDescending { it.createdAt }
+            { it.createdAt }
         }
+        filteredNotes.sortedWith(
+            compareByDescending<Note> { it.pinned }.thenByDescending(timeKey)
+        )
     }
 
     var passwordDialogMode by remember { mutableStateOf("") }
@@ -648,7 +640,6 @@ fun NotesScreen(
                             query = searchQuery,
                             strings = strings,
                             highlight = SearchMatchColor,
-                            fontFamily = bodyFont,
                             textColor = textColor,
                             subtextColor = subtextColor,
                             cardBg = cardBg,
@@ -668,7 +659,6 @@ fun NotesScreen(
                             cardBg = cardBg,
                             textColor = textColor,
                             subtextColor = subtextColor,
-                            fontFamily = bodyFont,
                             onClick = { navController.navigate("edit/${note.id}") },
                             onDelete = {
                                 noteToDelete = note
@@ -780,7 +770,6 @@ fun NoteCard(
     cardBg: Color,
     textColor: Color,
     subtextColor: Color,
-    fontFamily: FontFamily?,
     onClick: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -811,8 +800,7 @@ fun NoteCard(
                     text = note.title.ifBlank { strings.untitledNote },
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontWeight = FontWeight.Bold,
-                        color = textColor,
-                        fontFamily = fontFamily ?: FontFamily.Default
+                        color = textColor
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -821,14 +809,22 @@ fun NoteCard(
                 Text(
                     text = ImageStore.cleanContent(note.content).ifBlank { strings.noContent },
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        color = subtextColor,
-                        fontFamily = fontFamily ?: FontFamily.Default
+                        color = subtextColor
                     ),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (note.pinned) {
+                        Icon(
+                            AppIcons.PushPin,
+                            contentDescription = strings.unpin,
+                            modifier = Modifier.size(14.dp),
+                            tint = primary
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                    }
                     Icon(
                         AppIcons.Schedule,
                         contentDescription = null,
@@ -839,8 +835,7 @@ fun NoteCard(
                     Text(
                         text = dateStr,
                         style = MaterialTheme.typography.labelSmall.copy(
-                            color = subtextColor,
-                            fontFamily = fontFamily ?: FontFamily.Default
+                            color = subtextColor
                         )
                     )
                 }
@@ -991,16 +986,17 @@ fun NoteEntryScreen(
     initialTitle: String = "",
     initialContent: String = "",
     initialTimestamp: Long = System.currentTimeMillis(),
+    initialPinned: Boolean = false,
     onNavigateUp: () -> Unit,
     onContentChange: (String, String) -> Unit,
+    onTogglePin: (() -> Unit)? = null,
     themeState: AppThemeState,
     autoFocusKeyboard: Boolean = false
 ) {
     var title by remember { mutableStateOf(initialTitle) }
     var blocks by remember { mutableStateOf(parseBlocks(initialContent)) }
-    // Note body font from Settings: null = system default (then every text
-    // uses the system font; when 思源黑体 is chosen, all note text uses it).
-    val bodyFont: FontFamily? = noteFontFamily(themeState.fontFamily)
+    // Pin state, toggled from the top-bar overflow menu (next to Save as PDF).
+    var pinned by remember { mutableStateOf(initialPinned) }
     var focusIndex by remember { mutableIntStateOf(-1) }
     var viewerImage by remember { mutableStateOf<String?>(null) }
     var showEditorMenu by remember { mutableStateOf(false) }
@@ -1258,6 +1254,85 @@ fun NoteEntryScreen(
         ImageStore.imageFile(context, fileName).delete()
     }
 
+    // Insert an image at the focused text block's caret, splitting that block
+    // into text-before / image / text-after (OneNote-style inline insertion).
+    fun insertImageBlock(fileName: String) {
+        pushHistory()
+        val newBlocks = blocks.toMutableList()
+        if (newBlocks.isEmpty()) newBlocks.add(Block.Text(TextFieldValue("")))
+        val idx = if (newBlocks.getOrNull(focusIndex) is Block.Text) focusIndex else 0
+        val t = (newBlocks[idx] as Block.Text).value
+        val sel = t.selection
+        val annotated = t.annotatedString
+        val before = annotated.subSequence(0, sel.start)
+        val after = annotated.subSequence(sel.end, annotated.length)
+        newBlocks[idx] = Block.Text(TextFieldValue(before))
+        newBlocks.add(idx + 1, Block.Image(fileName))
+        newBlocks.add(idx + 2, Block.Text(TextFieldValue(after)))
+        blocks = newBlocks
+        focusIndex = idx + 2
+        pendingFocus = idx + 2
+    }
+
+    // System photo picker (no runtime permission required): save the picked
+    // image into app-private storage, then insert it at the caret.
+    val imagePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+        onResult = { uri ->
+            uri?.let {
+                scope.launch {
+                    val fileName = withContext(Dispatchers.IO) {
+                        ImageStore.saveImage(context, it)
+                    }
+                    if (fileName == null) {
+                        Toast.makeText(context, strings.imageAddFailed, Toast.LENGTH_SHORT).show()
+                    } else {
+                        insertImageBlock(fileName)
+                    }
+                }
+            }
+        }
+    )
+
+    fun launchImagePicker() {
+        imagePicker.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        )
+    }
+
+    // Bold / italic / strikethrough over the focused block's selection. The
+    // WYSIWYG spans are serialized back to markdown markers on save.
+    fun applyFormat(style: FormatStyle) {
+        val idx = focusIndex
+        val block = blocks.getOrNull(idx) as? Block.Text ?: return
+        val t = block.value
+        val sel = t.selection
+        if (sel.collapsed) return
+        val newAnn = toggleStyleIn(t.annotatedString, sel.start, sel.end, style)
+        if (newAnn == t.annotatedString) return
+        pushHistory()
+        blocks = blocks.toMutableList().apply {
+            this[idx] = Block.Text(TextFieldValue(newAnn, selection = sel))
+        }
+    }
+
+    // To-do / bullet / numbered markers on the lines intersecting the caret or
+    // selection of the focused text block.
+    fun applyLinePrefix(mode: LinePrefix) {
+        val idx = focusIndex
+        val block = blocks.getOrNull(idx) as? Block.Text ?: return
+        val t = block.value
+        val sel = t.selection
+        val (newAnn, newSel) = toggleLinePrefix(
+            t.annotatedString, sel.start, sel.end, mode
+        )
+        if (newAnn == t.annotatedString) return
+        pushHistory()
+        blocks = blocks.toMutableList().apply {
+            this[idx] = Block.Text(TextFieldValue(newAnn, selection = TextRange(newSel.first, newSel.last)))
+        }
+    }
+
     val pdfLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/pdf"),
         onResult = { uri ->
@@ -1342,6 +1417,17 @@ fun NoteEntryScreen(
                                         pdfLauncher.launch("yournote_$safeTitle.pdf")
                                     }
                                 )
+                                // Pin to top / unpin (only meaningful once the note
+                                // exists, i.e. when editing an existing note).
+                                DropdownMenuItem(
+                                    text = { Text(if (pinned) strings.unpin else strings.pin) },
+                                    enabled = onTogglePin != null,
+                                    onClick = {
+                                        showEditorMenu = false
+                                        pinned = !pinned
+                                        onTogglePin?.invoke()
+                                    }
+                                )
                             }
                         }
                     },
@@ -1387,8 +1473,7 @@ fun NoteEntryScreen(
                     textStyle = MaterialTheme.typography.headlineSmall.copy(
                         fontWeight = FontWeight.Bold,
                         color = textColor,
-                        fontSize = (24 * fontScale).sp,
-                        fontFamily = bodyFont ?: FontFamily.Default
+                        fontSize = (24 * fontScale).sp
                     ),
                     colors = TextFieldDefaults.colors(
                         focusedContainerColor = Color.Transparent,
@@ -1478,8 +1563,7 @@ fun NoteEntryScreen(
                                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                                     color = textColor,
                                     fontSize = (16 * fontScale).sp,
-                                    lineHeight = (24 * fontScale).sp,
-                                    fontFamily = bodyFont ?: FontFamily.Default
+                                    lineHeight = (24 * fontScale).sp
                                 ),
                                 cursorBrush = SolidColor(if (themeState.darkMode) Color.White else primary),
                                 decorationBox = { innerTextField ->
@@ -1489,8 +1573,7 @@ fun NoteEntryScreen(
                                                 strings.contentPlaceholder,
                                                 style = MaterialTheme.typography.bodyLarge.copy(
                                                     color = subtextColor,
-                                                    fontSize = (16 * fontScale).sp,
-                                                    fontFamily = bodyFont ?: FontFamily.Default
+                                                    fontSize = (16 * fontScale).sp
                                                 )
                                             )
                                         }
@@ -1512,6 +1595,63 @@ fun NoteEntryScreen(
                     }
                 }
             }
+            }
+
+            // OneNote-style bottom command bar: insert image, inline formats and
+            // list / to-do markers. The outer Box consumes IME insets, so this
+            // bar rests directly above the soft keyboard while it is open.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(bgColor)
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                EditorCommandButton(
+                    icon = AppIcons.AddPhotoAlternate,
+                    description = strings.addImage,
+                    tint = primary,
+                    onClick = { launchImagePicker() }
+                )
+                Spacer(Modifier.width(6.dp))
+                EditorCommandButton(
+                    icon = AppIcons.FormatBold,
+                    description = strings.bold,
+                    tint = primary,
+                    onClick = { applyFormat(FormatStyle.Bold) }
+                )
+                EditorCommandButton(
+                    icon = AppIcons.FormatItalic,
+                    description = strings.italic,
+                    tint = primary,
+                    onClick = { applyFormat(FormatStyle.Italic) }
+                )
+                EditorCommandButton(
+                    icon = AppIcons.FormatStrikethrough,
+                    description = strings.strikethrough,
+                    tint = primary,
+                    onClick = { applyFormat(FormatStyle.Strikethrough) }
+                )
+                Spacer(Modifier.width(6.dp))
+                EditorCommandButton(
+                    icon = AppIcons.Checklist,
+                    description = strings.todoList,
+                    tint = primary,
+                    onClick = { applyLinePrefix(LinePrefix.TODO) }
+                )
+                EditorCommandButton(
+                    icon = AppIcons.FormatListBulleted,
+                    description = strings.bulletList,
+                    tint = primary,
+                    onClick = { applyLinePrefix(LinePrefix.BULLET) }
+                )
+                EditorCommandButton(
+                    icon = AppIcons.FormatListNumbered,
+                    description = strings.numberedList,
+                    tint = primary,
+                    onClick = { applyLinePrefix(LinePrefix.NUMBER) }
+                )
             }
 
             // Full-screen image viewer
@@ -1545,6 +1685,25 @@ fun NoteEntryScreen(
             // silently in the background).
         }
     }
+    }
+}
+
+/** One compact icon button in the editor's bottom command bar. */
+@Composable
+private fun EditorCommandButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    description: String,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 9.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(23.dp))
     }
 }
 
@@ -1634,38 +1793,6 @@ fun SettingsScreen(
                                         onClick = {
                                             themeState.fontSize = value
                                             settingsManager.fontSize = value
-                                            expanded = false
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
-                    // Note font family (system default + Google open-source fonts)
-                    SettingsRow(
-                        title = strings.noteFont,
-                        subtitle = strings.noteFontDesc,
-                        textColor = textColor,
-                        subtextColor = subtextColor
-                    ) {
-                        var expanded by remember { mutableStateOf(false) }
-                        val fontOptions = listOf(
-                            strings.fontSystemDefault to "system",
-                            strings.fontSourceHanSans to "noto_sans_sc"
-                        )
-                        val currentFontLabel = fontOptions.firstOrNull { it.second == themeState.fontFamily }?.first ?: strings.fontSystemDefault
-                        Box {
-                            TextButton(onClick = { expanded = true }) {
-                                Text(currentFontLabel, color = primary)
-                            }
-                            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                                fontOptions.forEach { (label, value) ->
-                                    DropdownMenuItem(
-                                        text = { Text(label) },
-                                        onClick = {
-                                            themeState.fontFamily = value
-                                            settingsManager.fontFamily = value
                                             expanded = false
                                         }
                                     )

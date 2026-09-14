@@ -16,6 +16,11 @@ data class Note(
     val createdAt: Long = timestamp,
     // Last modification time; refreshed on every save.
     val updatedAt: Long = timestamp,
+    // Pinned notes are sorted to the top of the list (OneNote-style pin).
+    val pinned: Boolean = false,
+    // Legacy column from the v10->v11 migration (per-note color feature was
+    // removed again); kept only so the stored schema matches the migration.
+    val color: Int = 0,
     // Null = active note; non-null = in trash, value is the deletion time.
     val deletedAt: Long? = null
 )

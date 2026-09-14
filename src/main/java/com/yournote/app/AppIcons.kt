@@ -143,4 +143,22 @@ object AppIcons {
         "AppIcons.FormatIndentIncrease",
         "M3,21h18v-2H3V21zM3,8v8l4,-4L3,8zM3,3v2h18V3H3zM11,10h12v2H11V10zM11,14h12v2H11V14zM11,6h12v2H11V6z"
     )
+
+    /** Three dots with lines: bulleted (unordered) list. */
+    val FormatListBulleted = materialIcon(
+        "AppIcons.FormatListBulleted",
+        "M4,10.5c-0.83,0 -1.5,0.67 -1.5,1.5s0.67,1.5 1.5,1.5 1.5,-0.67 1.5,-1.5 -0.67,-1.5 -1.5,-1.5zM4,4.5c-0.83,0 -1.5,0.67 -1.5,1.5s0.67,1.5 1.5,1.5 1.5,-0.67 1.5,-1.5 -0.67,-1.5 -1.5,-1.5zM4,16.5c-0.83,0 -1.5,0.67 -1.5,1.5s0.67,1.5 1.5,1.5 1.5,-0.67 1.5,-1.5 -0.67,-1.5 -1.5,-1.5zM7,19h14v-2H7v2zM7,13h14v-2H7v2zM7,5v2h14V5H7z"
+    )
+
+    /** Checked boxes with lines: to-do / checklist. */
+    val Checklist = materialIcon(
+        "AppIcons.Checklist",
+        "M3.99,5.58L2.58,7l3.55,3.54 3.54,-3.54 -1.41,-1.42 -2.13,2.12L3.99,5.58zM3.99,13.58L2.58,15l3.55,3.54 3.54,-3.54 -1.41,-1.42 -2.13,2.12L3.99,13.58zM11,7h11v2H11V7zM11,15h11v2H11v-2z"
+    )
+
+    /** Push pin: pin a note to the top of the list. */
+    val PushPin = materialIcon(
+        "AppIcons.PushPin",
+        "M16,9V4l1,0c0.55,0 1,-0.45 1,-1V2H6v1c0,0.55 0.45,1 1,1l1,0v5c0,1.66 -1.34,3 -3,3v2h5.97v7l1,1 1,-1v-7H19v-2c-1.66,0 -3,-1.34 -3,-3z"
+    )
 }

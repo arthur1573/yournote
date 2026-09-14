@@ -139,6 +139,13 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Pin (or unpin) a note; pinned notes sort to the top of the list. */
+    fun setPinned(note: Note, pinned: Boolean) {
+        viewModelScope.launch {
+            dao.setPinned(note.id, pinned)
+        }
+    }
+
     fun deleteForever(note: Note) {
         viewModelScope.launch {
             dao.deleteForever(note.id)
@@ -192,6 +199,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             obj.put("title", note.title)
             obj.put("content", note.content)
             obj.put("timestamp", note.timestamp)
+            obj.put("pinned", note.pinned)
             jsonArray.put(obj)
         }
         val jsonString = jsonArray.toString()
@@ -217,12 +225,14 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                 val title = obj.optString("title")
                 val content = obj.optString("content")
                 val timestamp = obj.optLong("timestamp")
+                val pinned = obj.optBoolean("pinned", false)
 
                 val importedNote = Note(
                     uuid = uuid,
                     title = title,
                     content = content,
-                    timestamp = timestamp
+                    timestamp = timestamp,
+                    pinned = pinned
                 )
                 upsertSyncedNote(importedNote)
             }

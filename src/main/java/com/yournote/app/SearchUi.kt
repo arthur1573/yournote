@@ -38,7 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
@@ -127,7 +126,6 @@ fun SearchResultCard(
     query: String,
     strings: Strings,
     highlight: Color,
-    fontFamily: FontFamily?,
     textColor: Color,
     subtextColor: Color,
     cardBg: Color,
@@ -155,8 +153,7 @@ fun SearchResultCard(
                 text = buildHighlighted(titleText, query, highlight),
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.Bold,
-                    color = textColor,
-                    fontFamily = fontFamily ?: FontFamily.Default
+                    color = textColor
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -166,8 +163,7 @@ fun SearchResultCard(
                 Text(
                     text = strings.noContent,
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        color = subtextColor,
-                        fontFamily = fontFamily ?: FontFamily.Default
+                        color = subtextColor
                     )
                 )
             } else {
@@ -175,8 +171,7 @@ fun SearchResultCard(
                     Text(
                         text = snippet,
                         style = MaterialTheme.typography.bodyMedium.copy(
-                            color = subtextColor,
-                            fontFamily = fontFamily ?: FontFamily.Default
+                            color = subtextColor
                         ),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -198,8 +193,7 @@ fun SearchResultCard(
                 Text(
                     text = dateStr,
                     style = MaterialTheme.typography.labelSmall.copy(
-                        color = subtextColor,
-                        fontFamily = fontFamily ?: FontFamily.Default
+                        color = subtextColor
                     )
                 )
             }
@@ -221,7 +215,6 @@ fun SearchResultScreen(
     val strings = resolveStrings(themeState.language)
     val bgColor = if (themeState.darkMode) DarkBg else LightBg
     val textColor = if (themeState.darkMode) DarkText else LightText
-    val bodyFont: FontFamily? = noteFontFamily(themeState.fontFamily)
 
     val titleText = note.title.ifBlank { strings.untitledNote }
     val titleLen = titleText.length
@@ -325,8 +318,7 @@ fun SearchResultScreen(
                 text = full,
                 style = MaterialTheme.typography.bodyLarge.copy(
                     color = textColor,
-                    lineHeight = 26.sp,
-                    fontFamily = bodyFont ?: FontFamily.Default
+                    lineHeight = 26.sp
                 ),
                 onTextLayout = { layoutResult = it }
             )
