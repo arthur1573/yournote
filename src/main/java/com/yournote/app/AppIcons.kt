@@ -102,10 +102,10 @@ object AppIcons {
         "M20.71,5.63l-2.34,-2.34c-0.39,-0.39 -1.02,-0.39 -1.41,0l-3.12,3.12 -1.93,-1.91 -1.41,1.41 1.42,1.42L3,16.25V21h4.75l8.92,-8.92 1.42,1.42 1.41,-1.41 -1.92,-1.92 3.12,-3.12c0.4,-0.4 0.4,-1.03 0.01,-1.42zM6.92,19L5,17.08l8.06,-8.06 1.92,1.92L6.92,19z"
     )
 
-    /** Photo frame with mountain and sun: add image. */
-    val AddPhotoAlternate = materialIcon(
-        "AppIcons.AddPhotoAlternate",
-        "M21.02,5L19,5l0,3h-2v2h2v3h2v-3h3V8h-3V5zM17,7h-2v2h2V7zM15,3h2v2h-2V3zM19,19h-8l1.79,-2.34 1.46,1.79 2.5,-3.01L19,19zM11.99,2C6.47,2 2,6.48 2,12s4.47,10 9.99,10C17.52,22 22,17.52 22,12S17.52,2 11.99,2zM12,20c-4.42,0 -8,-3.58 -8,-8s3.58,-8 8,-8 8,3.58 8,8 -3.58,8 -8,8z"
+    /** Photo frame with mountain and sun: insert an image. */
+    val Image = materialIcon(
+        "AppIcons.Image",
+        "M21,19V5c0,-1.1 -0.9,-2 -2,-2H5C3.9,3 3,3.9 3,5v14c0,1.1 0.9,2 2,2h14C20.1,21 21,20.1 21,19zM8.5,13.5l2.5,3.01L14.5,12l4.5,6H5L8.5,13.5z"
     )
 
     /** Cloud with upward arrow: backup notes. */
@@ -126,10 +126,10 @@ object AppIcons {
         "M10,4v3h2.21l-3.42,8H6v3h8v-3h-2.21l3.42,-8H18V4z"
     )
 
-    /** "S" with a line through it: toggle strikethrough. */
+    /** Two text lines crossed by a center line: toggle strikethrough. */
     val FormatStrikethrough = materialIcon(
         "AppIcons.FormatStrikethrough",
-        "M10,19h4v-3h-4v3zM5,4v3h5v3h4V7h5V4H5zM3,14h18v-2H3v2z"
+        "M3,14H21V12H3M5,4V7H10V10H14V7H19V4M10,19H14V16H10V19Z"
     )
 
     /** "1." numbered list: toggle a list prefix on the block. */
@@ -150,10 +150,10 @@ object AppIcons {
         "M4,10.5c-0.83,0 -1.5,0.67 -1.5,1.5s0.67,1.5 1.5,1.5 1.5,-0.67 1.5,-1.5 -0.67,-1.5 -1.5,-1.5zM4,4.5c-0.83,0 -1.5,0.67 -1.5,1.5s0.67,1.5 1.5,1.5 1.5,-0.67 1.5,-1.5 -0.67,-1.5 -1.5,-1.5zM4,16.5c-0.83,0 -1.5,0.67 -1.5,1.5s0.67,1.5 1.5,1.5 1.5,-0.67 1.5,-1.5 -0.67,-1.5 -1.5,-1.5zM7,19h14v-2H7v2zM7,13h14v-2H7v2zM7,5v2h14V5H7z"
     )
 
-    /** Checked boxes with lines: to-do / checklist. */
-    val Checklist = materialIcon(
-        "AppIcons.Checklist",
-        "M3.99,5.58L2.58,7l3.55,3.54 3.54,-3.54 -1.41,-1.42 -2.13,2.12L3.99,5.58zM3.99,13.58L2.58,15l3.55,3.54 3.54,-3.54 -1.41,-1.42 -2.13,2.12L3.99,13.58zM11,7h11v2H11V7zM11,15h11v2H11v-2z"
+    /** Checked box: toggle a to-do / checkbox list. */
+    val CheckBox = materialIcon(
+        "AppIcons.CheckBox",
+        "M19,3H5C3.9,3 3,3.9 3,5v14c0,1.1 0.9,2 2,2h14c1.1,0 2,-0.9 2,-2V5C21,3.9 20.1,3 19,3zM10,17l-5,-5 1.41,-1.41L10,14.17l7.59,-7.59L19,8L10,17z"
     )
 
     /** Push pin: pin a note to the top of the list. */

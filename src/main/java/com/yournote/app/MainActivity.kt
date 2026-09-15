@@ -79,6 +79,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -917,15 +918,35 @@ private fun InlineImageBlock(
                     .clip(RoundedCornerShape(8.dp))
                     .background(Color.Black.copy(alpha = 0.6f))
                     .clickable(onClick = onDelete)
-                    .padding(horizontal = 6.dp, vertical = 3.dp)
+                    .padding(4.dp)
             ) {
-                Text(
-                    strings.delete,
-                    color = Color.White,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Medium
+                Icon(
+                    Icons.Default.Delete,
+                    contentDescription = strings.delete,
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp)
                 )
             }
+        }
+    } else {
+        // Decode failed or file missing: keep a visible block instead of a
+        // zero-height hole in the editor (a hole reads as "blank content"
+        // around the keyboard while typing).
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 6.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color.Gray.copy(alpha = 0.15f))
+                .clickable(onClick = onDelete)
+                .height(120.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                strings.image,
+                color = Color.Gray,
+                fontSize = 12.sp
+            )
         }
     }
 }
@@ -1000,6 +1021,8 @@ fun NoteEntryScreen(
     var blocks by remember { mutableStateOf(parseBlocks(initialContent)) }
     // Pin state, toggled from the top-bar overflow menu (next to Save as PDF).
     var pinned by remember { mutableStateOf(initialPinned) }
+    // Image pending deletion confirmation: (block index, file name).
+    var pendingDeleteImage by remember { mutableStateOf<Pair<Int, String>?>(null) }
     var focusIndex by remember { mutableIntStateOf(-1) }
     var viewerImage by remember { mutableStateOf<String?>(null) }
     var showEditorMenu by remember { mutableStateOf(false) }
@@ -1065,11 +1088,16 @@ fun NoteEntryScreen(
         }
     }
 
-    // Screen height (px, updated on every layout). Declared before the kb
-    // listener so it is visible there.
-    var screenHeight by remember { mutableIntStateOf(2400) }
-
     val density = LocalDensity.current
+
+    // Full window height in px (includes the area later covered by the soft
+    // keyboard). scrollCaretIntoView subtracts the IME inset from this to find
+    // where the visible area ends. Read from the configuration instead of a
+    // hard-coded value: on screens whose height is not 2400px the old constant
+    // computed the wrong scroll amount after the keyboard popped up, leaving
+    // the caret line hidden under the keyboard (blank area above it).
+    val screenHeight = with(density) { LocalConfiguration.current.screenHeightDp.dp.toPx().toInt() }
+
     if (themeState.debugMode) {
         val rootView = LocalView.current
         DisposableEffect(rootView) {
@@ -1079,7 +1107,6 @@ fun NoteEntryScreen(
                 rootView.getWindowVisibleDisplayFrame(rect)
                 val diff = rootView.height - rect.bottom
                 val shown = diff > with(density) { 120.dp.toPx().toInt() }
-                screenHeight = rootView.height
                 DebugLog.log("kb", "shown=$shown diff=$diff screenH=${rootView.height}")
                 if (shown != lastShown) {
                     lastShown = shown
@@ -1282,9 +1309,12 @@ fun NoteEntryScreen(
         val annotated = t.annotatedString
         val before = annotated.subSequence(0, sel.start)
         val after = annotated.subSequence(sel.end, annotated.length)
-        newBlocks[idx] = Block.Text(TextFieldValue(before))
+        // Explicit caret positions: a fresh TextFieldValue without a selection
+        // can leave the IME's composing/candidate state dangling, which some
+        // keyboards render as a blank suggestion strip above the keyboard.
+        newBlocks[idx] = Block.Text(TextFieldValue(before, selection = TextRange(0, 0)))
         newBlocks.add(idx + 1, Block.Image(fileName))
-        newBlocks.add(idx + 2, Block.Text(TextFieldValue(after)))
+        newBlocks.add(idx + 2, Block.Text(TextFieldValue(after, selection = TextRange(0, 0))))
         blocks = newBlocks
         focusIndex = idx + 2
         pendingFocus = idx + 2
@@ -1378,14 +1408,17 @@ fun NoteEntryScreen(
         onContentChange(title, buildContent())
     }
 
-    // Edge-to-edge: on Android 15+ the system ignores windowSoftInputMode, so
-    // the keyboard inset must be consumed manually. Wrapping the whole editor
-    // (top bar + title + content) in imePadding pushes everything above the
-    // soft keyboard on devices that DO report IME insets.
+    // Edge-to-edge: on Android 15+ (SDK 35) the system ignores
+    // windowSoftInputMode, so the keyboard inset must be consumed manually.
+    // On older versions the window is already resized by adjustResize and
+    // adding imePadding again would double-pad the bottom, leaving a blank
+    // band between the bottom command bar and the keyboard after the keyboard
+    // reopens (e.g. right after inserting an image). So imePadding is applied
+    // only where it is actually needed.
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .imePadding()
+            .then(if (Build.VERSION.SDK_INT >= 35) Modifier.imePadding() else Modifier)
     ) {
     Scaffold(
         topBar = {
@@ -1607,7 +1640,7 @@ fun NoteEntryScreen(
                                     contentDescription = strings.image,
                                     strings = strings,
                                     onOpen = { viewerImage = block.fileName },
-                                    onDelete = { removeImageBlock(index, block.fileName) }
+                                    onDelete = { pendingDeleteImage = index to block.fileName }
                                 )
                             }
                         }
@@ -1628,7 +1661,7 @@ fun NoteEntryScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 EditorCommandButton(
-                    icon = AppIcons.AddPhotoAlternate,
+                    icon = AppIcons.Image,
                     description = strings.addImage,
                     tint = primary,
                     onClick = { launchImagePicker() }
@@ -1654,7 +1687,7 @@ fun NoteEntryScreen(
                 )
                 Spacer(Modifier.width(6.dp))
                 EditorCommandButton(
-                    icon = AppIcons.Checklist,
+                    icon = AppIcons.CheckBox,
                     description = strings.todoList,
                     tint = primary,
                     onClick = { applyLinePrefix(LinePrefix.TODO) }
@@ -1698,6 +1731,28 @@ fun NoteEntryScreen(
                         }
                     }
                 }
+            }
+
+            // Delete-image confirmation (the × icon on a picture asks first).
+            pendingDeleteImage?.let { (deleteIdx, deleteName) ->
+                AlertDialog(
+                    onDismissRequest = { pendingDeleteImage = null },
+                    title = { Text(strings.deleteImageTitle) },
+                    text = { Text(strings.deleteImageConfirm) },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            pendingDeleteImage = null
+                            removeImageBlock(deleteIdx, deleteName)
+                        }) {
+                            Text(strings.delete, color = Color.Red)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { pendingDeleteImage = null }) {
+                            Text(strings.cancel)
+                        }
+                    }
+                )
             }
 
             // Bottom status bar: auto-save indicator removed (save happens
