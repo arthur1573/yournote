@@ -1062,6 +1062,28 @@ private fun parseRichChunks(text: String): List<Block> {
 
 private data class Mark(val index: Int, val length: Int, val text: String)
 
+/** Obsidian-style backlinks: notes whose content links to [title] via
+ *  `[[title]]`. Returns (linking note title, snippet around the link). */
+private fun findBacklinks(title: String, notes: List<Note>): List<Pair<String, String>> {
+    if (title.isBlank()) return emptyList()
+    val out = mutableListOf<Pair<String, String>>()
+    for (note in notes) {
+        if (note.title == title) continue
+        val content = note.content
+        val regex = Regex("\\[\\[" + Regex.escape(title) + "\\]\\]")
+        for (m in regex.findAll(content)) {
+            val start = (m.range.first - 40).coerceAtLeast(0)
+            val end = (m.range.last + 1 + 40).coerceAtMost(content.length)
+            val snippet = content.substring(start, end)
+                .replace('\n', ' ')
+                .trim()
+            out.add(note.title to snippet)
+            break // one snippet per linking note is enough
+        }
+    }
+    return out
+}
+
 @Composable
 private fun InlineImageBlock(
     fileName: String,
@@ -1293,6 +1315,7 @@ fun NoteEntryScreen(
     ) { }
     // Backlink picker state: typing `[[` opens a note list to pick a target.
     var linkPickerOpen by remember { mutableStateOf(false) }
+    var backlinksOpen by remember { mutableStateOf(false) }
     var linkPickerBlock by remember { mutableIntStateOf(0) }
     val allNotes by viewModel.notes.collectAsStateWithLifecycle()
     // Image pending deletion confirmation: (block index, file name).
@@ -2173,6 +2196,13 @@ fun NoteEntryScreen(
                                     }
                                 )
                                 DropdownMenuItem(
+                                    text = { Text(strings.backlinks) },
+                                    onClick = {
+                                        showEditorMenu = false
+                                        backlinksOpen = true
+                                    }
+                                )
+                                DropdownMenuItem(
                                     text = { Text(strings.exportMarkdown) },
                                     onClick = {
                                         showEditorMenu = false
@@ -2245,6 +2275,21 @@ fun NoteEntryScreen(
                 notes = allNotes,
                 onDismiss = { linkPickerOpen = false },
                 onSelect = { title -> insertLink(linkPickerBlock, title) },
+                strings = strings,
+                themeState = themeState
+            )
+        }
+
+        // Obsidian-style backlinks: notes that link to this note.
+        if (backlinksOpen) {
+            val backlinkNotes = remember(title, allNotes) { findBacklinks(title, allNotes) }
+            BacklinksSheet(
+                backlinks = backlinkNotes,
+                onDismiss = { backlinksOpen = false },
+                onOpen = { name ->
+                    backlinksOpen = false
+                    scope.launch { openBacklink(name) }
+                },
                 strings = strings,
                 themeState = themeState
             )
@@ -2897,6 +2942,67 @@ fun AppLockSettingRow(
 }
 
 // ─── Backlink Note Picker ────────────────────────────────────
+/** Obsidian-style backlinks panel: every note whose content links to the
+ *  current note via [[title]], with a snippet around each link. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BacklinksSheet(
+    backlinks: List<Pair<String, String>>,
+    onDismiss: () -> Unit,
+    onOpen: (String) -> Unit,
+    strings: Strings,
+    themeState: AppThemeState
+) {
+    val textColor = if (themeState.darkMode) DarkText else LightText
+    val subtextColor = if (themeState.darkMode) DarkSubtext else LightSubtext
+    val primary = themeColorOf(themeState.themeColor).primary
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp)
+        ) {
+            Text(strings.backlinks, style = MaterialTheme.typography.titleMedium, color = textColor)
+            Spacer(Modifier.height(4.dp))
+            Text(strings.backlinksDesc, style = MaterialTheme.typography.bodySmall, color = subtextColor)
+            Spacer(Modifier.height(8.dp))
+            if (backlinks.isEmpty()) {
+                Text(
+                    strings.backlinksEmpty,
+                    color = subtextColor,
+                    modifier = Modifier.padding(vertical = 20.dp)
+                )
+            } else {
+                LazyColumn(modifier = Modifier.heightIn(max = 400.dp)) {
+                    items(backlinks.size) { i ->
+                        val (name, snippet) = backlinks[i]
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onOpen(name) }
+                                .padding(vertical = 12.dp)
+                        ) {
+                            Text(name, color = textColor, style = MaterialTheme.typography.bodyLarge)
+                            if (snippet.isNotEmpty()) {
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    snippet,
+                                    color = subtextColor,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /** Bottom sheet shown when the user types `[[` in the editor: lists active
  *  notes (filterable) so a backlink target can be picked instead of being
  *  typed by hand. Selecting inserts `[[title]]` at the caret. */

@@ -42,6 +42,10 @@ data class Strings(
     val reminderPickTime: String,
     val reminderNotificationDenied: String,
     // Backlinks ([[note name]] -> open note, [[ picker)
+    // Backlinks (Obsidian-style incoming links)
+    val backlinks: String,
+    val backlinksDesc: String,
+    val backlinksEmpty: String,
     // Camera capture
     val takePhoto: String,
     val photoFailed: String,
@@ -278,6 +282,9 @@ val EnglishStrings = Strings(
     reminderNotificationDenied = "Notifications are off — reminders cannot be shown",
     backlinkNotFound = "Note not found: ",
     takePhoto = "Take photo",
+    backlinks = "Backlinks",
+    backlinksDesc = "Notes that link to this note",
+    backlinksEmpty = "No notes link to this note yet — add [[note name]] anywhere to connect it",
     photoFailed = "Could not use the camera",
     recordNote = "Record voice note",
     recording = "Recording…",
@@ -499,6 +506,9 @@ val ChineseStrings = Strings(
     reminderNotificationDenied = "通知权限已关闭，无法提醒",
     backlinkNotFound = "未找到笔记：",
     takePhoto = "拍照插入",
+    backlinks = "反向链接",
+    backlinksDesc = "引用了本笔记的笔记",
+    backlinksEmpty = "还没有笔记引用此笔记——在任何笔记中写 [[笔记名]] 即可建立连接",
     photoFailed = "无法使用相机",
     recordNote = "录音笔记",
     recording = "录音中…",
