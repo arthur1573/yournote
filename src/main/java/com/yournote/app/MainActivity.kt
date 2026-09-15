@@ -33,6 +33,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -95,6 +96,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -621,6 +623,7 @@ fun NotesScreen(
                     Text(
                         if (searchQuery.isNotBlank()) strings.noNotesMatch(searchQuery) else strings.noNotesYet,
                         color = subtextColor,
+                        textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.bodyLarge
                     )
                 }
@@ -1016,6 +1019,19 @@ fun NoteEntryScreen(
     val strings = resolveStrings(themeState.language)
     val primary = themeColorOf(themeState.themeColor).primary
     val scope = rememberCoroutineScope()
+
+    // Hide the fixed title area when scrolling down through the note body;
+    // show it again when scrolling back near the top (with hysteresis).
+    var titleHidden by remember { mutableStateOf(false) }
+    LaunchedEffect(scrollState) {
+        snapshotFlow { scrollState.value }.collect { v ->
+            titleHidden = when {
+                v > 120 -> true
+                v < 20 -> false
+                else -> titleHidden
+            }
+        }
+    }
 
     // Copy/cut feedback: watch the system clipboard. When a change happens and
     // the new clip content is present in the focused block's text at trigger
@@ -1444,51 +1460,55 @@ fun NoteEntryScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            // Fixed title area: stays visible while content scrolls
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 10.dp)
-            ) {
-                TextField(
-                    value = title,
-                    onValueChange = {
-                        if (it != title) pushHistory()
-                        title = it
-                    },
-                    placeholder = {
-                        Text(
-                            strings.titlePlaceholder,
-                            style = MaterialTheme.typography.headlineSmall.copy(
-                                color = subtextColor,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = (24 * fontScale).sp
-                            )
-                        )
-                    },
+            // Title area: hidden while scrolling down through the note body,
+            // revealed again when scrolling back near the top.
+            AnimatedVisibility(visible = !titleHidden) {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .focusRequester(titleFocusRequester)
-                        .onFocusChanged { if (it.isFocused) focusIndex = -1 },
-                    textStyle = MaterialTheme.typography.headlineSmall.copy(
-                        fontWeight = FontWeight.Bold,
-                        color = textColor,
-                        fontSize = (24 * fontScale).sp
-                    ),
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                        cursorColor = if (themeState.darkMode) Color.White else primary
-                    ),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                    keyboardActions = KeyboardActions(
-                        onNext = { firstContentFocusRequester.requestFocus() }
+                        .padding(horizontal = 20.dp, vertical = 10.dp)
+                ) {
+                    TextField(
+                        value = title,
+                        onValueChange = {
+                            if (it != title) pushHistory()
+                            title = it
+                        },
+                        placeholder = {
+                            Text(
+                                strings.titlePlaceholder,
+                                style = MaterialTheme.typography.headlineSmall.copy(
+                                    color = subtextColor,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = (24 * fontScale).sp
+                                )
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(titleFocusRequester)
+                            .onFocusChanged { if (it.isFocused) focusIndex = -1 },
+                        textStyle = MaterialTheme.typography.headlineSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            color = textColor,
+                            fontSize = (24 * fontScale).sp,
+                            fontFamily = bodyFont ?: FontFamily.Default
+                        ),
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                            cursorColor = if (themeState.darkMode) Color.White else primary
+                        ),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                        keyboardActions = KeyboardActions(
+                            onNext = { firstContentFocusRequester.requestFocus() }
+                        )
                     )
-                )
-                HorizontalDivider(color = subtextColor.copy(alpha = 0.3f))
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.3f))
+                }
             }
             Column(
                 modifier = Modifier
