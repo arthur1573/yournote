@@ -7,3 +7,7 @@ compatibility_date = "2025-01-01"
 [[r2_buckets]]
 binding = "YOURNOTE_LOGS"
 bucket_name = "yournote-logs"
+
+[[r2_buckets]]
+binding = "YOURNOTE_APK"
+bucket_name = "yournote-apk"
