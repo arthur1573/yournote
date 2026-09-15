@@ -43,8 +43,8 @@ if ($env:JAVA_HOME) {
 } else {
     $candidates = @(
         "C:\Program Files\Android\Android Studio\jbr",
-        "C:\Program Files\Java\jdk-17",
-        "C:\Program Files\Eclipse Adoptium\jdk-17*"
+        "C:\Program Files\Java\jdk-21",
+        "C:\Program Files\Eclipse Adoptium\jdk-21*"
     )
     $found = $null
     foreach ($c in $candidates) {
@@ -54,7 +54,7 @@ if ($env:JAVA_HOME) {
         Write-Host "    [提示] 未设置 JAVA_HOME，构建前请执行:" -ForegroundColor Yellow
         Write-Host "           `$env:JAVA_HOME=`"$found`"" -ForegroundColor Yellow
     } else {
-        Write-Host "    [!!] 未找到 JDK，请安装 Android Studio（自带 jbr）" -ForegroundColor Yellow
+        Write-Host "    [!!] 未找到 JDK（需 JDK 21+），请安装 Android Studio（自带 jbr，或装 Temurin JDK 21）" -ForegroundColor Yellow
     }
 }
 
