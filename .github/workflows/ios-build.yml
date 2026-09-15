@@ -1,9 +1,10 @@
 name: ios-build
 
 # Builds the iOS app (SwiftUI) on GitHub's free macOS runner whenever the
-# ios0.4 branch is pushed. Produces a simulator .app artifact — this is the
-# compile-verification for the iOS code since the dev environment is Linux.
-# (Real-device .ipa requires an Apple signing certificate; see ios/README.md.)
+# ios0.4 branch is pushed. Produces two artifacts:
+#   - yournote-ios-simulator: simulator .app (compile verification)
+#   - yournote-ios-ipa: unsigned device .ipa, ready to sign & install with
+#     AltStore (free Apple ID, 7-day signature) or Xcode on a Mac.
 on:
   push:
     branches: [ios0.4]
@@ -30,3 +31,22 @@ jobs:
         with:
           name: yournote-ios-simulator
           path: /tmp/iosbuild/Debug-iphonesimulator/*.app
+
+      - name: Build unsigned device .ipa
+        run: |
+          xcodebuild -project ios/YourNote/YourNote.xcodeproj \
+            -target YourNote \
+            -sdk iphoneos \
+            -configuration Release \
+            SYMROOT=/tmp/iosdevice \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+          mkdir -p /tmp/payload/Payload
+          cp -R /tmp/iosdevice/Release-iphoneos/YourNote.app /tmp/payload/Payload/
+          cd /tmp/payload && zip -r -X yournote-unsigned.ipa Payload
+
+      - name: Upload .ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: yournote-ios-ipa
+          path: /tmp/payload/yournote-unsigned.ipa
