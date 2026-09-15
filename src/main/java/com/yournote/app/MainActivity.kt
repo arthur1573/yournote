@@ -471,17 +471,13 @@ class MainActivity : FragmentActivity() {
         if (appUnlocked) handleWidgetIntent(intent)
     }
 
-    /** Routes home-screen widget taps: note_id → open editor, action=new →
-     * create note. Safe to call before the NavHost exists (no-op then). */
+    /** Routes home-screen widget taps: note_id → open editor. Safe to call
+     * before the NavHost exists (no-op then). */
     private fun handleWidgetIntent(intent: Intent?) {
         if (intent == null) return
         val noteId = intent.getIntExtra(NoteWidgetProvider.EXTRA_NOTE_ID, -1)
         val nav = navController ?: return
-        when {
-            noteId > 0 -> nav.navigate("edit/$noteId")
-            intent.getStringExtra(NoteWidgetProvider.EXTRA_ACTION) == NoteWidgetProvider.ACTION_NEW ->
-                nav.navigate("add")
-        }
+        if (noteId > 0) nav.navigate("edit/$noteId")
     }
 }
 

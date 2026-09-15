@@ -10,7 +10,7 @@ interface NoteDao {
 
     /** Synchronous query for the home-screen widget (pinned first, then most
      * recently updated). Runs on a worker thread inside the provider. */
-    @Query("SELECT * FROM notes WHERE deletedAt IS NULL ORDER BY pinned DESC, updatedAt DESC LIMIT 3")
+    @Query("SELECT * FROM notes WHERE deletedAt IS NULL ORDER BY pinned DESC, updatedAt DESC LIMIT 6")
     fun getRecentNotesForWidget(): List<Note>
 
     @Query("SELECT * FROM notes WHERE deletedAt IS NOT NULL ORDER BY deletedAt DESC")
