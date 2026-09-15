@@ -3,8 +3,9 @@ import SwiftData
 import PhotosUI
 
 /// Editor: title + plain-text body (markers are stored literally, identical
-/// to Android), auto-save, image insertion, preview mode that renders
-/// markdown/backlinks/images, and Markdown export.
+/// to Android), render-level per-paragraph indentation (auto-wrap preserved,
+/// wrapped lines indent), auto-save, image insertion, preview mode that
+/// renders markdown/backlinks/images, and Markdown export.
 struct NoteEditorView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -12,6 +13,9 @@ struct NoteEditorView: View {
 
     @State private var title = ""
     @State private var content = ""
+    @State private var indents = ""
+    @State private var indentToken = 0
+    @State private var selection = NSRange(location: 0, length: 0)
     @State private var showingPreview = false
     @State private var showingConfirmDelete = false
     @State private var pickerItem: PhotosPickerItem?
@@ -33,10 +37,15 @@ struct NoteEditorView: View {
 
                 Divider()
 
-                TextEditor(text: $content)
-                    .font(.system(size: 16 * UserSettings.fontScale))
-                    .padding(.horizontal, 4)
-                    .scrollContentBackground(.hidden)
+                IndentedTextEditor(
+                    text: $content,
+                    indents: indents,
+                    indentRefreshToken: indentToken,
+                    fontSize: 16 * UserSettings.fontScale
+                ) { sel in
+                    selection = sel
+                }
+                .padding(.horizontal, 4)
             }
         }
         .background(Color(uiColor: .systemBackground))
@@ -100,9 +109,11 @@ struct NoteEditorView: View {
         }
         .onChange(of: title) { _, _ in scheduleSave() }
         .onChange(of: content) { _, _ in scheduleSave() }
+        .onChange(of: indents) { _, _ in scheduleSave() }
         .onAppear {
             title = note.title
             content = note.content
+            indents = note.indents
         }
         .overlay(alignment: .bottom) {
             if let toast {
@@ -127,10 +138,9 @@ struct NoteEditorView: View {
         }
     }
 
-    // Photo insertion lives on a toolbar button; PhotosPicker needs an active
-    // presentation trigger.
+    // Photo insertion and paragraph indentation live on the bottom bar.
     private var toolbarBar: some View {
-        HStack(spacing: 24) {
+        HStack(spacing: 20) {
             Button {
                 pickerActive = true
             } label: {
@@ -138,6 +148,18 @@ struct NoteEditorView: View {
                     .font(.subheadline)
             }
             Spacer()
+            Button {
+                applyIndent(forward: true)
+            } label: {
+                Image(systemName: "text.indent")
+            }
+            .accessibilityLabel(Strings.s.indent)
+            Button {
+                applyIndent(forward: false)
+            } label: {
+                Image(systemName: "text.outdent")
+            }
+            .accessibilityLabel(Strings.s.indentDecrease)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
@@ -162,10 +184,34 @@ struct NoteEditorView: View {
             guard !Task.isCancelled else { return }
             note.title = title
             note.content = content
+            note.indents = indents
             note.updatedAt = Date()
             try? context.save()
             DebugLog.log("save", "auto-saved title=\(title) len=\(content.count)")
         }
+    }
+
+    /// Render-level indent of the paragraph containing the caret:
+    /// +4 spaces per tap (decrease: -4, floor 0). Only the display layer
+    /// changes (indents string); the stored text stays untouched so
+    /// auto-wrapping is preserved.
+    private func applyIndent(forward: Bool) {
+        guard let para = paragraphRange(containing: selection.location, in: content) else {
+            showToast(Strings.s.indentNoTarget)
+            return
+        }
+        let ranges = paragraphRanges(content)
+        guard let idx = ranges.firstIndex(where: {
+            $0.location <= para.location && para.location <= $0.location + $0.length
+        }) else { return }
+        var levels = indents.split(separator: ";").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+        while levels.count <= idx { levels.append(0) }
+        let newLevel = max(0, levels[idx] + (forward ? 4 : -4))
+        guard newLevel != levels[idx] else { return }
+        levels[idx] = newLevel
+        indents = levels.map(String.init).joined(separator: ";")
+        indentToken += 1 // re-style the same text at the display layer
+        scheduleSave()
     }
 
     private func togglePin() {

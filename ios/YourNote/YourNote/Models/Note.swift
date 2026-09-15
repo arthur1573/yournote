@@ -2,8 +2,8 @@ import Foundation
 import SwiftData
 
 /// A note. Field layout mirrors the Android build (uuid/title/content/
-/// timestamp/createdAt/updatedAt/deletedAt/pinned), so backup files and
-/// [[backlinks]] behave identically across platforms.
+/// timestamp/createdAt/updatedAt/deletedAt/pinned/indents), so backup
+/// files and [[backlinks]] behave identically across platforms.
 @Model
 final class Note {
     var uuid: String
@@ -14,12 +14,16 @@ final class Note {
     var updatedAt: Date
     var deletedAt: Date?
     var pinned: Bool
+    /// Render-level per-paragraph indent levels (';'-separated), same
+    /// format as the Android build. Blank = no indentation.
+    var indents: String
 
     init(
         title: String = "",
         content: String = "",
         timestamp: Date = Date(),
-        pinned: Bool = false
+        pinned: Bool = false,
+        indents: String = ""
     ) {
         self.uuid = UUID().uuidString
         self.title = title
@@ -29,5 +33,6 @@ final class Note {
         self.updatedAt = Date()
         self.deletedAt = nil
         self.pinned = pinned
+        self.indents = indents
     }
 }

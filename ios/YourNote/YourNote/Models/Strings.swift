@@ -39,6 +39,9 @@ enum Strings {
         let unpin: String
         let autoSaved: String
         let done: String
+        let indent: String
+        let indentDecrease: String
+        let indentNoTarget: String
     }
 
     static let zh = L(
@@ -74,7 +77,10 @@ enum Strings {
         pinned: "置顶",
         unpin: "取消置顶",
         autoSaved: "已自动保存",
-        done: "完成"
+        done: "完成",
+        indent: "向右缩进",
+        indentDecrease: "向左缩进",
+        indentNoTarget: "请把光标放在要缩进的段落里"
     )
 
     static let en = L(
@@ -110,6 +116,9 @@ enum Strings {
         pinned: "Pin",
         unpin: "Unpin",
         autoSaved: "Auto-saved",
-        done: "Done"
+        done: "Done",
+        indent: "Indent",
+        indentDecrease: "Outdent",
+        indentNoTarget: "Place the cursor in the paragraph to indent"
     )
 }
