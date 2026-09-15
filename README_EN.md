@@ -13,6 +13,7 @@ network capability is **manually** uploading debug logs for troubleshooting).
 - Editor bottom toolbar: bold / italic / strikethrough / to-do / list
 - **Interactive to-do list**: tap the checkbox to check/uncheck (checked lines get a strikethrough); state persists with the note
 - **Voice notes**: record m4a right from the editor bar — play/pause preview, delete; recordings live in app-private storage (no storage permission needed)
+- **Backlinks** (Obsidian-style): the editor menu shows every note that links to the current one with context snippets — tap to jump
 - **Paragraph indent**: rendering preserves auto-wrapping, and wrapped lines follow the paragraph indent
 - Export a single note to PDF
 - **Export to Markdown**: one tap in the editor menu exports a `.md` file
