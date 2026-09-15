@@ -655,6 +655,20 @@ fun NotesScreen(
                 },
                 actions = {
                     if (!isSearching) {
+                        // Daily note (Obsidian-style ribbon): one tap opens
+                        // today's dated note, creating it on first use.
+                        IconButton(onClick = {
+                            val today = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+                            scope.launch {
+                                val id = viewModel.openOrCreateByTitle(today)
+                                if (id != null) {
+                                    viewModel.setCurrentNoteId(id)
+                                    navController.navigate("edit/$id")
+                                }
+                            }
+                        }) {
+                            Icon(AppIcons.Calendar, contentDescription = strings.dailyNote, tint = Color.White)
+                        }
                         IconButton(onClick = { showMenu = !showMenu }) {
                             Icon(Icons.Default.MoreVert, contentDescription = strings.more, tint = Color.White)
                         }

@@ -150,6 +150,12 @@ object AppIcons {
         "M12,12m-3.2,0a3.2,3.2 0,1 1,6.4 0a3.2,3.2 0,1 1,-6.4 0M9,2L7.17,4H4c-1.1,0 -2,0.9 -2,2v12c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V6c0,-1.1 -0.9,-2 -2,-2h-3.17L15,2H9z"
     )
 
+    /** Calendar: open today's daily note. */
+    val Calendar = materialIcon(
+        "AppIcons.Calendar",
+        "M19,3h-1V1h-2v2H8V1H6v2H5c-1.11,0 -1.99,0.9 -1.99,2L3,19c0,1.1 0.89,2 2,2h14c1.1,0 2,-0.9 2,-2V5c0,-1.1 -0.9,-2 -2,-2zM19,19H5V8h14v11z"
+    )
+
     /** Play triangle: start a voice note. */
     val Play = materialIcon(
         "AppIcons.Play",
