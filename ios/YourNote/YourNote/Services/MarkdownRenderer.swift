@@ -38,7 +38,7 @@ enum MarkdownRenderer {
 
         // Strikethrough first (outermost), then bold, then italic.
         while let range = rest.range(of: #"~~(.+?)~~"#, options: .regularExpression) {
-            out += plainFragment(String(rest[..<range.lowerBound]), baseFontSize: baseFontSize)
+            out += boldItalic(String(rest[..<range.lowerBound]), baseFontSize: baseFontSize)
             var seg = AttributedString(String(rest[range]).dropFirst(2).dropLast(2))
             seg.strikethroughStyle = .single
             out += seg
@@ -54,8 +54,8 @@ enum MarkdownRenderer {
         while let range = rest.range(of: #"\*\*\*(.+?)\*\*\*"#, options: .regularExpression) {
             out += italicPass(String(rest[..<range.lowerBound]), baseFontSize: baseFontSize)
             var seg = AttributedString(String(rest[range]).dropFirst(3).dropLast(3))
-            seg.font = .system(size: baseFontSize, weight: .bold)
-            seg.italic = true
+            seg[AttributeScopes.SwiftUIAttributes.FontAttribute.self] = .system(size: baseFontSize, weight: .bold)
+            seg[AttributeScopes.SwiftUIAttributes.ItalicAttribute.self] = true
             out += seg
             rest = rest[range.upperBound...]
         }
@@ -69,7 +69,7 @@ enum MarkdownRenderer {
         while let range = rest.range(of: #"\*\*(.+?)\*\*"#, options: .regularExpression) {
             out += underlinePass(String(rest[..<range.lowerBound]), baseFontSize: baseFontSize)
             var seg = AttributedString(String(rest[range]).dropFirst(2).dropLast(2))
-            seg.font = .system(size: baseFontSize, weight: .bold)
+            seg[AttributeScopes.SwiftUIAttributes.FontAttribute.self] = .system(size: baseFontSize, weight: .bold)
             out += seg
             rest = rest[range.upperBound...]
         }
@@ -83,7 +83,7 @@ enum MarkdownRenderer {
         while let range = rest.range(of: #"\*(.+?)\*"#, options: .regularExpression) {
             out += AttributedString(String(rest[..<range.lowerBound]))
             var seg = AttributedString(String(rest[range]).dropFirst().dropLast())
-            seg.italic = true
+            seg[AttributeScopes.SwiftUIAttributes.ItalicAttribute.self] = true
             out += seg
             rest = rest[range.upperBound...]
         }

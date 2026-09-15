@@ -17,7 +17,7 @@ struct NoteEditorView: View {
     @State private var pickerItem: PhotosPickerItem?
     @State private var pickerActive = false
     @State private var toast: String?
-    private var saveTask: Task<Void, Never>?
+    @State private var saveTask: Task<Void, Never>?
 
     var body: some View {
         VStack(spacing: 0) {
