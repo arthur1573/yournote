@@ -8,7 +8,7 @@ export async function onRequest(context) {
   try {
     const list = await context.env.YOURNOTE_APK.list({ prefix: "yournote-" });
     const apks = (list.objects || [])
-      .filter((o) => o.key.endsWith(".apk"))
+      .filter((o) => o.key.endsWith(".apk") && !o.key.includes("latest"))
       .sort((a, b) => (b.uploaded || 0) - (a.uploaded || 0));
     if (apks.length > 0) name = apks[0].key;
   } catch (e) {

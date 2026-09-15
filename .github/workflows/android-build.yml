@@ -161,6 +161,10 @@ jobs:
           # Second file named with the build hash: a brand-new filename each
           # release, so browsers never serve a cached copy of an older file.
           cp build/outputs/apk/release/yournote-release.apk "cf-deploy/yournote-${VERSION}-${SHORTSHA}.apk"
+          # Fixed-name file so the stable link (yournote-latest.apk) always
+          # points at the newest build; _headers disables CDN caching on it.
+          cp build/outputs/apk/release/yournote-release.apk "cf-deploy/yournote-latest.apk"
+          printf '/yournote-latest.apk\n  Cache-Control: no-store, no-cache, must-revalidate\n' > cf-deploy/_headers
           # Pages Functions (log upload) ship inside the deploy dir; the root
           # wrangler.toml provides the R2 binding for the functions.
           cp -r functions cf-deploy/
@@ -189,3 +193,5 @@ jobs:
           VERSION=$(git rev-parse --abbrev-ref HEAD)
           wrangler r2 bucket create yournote-apk >/dev/null 2>&1 && echo "bucket created" || echo "bucket exists or create skipped"
           wrangler r2 object put "yournote-apk/yournote-${VERSION}.apk" --file build/outputs/apk/release/yournote-release.apk --remote
+          # Fixed-name object: the stable R2 link always serves the newest APK.
+          wrangler r2 object put "yournote-apk/yournote-latest.apk" --file build/outputs/apk/release/yournote-release.apk --remote

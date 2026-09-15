@@ -2472,9 +2472,10 @@ fun SettingsScreen(
                                         val link: String? = try {
                                             if (netOk) {
                                                 withContext(Dispatchers.IO) {
+                                                    val fbTs = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
                                                     DebugLog.uploadText(
                                                         body,
-                                                        "feedback-${DebugLog.appVersion(context).ifBlank { "unknown" }}-${System.currentTimeMillis()}.txt"
+                                                        "feedback-${DebugLog.appVersion(context).ifBlank { "unknown" }}-$fbTs.txt"
                                                     )
                                                 }
                                             } else null
