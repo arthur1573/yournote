@@ -195,14 +195,19 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         return notes.value.find { it.id == id }
     }
 
-    /** Deletes image files under files/images that no note references. */
+    /** Deletes image/audio files under files/images & files/audio that no
+     *  note references (voice notes included). */
     private fun cleanupOrphanImages() {
         try {
             val referenced = mutableSetOf<String>()
             (notes.value + trashNotes.value).forEach { note ->
                 referenced.addAll(ImageStore.extractImageNames(note.content))
+                referenced.addAll(AudioStore.extractAudioNames(note.content))
             }
             ImageStore.imagesDir(getApplication()).listFiles()?.forEach { f ->
+                if (f.name !in referenced) f.delete()
+            }
+            AudioStore.audioDir(getApplication()).listFiles()?.forEach { f ->
                 if (f.name !in referenced) f.delete()
             }
         } catch (e: Exception) {

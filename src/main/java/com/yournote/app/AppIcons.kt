@@ -138,6 +138,24 @@ object AppIcons {
         "M17,7h-4v2h4c1.65,0 3,1.35 3,3s-1.35,3 -3,3h-4v2h4c2.76,0 5,-2.24 5,-5S19.76,7 17,7zM11,15V9H9v6h2zM7,9H3c-2.76,0 -5,2.24 -5,5s2.24,5 5,5h4v-2H7c-1.65,0 -3,-1.35 -3,-3s1.35,-3 3,-3h4V9H7z"
     )
 
+    /** Microphone: record a voice note. */
+    val Mic = materialIcon(
+        "AppIcons.Mic",
+        "M12,14c1.66,0 2.99,-1.34 2.99,-3L15,5c0,-1.66 -1.34,-3 -3,-3S9,3.34 9,5v6c0,1.66 1.34,3 3,3zM17.3,11c0,3 -2.54,5.1 -5.3,5.1S6.7,14 6.7,11H5c0,3.41 2.72,6.23 6,6.72V21h2v-3.28c3.28,-0.48 6,-3.3 6,-6.72h-1.7z"
+    )
+
+    /** Play triangle: start a voice note. */
+    val Play = materialIcon(
+        "AppIcons.Play",
+        "M8,5v14l11,-7z"
+    )
+
+    /** Pause bars: stop a voice note. */
+    val Pause = materialIcon(
+        "AppIcons.Pause",
+        "M6,19h4V5H6v14zM14,5v14h4V5h-4z"
+    )
+
     /** "1." numbered list: toggle a list prefix on the block. */
     val FormatListNumbered = materialIcon(
         "AppIcons.FormatListNumbered",

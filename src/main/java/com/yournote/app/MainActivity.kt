@@ -18,6 +18,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Rect
 import android.net.Uri
+import android.media.MediaPlayer
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
@@ -895,7 +896,7 @@ fun NoteCard(
     val dateStr = dateFormat.format(Date(note.timestamp))
     // Parse the snippet once per note content; avoids re-running full markdown
     // stripping on every list recomposition while scrolling.
-    val snippet = remember(note.content) { ImageStore.cleanContent(note.content) }
+    val snippet = remember(note.content) { AudioStore.cleanContent(ImageStore.cleanContent(note.content)) }
 
     Card(
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
@@ -975,25 +976,43 @@ fun NoteCard(
     }
 }
 
-// ─── Note content blocks (text + inline images) ────────────────
+// ─── Note content blocks (text + inline images + audio) ─────────
 private sealed interface Block {
     data class Text(val value: TextFieldValue) : Block
     data class Image(val fileName: String) : Block
+    data class Audio(val fileName: String, val durationSec: Int) : Block
 }
 
 // Editor snapshot for undo/redo (title + content blocks).
 private data class EditorSnapshot(val title: String, val blocks: List<Block>, val indents: String)
 
 private fun parseBlocks(content: String): List<Block> {
-    val regex = ImageStore.MARK_REGEX
+    val imgRegex = ImageStore.MARK_REGEX
+    val audRegex = AudioStore.MARK_REGEX
+    // Combined matcher over both mark types, in content order.
+    val marks = (imgRegex.findAll(content).map {
+        Mark(index = it.range.first, length = it.value.length, text = it.value)
+    } + audRegex.findAll(content).map {
+        Mark(index = it.range.first, length = it.value.length, text = it.value)
+    }).sortedBy { it.index }
     val out = mutableListOf<Block>()
     var last = 0
-    for (m in regex.findAll(content)) {
-        if (m.range.first > last) {
-            out.add(Block.Text(TextFieldValue(parseRichText(content.substring(last, m.range.first)))))
+    for (m in marks) {
+        if (m.index > last) {
+            out.add(Block.Text(TextFieldValue(parseRichText(content.substring(last, m.index)))))
         }
-        out.add(Block.Image(m.value.substring(5, m.value.length - 1)))
-        last = m.range.last + 1
+        when {
+            m.text.startsWith("[img:") ->
+                out.add(Block.Image(m.text.substring(5, m.text.length - 1)))
+            m.text.startsWith("[aud:") -> {
+                val inner = m.text.substring(5, m.text.length - 1)
+                val pipe = inner.indexOf('|')
+                val name = if (pipe > 0) inner.substring(0, pipe) else inner
+                val secs = if (pipe > 0) inner.substring(pipe + 1).toIntOrNull() ?: 0 else 0
+                out.add(Block.Audio(name, secs))
+            }
+        }
+        last = m.index + m.length
     }
     if (last < content.length) {
         out.add(Block.Text(TextFieldValue(parseRichText(content.substring(last)))))
@@ -1001,6 +1020,8 @@ private fun parseBlocks(content: String): List<Block> {
     if (out.isEmpty()) out.add(Block.Text(TextFieldValue("")))
     return out
 }
+
+private data class Mark(val index: Int, val length: Int, val text: String)
 
 @Composable
 private fun InlineImageBlock(
@@ -1064,6 +1085,79 @@ private fun InlineImageBlock(
                 color = Color.Gray,
                 fontSize = 12.sp
             )
+        }
+    }
+}
+
+/** Inline voice-note block: play/pause toggle, length, delete. */
+@Composable
+private fun InlineAudioBlock(
+    fileName: String,
+    durationSec: Int,
+    playing: Boolean,
+    strings: Strings,
+    textColor: Color,
+    subtextColor: Color,
+    primary: Color,
+    onToggle: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(primary.copy(alpha = 0.10f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(primary)
+                    .clickable(onClick = onToggle)
+                    .size(40.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (playing) AppIcons.Pause else AppIcons.Play,
+                    contentDescription = if (playing) strings.pause else strings.play,
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    strings.voiceNote,
+                    color = textColor,
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    AudioStore.formatDuration(durationSec),
+                    color = subtextColor,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onDelete)
+                    .padding(6.dp)
+            ) {
+                Icon(
+                    Icons.Default.Delete,
+                    contentDescription = strings.delete,
+                    tint = subtextColor,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }
@@ -1351,6 +1445,7 @@ fun NoteEntryScreen(
         when (b) {
             is Block.Text -> serializeRichText(b.value.annotatedString)
             is Block.Image -> "[img:${b.fileName}]"
+            is Block.Audio -> "[aud:${b.fileName}|${b.durationSec}]"
         }
     }
 
@@ -1359,6 +1454,7 @@ fun NoteEntryScreen(
         when (b) {
             is Block.Text -> b.value.text
             is Block.Image -> "[img:${b.fileName}]"
+            is Block.Audio -> "[录音:${AudioStore.formatDuration(b.durationSec)}]"
         }
     }
 
@@ -1376,6 +1472,7 @@ fun NoteEntryScreen(
                     if (md.isNotEmpty() && !md.endsWith("\n")) sb.append("\n")
                 }
                 is Block.Image -> sb.append("![${b.fileName}](${b.fileName})\n")
+                is Block.Audio -> sb.append("[录音 ${AudioStore.formatDuration(b.durationSec)}](${b.fileName})\n")
             }
         }
         return sb.toString()
@@ -1626,6 +1723,144 @@ fun NoteEntryScreen(
         pushHistory()
         // indents changed → recomposition applies the new TextIndent; the text
         // itself is untouched, so auto-wrapping and the caret stay as-is.
+    }
+
+    // ─── Voice notes ─────────────────────────────────────────────
+    val recorder = remember { RecorderController(context) }
+    var recordingSec by remember { mutableIntStateOf(0) }
+    var showRecordingBar by remember { mutableStateOf(false) }
+    var pendingDeleteAudio by remember { mutableStateOf<Pair<Int, String>?>(null) }
+
+    // One shared MediaPlayer: tapping a voice note toggles play/pause.
+    val audioPlayer = remember { MediaPlayer() }
+    var playingAudio by remember { mutableStateOf<String?>(null) }
+
+    // Recorder & player live only while this screen is open.
+    DisposableEffect(Unit) {
+        onDispose {
+            recorder.release()
+            runCatching { audioPlayer.release() }
+        }
+    }
+
+    fun startRecording() {
+        if (recorder.start({ sec -> recordingSec = sec })) {
+            showRecordingBar = true
+            keyboardController?.hide()
+        } else {
+            Toast.makeText(context, strings.recordFailed, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+        onResult = { granted ->
+            if (granted) startRecording()
+            else Toast.makeText(context, strings.micPermissionDenied, Toast.LENGTH_LONG).show()
+        }
+    )
+
+    fun onRecordClick() {
+        if (recorder.isRecording) return
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO)
+            == PackageManager.PERMISSION_GRANTED
+        ) {
+            startRecording()
+        } else {
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    // Insert a voice-note block at the focused text block's caret, splitting
+    // that block into text-before / audio / text-after (mirrors insertImage).
+    fun insertAudioBlock(fileName: String, durationSec: Int) {
+        pushHistory()
+        val newBlocks = blocks.toMutableList()
+        if (newBlocks.isEmpty()) newBlocks.add(Block.Text(TextFieldValue("")))
+        val idx = if (newBlocks.getOrNull(focusIndex) is Block.Text) focusIndex else 0
+        val t = (newBlocks[idx] as Block.Text).value
+        val sel = t.selection
+        val annotated = t.annotatedString
+        val before = annotated.subSequence(0, sel.start)
+        val after = annotated.subSequence(sel.end, annotated.length)
+        newBlocks[idx] = Block.Text(TextFieldValue(before, selection = TextRange(0, 0)))
+        newBlocks.add(idx + 1, Block.Audio(fileName, durationSec))
+        newBlocks.add(idx + 2, Block.Text(TextFieldValue(after, selection = TextRange(0, 0))))
+        blocks = newBlocks
+        focusIndex = -1
+        pendingFocus = -1
+    }
+
+    // Remove the voice note and merge the surrounding text back together.
+    fun removeAudioBlock(index: Int, fileName: String) {
+        pushHistory()
+        val newBlocks = blocks.toMutableList()
+        if (index > 0 && index + 1 < newBlocks.size &&
+            newBlocks[index - 1] is Block.Text && newBlocks[index + 1] is Block.Text
+        ) {
+            val before = (newBlocks[index - 1] as Block.Text).value
+            val after = (newBlocks[index + 1] as Block.Text).value
+            val merged = TextFieldValue(before.annotatedString + after.annotatedString)
+            newBlocks[index - 1] = Block.Text(merged)
+            newBlocks.removeAt(index)
+            newBlocks.removeAt(index)
+            focusIndex = (index - 1).coerceAtLeast(0)
+            pendingFocus = focusIndex
+        } else {
+            newBlocks.removeAt(index)
+            if (newBlocks.isEmpty()) newBlocks.add(Block.Text(TextFieldValue("")))
+            focusIndex = 0
+            pendingFocus = 0
+        }
+        blocks = newBlocks
+        if (playingAudio == fileName) {
+            runCatching { audioPlayer.pause() }
+            playingAudio = null
+        }
+        AudioStore.audioFile(context, fileName).delete()
+    }
+
+    fun toggleAudioPlay(fileName: String) {
+        if (playingAudio == fileName) {
+            runCatching { audioPlayer.pause() }
+            playingAudio = null
+            return
+        }
+        try {
+            audioPlayer.reset()
+            audioPlayer.setDataSource(AudioStore.audioFile(context, fileName).absolutePath)
+            audioPlayer.prepare()
+            audioPlayer.setOnCompletionListener { playingAudio = null }
+            audioPlayer.start()
+            playingAudio = fileName
+        } catch (e: Exception) {
+            Toast.makeText(context, strings.recordFailed, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun stopRecordingAndInsert() {
+        scope.launch {
+            showRecordingBar = false
+            val file = recorder.stop()
+            if (file == null) {
+                Toast.makeText(context, strings.recordFailed, Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            val secs = recordingSec.coerceAtLeast(1)
+            val name = AudioStore.saveRecording(context, file)
+            if (name == null) {
+                Toast.makeText(context, strings.recordFailed, Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            insertAudioBlock(name, secs)
+            Toast.makeText(context, strings.recordingSaved, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun cancelRecording() {
+        recorder.cancel()
+        showRecordingBar = false
+        recordingSec = 0
     }
 
     val pdfLauncher = rememberLauncherForActivityResult(
@@ -2048,10 +2283,60 @@ fun NoteEntryScreen(
                                     onDelete = { pendingDeleteImage = index to block.fileName }
                                 )
                             }
+                            is Block.Audio -> Box {
+                                InlineAudioBlock(
+                                    fileName = block.fileName,
+                                    durationSec = block.durationSec,
+                                    playing = playingAudio == block.fileName,
+                                    strings = strings,
+                                    textColor = textColor,
+                                    subtextColor = subtextColor,
+                                    primary = primary,
+                                    onToggle = { toggleAudioPlay(block.fileName) },
+                                    onDelete = { pendingDeleteAudio = index to block.fileName }
+                                )
+                            }
                         }
                     }
                 }
             }
+            }
+
+            // Voice-note recording bar: shown while the recorder is running,
+            // directly above the command bar / keyboard.
+            if (showRecordingBar) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(if (themeState.darkMode) Color(0xFF3A2E2E) else Color(0xFFFFEDED))
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        Modifier
+                            .size(10.dp)
+                            .background(Color.Red, CircleShape)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        strings.recording,
+                        color = if (themeState.darkMode) Color(0xFFFFB4B4) else Color(0xFFB3261E),
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        AudioStore.formatDuration(recordingSec),
+                        color = textColor,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = { stopRecordingAndInsert() }) {
+                        Text(strings.stop, color = Color.Red)
+                    }
+                    IconButton(onClick = { cancelRecording() }) {
+                        Icon(Icons.Filled.Close, contentDescription = strings.cancel, tint = subtextColor)
+                    }
+                }
             }
 
             // OneNote-style bottom command bar: insert image, inline formats and
@@ -2065,6 +2350,12 @@ fun NoteEntryScreen(
                     .padding(horizontal = 4.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                EditorCommandButton(
+                    icon = AppIcons.Mic,
+                    description = strings.recordNote,
+                    tint = if (recorder.isRecording) Color.Red else primary,
+                    onClick = { if (recorder.isRecording) stopRecordingAndInsert() else onRecordClick() }
+                )
                 EditorCommandButton(
                     icon = AppIcons.Image,
                     description = strings.addImage,
@@ -2175,6 +2466,28 @@ fun NoteEntryScreen(
                     },
                     dismissButton = {
                         TextButton(onClick = { pendingDeleteImage = null }) {
+                            Text(strings.cancel)
+                        }
+                    }
+                )
+            }
+
+            // Delete-recording confirmation.
+            pendingDeleteAudio?.let { (deleteIdx, deleteName) ->
+                AlertDialog(
+                    onDismissRequest = { pendingDeleteAudio = null },
+                    title = { Text(strings.deleteAudioTitle) },
+                    text = { Text(strings.deleteAudioConfirm) },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            pendingDeleteAudio = null
+                            removeAudioBlock(deleteIdx, deleteName)
+                        }) {
+                            Text(strings.delete, color = Color.Red)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { pendingDeleteAudio = null }) {
                             Text(strings.cancel)
                         }
                     }
