@@ -792,6 +792,9 @@ fun NoteCard(
 ) {
     val dateFormat = remember(strings.datePattern) { SimpleDateFormat(strings.datePattern, Locale.getDefault()) }
     val dateStr = dateFormat.format(Date(note.timestamp))
+    // Parse the snippet once per note content; avoids re-running full markdown
+    // stripping on every list recomposition while scrolling.
+    val snippet = remember(note.content) { ImageStore.cleanContent(note.content) }
 
     Card(
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
@@ -824,7 +827,7 @@ fun NoteCard(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = ImageStore.cleanContent(note.content).ifBlank { strings.noContent },
+                    text = snippet.ifBlank { strings.noContent },
                     style = MaterialTheme.typography.bodyMedium.copy(
                         color = subtextColor
                     ),
