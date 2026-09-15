@@ -5,14 +5,19 @@ import UniformTypeIdentifiers
 /// Lightweight persisted user settings (mirrors the Android settings screen):
 /// dark mode, font size, debug log location + export.
 enum UserSettings {
-    @AppStorage("darkMode") static var darkMode = false
-    @AppStorage("fontScale") static var fontScale: Double = 1.0
+    static var darkMode: Bool { UserDefaults.standard.bool(forKey: "darkMode") }
+    static var fontScale: Double {
+        let v = UserDefaults.standard.double(forKey: "fontScale")
+        return v == 0 ? 1.0 : v
+    }
 }
 
 struct SettingsView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @Query(filter: #Predicate<Note> { $0.deletedAt == nil }) private var notes: [Note]
+    @AppStorage("darkMode") private var darkMode = false
+    @AppStorage("fontScale") private var fontScale: Double = 1.0
     @State private var showImporter = false
     @State private var toast: String?
 
@@ -40,13 +45,13 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Toggle(Strings.s.darkMode, isOn: $UserSettings.darkMode)
+                    Toggle(Strings.s.darkMode, isOn: $darkMode)
                         .tint(.accentColor)
                 }
 
                 Section(Strings.s.fontSize) {
-                    Stepper(value: $UserSettings.fontScale, in: 0.8...1.6, step: 0.1) {
-                        Text("\(Int(UserSettings.fontScale * 100))%")
+                    Stepper(value: $fontScale, in: 0.8...1.6, step: 0.1) {
+                        Text("\(Int(fontScale * 100))%")
                     }
                 }
 
@@ -95,7 +100,7 @@ struct SettingsView: View {
                 }
             }
         }
-        .preferredColorScheme(UserSettings.darkMode ? .dark : nil)
+        .preferredColorScheme(darkMode ? .dark : nil)
     }
 
     private func exportBackup() {
