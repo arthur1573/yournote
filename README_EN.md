@@ -9,6 +9,7 @@ network capability is **manually** uploading debug logs for troubleshooting).
 - Create, edit, and auto-save notes
 - Full-text search with multi-match highlighting (light/dark green pairs) and jump-to-any-match
 - Insert images into note body (centered, screen-adaptive, tap for full screen); keyboard closes and the caret is not stolen after insert
+- **Camera capture**: the camera button opens the system camera; the photo lands in the note immediately (FileProvider-based, no storage permission)
 - Editor bottom toolbar: bold / italic / strikethrough / to-do / list
 - **Interactive to-do list**: tap the checkbox to check/uncheck (checked lines get a strikethrough); state persists with the note
 - **Voice notes**: record m4a right from the editor bar — play/pause preview, delete; recordings live in app-private storage (no storage permission needed)
