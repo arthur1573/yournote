@@ -10,6 +10,7 @@ network capability is **manually** uploading debug logs for troubleshooting).
 - Full-text search with multi-match highlighting (light/dark green pairs) and jump-to-any-match
 - Insert images into note body (centered, screen-adaptive, tap for full screen); keyboard closes and the caret is not stolen after insert
 - Editor bottom toolbar: bold / italic / strikethrough / to-do / list
+- **Interactive to-do list**: tap the checkbox to check/uncheck (checked lines get a strikethrough); state persists with the note
 - **Voice notes**: record m4a right from the editor bar — play/pause preview, delete; recordings live in app-private storage (no storage permission needed)
 - **Paragraph indent**: rendering preserves auto-wrapping, and wrapped lines follow the paragraph indent
 - Export a single note to PDF
