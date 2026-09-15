@@ -13,7 +13,6 @@ network capability is **manually** uploading debug logs for troubleshooting).
 - **Paragraph indent**: rendering preserves auto-wrapping, and wrapped lines follow the paragraph indent
 - Export a single note to PDF
 - **Export to Markdown**: one tap in the editor menu exports a `.md` file
-- **Backlinks**: write `[[note name]]` in the body to get a tappable link that jumps to the matching note
 - Pin notes (editor menu)
 - **Share to yournote**: share text / links / images from other apps straight into a note
 - **Home-screen widget**: recent notes plus a one-tap new-note shortcut right on the home screen

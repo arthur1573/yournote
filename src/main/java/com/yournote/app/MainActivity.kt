@@ -1416,21 +1416,6 @@ fun NoteEntryScreen(
         keyboardController?.hide()
     }
 
-    // Resolve a tapped [[backlink]]: open the matching active note by exact
-    // title, or report that it does not exist yet.
-    fun openBacklink(name: String) {
-        scope.launch {
-            val target = withContext(Dispatchers.IO) {
-                viewModel.findNoteByTitle(name)
-            }
-            if (target != null) {
-                onOpenNoteById(target.id)
-            } else {
-                Toast.makeText(context, strings.backlinkNotFound + name, Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
     // System photo picker (no runtime permission required): save the picked
     // image into app-private storage, then insert it at the caret.
     val imagePicker = rememberLauncherForActivityResult(
@@ -1736,17 +1721,14 @@ fun NoteEntryScreen(
                     key(index) {
                         when (block) {
                             is Block.Text -> {
-                                // Display layer: backlink decoration ([[note]]
-                                // renders as tappable link) + render-level
-                                // paragraph indent (wrapped lines align). Both
-                                // only affect the displayed copy; the stored
-                                // text keeps literal markers and line breaks.
+                                // Display layer: render-level paragraph indent
+                                // (wrapped lines align). Only affects the
+                                // displayed copy; the stored text keeps the
+                                // original line breaks.
                                 val styledValue = remember(block.value, indents) {
                                     TextFieldValue(
                                         applyParagraphIndents(
-                                            withBacklinks(block.value.annotatedString, primary) { name ->
-                                                scope.launch { openBacklink(name) }
-                                            },
+                                            block.value.annotatedString,
                                             indents
                                         ),
                                         selection = block.value.selection
