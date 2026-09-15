@@ -8,11 +8,16 @@ network capability is **manually** uploading debug logs for troubleshooting).
 
 - Create, edit, and auto-save notes
 - Full-text search with multi-match highlighting (light/dark green pairs) and jump-to-any-match
-- Insert images into note body (centered, screen-adaptive, tap for full screen)
+- Insert images into note body (centered, screen-adaptive, tap for full screen); keyboard closes and the caret is not stolen after insert
+- Editor bottom toolbar: bold / italic / strikethrough / to-do / list
+- **Paragraph indent**: rendering preserves auto-wrapping, and wrapped lines follow the paragraph indent
 - Export a single note to PDF
+- **Export to Markdown**: one tap in the editor menu exports a `.md` file
+- **Backlinks**: write `[[note name]]` in the body to get a tappable link that jumps to the matching note
+- Pin notes (editor menu)
+- **Share to yournote**: share text / links / images from other apps straight into a note
 - Trash: deleted notes are permanently removed after 30 days
 - Custom theme colors (green/blue/purple/orange/red/cyan/pink/indigo), dark mode, font size adjustment
-- Note font: system default, or built-in **Source Han Sans (Noto Sans SC)** — when selected, all note text uses it; with the system default, everything uses the system font
 - Bilingual UI (Chinese/English), follows the system by default; UI text never mixes languages (Chinese UI is all-Chinese, English UI is all-English)
 - Encrypted backup: export/import `.yournote` backup files, encrypted with your own password (PBKDF2 + AES-GCM)
 - Toast feedback on text copy/cut ("Copied" / "Cut")
