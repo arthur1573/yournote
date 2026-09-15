@@ -1,0 +1,35 @@
+name: ios-build
+
+# Builds the iOS app (SwiftUI) on GitHub's free macOS runner whenever the
+# ios0.4 branch is pushed. Produces a simulator .app artifact — this is the
+# compile-verification for the iOS code since the dev environment is Linux.
+# (Real-device .ipa requires an Apple signing certificate; see ios/README.md.)
+on:
+  push:
+    branches: [ios0.4]
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_16.2.app
+
+      - name: Build (simulator, no code signing)
+        run: |
+          xcodebuild -project ios/YourNote/YourNote.xcodeproj \
+            -target YourNote \
+            -sdk iphonesimulator \
+            -configuration Debug \
+            -derivedDataPath /tmp/derived \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Upload .app artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: yournote-ios-simulator
+          path: /tmp/derived/Build/Products/Debug-iphonesimulator/*.app
