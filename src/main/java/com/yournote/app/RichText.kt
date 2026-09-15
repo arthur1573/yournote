@@ -62,6 +62,55 @@ fun withBacklinks(
     return builder.toAnnotatedString()
 }
 
+/**
+ * `#tag` marker (Evernote/Obsidian-style tags). The `#` must NOT follow an ASCII
+ * letter/digit/underscore (so `foo#bar` is ignored); the tag body starts with a
+ * letter/number/underscore and may then contain letters, numbers, `_`, `-` or
+ * `/`. CJK text glued to `#` still matches because `\p{L}` covers it.
+ */
+val TAG_REGEX = Regex("(?<![A-Za-z0-9_])#([\\p{L}\\p{N}_][\\p{L}\\p{N}_/-]*)")
+
+/** Extracts tag names (without the leading `#`) from [content], keeping first
+ *  occurrence order and de-duplicating. */
+fun extractTags(content: String): List<String> {
+    if (content.isEmpty()) return emptyList()
+    val seen = LinkedHashSet<String>()
+    for (m in TAG_REGEX.findAll(content)) seen.add(m.groupValues[1])
+    return seen.toList()
+}
+
+/**
+ * Wraps every `#tag` segment of [text] in a colored, clickable span. Existing
+ * spans AND previously-injected links (e.g. backlinks) are preserved — call this
+ * AFTER [withBacklinks] so both layers stay interactive.
+ */
+fun withTags(
+    text: AnnotatedString,
+    tagColor: Color,
+    onTag: (String) -> Unit
+): AnnotatedString {
+    val builder = AnnotatedString.Builder(text.text)
+    for (span in text.spanStyles) builder.addStyle(span.item, span.start, span.end)
+    // Carry over links added by an earlier decoration pass (e.g. backlinks).
+    for (link in text.getLinkAnnotations(0, text.text.length)) {
+        when (val item = link.item) {
+            is LinkAnnotation.Clickable -> builder.addLink(item, link.start, link.end)
+            is LinkAnnotation.Url -> builder.addLink(item, link.start, link.end)
+            else -> {}
+        }
+    }
+    for (m in TAG_REGEX.findAll(text.text)) {
+        val name = m.groupValues[1]
+        val link = LinkAnnotation.Clickable(
+            tag = "tag:$name",
+            styles = TextLinkStyles(style = SpanStyle(color = tagColor)),
+            linkInteractionListener = LinkInteractionListener { _ -> onTag(name) }
+        )
+        builder.addLink(link, m.range.first, m.range.last + 1)
+    }
+    return builder.toAnnotatedString()
+}
+
 private data class RichSegment(
     val text: String,
     val bold: Boolean,

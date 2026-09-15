@@ -483,6 +483,70 @@ class MainActivity : FragmentActivity() {
 }
 
 // ─── Notes List Screen ────────────────────────────────────────
+
+/** A single pill-style tag filter chip on the home screen. */
+@Composable
+private fun TagChip(
+    label: String,
+    selected: Boolean,
+    primary: Color,
+    cardBg: Color,
+    textColor: Color,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color = if (selected) primary else cardBg
+    ) {
+        Text(
+            text = label,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            color = if (selected) Color.White else textColor,
+            style = MaterialTheme.typography.bodyMedium
+        )
+    }
+}
+
+/** Horizontally scrollable row of #tag filter chips (with an "all" reset chip). */
+@Composable
+private fun TagChipsRow(
+    allTags: List<Pair<String, Int>>,
+    selectedTag: String?,
+    primary: Color,
+    cardBg: Color,
+    textColor: Color,
+    strings: Strings,
+    onSelect: (String) -> Unit,
+    onClear: () -> Unit
+) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        item {
+            TagChip(
+                label = strings.allTags,
+                selected = selectedTag == null,
+                primary = primary,
+                cardBg = cardBg,
+                textColor = textColor,
+                onClick = onClear
+            )
+        }
+        items(allTags) { (tag, count) ->
+            TagChip(
+                label = "#$tag  $count",
+                selected = selectedTag == tag,
+                primary = primary,
+                cardBg = cardBg,
+                textColor = textColor,
+                onClick = { onSelect(tag) }
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotesScreen(
@@ -535,8 +599,24 @@ fun NotesScreen(
         }
     }
 
+    // All #tags across notes with their note counts, most-used first.
+    val allTags = remember(notes) {
+        notes.flatMap { extractTags(it.content) }
+            .groupingBy { it }.eachCount()
+            .entries.sortedByDescending { it.value }
+            .map { it.key to it.value }
+    }
+    var selectedTag by rememberSaveable { mutableStateOf<String?>(null) }
+
+    // Tag filter (AND-combined with the search query above).
+    val filteredByTag = if (selectedTag == null) {
+        filteredNotes
+    } else {
+        filteredNotes.filter { extractTags(it.content).contains(selectedTag) }
+    }
+
     // Sort by the user's preference: creation time (default) or modification time.
-    val sortedNotes = remember(filteredNotes, themeState.sortOrder) {
+    val sortedNotes = remember(filteredByTag, themeState.sortOrder) {
         // Pinned notes always float to the top (OneNote-style pin); within each
         // group the chosen create/update time ordering still applies.
         val timeKey: (Note) -> Long = if (themeState.sortOrder == "updated") {
@@ -544,7 +624,7 @@ fun NotesScreen(
         } else {
             { it.createdAt }
         }
-        filteredNotes.sortedWith(
+        filteredByTag.sortedWith(
             compareByDescending<Note> { it.pinned }.thenByDescending(timeKey)
         )
     }
@@ -736,6 +816,19 @@ fun NotesScreen(
         },
         containerColor = if (themeState.darkMode) DarkBg else LightBg
     ) { padding ->
+        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+            if (allTags.isNotEmpty()) {
+                TagChipsRow(
+                    allTags = allTags,
+                    selectedTag = selectedTag,
+                    primary = primary,
+                    cardBg = cardBg,
+                    textColor = textColor,
+                    strings = strings,
+                    onSelect = { tag -> selectedTag = if (selectedTag == tag) null else tag },
+                    onClear = { selectedTag = null }
+                )
+            }
         if (sortedNotes.isEmpty()) {
             Box(
                 modifier = Modifier.fillMaxSize(),
@@ -760,9 +853,7 @@ fun NotesScreen(
             }
         } else {
             LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -801,6 +892,7 @@ fun NotesScreen(
                     }
                 }
             }
+        }
         }
 
         if (showDeleteDialog && noteToDelete != null) {
@@ -1366,6 +1458,8 @@ fun NoteEntryScreen(
     val context = LocalContext.current
     val strings = resolveStrings(themeState.language)
     val primary = themeColorOf(themeState.themeColor).primary
+    // #tag accent: a teal distinct from the theme primary, readable in both modes.
+    val tagColor = if (themeState.darkMode) Color(0xFF4DB6AC) else Color(0xFF00796B)
     val scope = rememberCoroutineScope()
 
     // Hide the fixed title area when scrolling down through the note body;
@@ -2489,8 +2583,19 @@ fun NoteEntryScreen(
                                 val styledValue = remember(block.value, indents) {
                                     TextFieldValue(
                                         applyParagraphIndents(
-                                            withBacklinks(block.value.annotatedString, primary) { name ->
-                                                scope.launch { openBacklink(name) }
+                                            withTags(
+                                                withBacklinks(block.value.annotatedString, primary) { name ->
+                                                    scope.launch { openBacklink(name) }
+                                                },
+                                                tagColor
+                                            ) { tag ->
+                                                scope.launch {
+                                                    Toast.makeText(
+                                                        context,
+                                                        strings.tagTapToast(tag),
+                                                        Toast.LENGTH_SHORT
+                                                    ).show()
+                                                }
                                             },
                                             indents
                                         ),
