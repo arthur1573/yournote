@@ -16,6 +16,7 @@ network capability is **manually** uploading debug logs for troubleshooting).
 - **Backlinks**: write `[[note name]]` in the body to get a tappable link that jumps to the matching note
 - Pin notes (editor menu)
 - **Share to yournote**: share text / links / images from other apps straight into a note
+- **Home-screen widget**: recent notes plus a one-tap new-note shortcut right on the home screen
 - Trash: deleted notes are permanently removed after 30 days
 - Custom theme colors (green/blue/purple/orange/red/cyan/pink/indigo), dark mode, font size adjustment
 - Bilingual UI (Chinese/English), follows the system by default; UI text never mixes languages (Chinese UI is all-Chinese, English UI is all-English)
@@ -25,8 +26,9 @@ network capability is **manually** uploading debug logs for troubleshooting).
   - Debug mode is on by default; records taps, keyboard, focus, and caret events
   - Log files are saved to the phone's Downloads folder (MediaStore, no permission needed on Android 10+; Android 9 and below requests storage permission on first save, manageable in system settings)
   - "Save log locally" and "Upload log to server" are two separate actions
-  - After a successful upload, a **tappable, copyable download link** is shown so you can forward it to others
+  - After an upload, a **public link** is shown and stays visible in Settings forever (survives restarts); tap to copy or open. File names embed the version (e.g. `yournote-0.5-debug-…`)
   - Uncaught crashes are written to `crash-*.log`; upload failures and crash info also go into the log
+- **Feedback** (in Settings): write ratings / ideas / bugs and upload them to Cloudflare R2 in one tap; the upload link also stays visible in Settings for forwarding to the developer
 
 ## Screenshots
 
@@ -56,21 +58,28 @@ Requirements: JDK 17+, Android SDK (compileSdk 37).
 
 Signed release builds are produced automatically by GitHub Actions. The CI uses a Docker build image (ghcr.io/arthur1573/yournote/build-env) and the pipeline is: build → upload GitHub Release → deploy Cloudflare Pages → update README links → upload Cloudflare R2 backup.
 
+**Unified signing**: the release keystore lives in GitHub Secrets (`ANDROID_KEYSTORE_*`); CI and local builds share the same signature. To build locally with the same signature, just place a copy of `yournote-release.keystore` + `keystore.properties` in the project root — APKs built on any machine can then be installed over the official release.
+
 ## Download
 
-**Dynamic entry (recommended)**: every visit redirects to a fresh download URL with a random parameter, so browsers never serve a cached copy:
+**Stable links (never expire)**: fixed file names, auto-updated to the newest build on every release:
+
+- Pages (direct, usually fast in China): <https://yournote-4v0.pages.dev/yournote-latest.apk>
+- Cloudflare R2 (backup): <https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-latest.apk>
+
+**Dynamic entry**: every visit redirects to a fresh URL with a random parameter, so browsers never serve a cached copy:
 
 - Pages (CDN-accelerated, usually faster in China): <https://yournote-4v0.pages.dev/api/dl>
 - R2 (object storage, direct read): <https://yournote-4v0.pages.dev/api/dl-r2>
 
-**Fixed links** (auto-updated to the latest build on every release):
+**Version-named links** (auto-updated on every release):
 
-- Pages hash-named (filename contains the build hash, auto-updated): <https://yournote-4v0.pages.dev/yournote-0.5-880abab.apk>
+- Pages hash-named: <https://yournote-4v0.pages.dev/yournote-0.5-880abab.apk>
 - Pages fixed-name: <https://yournote-4v0.pages.dev/yournote-0.5.apk>
 - Cloudflare R2: <https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-0.5.apk>
 - [GitHub Releases](https://github.com/arthur1573/yournote/releases) (private repo; direct links require signing in to GitHub)
 
-> Tip: check the file size after downloading — the complete APK is about 9.0 MB (9,030,559 bytes). If the size differs, the download was interrupted; delete and download again.
+> Tip: check the file size after downloading — the complete APK is about 1.8 MB (1,849,023 bytes). If the size differs, the download was interrupted; delete and download again.
 
 ## License
 

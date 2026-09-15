@@ -17,6 +17,7 @@
 - **双链笔记**：正文写 `[[笔记名]]` 生成可点击链接，点击跳转到对应笔记
 - 置顶笔记（编辑页菜单）
 - **分享剪藏**：从其他 App 分享文字 / 链接 / 图片，直接存入 yournote
+- **主屏小组件**：主界面直接展示最近笔记 + 一键新建
 - 回收站：删除的笔记 30 天后自动彻底删除
 - 自定义主题色（绿/蓝/紫/橙/红/青/粉/靛）、深色模式、字号调节
 - 中英双语，默认跟随系统；界面文案不会中英混杂（中文界面全中文、英文界面全英文）
@@ -26,8 +27,9 @@
   - 调试模式默认开启，记录点击 / 键盘 / 焦点 / 光标等事件
   - 日志文件保存到手机「下载」目录（Android 10+ 走 MediaStore 免权限；Android 9 及以下首次保存会请求存储权限，可在系统设置中管理）
   - 「保存日志到本地」与「上传日志到服务器」是两个独立功能
-  - 上传成功后会显示**可点击、可复制的下载链接**，方便转送给他人
+  - 日志 / 反馈上传后生成**公开链接**，永久显示在设置页（重启不丢），点击复制或直接打开；文件名带版本号（如 `yournote-0.5-debug-…`）
   - 未捕获崩溃自动写入 `crash-*.log`，上传失败与崩溃信息也都会写进日志
+- **反馈**（设置页）：写下评价 / 建议 / 问题，一键上传到 Cloudflare R2，上传链接同样常驻显示，可转发给开发者
 
 ## 截图
 
@@ -57,21 +59,28 @@
 
 发布版（签名）由 GitHub Actions 自动构建；CI 使用 Docker 构建镜像（ghcr.io/arthur1573/yournote/build-env），流水线包含：构建 → 上传 GitHub Release → 部署 Cloudflare Pages → 更新 README 下载链接 → 上传 Cloudflare R2 备份。
 
+**统一签名**：发布密钥存放在 GitHub Secrets（`ANDROID_KEYSTORE_*`），CI 与本地构建共用同一签名——本地构建只要在项目根放一份 `yournote-release.keystore` + `keystore.properties`，任何机器构建的包都能与正式版互相覆盖安装。
+
 ## 下载
 
-**动态入口（推荐）**：每次访问都会重定向到带随机参数的全新下载地址，浏览器永不命中旧缓存：
+**稳定链接（永不失效）**：文件名固定，每次发版自动指向最新构建：
+
+- Pages（国内直连）：<https://yournote-4v0.pages.dev/yournote-latest.apk>
+- Cloudflare R2（备用）：<https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-latest.apk>
+
+**动态入口**：每次访问重定向到带随机参数的全新地址，浏览器永不命中旧缓存：
 
 - Pages（CDN 加速，国内一般更快）：<https://yournote-4v0.pages.dev/api/dl>
 - R2（对象存储直读）：<https://yournote-4v0.pages.dev/api/dl-r2>
 
-**固定链接**（每次发版自动更新为最新构建）：
+**版本化链接**（文件名含版本，发版后自动更新）：
 
-- Pages 哈希名（文件名含构建哈希，发版后自动更新）：<https://yournote-4v0.pages.dev/yournote-0.5-880abab.apk>
+- Pages 哈希名：<https://yournote-4v0.pages.dev/yournote-0.5-880abab.apk>
 - Pages 固定名：<https://yournote-4v0.pages.dev/yournote-0.5.apk>
 - Cloudflare R2：<https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-0.5.apk>
 - [GitHub Releases](https://github.com/arthur1573/yournote/releases)（私有仓库，直链需登录 GitHub）
 
-> 下载后建议核对文件大小：完整 APK 约 9.0 MB（9,030,559 字节）。若大小不符，说明下载中断，请删掉重下。
+> 下载后建议核对文件大小：完整 APK 约 1.8 MB（1,849,023 字节）。若大小不符，说明下载中断，请删掉重下。
 
 ## 开源
 
