@@ -50,7 +50,9 @@
 
 ## 构建
 
-环境要求：JDK 17+、Android SDK（compileSdk 37）。
+环境要求：**JDK 21+**（JDK 11/17 会构建失败）、Android SDK（compileSdk 37）。
+
+工具链版本：Gradle 9.7.1（wrapper 自带）· AGP 9.4.0 · Kotlin 2.4.20 · Compose BOM 2026.08。
 
 ```bash
 ./gradlew assembleDebug

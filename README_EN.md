@@ -49,7 +49,9 @@ The full investigation and final fix for "invisible caret after the keyboard pop
 
 ## Building
 
-Requirements: JDK 17+, Android SDK (compileSdk 37).
+Requirements: **JDK 21+** (JDK 11/17 fails to build), Android SDK (compileSdk 37).
+
+Toolchain: Gradle 9.7.1 (via wrapper) · AGP 9.4.0 · Kotlin 2.4.20 · Compose BOM 2026.08.
 
 ```bash
 ./gradlew assembleDebug
