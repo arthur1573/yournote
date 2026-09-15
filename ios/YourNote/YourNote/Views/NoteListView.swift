@@ -5,8 +5,16 @@ import SwiftData
 /// and a + button to create.
 struct NoteListView: View {
     @Environment(\.modelContext) private var context
-    @Query(filter: #Predicate<Note> { $0.deletedAt == nil }, sort: [SortDescriptor(\.pinned, order: .reverse), SortDescriptor(\.timestamp, order: .reverse)])
-    private var notes: [Note]
+    @Query(filter: #Predicate<Note> { $0.deletedAt == nil }, sort: \.timestamp, order: .reverse)
+    private var allNotes: [Note]
+
+    /// Pinned notes first, then by timestamp (newest first).
+    private var notes: [Note] {
+        allNotes.sorted { a, b in
+            if a.pinned != b.pinned { return a.pinned }
+            return a.timestamp > b.timestamp
+        }
+    }
 
     @State private var searchText = ""
     @State private var showingSettings = false
