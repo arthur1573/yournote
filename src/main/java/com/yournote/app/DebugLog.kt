@@ -28,6 +28,22 @@ import java.util.Locale
  */
 object DebugLog {
 
+    /** Current app version (versionName = git branch, e.g. "0.5"). */
+    fun appVersion(context: Context): String = try {
+        val pm = context.packageManager
+        if (Build.VERSION.SDK_INT >= 33) {
+            pm.getPackageInfo(
+                context.packageName,
+                android.content.pm.PackageManager.PackageInfoFlags.of(0)
+            ).versionName ?: ""
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getPackageInfo(context.packageName, 0).versionName ?: ""
+        }
+    } catch (e: Exception) {
+        ""
+    }
+
     private val buffer = StringBuilder(4096)
     private val lock = Any()
     var enabled = false
@@ -267,9 +283,12 @@ object DebugLog {
      *  - Android 10+ (API 29+): MediaStore Downloads (no permission needed).
      *  - Older: app-private logs/ dir, since writing public Downloads needs a
      *    runtime permission there.
+     *  The file name embeds the app version so upload links are version-tagged.
      */
     fun save(context: Context): SavedLog {
-        val name = "yournote-debug-" +
+        val ver = appVersion(context)
+        val name = (if (ver.isNotBlank()) "yournote-$ver-" else "yournote-") +
+            "debug-" +
             SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".log"
         val body = text()
         lastSavedName = name

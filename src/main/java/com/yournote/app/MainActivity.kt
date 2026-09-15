@@ -2474,7 +2474,7 @@ fun SettingsScreen(
                                                 withContext(Dispatchers.IO) {
                                                     DebugLog.uploadText(
                                                         body,
-                                                        "feedback-${System.currentTimeMillis()}.txt"
+                                                        "feedback-${DebugLog.appVersion(context).ifBlank { "unknown" }}-${System.currentTimeMillis()}.txt"
                                                     )
                                                 }
                                             } else null
@@ -2633,7 +2633,7 @@ fun SettingsScreen(
                 SettingsSectionCard(title = strings.about, cardBg = cardBg, textColor = textColor) {
                     SettingsRow(
                         title = strings.appName,
-                        subtitle = strings.version("0.0.6"),
+                        subtitle = strings.version(DebugLog.appVersion(context).ifBlank { "0.0.6" }),
                         textColor = textColor,
                         subtextColor = subtextColor
                     ) {
