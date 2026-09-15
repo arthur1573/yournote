@@ -1435,16 +1435,6 @@ fun NoteEntryScreen(
         blocks = blocks.toMutableList().apply { this[index] = Block.Text(value) }
         focusIndex = index
         lastTextIndex = index
-        // Backlink picker: typing `[[` at the caret opens the note link list.
-        if (value.selection.min == value.selection.max && value.selection.min >= 2) {
-            val caret = value.selection.min
-            val two = value.text.substring(caret - 2, caret)
-            val threeAgo = if (caret >= 3) value.text.substring(caret - 3, caret - 2) else ""
-            if (two == "[[" && threeAgo != "[") {
-                linkPickerBlock = index
-                linkPickerOpen = true
-            }
-        }
         // While typing, keep the caret line above the keyboard (no-op when the
         // caret is already visible — the cheap check is inside).
         if (imeBottomPx > 0) scrollCaretIntoView(index)
@@ -2082,6 +2072,15 @@ fun NoteEntryScreen(
                     onClick = { launchImagePicker() }
                 )
                 Spacer(Modifier.width(6.dp))
+                EditorCommandButton(
+                    icon = AppIcons.Link,
+                    description = strings.linkToNote,
+                    tint = primary,
+                    onClick = {
+                        linkPickerBlock = lastTextIndex.coerceAtLeast(0)
+                        linkPickerOpen = true
+                    }
+                )
                 EditorCommandButton(
                     icon = AppIcons.FormatBold,
                     description = strings.bold,
