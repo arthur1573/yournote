@@ -365,6 +365,9 @@ const val TODO_OPEN_PREFIX = "☐ "   // U+2610 ballot box
 const val TODO_DONE_PREFIX = "☑ "   // U+2614 ballot box with check
 const val BULLET_PREFIX = "• "
 
+/** Python-style indentation width (PEP 8). */
+const val INDENT_SPACES = 4
+
 enum class LinePrefix { TODO, BULLET, NUMBER }
 
 // Internal: what transformation toggleLinePrefix applies to each selected line.
@@ -524,6 +527,282 @@ fun toggleLinePrefix(
 
 fun toggleTodo(ann: AnnotatedString, selStart: Int, selEnd: Int) =
     toggleLinePrefix(ann, selStart, selEnd, LinePrefix.TODO)
+
+/**
+ * Indent every line touched by the caret/selection to the right by [spaces]
+ * spaces (default Python-style 4). Works like toggleLinePrefix: affected lines
+ * are those the selection intersects (a collapsed caret still selects its own
+ * line), spans are remapped, and the selection is shifted along with the
+ * inserted spaces so the caret stays on the same logical position.
+ *
+ * [selection] can map a caret/selection that differs from the indented range
+ * (e.g. a whole paragraph is indented while the caret should stay put).
+ */
+fun indentLines(
+    annotated: AnnotatedString,
+    selStart: Int,
+    selEnd: Int,
+    spaces: Int = INDENT_SPACES,
+    selection: Pair<Int, Int>? = null
+): Pair<AnnotatedString, IntRange> {
+    val text = annotated.text
+    val n = text.length
+    if (spaces <= 0) {
+        val s0 = minOf(selStart, selEnd).coerceIn(0, n)
+        val e0 = maxOf(selStart, selEnd).coerceIn(0, n)
+        return annotated to IntRange(s0, e0)
+    }
+
+    // Split into line ranges (newlines kept as separators, not in a range).
+    val lines = mutableListOf<LineRange>()
+    run {
+        var i = 0
+        while (i <= n) {
+            var j = text.indexOf('\n', i)
+            if (j < 0) j = n
+            lines.add(LineRange(i, j))
+            if (j == n) break
+            i = j + 1
+        }
+    }
+    if (lines.isEmpty()) lines.add(LineRange(0, 0))
+
+    val s = minOf(selStart, selEnd).coerceIn(0, n)
+    val e = maxOf(selStart, selEnd).coerceIn(0, n)
+    val selected = lines.indices.filter { idx ->
+        val l = lines[idx]
+        l.start <= e && l.end >= s
+    }.ifEmpty { listOf(0) }
+
+    val padding = " ".repeat(spaces)
+
+    // oldToNew maps every original index to its index in the rebuilt text.
+    val oldToNew = IntArray(n + 1)
+    val newText = StringBuilder()
+
+    for ((idx, l) in lines.withIndex()) {
+        if (idx in selected) {
+            // Insert the indent right at the line start.
+            newText.append(padding)
+        }
+        for (p in l.start until l.end) oldToNew[p] = newText.length + (p - l.start)
+        newText.append(text.substring(l.start, l.end))
+        // Append the original newline separator if present.
+        if (l.end < n && text[l.end] == '\n') {
+            oldToNew[l.end] = newText.length
+            newText.append('\n')
+        }
+    }
+    oldToNew[n] = newText.length
+
+    // Replay original spans with mapped ranges.
+    val result = buildAnnotatedString {
+        append(newText.toString())
+        for (span in annotated.spanStyles) {
+            val ns = oldToNew[span.start.coerceIn(0, n)]
+            val ne = oldToNew[span.end.coerceIn(0, n)]
+            if (ne > ns) addStyle(span.item, ns, ne)
+        }
+    }
+    val newSelStart = selection?.first ?: s
+    val newSelEnd = selection?.second ?: e
+    val newSel = IntRange(oldToNew[newSelStart], oldToNew[newSelEnd])
+    return result to newSel
+}
+
+/**
+ * Mirror of [indentLines]: remove up to [spaces] leading spaces from every
+ * line touched by the caret/selection (Python-style outdent). Lines without
+ * leading spaces are left untouched; if a line has fewer than [spaces]
+ * leading spaces, all of them are removed. Spans and the selection are
+ * remapped like in [indentLines]. [selection] behaves like in [indentLines].
+ */
+fun outdentLines(
+    annotated: AnnotatedString,
+    selStart: Int,
+    selEnd: Int,
+    spaces: Int = INDENT_SPACES,
+    selection: Pair<Int, Int>? = null
+): Pair<AnnotatedString, IntRange> {
+    val text = annotated.text
+    val n = text.length
+    if (spaces <= 0) {
+        val s0 = minOf(selStart, selEnd).coerceIn(0, n)
+        val e0 = maxOf(selStart, selEnd).coerceIn(0, n)
+        return annotated to IntRange(s0, e0)
+    }
+
+    // Split into line ranges (newlines kept as separators, not in a range).
+    val lines = mutableListOf<LineRange>()
+    run {
+        var i = 0
+        while (i <= n) {
+            var j = text.indexOf('\n', i)
+            if (j < 0) j = n
+            lines.add(LineRange(i, j))
+            if (j == n) break
+            i = j + 1
+        }
+    }
+    if (lines.isEmpty()) lines.add(LineRange(0, 0))
+
+    val s = minOf(selStart, selEnd).coerceIn(0, n)
+    val e = maxOf(selStart, selEnd).coerceIn(0, n)
+    val selected = lines.indices.filter { idx ->
+        val l = lines[idx]
+        l.start <= e && l.end >= s
+    }.ifEmpty { listOf(0) }
+
+    // oldToNew maps every original index to its index in the rebuilt text.
+    val oldToNew = IntArray(n + 1)
+    val newText = StringBuilder()
+
+    for ((idx, l) in lines.withIndex()) {
+        if (idx in selected) {
+            // Count leading spaces to remove (at most `spaces`).
+            var removed = 0
+            while (removed < spaces && l.start + removed < l.end && text[l.start + removed] == ' ') {
+                removed++
+            }
+            // Removed spaces clamp to the new line start.
+            for (p in l.start until l.start + removed) oldToNew[p] = newText.length
+            // Remaining content shifts left.
+            for (p in l.start + removed until l.end) {
+                oldToNew[p] = newText.length + (p - (l.start + removed))
+            }
+            newText.append(text.substring(l.start + removed, l.end))
+        } else {
+            for (p in l.start until l.end) oldToNew[p] = newText.length + (p - l.start)
+            newText.append(text.substring(l.start, l.end))
+        }
+        // Append the original newline separator if present.
+        if (l.end < n && text[l.end] == '\n') {
+            oldToNew[l.end] = newText.length
+            newText.append('\n')
+        }
+    }
+    oldToNew[n] = newText.length
+
+    // Replay original spans with mapped ranges.
+    val result = buildAnnotatedString {
+        append(newText.toString())
+        for (span in annotated.spanStyles) {
+            val ns = oldToNew[span.start.coerceIn(0, n)]
+            val ne = oldToNew[span.end.coerceIn(0, n)]
+            if (ne > ns) addStyle(span.item, ns, ne)
+        }
+    }
+    val newSelStart = selection?.first ?: s
+    val newSelEnd = selection?.second ?: e
+    val newSel = IntRange(oldToNew[newSelStart], oldToNew[newSelEnd])
+    return result to newSel
+}
+
+/**
+ * Paragraph ("note block") containing [caret]: the contiguous run of non-blank
+ * lines from the line after the previous blank line up to the line before the
+ * next blank line (a blank line is one that is empty or whitespace-only).
+ * Returns the character range covering that whole paragraph, or null when the
+ * caret sits on a blank line / the paragraph has nothing to indent.
+ */
+fun findParagraphRange(text: String, caret: Int): IntRange? {
+    val n = text.length
+    if (n == 0) return null
+
+    // Split into line ranges (newlines kept as separators, not in a range).
+    val lines = mutableListOf<LineRange>()
+    run {
+        var i = 0
+        while (i <= n) {
+            var j = text.indexOf('\n', i)
+            if (j < 0) j = n
+            lines.add(LineRange(i, j))
+            if (j == n) break
+            i = j + 1
+        }
+    }
+    if (lines.isEmpty()) return null
+
+    fun isBlankLine(l: LineRange) = text.substring(l.start, l.end).isBlank()
+
+    // Line the caret is on (a caret right at a '\n' belongs to the line above;
+    // a caret on an empty/whitespace-only line matches that blank line itself).
+    var cur = lines.indexOfFirst { l -> caret in l.start..l.end }
+    if (cur < 0) cur = lines.size - 1
+    if (isBlankLine(lines[cur])) return null
+
+    // Expand up / down over non-blank lines only.
+    var s = cur
+    while (s > 0 && !isBlankLine(lines[s - 1])) s--
+    var e = cur
+    while (e < lines.size - 1 && !isBlankLine(lines[e + 1])) e++
+
+    return IntRange(lines[s].start, lines[e].end)
+}
+
+/**
+ * Line range covering [start]..[end] (inclusive-ish): from the start of the
+ * line containing [start] to the end of the line containing [end]. Used when
+ * the user has an active selection — every selected line is indented together.
+ */
+fun findLineRange(text: String, start: Int, end: Int): IntRange? {
+    val n = text.length
+    val s0 = minOf(start, end).coerceIn(0, n)
+    val e0 = maxOf(start, end).coerceIn(0, n)
+    if (n == 0) return null
+
+    val lines = mutableListOf<LineRange>()
+    run {
+        var i = 0
+        while (i <= n) {
+            var j = text.indexOf('\n', i)
+            if (j < 0) j = n
+            lines.add(LineRange(i, j))
+            if (j == n) break
+            i = j + 1
+        }
+    }
+    if (lines.isEmpty()) return null
+
+    var first = lines.indexOfFirst { l -> s0 in l.start..l.end }
+    if (first < 0) first = lines.size - 1
+    var last = lines.indexOfLast { l -> e0 in l.start..l.end }
+    if (last < 0) last = lines.size - 1
+    if (last < first) last = first
+
+    return IntRange(lines[first].start, lines[last].end)
+}
+
+/**
+ * Ranges of the blank-line-separated paragraphs of [text] (a paragraph is a
+ * contiguous run of non-blank lines). Used to map per-paragraph indentation
+ * levels to style ranges and to apply indents to exported plain text.
+ */
+fun paragraphRanges(text: String): List<IntRange> {
+    val n = text.length
+    if (n == 0) return emptyList()
+    val starts = mutableListOf<Int>()
+    var i = 0
+    while (i <= n) {
+        starts.add(i)
+        val j = text.indexOf('\n', i)
+        if (j < 0) break
+        i = j + 1
+    }
+    fun end(k: Int) = if (k + 1 < starts.size) starts[k + 1] - 1 else n
+    fun blank(k: Int) = text.substring(starts[k], end(k)).isBlank()
+
+    val ranges = mutableListOf<IntRange>()
+    var k = 0
+    while (k < starts.size) {
+        while (k < starts.size && blank(k)) k++
+        if (k >= starts.size) break
+        val paraStart = starts[k]
+        while (k < starts.size && !blank(k)) k++
+        ranges.add(IntRange(paraStart, end(k - 1)))
+    }
+    return ranges
+}
 
 fun toggleBullet(ann: AnnotatedString, selStart: Int, selEnd: Int) =
     toggleLinePrefix(ann, selStart, selEnd, LinePrefix.BULLET)

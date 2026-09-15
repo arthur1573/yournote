@@ -88,8 +88,11 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextIndent
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
@@ -105,6 +108,11 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
@@ -283,8 +291,8 @@ class MainActivity : ComponentActivity() {
                     composable("add") {
                         NoteEntryScreen(
                             onNavigateUp = { navController.navigateUp() },
-                            onContentChange = { title, content ->
-                                viewModel.autoSaveNote(title, content)
+                            onContentChange = { title, content, indents ->
+                                viewModel.autoSaveNote(title, content, indents)
                             },
                             onOpenNoteById = { id -> navController.navigate("edit/$id") },
                             viewModel = viewModel,
@@ -310,9 +318,10 @@ class MainActivity : ComponentActivity() {
                                 initialContent = n.content,
                                 initialTimestamp = n.timestamp,
                                 initialPinned = n.pinned,
+                                initialIndents = n.indents,
                                 onNavigateUp = { navController.navigateUp() },
-                                onContentChange = { title, content ->
-                                    viewModel.autoSaveNote(title, content)
+                                onContentChange = { title, content, indents ->
+                                    viewModel.autoSaveNote(title, content, indents)
                                 },
                                 onTogglePin = {
                                     val current = note
@@ -869,7 +878,7 @@ private sealed interface Block {
 }
 
 // Editor snapshot for undo/redo (title + content blocks).
-private data class EditorSnapshot(val title: String, val blocks: List<Block>)
+private data class EditorSnapshot(val title: String, val blocks: List<Block>, val indents: String)
 
 private fun parseBlocks(content: String): List<Block> {
     val regex = ImageStore.MARK_REGEX
@@ -1015,8 +1024,9 @@ fun NoteEntryScreen(
     initialContent: String = "",
     initialTimestamp: Long = System.currentTimeMillis(),
     initialPinned: Boolean = false,
+    initialIndents: String = "",
     onNavigateUp: () -> Unit,
-    onContentChange: (String, String) -> Unit,
+    onContentChange: (String, String, String) -> Unit,
     onTogglePin: (() -> Unit)? = null,
     onOpenNoteById: (Int) -> Unit = {},
     viewModel: NotesViewModel,
@@ -1025,11 +1035,19 @@ fun NoteEntryScreen(
 ) {
     var title by remember { mutableStateOf(initialTitle) }
     var blocks by remember { mutableStateOf(parseBlocks(initialContent)) }
+    // Per-paragraph render indentation ("spaces per paragraph", ';'-separated).
+    // Applied as TextIndent at render time, so soft-wrapped continuation lines
+    // stay aligned with their paragraph while the stored text keeps its
+    // original auto-wrapping (no extra spaces/newlines are inserted).
+    var indents by remember { mutableStateOf(initialIndents) }
     // Pin state, toggled from the top-bar overflow menu (next to Save as PDF).
     var pinned by remember { mutableStateOf(initialPinned) }
     // Image pending deletion confirmation: (block index, file name).
     var pendingDeleteImage by remember { mutableStateOf<Pair<Int, String>?>(null) }
     var focusIndex by remember { mutableIntStateOf(-1) }
+    // Last text block the user edited/focused — fallback for the format bar
+    // when the focus is momentarily not on a text block (e.g. on the title).
+    var lastTextIndex by remember { mutableIntStateOf(0) }
     var viewerImage by remember { mutableStateOf<String?>(null) }
     var showEditorMenu by remember { mutableStateOf(false) }
     // Undo/redo stacks for the editor (title + content blocks).
@@ -1267,33 +1285,59 @@ fun NoteEntryScreen(
     }
 
     fun pushHistory() {
-        undoStack = (undoStack + EditorSnapshot(title, blocks)).takeLast(50)
+        undoStack = (undoStack + EditorSnapshot(title, blocks, indents)).takeLast(50)
         redoStack = emptyList()
     }
 
     fun undo() {
         if (undoStack.isEmpty()) return
-        redoStack = redoStack + EditorSnapshot(title, blocks)
+        redoStack = redoStack + EditorSnapshot(title, blocks, indents)
         val prev = undoStack.last()
         undoStack = undoStack.dropLast(1)
         title = prev.title
         blocks = prev.blocks
+        indents = prev.indents
     }
 
     fun redo() {
         if (redoStack.isEmpty()) return
-        undoStack = undoStack + EditorSnapshot(title, blocks)
+        undoStack = undoStack + EditorSnapshot(title, blocks, indents)
         val next = redoStack.last()
         redoStack = redoStack.dropLast(1)
         title = next.title
         blocks = next.blocks
+        indents = next.indents
     }
 
     fun updateTextBlock(index: Int, value: TextFieldValue) {
         val old = (blocks.getOrNull(index) as? Block.Text)?.value
+        // Python-style auto-indent: when the change is exactly one newline
+        // inserted at the caret, copy the current line's leading whitespace to
+        // the new line so code keeps its indentation when you press Enter.
+        if (old != null && value.text.length == old.text.length + 1) {
+            val pos = value.selection.min - 1
+            if (pos in 0..old.text.length &&
+                value.text.getOrNull(pos) == '\n' &&
+                old.text.getOrNull(pos) != '\n'
+            ) {
+                val lineStart = old.text.lastIndexOf('\n', pos - 1) + 1
+                val indent = old.text.substring(lineStart, pos).takeWhile { it == ' ' || it == '\t' }
+                if (indent.isNotEmpty()) {
+                    val newText = old.text.substring(0, pos) + "\n" + indent + old.text.substring(pos)
+                    val newValue = TextFieldValue(newText, selection = TextRange(pos + 1 + indent.length))
+                    if (newValue != old) pushHistory()
+                    blocks = blocks.toMutableList().apply { this[index] = Block.Text(newValue) }
+                    focusIndex = index
+                    lastTextIndex = index
+                    if (imeBottomPx > 0) scrollCaretIntoView(index)
+                    return
+                }
+            }
+        }
         if (value != old) pushHistory()
         blocks = blocks.toMutableList().apply { this[index] = Block.Text(value) }
         focusIndex = index
+        lastTextIndex = index
         // While typing, keep the caret line above the keyboard (no-op when the
         // caret is already visible — the cheap check is inside).
         if (imeBottomPx > 0) scrollCaretIntoView(index)
@@ -1429,6 +1473,45 @@ fun NoteEntryScreen(
         }
     }
 
+    // Indent / outdent the paragraph ("note block") containing the caret by 4
+    // spaces (Python-style, PEP 8). Render-level: the stored text is untouched
+    // (original auto-wrapping preserved) and a per-paragraph TextIndent is
+    // applied, so every visible line of the paragraph — including soft-wrapped
+    // continuation lines — shifts together.
+    fun applyIndentNote(forward: Boolean) {
+        var idx = focusIndex
+        if (idx < 0 || idx >= blocks.size || blocks[idx] !is Block.Text) idx = lastTextIndex
+        val block = blocks.getOrNull(idx) as? Block.Text ?: run {
+            Toast.makeText(context, strings.indentNoTarget, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val text = block.value.annotatedString.text
+        val sel = block.value.selection
+        val range: IntRange = if (sel.start != sel.end) {
+            findLineRange(text, sel.start, sel.end) ?: run {
+                Toast.makeText(context, strings.indentNoTarget, Toast.LENGTH_SHORT).show()
+                return
+            }
+        } else {
+            findParagraphRange(text, sel.min) ?: run {
+                Toast.makeText(context, strings.indentNoTarget, Toast.LENGTH_SHORT).show()
+                return
+            }
+        }
+        val ranges = paragraphRanges(text)
+        if (ranges.isEmpty()) return
+        val paraIndex = ranges.indexOfFirst { range.first in it.first..it.last }.let { if (it < 0) 0 else it }
+        val levels = indents.split(';').mapNotNull { it.trim().toIntOrNull() }.toMutableList()
+        while (levels.size <= paraIndex) levels.add(0)
+        val newLevel = (levels[paraIndex] + (if (forward) INDENT_SPACES else -INDENT_SPACES)).coerceAtLeast(0)
+        if (newLevel == levels[paraIndex]) return
+        levels[paraIndex] = newLevel
+        indents = levels.joinToString(";")
+        pushHistory()
+        // indents changed → recomposition applies the new TextIndent; the text
+        // itself is untouched, so auto-wrapping and the caret stay as-is.
+    }
+
     val pdfLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/pdf"),
         onResult = { uri ->
@@ -1475,8 +1558,8 @@ fun NoteEntryScreen(
 
     val fontScale = themeState.fontSize
 
-    LaunchedEffect(title, blocks) {
-        onContentChange(title, buildContent())
+    LaunchedEffect(title, blocks, indents) {
+        onContentChange(title, buildContent(), indents)
     }
 
     // Edge-to-edge: on Android 15+ (SDK 35) the system ignores
@@ -1650,21 +1733,24 @@ fun NoteEntryScreen(
                     key(index) {
                         when (block) {
                             is Block.Text -> {
-                                // Display-layer backlink decoration: [[note name]]
-                                // segments render as tappable links while the stored
-                                // value keeps the literal markers (state untouched).
-                                val displayValue = remember(block.value) {
-                                    block.value.copy(
-                                        annotatedString = withBacklinks(
-                                            block.value.annotatedString,
-                                            primary
-                                        ) { name ->
-                                            scope.launch { openBacklink(name) }
-                                        }
+                                // Display layer: backlink decoration ([[note]]
+                                // renders as tappable link) + render-level
+                                // paragraph indent (wrapped lines align). Both
+                                // only affect the displayed copy; the stored
+                                // text keeps literal markers and line breaks.
+                                val styledValue = remember(block.value, indents) {
+                                    TextFieldValue(
+                                        applyParagraphIndents(
+                                            withBacklinks(block.value.annotatedString, primary) { name ->
+                                                scope.launch { openBacklink(name) }
+                                            },
+                                            indents
+                                        ),
+                                        selection = block.value.selection
                                     )
                                 }
                                 BasicTextField(
-                                value = displayValue,
+                                value = styledValue,
                                 onValueChange = { updateTextBlock(index, it) },
                                 onTextLayout = { layout ->
                                     try {
@@ -1687,6 +1773,7 @@ fun NoteEntryScreen(
                                         DebugLog.log("focus", "idx=$index focused=${it.isFocused}")
                                         if (it.isFocused) {
                                             focusIndex = index
+                                            lastTextIndex = index
                                         }
                                     }
                                     // While the keyboard is up, a vertical drag on
@@ -1703,6 +1790,32 @@ fun NoteEntryScreen(
                                             } catch (e: Exception) {
                                                 DebugLog.log("drag", "err idx=$index ${e.javaClass.simpleName}: ${e.message}")
                                             }
+                                        }
+                                    }
+                                    // Tab inserts 4 spaces at the caret instead of
+                                    // moving focus — convenient for Python code.
+                                    .onPreviewKeyEvent { event ->
+                                        if (event.type == KeyEventType.KeyDown && event.key == Key.Tab) {
+                                            val t = block.value
+                                            val sel = t.selection
+                                            val start = sel.min
+                                            val end = sel.max
+                                            val ann = t.annotatedString
+                                            val padding = " ".repeat(INDENT_SPACES)
+                                            val newAnn = buildAnnotatedString {
+                                                append(ann.subSequence(0, start))
+                                                append(padding)
+                                                append(ann.subSequence(end, ann.length))
+                                            }
+                                            pushHistory()
+                                            blocks = blocks.toMutableList().apply {
+                                                this[index] = Block.Text(
+                                                    TextFieldValue(newAnn, selection = TextRange(start + INDENT_SPACES))
+                                                )
+                                            }
+                                            true
+                                        } else {
+                                            false
                                         }
                                     },
                                 textStyle = MaterialTheme.typography.bodyLarge.copy(
@@ -1798,6 +1911,18 @@ fun NoteEntryScreen(
                     tint = primary,
                     onClick = { applyLinePrefix(LinePrefix.NUMBER) }
                 )
+                EditorCommandButton(
+                    icon = AppIcons.FormatIndentIncrease,
+                    description = strings.indent,
+                    tint = primary,
+                    onClick = { applyIndentNote(true) }
+                )
+                EditorCommandButton(
+                    icon = AppIcons.FormatIndentDecrease,
+                    description = strings.indentDecrease,
+                    tint = primary,
+                    onClick = { applyIndentNote(false) }
+                )
             }
 
             // Full-screen image viewer
@@ -1853,6 +1978,36 @@ fun NoteEntryScreen(
             // silently in the background).
         }
     }
+    }
+}
+
+/**
+ * Render-level paragraph indentation: returns an annotated string that is
+ * textually identical to [ann] but carries a ParagraphStyle (TextIndent) per
+ * paragraph, so soft-wrapped continuation lines stay aligned with their
+ * paragraph. [indents] is a ';'-separated list of leading-space counts per
+ * paragraph. The stored text keeps its original line breaks (auto-wrap is
+ * preserved — nothing is hard-wrapped).
+ */
+private fun applyParagraphIndents(ann: AnnotatedString, indents: String): AnnotatedString {
+    val text = ann.text
+    if (text.isEmpty() || indents.isBlank()) return ann
+    val levels = indents.split(';').mapNotNull { it.trim().toIntOrNull() }
+    if (levels.isEmpty() || levels.all { it <= 0 }) return ann
+    val ranges = paragraphRanges(text)
+    if (ranges.isEmpty()) return ann
+    return buildAnnotatedString {
+        append(text)
+        for (span in ann.spanStyles) addStyle(span.item, span.start, span.end)
+        for ((idx, r) in ranges.withIndex()) {
+            val n = levels.getOrElse(idx) { 0 }
+            if (n > 0) {
+                addStyle(
+                    ParagraphStyle(textIndent = TextIndent(n.em, n.em)),
+                    r.first, r.last
+                )
+            }
+        }
     }
 }
 

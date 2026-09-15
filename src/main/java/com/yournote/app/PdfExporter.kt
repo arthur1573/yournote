@@ -32,7 +32,8 @@ object PdfExporter {
         timestamp: Long,
         out: OutputStream,
         strings: Strings,
-        imageDir: File? = null
+        imageDir: File? = null,
+        indents: String = ""
     ) {
         val document = PdfDocument()
         try {
@@ -103,8 +104,11 @@ object PdfExporter {
                 y += h + 10f
             }
 
-            // Content (wrapped, auto paginated; inline images rendered)
-            for (rawLine in content.split("\n")) {
+            // Content (wrapped, auto paginated; inline images rendered).
+            // Render-level paragraph indents are folded into leading spaces so
+            // the PDF matches what the editor shows.
+            val exportContent = applyIndentsToPlain(content, indents)
+            for (rawLine in exportContent.split("\n")) {
                 val mark = Regex("\\[img:([^\\]]+)\\]").find(rawLine)
                 if (mark != null && imageDir != null) {
                     val file = File(imageDir, mark.groupValues[1])
@@ -136,6 +140,31 @@ object PdfExporter {
         } finally {
             document.close()
         }
+    }
+
+    /** Folds render-level per-paragraph indents into leading spaces of each line. */
+    private fun applyIndentsToPlain(text: String, indents: String): String {
+        if (text.isEmpty() || indents.isBlank()) return text
+        val levels = indents.split(';').mapNotNull { it.trim().toIntOrNull() }
+        if (levels.isEmpty() || levels.all { it <= 0 }) return text
+        val ranges = paragraphRanges(text)
+        if (ranges.isEmpty()) return text
+        val sb = StringBuilder()
+        var last = 0
+        for ((idx, r) in ranges.withIndex()) {
+            val n = levels.getOrElse(idx) { 0 }
+            sb.append(text, last, r.first)
+            if (n > 0) {
+                val pad = " ".repeat(n)
+                val para = text.substring(r.first, r.last)
+                sb.append(para.split("\n").joinToString("\n") { pad + it })
+            } else {
+                sb.append(text, r.first, r.last)
+            }
+            last = r.last
+        }
+        sb.append(text, last, text.length)
+        return sb.toString()
     }
 
     private fun wrapText(text: String, paint: Paint): List<String> {

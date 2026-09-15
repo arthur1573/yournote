@@ -144,6 +144,12 @@ object AppIcons {
         "M3,21h18v-2H3V21zM3,8v8l4,-4L3,8zM3,3v2h18V3H3zM11,10h12v2H11V10zM11,14h12v2H11V14zM11,6h12v2H11V6z"
     )
 
+    /** Left-pointing arrows: outdent (reduce indent of) the block. */
+    val FormatIndentDecrease = materialIcon(
+        "AppIcons.FormatIndentDecrease",
+        "M3,21h18v-2H3V21zM7,8v8l-4,-4L7,8zM3,3v2h18V3H3zM13,10h10v2H13V10zM13,14h10v2H13V14zM13,6h10v2H13V6z"
+    )
+
     /** Three dots with lines: bulleted (unordered) list. */
     val FormatListBulleted = materialIcon(
         "AppIcons.FormatListBulleted",

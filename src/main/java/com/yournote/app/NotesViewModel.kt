@@ -76,7 +76,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun autoSaveNote(title: String, content: String) {
+    fun autoSaveNote(title: String, content: String, indents: String = "") {
         autoSaveJob?.cancel()
         autoSaveJob = viewModelScope.launch {
             delay(500)
@@ -87,7 +87,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                         val uuid = currentNoteUuid
                         if (uuid == null) {
                             // First save of a new note: insert once and remember its identity.
-                            val note = Note(title = title, content = content, timestamp = timestamp)
+                            val note = Note(title = title, content = content, timestamp = timestamp, indents = indents)
                             val newId = dao.insertNote(note)
                             currentNoteId = newId.toInt()
                             currentNoteUuid = note.uuid
@@ -99,11 +99,12 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                                     title = title,
                                     content = content,
                                     timestamp = timestamp,
-                                    updatedAt = timestamp
+                                    updatedAt = timestamp,
+                                    indents = indents
                                 ))
                             } else {
                                 // The note was deleted while editing: start a fresh one.
-                                val note = Note(title = title, content = content, timestamp = timestamp)
+                                val note = Note(title = title, content = content, timestamp = timestamp, indents = indents)
                                 val newId = dao.insertNote(note)
                                 currentNoteId = newId.toInt()
                                 currentNoteUuid = note.uuid
@@ -115,7 +116,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun updateNote(id: Int, title: String, content: String) {
+    fun updateNote(id: Int, title: String, content: String, indents: String = "") {
         viewModelScope.launch {
             val existing = notes.value.find { it.id == id }
             if (existing != null) {
@@ -124,7 +125,8 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                     title = title,
                     content = content,
                     timestamp = now,
-                    updatedAt = now
+                    updatedAt = now,
+                    indents = indents
                 ))
             }
         }
@@ -203,6 +205,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             obj.put("content", note.content)
             obj.put("timestamp", note.timestamp)
             obj.put("pinned", note.pinned)
+            obj.put("indents", note.indents)
             jsonArray.put(obj)
         }
         val jsonString = jsonArray.toString()
@@ -229,13 +232,15 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                 val content = obj.optString("content")
                 val timestamp = obj.optLong("timestamp")
                 val pinned = obj.optBoolean("pinned", false)
+                val indents = obj.optString("indents", "")
 
                 val importedNote = Note(
                     uuid = uuid,
                     title = title,
                     content = content,
                     timestamp = timestamp,
-                    pinned = pinned
+                    pinned = pinned,
+                    indents = indents
                 )
                 upsertSyncedNote(importedNote)
             }
