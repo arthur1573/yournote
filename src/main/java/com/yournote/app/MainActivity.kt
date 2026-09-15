@@ -1491,8 +1491,7 @@ fun NoteEntryScreen(
                         textStyle = MaterialTheme.typography.headlineSmall.copy(
                             fontWeight = FontWeight.Bold,
                             color = textColor,
-                            fontSize = (24 * fontScale).sp,
-                            fontFamily = bodyFont ?: FontFamily.Default
+                            fontSize = (24 * fontScale).sp
                         ),
                         colors = TextFieldDefaults.colors(
                             focusedContainerColor = Color.Transparent,
