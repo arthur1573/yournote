@@ -60,7 +60,7 @@ Signed release builds are produced automatically by GitHub Actions. The CI uses 
 
 **Fixed links** (auto-updated to the latest build on every release):
 
-- Pages hash-named (filename contains the build hash, auto-updated): <https://yournote-4v0.pages.dev/yournote-0.4-4eb32bd.apk>
+- Pages hash-named (filename contains the build hash, auto-updated): <https://yournote-4v0.pages.dev/yournote-0.4-f834c8f.apk>
 - Pages fixed-name: <https://yournote-4v0.pages.dev/yournote-0.4.apk>
 - Cloudflare R2: <https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-0.4.apk>
 - [GitHub Releases](https://github.com/arthur1573/yournote/releases) (private repo; direct links require signing in to GitHub)
