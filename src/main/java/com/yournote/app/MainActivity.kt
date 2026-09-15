@@ -1158,6 +1158,10 @@ fun NoteEntryScreen(
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { }
+    // Backlink picker state: typing `[[` opens a note list to pick a target.
+    var linkPickerOpen by remember { mutableStateOf(false) }
+    var linkPickerBlock by remember { mutableIntStateOf(0) }
+    val allNotes by viewModel.notes.collectAsStateWithLifecycle()
     // Image pending deletion confirmation: (block index, file name).
     var pendingDeleteImage by remember { mutableStateOf<Pair<Int, String>?>(null) }
     var focusIndex by remember { mutableIntStateOf(-1) }
@@ -1431,8 +1435,37 @@ fun NoteEntryScreen(
         blocks = blocks.toMutableList().apply { this[index] = Block.Text(value) }
         focusIndex = index
         lastTextIndex = index
+        // Backlink picker: typing `[[` at the caret opens the note link list.
+        if (value.selection.min == value.selection.max && value.selection.min >= 2) {
+            val caret = value.selection.min
+            val two = value.text.substring(caret - 2, caret)
+            val threeAgo = if (caret >= 3) value.text.substring(caret - 3, caret - 2) else ""
+            if (two == "[[" && threeAgo != "[") {
+                linkPickerBlock = index
+                linkPickerOpen = true
+            }
+        }
         // While typing, keep the caret line above the keyboard (no-op when the
         // caret is already visible — the cheap check is inside).
+        if (imeBottomPx > 0) scrollCaretIntoView(index)
+    }
+
+    /** Replace the `[[` at the caret in block [index] with `[[title]]`. */
+    fun insertLink(index: Int, title: String) {
+        val block = (blocks.getOrNull(index) as? Block.Text) ?: return
+        val caret = block.value.selection.min.coerceAtMost(block.value.selection.max)
+        val text = block.value.text
+        val before = text.substring(0, (caret - 2).coerceAtLeast(0))
+        val after = text.substring(caret)
+        val newText = before + "[[" + title + "]]" + after
+        val newSel = TextRange(before.length + title.length + 2)
+        pushHistory()
+        blocks = blocks.toMutableList().apply {
+            this[index] = Block.Text(TextFieldValue(newText, selection = newSel))
+        }
+        focusIndex = index
+        lastTextIndex = index
+        linkPickerOpen = false
         if (imeBottomPx > 0) scrollCaretIntoView(index)
     }
 
@@ -1490,6 +1523,21 @@ fun NoteEntryScreen(
         pendingFocus = -1
         focusManager.clearFocus()
         keyboardController?.hide()
+    }
+
+    // Resolve a tapped [[backlink]]: open the matching active note by exact
+    // title, or report that it does not exist yet.
+    fun openBacklink(name: String) {
+        scope.launch {
+            val target = withContext(Dispatchers.IO) {
+                viewModel.findNoteByTitle(name)
+            }
+            if (target != null) {
+                onOpenNoteById(target.id)
+            } else {
+                Toast.makeText(context, strings.backlinkNotFound + name, Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     // System photo picker (no runtime permission required): save the picked
@@ -1814,6 +1862,17 @@ fun NoteEntryScreen(
             }
         }
 
+        // Backlink picker: bottom sheet listing active notes to link to.
+        if (linkPickerOpen) {
+            LinkNotePicker(
+                notes = allNotes,
+                onDismiss = { linkPickerOpen = false },
+                onSelect = { title -> insertLink(linkPickerBlock, title) },
+                strings = strings,
+                themeState = themeState
+            )
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -1883,14 +1942,17 @@ fun NoteEntryScreen(
                     key(index) {
                         when (block) {
                             is Block.Text -> {
-                                // Display layer: render-level paragraph indent
-                                // (wrapped lines align). Only affects the
-                                // displayed copy; the stored text keeps the
-                                // original line breaks.
+                                // Display layer: backlink decoration ([[note]]
+                                // renders as a tappable link) + render-level
+                                // paragraph indent (wrapped lines align). Both
+                                // only affect the displayed copy; the stored
+                                // text keeps literal markers and line breaks.
                                 val styledValue = remember(block.value, indents) {
                                     TextFieldValue(
                                         applyParagraphIndents(
-                                            block.value.annotatedString,
+                                            withBacklinks(block.value.annotatedString, primary) { name ->
+                                                scope.launch { openBacklink(name) }
+                                            },
                                             indents
                                         ),
                                         selection = block.value.selection
@@ -2328,6 +2390,85 @@ fun AppLockSettingRow(
                 }
             }
         )
+    }
+}
+
+// ─── Backlink Note Picker ────────────────────────────────────
+/** Bottom sheet shown when the user types `[[` in the editor: lists active
+ *  notes (filterable) so a backlink target can be picked instead of being
+ *  typed by hand. Selecting inserts `[[title]]` at the caret. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LinkNotePicker(
+    notes: List<Note>,
+    onDismiss: () -> Unit,
+    onSelect: (String) -> Unit,
+    strings: Strings,
+    themeState: AppThemeState
+) {
+    var query by remember { mutableStateOf("") }
+    val textColor = if (themeState.darkMode) DarkText else LightText
+    val subtextColor = if (themeState.darkMode) DarkSubtext else LightSubtext
+    val primary = themeColorOf(themeState.themeColor).primary
+    val filtered = remember(notes, query) {
+        val q = query.trim()
+        if (q.isEmpty()) notes.filter { it.title.isNotBlank() }
+        else notes.filter { it.title.isNotBlank() && it.title.contains(q, ignoreCase = true) }
+    }
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp)
+        ) {
+            Text(strings.linkToNote, style = MaterialTheme.typography.titleMedium, color = textColor)
+            Spacer(Modifier.height(4.dp))
+            Text(strings.linkToNoteDesc, style = MaterialTheme.typography.bodySmall, color = subtextColor)
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text(strings.searchNotesPlaceholder, color = subtextColor) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+            if (filtered.isEmpty()) {
+                Text(
+                    strings.linkNoNotes,
+                    color = subtextColor,
+                    modifier = Modifier.padding(vertical = 20.dp)
+                )
+            } else {
+                LazyColumn(modifier = Modifier.heightIn(max = 340.dp)) {
+                    items(filtered, key = { it.id }) { note ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSelect(note.title) }
+                                .padding(vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                note.title,
+                                color = textColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                Icons.Default.DateRange,
+                                contentDescription = null,
+                                tint = primary.copy(alpha = 0.7f),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

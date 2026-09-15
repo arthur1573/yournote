@@ -66,6 +66,9 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     suspend fun getNoteForEdit(id: Int): Note? = dao.getNoteById(id)
 
+    /** Resolve a [[backlink]] target by exact active-title match. */
+    suspend fun findNoteByTitle(title: String): Note? = dao.getActiveNoteByTitle(title)
+
     // Manual add
     fun addNote(title: String, content: String) {
         viewModelScope.launch {
