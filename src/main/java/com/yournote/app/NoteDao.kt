@@ -17,6 +17,9 @@ interface NoteDao {
     @Query("SELECT * FROM notes WHERE uuid = :uuid AND deletedAt IS NULL LIMIT 1")
     suspend fun getActiveNoteByUuid(uuid: String): Note?
 
+    @Query("SELECT * FROM notes WHERE deletedAt IS NULL AND title = :title LIMIT 1")
+    suspend fun getActiveNoteByTitle(title: String): Note?
+
     @Query("SELECT * FROM notes WHERE id = :id LIMIT 1")
     suspend fun getNoteById(id: Int): Note?
 

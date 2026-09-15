@@ -1,7 +1,11 @@
 package com.yournote.app
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.LinkInteractionListener
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -24,6 +28,39 @@ import androidx.compose.ui.text.withStyle
  * Unterminated markers are kept as literal text, so hand-typed asterisks
  * never crash or disappear.
  */
+
+/** `[[note name]]` backlink marker, kept as literal plain text in storage. */
+val BACKLINK_REGEX = Regex("\\[\\[([^\\[\\]\\n]+)\\]\\]")
+
+/**
+ * Wraps every `[[note name]]` segment of [text] in a clickable link so the
+ * editor can render it as a colored link and open / create the target note.
+ * Existing spans (bold/italic/...) are preserved; the returned string is only
+ * a display-layer decoration — callers must keep the original value in state.
+ */
+fun withBacklinks(
+    text: AnnotatedString,
+    linkColor: Color,
+    onOpen: (String) -> Unit
+): AnnotatedString {
+    // Build from the plain text (not from `text` itself): the text-only
+    // constructor carries no annotations, so previously-injected backlink
+    // links never accumulate across edits. Span styles are copied explicitly.
+    val builder = AnnotatedString.Builder(text.text)
+    for (span in text.spanStyles) builder.addStyle(span.item, span.start, span.end)
+    for (m in BACKLINK_REGEX.findAll(text.text)) {
+        val name = m.groupValues[1]
+        val link = LinkAnnotation.Clickable(
+            tag = "backlink:$name",
+            styles = TextLinkStyles(
+                style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)
+            ),
+            linkInteractionListener = LinkInteractionListener { _ -> onOpen(name) }
+        )
+        builder.addLink(link, m.range.first, m.range.last + 1)
+    }
+    return builder.toAnnotatedString()
+}
 
 private data class RichSegment(
     val text: String,

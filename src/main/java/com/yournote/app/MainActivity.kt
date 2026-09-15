@@ -286,6 +286,8 @@ class MainActivity : ComponentActivity() {
                             onContentChange = { title, content ->
                                 viewModel.autoSaveNote(title, content)
                             },
+                            onOpenNoteById = { id -> navController.navigate("edit/$id") },
+                            viewModel = viewModel,
                             themeState = themeState,
                             autoFocusKeyboard = true
                         )
@@ -318,6 +320,8 @@ class MainActivity : ComponentActivity() {
                                         viewModel.setPinned(current, !current.pinned)
                                     }
                                 },
+                                onOpenNoteById = { id -> navController.navigate("edit/$id") },
+                                viewModel = viewModel,
                                 themeState = themeState
                             )
                         }
@@ -1014,6 +1018,8 @@ fun NoteEntryScreen(
     onNavigateUp: () -> Unit,
     onContentChange: (String, String) -> Unit,
     onTogglePin: (() -> Unit)? = null,
+    onOpenNoteById: (Int) -> Unit = {},
+    viewModel: NotesViewModel,
     themeState: AppThemeState,
     autoFocusKeyboard: Boolean = false
 ) {
@@ -1241,6 +1247,25 @@ fun NoteEntryScreen(
         }
     }
 
+    /** Markdown file body: H1 title, serialized rich-text markers and image references. */
+    fun buildMarkdownContent(): String {
+        val sb = StringBuilder()
+        if (title.isNotBlank()) {
+            sb.append("# ").append(title).append("\n\n")
+        }
+        for (b in blocks) {
+            when (b) {
+                is Block.Text -> {
+                    val md = serializeRichText(b.value.annotatedString)
+                    sb.append(md)
+                    if (md.isNotEmpty() && !md.endsWith("\n")) sb.append("\n")
+                }
+                is Block.Image -> sb.append("![${b.fileName}](${b.fileName})\n")
+            }
+        }
+        return sb.toString()
+    }
+
     fun pushHistory() {
         undoStack = (undoStack + EditorSnapshot(title, blocks)).takeLast(50)
         redoStack = emptyList()
@@ -1330,6 +1355,21 @@ fun NoteEntryScreen(
         keyboardController?.hide()
     }
 
+    // Resolve a tapped [[backlink]]: open the matching active note by exact
+    // title, or report that it does not exist yet.
+    fun openBacklink(name: String) {
+        scope.launch {
+            val target = withContext(Dispatchers.IO) {
+                viewModel.findNoteByTitle(name)
+            }
+            if (target != null) {
+                onOpenNoteById(target.id)
+            } else {
+                Toast.makeText(context, strings.backlinkNotFound + name, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     // System photo picker (no runtime permission required): save the picked
     // image into app-private storage, then insert it at the caret.
     val imagePicker = rememberLauncherForActivityResult(
@@ -1403,6 +1443,27 @@ fun NoteEntryScreen(
                     Toast.makeText(context, strings.pdfSaved, Toast.LENGTH_SHORT).show()
                 } catch (e: Exception) {
                     Toast.makeText(context, strings.pdfExportFailed, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    )
+
+    // Export the note as a portable Markdown file. Rich-text markers are
+    // serialized back to **bold** / *italic* / ~~strike~~ and list / to-do
+    // prefixes stay as plain text; images become standard markdown references
+    // to the stored file name (the image files themselves stay in the app's
+    // private storage).
+    val markdownLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/markdown"),
+        onResult = { uri ->
+            uri?.let {
+                try {
+                    context.contentResolver.openOutputStream(it)?.use { stream ->
+                        stream.write(buildMarkdownContent().toByteArray(Charsets.UTF_8))
+                    }
+                    Toast.makeText(context, strings.mdExported, Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    Toast.makeText(context, strings.mdExportFailed, Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -1485,6 +1546,14 @@ fun NoteEntryScreen(
                                         showEditorMenu = false
                                         val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
                                         pdfLauncher.launch("yournote_$safeTitle.pdf")
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(strings.exportMarkdown) },
+                                    onClick = {
+                                        showEditorMenu = false
+                                        val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
+                                        markdownLauncher.launch("yournote_$safeTitle.md")
                                     }
                                 )
                             }
@@ -1580,8 +1649,22 @@ fun NoteEntryScreen(
                 blocks.forEachIndexed { index, block ->
                     key(index) {
                         when (block) {
-                            is Block.Text -> BasicTextField(
-                                value = block.value,
+                            is Block.Text -> {
+                                // Display-layer backlink decoration: [[note name]]
+                                // segments render as tappable links while the stored
+                                // value keeps the literal markers (state untouched).
+                                val displayValue = remember(block.value) {
+                                    block.value.copy(
+                                        annotatedString = withBacklinks(
+                                            block.value.annotatedString,
+                                            primary
+                                        ) { name ->
+                                            scope.launch { openBacklink(name) }
+                                        }
+                                    )
+                                }
+                                BasicTextField(
+                                value = displayValue,
                                 onValueChange = { updateTextBlock(index, it) },
                                 onTextLayout = { layout ->
                                     try {
@@ -1643,6 +1726,7 @@ fun NoteEntryScreen(
                                     }
                                 }
                             )
+                            }
                             is Block.Image -> Box {
                                 InlineImageBlock(
                                     fileName = block.fileName,
