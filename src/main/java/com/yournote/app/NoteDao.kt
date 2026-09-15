@@ -43,6 +43,9 @@ interface NoteDao {
     @Query("UPDATE notes SET pinned = :pinned WHERE id = :id")
     suspend fun setPinned(id: Int, pinned: Boolean)
 
+    @Query("UPDATE notes SET reminderAt = :reminderAt WHERE id = :id")
+    suspend fun setReminder(id: Int, reminderAt: Long?)
+
     @Query("DELETE FROM notes WHERE id = :id")
     suspend fun deleteForever(id: Int)
 

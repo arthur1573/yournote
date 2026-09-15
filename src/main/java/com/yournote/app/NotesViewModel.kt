@@ -154,6 +154,14 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Set / clear a note reminder; the alarm is scheduled by ReminderScheduler
+     *  (caller side), this only persists the timestamp. */
+    fun setReminder(noteId: Int, reminderAt: Long?) {
+        viewModelScope.launch {
+            dao.setReminder(noteId, reminderAt)
+        }
+    }
+
     fun deleteForever(note: Note) {
         viewModelScope.launch {
             dao.deleteForever(note.id)

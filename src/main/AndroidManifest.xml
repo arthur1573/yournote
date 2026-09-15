@@ -11,6 +11,12 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Exact alarms for note reminders (Evernote-style "remind me"). -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- Posting reminder notifications (runtime-requested on Android 13+). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Optional app lock: unlock the app with fingerprint / face. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
     <application
         android:label="@string/app_name"
@@ -39,6 +45,12 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/yournote_widget_info" />
         </receiver>
+
+        <!-- Note reminder alarms: receive the exact alarm and post the
+             notification (tap opens the note). -->
+        <receiver
+            android:name="com.yournote.app.ReminderReceiver"
+            android:exported="false" />
 
         <!-- "Send to yournote" capture entry: text / links / images shared from
              other apps are saved as a new note. No UI, returns to the sender. -->

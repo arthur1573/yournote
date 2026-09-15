@@ -27,5 +27,8 @@ data class Note(
     // its original line breaks (auto-wrap preserved).
     val indents: String = "",
     // Null = active note; non-null = in trash, value is the deletion time.
-    val deletedAt: Long? = null
+    val deletedAt: Long? = null,
+    // Reminder timestamp (epoch millis); null = no reminder. When set, an
+    // alarm fires at this time and posts a notification that opens the note.
+    val reminderAt: Long? = null
 )

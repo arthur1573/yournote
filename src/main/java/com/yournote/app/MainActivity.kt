@@ -25,7 +25,6 @@ import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.view.ViewTreeObserver
 import android.widget.Toast
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -33,7 +32,10 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.viewModels
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
 import androidx.compose.animation.AnimatedVisibility
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -62,6 +64,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -121,6 +124,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import androidx.fragment.app.FragmentActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -129,6 +133,14 @@ import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
 import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -136,6 +148,19 @@ import java.util.Locale
 val AppPrimary = Color(0xFF2E7D32)
 val AppPrimaryDark = Color(0xFF1B5E20)
 val AppAccent = Color(0xFFFFC107)
+
+// ─── Reminder helpers ────────────────────────────────────────
+/** "2026-09-15 09:30" style display for a reminder timestamp. */
+fun formatReminderTime(millis: Long): String =
+    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+        .format(ZonedDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneId.systemDefault()))
+
+/** Local-time epoch millis → UTC midnight millis of the same calendar day
+ *  (what Material 3's DatePicker returns for a chosen date). */
+fun localMillisToUtcDay(millis: Long): Long {
+    val localDate = ZonedDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneId.systemDefault()).toLocalDate()
+    return localDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+}
 
 // ─── Theme color presets ──────────────────────────────────────
 data class ThemeColorOption(
@@ -225,6 +250,12 @@ class SettingsManager(context: Context) {
         get() = prefs.getString("last_feedback_link", null)
         set(value) = prefs.edit().putString("last_feedback_link", value).apply()
 
+    // Optional biometric app lock: when enabled the app shows a fingerprint /
+    // face unlock screen at launch (Settings -> App lock).
+    var appLockEnabled: Boolean
+        get() = prefs.getBoolean("app_lock_enabled", false)
+        set(value) = prefs.edit().putBoolean("app_lock_enabled", value).apply()
+
 }
 
 // ─── App Theme State ─────────────────────────────────────────
@@ -235,16 +266,21 @@ class AppThemeState(settings: SettingsManager) {
     var themeColor by mutableStateOf(settings.themeColor)
     var sortOrder by mutableStateOf(settings.sortOrder)
     var debugMode by mutableStateOf(settings.debugMode)
+    var appLockEnabled by mutableStateOf(settings.appLockEnabled)
 }
 
 // ─── Main Activity ────────────────────────────────────────────
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     private val viewModel by viewModels<NotesViewModel>()
     private lateinit var settingsManager: SettingsManager
     private lateinit var themeState: AppThemeState
 
     /** Set when the NavHost first composes; used to route widget taps. */
     private var navController: androidx.navigation.NavHostController? = null
+
+    /** Biometric lock state: false at launch; stays false until the user
+     *  verifies with fingerprint / face (or the lock is disabled). */
+    private var appUnlocked by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -291,11 +327,20 @@ class MainActivity : ComponentActivity() {
                 this@MainActivity.navController = navController
                 val bgColor = if (themeState.darkMode) DarkBg else LightBg
 
-                NavHost(
-                    navController = navController,
-                    startDestination = "list",
-                    modifier = Modifier.background(bgColor)
-                ) {
+                // Biometric app lock gate: when enabled, the whole UI stays
+                // behind a fingerprint / face unlock screen until verified.
+                if (themeState.appLockEnabled && !appUnlocked) {
+                    AppLockScreen(
+                        activity = this@MainActivity,
+                        themeState = themeState,
+                        onUnlocked = { appUnlocked = true }
+                    )
+                } else {
+                    NavHost(
+                        navController = navController,
+                        startDestination = "list",
+                        modifier = Modifier.background(bgColor)
+                    ) {
                     composable("list") {
                         NotesScreen(viewModel, navController, themeState, settingsManager)
                     }
@@ -324,12 +369,14 @@ class MainActivity : ComponentActivity() {
                             else viewModel.setCurrentNoteId(0)
                         }
                         note?.let { n ->
+                            val reminderContext = LocalContext.current
                             NoteEntryScreen(
                                 initialTitle = n.title,
                                 initialContent = n.content,
                                 initialTimestamp = n.timestamp,
                                 initialPinned = n.pinned,
                                 initialIndents = n.indents,
+                                initialReminderAt = n.reminderAt,
                                 onNavigateUp = { navController.navigateUp() },
                                 onContentChange = { title, content, indents ->
                                     viewModel.autoSaveNote(title, content, indents)
@@ -338,6 +385,19 @@ class MainActivity : ComponentActivity() {
                                     val current = note
                                     if (current != null) {
                                         viewModel.setPinned(current, !current.pinned)
+                                    }
+                                },
+                                onReminderChange = { reminderAt ->
+                                    val current = note
+                                    if (current != null) {
+                                        if (reminderAt != null) {
+                                            ReminderScheduler.schedule(
+                                                reminderContext, current.id, current.title, reminderAt
+                                            )
+                                        } else {
+                                            ReminderScheduler.cancel(reminderContext, current.id)
+                                        }
+                                        viewModel.setReminder(current.id, reminderAt)
                                     }
                                 },
                                 onOpenNoteById = { id -> navController.navigate("edit/$id") },
@@ -388,12 +448,14 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 }
+                }
 
-                // Widget tap → open the requested note (or create a new one)
-                // once the NavHost is ready. Runs only on first composition;
-                // later taps arrive via onNewIntent.
-                LaunchedEffect(Unit) {
-                    handleWidgetIntent(intent)
+                // Widget / reminder taps → open the requested note (or create a
+                // new one) once the NavHost is ready. Deferred until after the
+                // biometric unlock so the NavHost is actually composed; later
+                // taps arrive via onNewIntent.
+                LaunchedEffect(appUnlocked) {
+                    if (appUnlocked) handleWidgetIntent(intent)
                 }
             }
         }
@@ -402,7 +464,9 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleWidgetIntent(intent)
+        // Only route taps once the app is unlocked; a locked launch defers
+        // routing to the LaunchedEffect above when the lock is lifted.
+        if (appUnlocked) handleWidgetIntent(intent)
     }
 
     /** Routes home-screen widget taps: note_id → open editor, action=new →
@@ -1065,9 +1129,11 @@ fun NoteEntryScreen(
     initialTimestamp: Long = System.currentTimeMillis(),
     initialPinned: Boolean = false,
     initialIndents: String = "",
+    initialReminderAt: Long? = null,
     onNavigateUp: () -> Unit,
     onContentChange: (String, String, String) -> Unit,
     onTogglePin: (() -> Unit)? = null,
+    onReminderChange: (Long?) -> Unit = {},
     onOpenNoteById: (Int) -> Unit = {},
     viewModel: NotesViewModel,
     themeState: AppThemeState,
@@ -1082,6 +1148,16 @@ fun NoteEntryScreen(
     var indents by remember { mutableStateOf(initialIndents) }
     // Pin state, toggled from the top-bar overflow menu (next to Save as PDF).
     var pinned by remember { mutableStateOf(initialPinned) }
+    // Reminder timestamp; null = none. Set from the overflow menu via
+    // DatePicker + TimePicker; scheduling is delegated to ReminderScheduler.
+    var reminderAt by remember { mutableStateOf(initialReminderAt) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showTimePicker by remember { mutableStateOf(false) }
+    var pickedDateUtc by remember { mutableStateOf<Long?>(null) }
+    // Notification permission (Android 13+): needed for reminder notifications.
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
     // Image pending deletion confirmation: (block index, file name).
     var pendingDeleteImage by remember { mutableStateOf<Pair<Int, String>?>(null) }
     var focusIndex by remember { mutableIntStateOf(-1) }
@@ -1614,6 +1690,44 @@ fun NoteEntryScreen(
                                 expanded = showEditorMenu,
                                 onDismissRequest = { showEditorMenu = false }
                             ) {
+                                // Reminder (Evernote-style): pick date + time;
+                                // the alarm posts a notification that opens the note.
+                                DropdownMenuItem(
+                                    text = {
+                                        Column {
+                                            Text(if (reminderAt != null) strings.updateReminder else strings.setReminder)
+                                            if (reminderAt != null) {
+                                                Text(
+                                                    strings.reminderAtTime(formatReminderTime(reminderAt!!)),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.secondary
+                                                )
+                                            }
+                                        }
+                                    },
+                                    onClick = {
+                                        showEditorMenu = false
+                                        // Android 13+ needs the notification permission
+                                        // for the reminder notification.
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                                            != PackageManager.PERMISSION_GRANTED
+                                        ) {
+                                            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        }
+                                        showDatePicker = true
+                                    }
+                                )
+                                if (reminderAt != null) {
+                                    DropdownMenuItem(
+                                        text = { Text(strings.cancelReminder) },
+                                        onClick = {
+                                            showEditorMenu = false
+                                            reminderAt = null
+                                            onReminderChange(null)
+                                        }
+                                    )
+                                }
                                 // Pin to top / unpin (only meaningful once the note
                                 // exists, i.e. when editing an existing note).
                                 DropdownMenuItem(
@@ -1652,6 +1766,54 @@ fun NoteEntryScreen(
         },
         containerColor = bgColor
     ) { padding ->
+        // Reminder date picker (Material 3).
+        if (showDatePicker) {
+            val dateState = rememberDatePickerState(
+                initialSelectedDateMillis = reminderAt?.let { localMillisToUtcDay(it) }
+            )
+            DatePickerDialog(
+                onDismissRequest = { showDatePicker = false },
+                confirmButton = {
+                    TextButton(onClick = {
+                        pickedDateUtc = dateState.selectedDateMillis
+                        showDatePicker = false
+                        showTimePicker = true
+                    }) { Text(strings.reminderPickTime) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showDatePicker = false }) { Text(strings.cancel) }
+                }
+            ) {
+                DatePicker(state = dateState)
+            }
+        }
+        // Reminder time picker (Material 3).
+        if (showTimePicker && pickedDateUtc != null) {
+            val timeState = rememberTimePickerState()
+            TimePickerDialog(
+                onDismissRequest = { showTimePicker = false; pickedDateUtc = null },
+                title = { Text(strings.reminderPickTime) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val utcDay = pickedDateUtc ?: return@TextButton
+                        val localDate = LocalDate.ofEpochDay(utcDay / 86_400_000L)
+                        val localTime = LocalTime.of(timeState.hour, timeState.minute)
+                        val millis = ZonedDateTime.of(localDate, localTime, ZoneId.systemDefault())
+                            .toInstant().toEpochMilli()
+                        reminderAt = millis
+                        onReminderChange(millis)
+                        pickedDateUtc = null
+                        showTimePicker = false
+                    }) { Text(strings.reminderDone) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showTimePicker = false; pickedDateUtc = null }) { Text(strings.cancel) }
+                }
+            ) {
+                TimePicker(state = timeState)
+            }
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -2014,6 +2176,161 @@ private fun EditorCommandButton(
     }
 }
 
+// ─── Biometric App Lock ──────────────────────────────────────
+/** Full-screen lock shown at launch when the app lock is enabled. Verifies
+ *  with fingerprint / face before the main UI is revealed. */
+@Composable
+fun AppLockScreen(
+    activity: FragmentActivity,
+    themeState: AppThemeState,
+    onUnlocked: () -> Unit
+) {
+    val context = LocalContext.current
+    val strings = resolveStrings(themeState.language)
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+    val primary = themeColorOf(themeState.themeColor).primary
+    val bgColor = if (themeState.darkMode) DarkBg else LightBg
+    val textColor = if (themeState.darkMode) DarkText else LightText
+    val onUnlockedState = rememberUpdatedState(onUnlocked)
+
+    val prompt = remember(activity) {
+        BiometricPrompt(activity, object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                onUnlockedState.value()
+            }
+
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                errorMsg = errString.toString()
+            }
+
+            override fun onAuthenticationFailed() {
+                errorMsg = strings.biometricFailed
+            }
+        })
+    }
+
+    fun authenticate() {
+        val can = BiometricManager.from(context).canAuthenticate(
+            BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                BiometricManager.Authenticators.BIOMETRIC_WEAK
+        )
+        if (can == BiometricManager.BIOMETRIC_SUCCESS) {
+            errorMsg = null
+            prompt.authenticate(
+                BiometricPrompt.PromptInfo.Builder()
+                    .setTitle(strings.unlockApp)
+                    .setSubtitle(strings.appLockDesc)
+                    .setNegativeButtonText(strings.cancel)
+                    .setAllowedAuthenticators(
+                        BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                            BiometricManager.Authenticators.BIOMETRIC_WEAK
+                    )
+                    .build()
+            )
+        } else {
+            errorMsg = strings.biometricNotAvailable
+        }
+    }
+
+    LaunchedEffect(Unit) { authenticate() }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(bgColor),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                Icons.Filled.Lock,
+                contentDescription = strings.unlockApp,
+                tint = primary,
+                modifier = Modifier.size(72.dp)
+            )
+            Spacer(Modifier.height(16.dp))
+            Text(
+                strings.appLockEnabledTitle,
+                style = MaterialTheme.typography.titleLarge,
+                color = textColor
+            )
+            Spacer(Modifier.height(28.dp))
+            Button(onClick = { authenticate() }) {
+                Text(strings.unlockApp)
+            }
+            errorMsg?.let {
+                Spacer(Modifier.height(12.dp))
+                Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+            }
+        }
+    }
+}
+
+/** Settings row: enable/disable the biometric app lock. Turning it on first
+ *  verifies once with fingerprint / face; only a successful verify enables it. */
+@Composable
+fun AppLockSettingRow(
+    themeState: AppThemeState,
+    settingsManager: SettingsManager,
+    textColor: Color,
+    subtextColor: Color,
+    primary: Color
+) {
+    val context = LocalContext.current
+    val strings = resolveStrings(themeState.language)
+    val activity = context as? FragmentActivity
+
+    val enableState = rememberUpdatedState {
+        themeState.appLockEnabled = true
+        settingsManager.appLockEnabled = true
+    }
+    val prompt = remember(activity) {
+        activity?.let { act ->
+            BiometricPrompt(act, object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    enableState.value()
+                }
+            })
+        }
+    }
+
+    SettingsRow(
+        title = strings.appLock,
+        subtitle = strings.appLockDesc,
+        textColor = textColor,
+        subtextColor = subtextColor
+    ) {
+        Switch(
+            checked = themeState.appLockEnabled,
+            onCheckedChange = { enabled ->
+                if (enabled) {
+                    val can = BiometricManager.from(context).canAuthenticate(
+                        BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                            BiometricManager.Authenticators.BIOMETRIC_WEAK
+                    )
+                    if (can == BiometricManager.BIOMETRIC_SUCCESS && prompt != null) {
+                        prompt.authenticate(
+                            BiometricPrompt.PromptInfo.Builder()
+                                .setTitle(strings.appLock)
+                                .setSubtitle(strings.appLockDesc)
+                                .setNegativeButtonText(strings.cancel)
+                                .setAllowedAuthenticators(
+                                    BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                                        BiometricManager.Authenticators.BIOMETRIC_WEAK
+                                )
+                                .build()
+                        )
+                    } else {
+                        Toast.makeText(context, strings.biometricNotAvailable, Toast.LENGTH_SHORT).show()
+                    }
+                } else {
+                    themeState.appLockEnabled = false
+                    settingsManager.appLockEnabled = false
+                }
+            }
+        )
+    }
+}
+
 // ─── Settings Screen ──────────────────────────────────────────
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -2249,6 +2566,19 @@ fun SettingsScreen(
                             Text(strings.clear, color = Color.Red)
                         }
                     }
+                }
+            }
+
+            // Security section: biometric app lock
+            item {
+                SettingsSectionCard(title = strings.security, cardBg = cardBg, textColor = textColor) {
+                    AppLockSettingRow(
+                        themeState = themeState,
+                        settingsManager = settingsManager,
+                        textColor = textColor,
+                        subtextColor = subtextColor,
+                        primary = primary
+                    )
                 }
             }
 
