@@ -69,6 +69,15 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     /** Resolve a [[backlink]] target by exact active-title match. */
     suspend fun findNoteByTitle(title: String): Note? = dao.getActiveNoteByTitle(title)
 
+    /** Daily-note helper: return the note titled [title] if it exists, otherwise
+     *  create it (empty content) and return the new id. */
+    suspend fun openOrCreateByTitle(title: String): Int? {
+        findNoteByTitle(title)?.let { return it.id }
+        val id = dao.insertNote(Note(title = title, content = ""))
+        NoteWidgetProvider.notifyChanged(getApplication())
+        return id.toInt()
+    }
+
     // Manual add
     fun addNote(title: String, content: String) {
         viewModelScope.launch {

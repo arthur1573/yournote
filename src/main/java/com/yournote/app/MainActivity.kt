@@ -662,6 +662,22 @@ fun NotesScreen(
                             expanded = showMenu,
                             onDismissRequest = { showMenu = false }
                         ) {
+                            // Daily note (Obsidian-style): open today's dated note,
+                            // creating it on first use.
+                            DropdownMenuItem(
+                                text = { Text(strings.dailyNote) },
+                                onClick = {
+                                    showMenu = false
+                                    val today = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+                                    scope.launch {
+                                        val id = viewModel.openOrCreateByTitle(today)
+                                        if (id != null) {
+                                            viewModel.setCurrentNoteId(id)
+                                            navController.navigate("edit/$id")
+                                        }
+                                    }
+                                }
+                            )
                             DropdownMenuItem(
                                 text = { Text(strings.searchNotes) },
                                 onClick = {

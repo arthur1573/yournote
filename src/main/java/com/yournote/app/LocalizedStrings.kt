@@ -42,6 +42,8 @@ data class Strings(
     val reminderPickTime: String,
     val reminderNotificationDenied: String,
     // Backlinks ([[note name]] -> open note, [[ picker)
+    // Daily note (Obsidian-style)
+    val dailyNote: String,
     // Backlinks (Obsidian-style incoming links)
     val backlinks: String,
     val backlinksDesc: String,
@@ -282,6 +284,7 @@ val EnglishStrings = Strings(
     reminderNotificationDenied = "Notifications are off — reminders cannot be shown",
     backlinkNotFound = "Note not found: ",
     takePhoto = "Take photo",
+    dailyNote = "Daily note",
     backlinks = "Backlinks",
     backlinksDesc = "Notes that link to this note",
     backlinksEmpty = "No notes link to this note yet — add [[note name]] anywhere to connect it",
@@ -506,6 +509,7 @@ val ChineseStrings = Strings(
     reminderNotificationDenied = "通知权限已关闭，无法提醒",
     backlinkNotFound = "未找到笔记：",
     takePhoto = "拍照插入",
+    dailyNote = "每日笔记",
     backlinks = "反向链接",
     backlinksDesc = "引用了本笔记的笔记",
     backlinksEmpty = "还没有笔记引用此笔记——在任何笔记中写 [[笔记名]] 即可建立连接",
