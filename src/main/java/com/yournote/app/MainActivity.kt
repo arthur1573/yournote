@@ -1189,6 +1189,33 @@ private fun findBacklinks(title: String, notes: List<Note>): List<Pair<String, S
     return out
 }
 
+/** Obsidian-style unlinked mentions: notes whose [title] appears as plain text
+ *  in [currentContent] but is NOT wrapped in `[[...]]`. Already-linked titles are
+ *  masked out first so they never show up here. Returns (note title, snippet). */
+private fun findUnlinkedMentions(
+    currentTitle: String,
+    currentContent: String,
+    notes: List<Note>
+): List<Pair<String, String>> {
+    if (currentContent.isBlank()) return emptyList()
+    // Mask every [[...]] span with spaces so already-linked titles are ignored.
+    val masked = BACKLINK_REGEX.replace(currentContent) { " ".repeat(it.value.length) }
+    val out = mutableListOf<Pair<String, String>>()
+    val seen = HashSet<String>()
+    for (note in notes) {
+        val title = note.title
+        if (title.isBlank() || title.length < 2) continue
+        if (title == currentTitle) continue
+        val idx = masked.indexOf(title)
+        if (idx < 0) continue
+        val start = (idx - 40).coerceAtLeast(0)
+        val end = (idx + title.length + 40).coerceAtMost(masked.length)
+        val snippet = masked.substring(start, end).replace('\n', ' ').trim()
+        if (seen.add(title)) out.add(title to snippet)
+    }
+    return out
+}
+
 @Composable
 private fun InlineImageBlock(
     fileName: String,
@@ -2421,8 +2448,14 @@ fun NoteEntryScreen(
         // Obsidian-style backlinks: notes that link to this note.
         if (backlinksOpen) {
             val backlinkNotes = remember(title, allNotes) { findBacklinks(title, allNotes) }
+            // Use the live (unsaved) editor text so mentions update as you type.
+            val currentContent = buildContent()
+            val unlinkedNotes = remember(title, allNotes, currentContent) {
+                findUnlinkedMentions(title, currentContent, allNotes)
+            }
             BacklinksSheet(
                 backlinks = backlinkNotes,
+                unlinked = unlinkedNotes,
                 onDismiss = { backlinksOpen = false },
                 onOpen = { name ->
                     backlinksOpen = false
@@ -3143,7 +3176,8 @@ fun BacklinksSheet(
     onDismiss: () -> Unit,
     onOpen: (String) -> Unit,
     strings: Strings,
-    themeState: AppThemeState
+    themeState: AppThemeState,
+    unlinked: List<Pair<String, String>> = emptyList()
 ) {
     val textColor = if (themeState.darkMode) DarkText else LightText
     val subtextColor = if (themeState.darkMode) DarkSubtext else LightSubtext
@@ -3160,16 +3194,61 @@ fun BacklinksSheet(
             Spacer(Modifier.height(4.dp))
             Text(strings.backlinksDesc, style = MaterialTheme.typography.bodySmall, color = subtextColor)
             Spacer(Modifier.height(8.dp))
-            if (backlinks.isEmpty()) {
-                Text(
-                    strings.backlinksEmpty,
-                    color = subtextColor,
-                    modifier = Modifier.padding(vertical = 20.dp)
-                )
-            } else {
-                LazyColumn(modifier = Modifier.heightIn(max = 400.dp)) {
+            // Both sections live in one scrollable list so the sheet never overflows.
+            LazyColumn(modifier = Modifier.heightIn(max = 480.dp)) {
+                if (backlinks.isEmpty()) {
+                    item {
+                        Text(
+                            strings.backlinksEmpty,
+                            color = subtextColor,
+                            modifier = Modifier.padding(vertical = 20.dp)
+                        )
+                    }
+                } else {
                     items(backlinks.size) { i ->
                         val (name, snippet) = backlinks[i]
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onOpen(name) }
+                                .padding(vertical = 12.dp)
+                        ) {
+                            Text(name, color = textColor, style = MaterialTheme.typography.bodyLarge)
+                            if (snippet.isNotEmpty()) {
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    snippet,
+                                    color = subtextColor,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+                if (unlinked.isNotEmpty()) {
+                    item {
+                        Column {
+                            Spacer(Modifier.height(12.dp))
+                            HorizontalDivider(color = subtextColor.copy(alpha = 0.3f))
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                strings.unlinkedMentions,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = textColor
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                strings.unlinkedMentionsDesc,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = subtextColor
+                            )
+                            Spacer(Modifier.height(4.dp))
+                        }
+                    }
+                    items(unlinked.size) { i ->
+                        val (name, snippet) = unlinked[i]
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
