@@ -18,9 +18,10 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Lightweight in-app debug logger. When the user turns on "调试模式" in
- * Settings, every relevant editor event (focus, keyboard insets, scroll,
- * taps) is appended with a timestamp, along with upload failures and crashes.
+ * Lightweight in-app logger. When the user turns on "调试模式" in Settings,
+ * important events (auto-save, backup/upload results) and crashes are
+ * appended with a timestamp; a crash is always recorded and saved to a
+ * separate file even when debug mode is off, via [installCrashHandler].
  * Logs are saved to the phone's Downloads folder; the user can open that
  * folder from Settings and optionally upload the file to Cloudflare R2
  * (through the Pages Function).

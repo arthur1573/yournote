@@ -240,6 +240,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var settingsManager: SettingsManager
     private lateinit var themeState: AppThemeState
 
+    /** Set when the NavHost first composes; used to route widget taps. */
+    private var navController: androidx.navigation.NavHostController? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -251,6 +254,10 @@ class MainActivity : ComponentActivity() {
             DebugLog.start(this)
         }
         themeState = AppThemeState(settingsManager)
+        // Refresh any home-screen widgets on app start: widgets are not
+        // re-rendered automatically after an app update, and this makes sure
+        // an installed widget always shows the current notes.
+        runCatching { NoteWidgetProvider.notifyChanged(this) }
 
         setContent {
             val theme = themeColorOf(themeState.themeColor)
@@ -278,6 +285,7 @@ class MainActivity : ComponentActivity() {
 
             MaterialTheme(colorScheme = colorScheme) {
                 val navController = rememberNavController()
+                this@MainActivity.navController = navController
                 val bgColor = if (themeState.darkMode) DarkBg else LightBg
 
                 NavHost(
@@ -377,7 +385,33 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 }
+
+                // Widget tap → open the requested note (or create a new one)
+                // once the NavHost is ready. Runs only on first composition;
+                // later taps arrive via onNewIntent.
+                LaunchedEffect(Unit) {
+                    handleWidgetIntent(intent)
+                }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleWidgetIntent(intent)
+    }
+
+    /** Routes home-screen widget taps: note_id → open editor, action=new →
+     * create note. Safe to call before the NavHost exists (no-op then). */
+    private fun handleWidgetIntent(intent: Intent?) {
+        if (intent == null) return
+        val noteId = intent.getIntExtra(NoteWidgetProvider.EXTRA_NOTE_ID, -1)
+        val nav = navController ?: return
+        when {
+            noteId > 0 -> nav.navigate("edit/$noteId")
+            intent.getStringExtra(NoteWidgetProvider.EXTRA_ACTION) == NoteWidgetProvider.ACTION_NEW ->
+                nav.navigate("add")
         }
     }
 }
@@ -1135,13 +1169,8 @@ fun NoteEntryScreen(
                 rootView.getWindowVisibleDisplayFrame(rect)
                 val diff = rootView.height - rect.bottom
                 val shown = diff > with(density) { 120.dp.toPx().toInt() }
-                DebugLog.log("kb", "shown=$shown diff=$diff screenH=${rootView.height}")
                 if (shown != lastShown) {
                     lastShown = shown
-                    val ime = if (Build.VERSION.SDK_INT >= 30) {
-                        rootView.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.ime())?.bottom ?: 0
-                    } else 0
-                    DebugLog.log("kb", "ime=$ime")
                 }
             }
             rootView.viewTreeObserver.addOnGlobalLayoutListener(listener)
@@ -1177,6 +1206,10 @@ fun NoteEntryScreen(
             val layout = blockLayouts.getOrNull(index) ?: return
             val tf = (blocks.getOrNull(index) as? Block.Text)?.value ?: return
             if (tf.selection.start != tf.selection.end) return // selection, not caret
+            // The cached layout may lag the latest text/selection for one frame
+            // (onTextLayout is async); asking for a cursor outside the layout
+            // throws, so bail out and let the next frame retry.
+            if (tf.selection.end > layout.layoutInput.text.length) return
             val caretRect = layout.getCursorRect(tf.selection.end)
             val caretWinY = blockWindowY[index] + caretRect.top.toInt()
             val kbTop = screenHeight - imeBottomPx
@@ -1185,7 +1218,6 @@ fun NoteEntryScreen(
             // at least one full line above the keyboard.
             val buffer = with(density) { 40.dp.toPx().toInt() }
             val below = caretWinY + caretRect.height.toInt() - (kbTop - buffer)
-            DebugLog.log("caret", "idx=$index caretWinY=$caretWinY caretH=${caretRect.height.toInt()} kbTop=$kbTop need=$below scroll=${scrollState.value}")
             if (below > 0) {
                 scope.launch { scrollState.scrollTo(scrollState.value + below) }
             }
@@ -1221,27 +1253,6 @@ fun NoteEntryScreen(
                 }
             }
     }
-
-    // Entry log + IME inset changes (keyboard popping up/down). Runs whenever
-    // the IME height changes; the last animation frame wins — no loop.
-    LaunchedEffect(Unit) {
-        DebugLog.log(
-            "enter",
-            "blocks=${blocks.size} ime=$imeBottomPx autoFocus=$autoFocusKeyboard " +
-                "sdk=${Build.VERSION.SDK_INT} model=${Build.MODEL}"
-        )
-    }
-    LaunchedEffect(imeBottomPx) {
-        DebugLog.log("ime", "bottom=$imeBottomPx scrollValue=${scrollState.value} max=${scrollState.maxValue}")
-    }
-    // Log manual scrolling (throttled by snapshotFlow dedupe).
-    LaunchedEffect(Unit) {
-        snapshotFlow { scrollState.value }
-            .distinctUntilChanged()
-            .collect { DebugLog.log("scroll-state", "value=$it max=${scrollState.maxValue}") }
-    }
-
-
 
     // After inserting/removing an image, move the caret to the block right below
     // the image instead of letting focus jump back to the top of the note.
@@ -1712,20 +1723,6 @@ fun NoteEntryScreen(
                     .fillMaxSize()
                     .weight(1f)
                     .verticalScroll(scrollState)
-                    .pointerInput(Unit) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                val ev = awaitPointerEvent()
-                                val down = ev.changes.firstOrNull { it.pressed }
-                                if (down != null) {
-                                    DebugLog.log(
-                                        "tap",
-                                        "x=${down.position.x.toInt()} y=${down.position.y.toInt()} scroll=${scrollState.value}"
-                                    )
-                                }
-                            }
-                        }
-                    }
             ) {
                 Column(
                     modifier = Modifier
@@ -1773,7 +1770,6 @@ fun NoteEntryScreen(
                                     )
                                     .onGloballyPositioned { blockWindowY[index] = it.positionInWindow().y.toInt() }
                                     .onFocusChanged {
-                                        DebugLog.log("focus", "idx=$index focused=${it.isFocused}")
                                         if (it.isFocused) {
                                             focusIndex = index
                                             lastTextIndex = index

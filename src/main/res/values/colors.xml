@@ -1,3 +1,11 @@
-﻿<resources>
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
     <color name="app_bg">#F5F5F0</color>
+
+    <!-- Home-screen widget colors -->
+    <color name="widget_bg">#FFFFFF</color>
+    <color name="widget_text">#1F2329</color>
+    <color name="widget_subtext">#8A8F99</color>
+    <color name="widget_accent">#2F6FEB</color>
+    <color name="widget_divider">#EBEDF0</color>
 </resources>

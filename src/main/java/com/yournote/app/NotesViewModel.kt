@@ -73,6 +73,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     fun addNote(title: String, content: String) {
         viewModelScope.launch {
             dao.insertNote(Note(title = title, content = content))
+            NoteWidgetProvider.notifyChanged(getApplication())
         }
     }
 
@@ -113,6 +114,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
             }
+            NoteWidgetProvider.notifyChanged(getApplication())
         }
     }
 
@@ -128,6 +130,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                     updatedAt = now,
                     indents = indents
                 ))
+                NoteWidgetProvider.notifyChanged(getApplication())
             }
         }
     }
@@ -135,12 +138,14 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteNote(note: Note) {
         viewModelScope.launch {
             dao.softDeleteNote(note.id, System.currentTimeMillis())
+            NoteWidgetProvider.notifyChanged(getApplication())
         }
     }
 
     fun restoreNote(note: Note) {
         viewModelScope.launch {
             dao.restoreNote(note.id)
+            NoteWidgetProvider.notifyChanged(getApplication())
         }
     }
 
@@ -148,6 +153,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     fun setPinned(note: Note, pinned: Boolean) {
         viewModelScope.launch {
             dao.setPinned(note.id, pinned)
+            NoteWidgetProvider.notifyChanged(getApplication())
         }
     }
 
@@ -155,6 +161,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             dao.deleteForever(note.id)
             cleanupOrphanImages()
+            NoteWidgetProvider.notifyChanged(getApplication())
         }
     }
 
@@ -162,6 +169,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             dao.emptyTrash()
             cleanupOrphanImages()
+            NoteWidgetProvider.notifyChanged(getApplication())
         }
     }
 
@@ -171,6 +179,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             currentNoteId = 0
             currentNoteUuid = null
             cleanupOrphanImages()
+            NoteWidgetProvider.notifyChanged(getApplication())
         }
     }
 

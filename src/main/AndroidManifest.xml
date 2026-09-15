@@ -28,6 +28,18 @@
             </intent-filter>
         </activity>
 
+        <!-- Home-screen widget: recent notes list + new-note shortcut. -->
+        <receiver
+            android:name="com.yournote.app.NoteWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/yournote_widget_info" />
+        </receiver>
+
         <!-- "Send to yournote" capture entry: text / links / images shared from
              other apps are saved as a new note. No UI, returns to the sender. -->
         <activity
