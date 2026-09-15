@@ -39,7 +39,7 @@ enum MarkdownRenderer {
         // Strikethrough first (outermost), then bold, then italic.
         while let range = rest.range(of: #"~~(.+?)~~"#, options: .regularExpression) {
             out += boldItalic(String(rest[..<range.lowerBound]), baseFontSize: baseFontSize)
-            var seg = AttributedString(String(rest[range]).dropFirst(2).dropLast(2))
+            var seg = AttributedString(strip(rest[range], 2))
             seg.strikethroughStyle = .single
             out += seg
             rest = rest[range.upperBound...]
@@ -48,14 +48,21 @@ enum MarkdownRenderer {
         return out
     }
 
+    private static func strip(_ s: Substring, _ n: Int) -> String {
+        var t = String(s)
+        t.removeFirst(n)
+        t.removeLast(n)
+        return t
+    }
+
     private static func boldItalic(_ s: String, baseFontSize: CGFloat) -> AttributedString {
         var out = AttributedString()
         var rest = Substring(s)
         while let range = rest.range(of: #"\*\*\*(.+?)\*\*\*"#, options: .regularExpression) {
             out += italicPass(String(rest[..<range.lowerBound]), baseFontSize: baseFontSize)
-            var seg = AttributedString(String(rest[range]).dropFirst(3).dropLast(3))
+            var seg = AttributedString(strip(rest[range], 3))
             seg[AttributeScopes.SwiftUIAttributes.FontAttribute.self] = .system(size: baseFontSize, weight: .bold)
-            seg[AttributeScopes.SwiftUIAttributes.ItalicAttribute.self] = true
+            seg[AttributeScopes.SwiftUIAttributes.InlinePresentationIntentAttribute.self] = .emphasized
             out += seg
             rest = rest[range.upperBound...]
         }
@@ -68,7 +75,7 @@ enum MarkdownRenderer {
         var rest = Substring(s)
         while let range = rest.range(of: #"\*\*(.+?)\*\*"#, options: .regularExpression) {
             out += underlinePass(String(rest[..<range.lowerBound]), baseFontSize: baseFontSize)
-            var seg = AttributedString(String(rest[range]).dropFirst(2).dropLast(2))
+            var seg = AttributedString(strip(rest[range], 2))
             seg[AttributeScopes.SwiftUIAttributes.FontAttribute.self] = .system(size: baseFontSize, weight: .bold)
             out += seg
             rest = rest[range.upperBound...]
@@ -82,8 +89,8 @@ enum MarkdownRenderer {
         var rest = Substring(s)
         while let range = rest.range(of: #"\*(.+?)\*"#, options: .regularExpression) {
             out += AttributedString(String(rest[..<range.lowerBound]))
-            var seg = AttributedString(String(rest[range]).dropFirst().dropLast())
-            seg[AttributeScopes.SwiftUIAttributes.ItalicAttribute.self] = true
+            var seg = AttributedString(strip(rest[range], 1))
+            seg[AttributeScopes.SwiftUIAttributes.InlinePresentationIntentAttribute.self] = .emphasized
             out += seg
             rest = rest[range.upperBound...]
         }
