@@ -216,10 +216,14 @@ class SettingsManager(context: Context) {
         get() = prefs.getBoolean("debug_mode", true)
         set(value) = prefs.edit().putBoolean("debug_mode", value).apply()
 
-    // Whether the user allows the app to go online to upload the log file.
-    var logUploadEnabled: Boolean
-        get() = prefs.getBoolean("log_upload_enabled", false)
-        set(value) = prefs.edit().putBoolean("log_upload_enabled", value).apply()
+    // Last upload links, persisted so the Settings page keeps showing them.
+    var lastLogLink: String?
+        get() = prefs.getString("last_log_link", null)
+        set(value) = prefs.edit().putString("last_log_link", value).apply()
+
+    var lastFeedbackLink: String?
+        get() = prefs.getString("last_feedback_link", null)
+        set(value) = prefs.edit().putString("last_feedback_link", value).apply()
 
 }
 
@@ -231,7 +235,6 @@ class AppThemeState(settings: SettingsManager) {
     var themeColor by mutableStateOf(settings.themeColor)
     var sortOrder by mutableStateOf(settings.sortOrder)
     var debugMode by mutableStateOf(settings.debugMode)
-    var logUploadEnabled by mutableStateOf(settings.logUploadEnabled)
 }
 
 // ─── Main Activity ────────────────────────────────────────────
@@ -2298,27 +2301,18 @@ fun SettingsScreen(
                         )
                     }
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
-                    SettingsRow(
-                        title = strings.networkUpload,
-                        subtitle = strings.networkUploadDesc,
-                        textColor = textColor,
-                        subtextColor = subtextColor
-                    ) {
-                        Switch(
-                            checked = themeState.logUploadEnabled,
-                            onCheckedChange = {
-                                themeState.logUploadEnabled = it
-                                settingsManager.logUploadEnabled = it
-                            }
-                        )
-                    }
-                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                     var uploading by remember { mutableStateOf(false) }
                     var showUploadConfirm by remember { mutableStateOf(false) }
                     var uploadResultLink by remember { mutableStateOf<String?>(null) }
                     var uploadResultPath by remember { mutableStateOf<String?>(null) }
                     var lastLogInfo by remember { mutableStateOf<String?>(null) }
                     var showLogViewer by remember { mutableStateOf(false) }
+                    var lastLogLinkState by remember { mutableStateOf(settingsManager.lastLogLink) }
+                    // Feedback state (uploaded to R2; the link stays visible).
+                    var showFeedbackDialog by remember { mutableStateOf(false) }
+                    var feedbackText by remember { mutableStateOf("") }
+                    var feedbackBusy by remember { mutableStateOf(false) }
+                    var lastFeedbackLinkState by remember { mutableStateOf(settingsManager.lastFeedbackLink) }
                     // Storage permission for saving logs on Android 9 (API 28)
                     // and below; Android 10+ writes via MediaStore without it.
                     val storagePermLauncher = rememberLauncherForActivityResult(
@@ -2405,15 +2399,109 @@ fun SettingsScreen(
                         TextButton(
                             enabled = !uploading,
                             onClick = {
-                                if (themeState.logUploadEnabled) {
-                                    showUploadConfirm = true
-                                } else {
-                                    Toast.makeText(context, strings.uploadEnableFirst, Toast.LENGTH_SHORT).show()
-                                }
+                                showUploadConfirm = true
                             }
                         ) {
                             Text(if (uploading) strings.processing else strings.uploadLog, color = primary)
                         }
+                    }
+                    // Last uploaded log link — always visible, persisted across restarts.
+                    UploadLinkRow(
+                        title = strings.lastUploadLink,
+                        link = lastLogLinkState,
+                        emptyText = strings.noUploadYet,
+                        hint = strings.tapToCopy,
+                        copyText = strings.copyLink,
+                        textColor = textColor,
+                        subtextColor = subtextColor,
+                        primary = primary
+                    )
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    // Feedback: collect ratings/ideas/bugs, upload to R2, keep the link.
+                    SettingsRow(
+                        title = strings.feedback,
+                        subtitle = strings.feedbackDesc,
+                        textColor = textColor,
+                        subtextColor = subtextColor
+                    ) {
+                        TextButton(
+                            enabled = !feedbackBusy,
+                            onClick = { showFeedbackDialog = true }
+                        ) {
+                            Text(if (feedbackBusy) strings.processing else strings.feedbackSubmit, color = primary)
+                        }
+                    }
+                    UploadLinkRow(
+                        title = strings.lastUploadLink,
+                        link = lastFeedbackLinkState,
+                        emptyText = strings.noUploadYet,
+                        hint = strings.tapToCopy,
+                        copyText = strings.copyLink,
+                        textColor = textColor,
+                        subtextColor = subtextColor,
+                        primary = primary
+                    )
+                    if (showFeedbackDialog) {
+                        AlertDialog(
+                            onDismissRequest = { showFeedbackDialog = false },
+                            title = { Text(strings.feedback) },
+                            text = {
+                                OutlinedTextField(
+                                    value = feedbackText,
+                                    onValueChange = { feedbackText = it },
+                                    placeholder = { Text(strings.feedbackHint) },
+                                    minLines = 4,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    if (feedbackText.isBlank()) {
+                                        Toast.makeText(context, strings.feedbackEmpty, Toast.LENGTH_SHORT).show()
+                                        return@TextButton
+                                    }
+                                    val body = feedbackText.trim()
+                                    feedbackText = ""
+                                    showFeedbackDialog = false
+                                    feedbackBusy = true
+                                    scope.launch {
+                                        val netOk = withContext(Dispatchers.IO) {
+                                            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+                                            cm?.activeNetwork != null
+                                        }
+                                        val link: String? = try {
+                                            if (netOk) {
+                                                withContext(Dispatchers.IO) {
+                                                    DebugLog.uploadText(
+                                                        body,
+                                                        "feedback-${System.currentTimeMillis()}.txt"
+                                                    )
+                                                }
+                                            } else null
+                                        } catch (e: Exception) { null }
+                                        feedbackBusy = false
+                                        if (link != null) {
+                                            lastFeedbackLinkState = link
+                                            settingsManager.lastFeedbackLink = link
+                                            Toast.makeText(context, strings.feedbackThanks, Toast.LENGTH_LONG).show()
+                                        } else {
+                                            Toast.makeText(
+                                                context,
+                                                strings.uploadFailed(if (netOk) "" else "no network"),
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        }
+                                    }
+                                }) {
+                                    Text(strings.feedbackSubmit, color = primary)
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { showFeedbackDialog = false }) {
+                                    Text(strings.done, color = textColor)
+                                }
+                            }
+                        )
                     }
                     if (showUploadConfirm) {
                         AlertDialog(
@@ -2449,13 +2537,16 @@ fun SettingsScreen(
                                         } catch (e: Exception) {
                                             strings.uploadFailed(e.message ?: "")
                                         }
-                                        // Extract the download link (language-independent) and
+                                        // Extract the download link (language-independent),
+                                        // persist it so it always stays visible, and
                                         // show a copyable/tappable dialog on success.
                                         val link = Regex("https?://\\S+").find(result)?.value
                                         uploading = false
                                         if (link != null) {
                                             uploadResultLink = link
                                             uploadResultPath = saved.displayPath(strings)
+                                            lastLogLinkState = link
+                                            settingsManager.lastLogLink = link
                                         } else {
                                             val successPrefix = strings.uploadSuccessLink("").substringBefore("\n")
                                             val finalMsg = if (!result.startsWith(successPrefix)) {
@@ -2629,6 +2720,60 @@ fun SettingsRow(
             }
         }
         trailing()
+    }
+}
+
+/** Persisted upload link row: shows the last uploaded URL (log or feedback)
+ *  with a copy button; shows "not uploaded yet" when empty. */
+@Composable
+private fun UploadLinkRow(
+    title: String,
+    link: String?,
+    emptyText: String,
+    hint: String,
+    copyText: String,
+    textColor: Color,
+    subtextColor: Color,
+    primary: Color
+) {
+    val context = LocalContext.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, color = textColor, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            if (link != null) {
+                Text(
+                    text = link,
+                    color = primary,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clickable {
+                        runCatching {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            context.startActivity(intent)
+                        }
+                    }
+                )
+                Text(hint, color = subtextColor, style = MaterialTheme.typography.labelSmall)
+            } else {
+                Text(emptyText, color = subtextColor, style = MaterialTheme.typography.labelSmall)
+            }
+        }
+        if (link != null) {
+            val clipboard = LocalClipboardManager.current
+            TextButton(onClick = {
+                clipboard.setText(AnnotatedString(link))
+                Toast.makeText(context, hint, Toast.LENGTH_SHORT).show()
+            }) {
+                Text(copyText, color = primary)
+            }
+        }
     }
 }
 

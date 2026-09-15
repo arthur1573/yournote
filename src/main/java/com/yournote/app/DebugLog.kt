@@ -388,4 +388,27 @@ object DebugLog {
             recordUploadResult(context, r); r
         }
     }
+
+    /** Upload arbitrary text (e.g. user feedback) to the R2-backed server and
+     *  return the public URL, or null on any failure. */
+    fun uploadText(text: String, filename: String): String? {
+        return try {
+            val conn = URL(UPLOAD_URL).openConnection() as HttpURLConnection
+            conn.requestMethod = "POST"
+            conn.doOutput = true
+            conn.connectTimeout = 20_000
+            conn.readTimeout = 40_000
+            conn.setRequestProperty("Content-Type", "text/plain; charset=utf-8")
+            conn.setRequestProperty("X-Filename", filename)
+            conn.outputStream.use { out -> out.write(text.toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            if (code in 200..299) {
+                val body = (conn.inputStream ?: conn.errorStream)
+                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                body.trim().takeIf { it.startsWith("http") }
+            } else null
+        } catch (e: Exception) {
+            null
+        }
+    }
 }
