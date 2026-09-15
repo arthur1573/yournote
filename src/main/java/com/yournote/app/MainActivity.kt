@@ -18,6 +18,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Rect
 import android.net.Uri
+import androidx.core.content.FileProvider
 import android.media.MediaPlayer
 import android.os.Build
 import android.os.Bundle
@@ -1715,6 +1716,46 @@ fun NoteEntryScreen(
         )
     }
 
+    // ─── Camera capture (photo → note) ──────────────────────────
+    // The system camera writes to an app-cache file via FileProvider; the
+    // result is then imported into files/images like any picked image. No
+    // storage or camera permission is needed — the camera app owns the flow.
+    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+
+    val cameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture(),
+        onResult = { ok ->
+            val uri = pendingCameraUri
+            pendingCameraUri = null
+            if (ok && uri != null) {
+                scope.launch {
+                    val fileName = withContext(Dispatchers.IO) {
+                        ImageStore.saveImage(context, uri)
+                    }
+                    if (fileName == null) {
+                        Toast.makeText(context, strings.photoFailed, Toast.LENGTH_SHORT).show()
+                    } else {
+                        insertImageBlock(fileName)
+                    }
+                }
+            }
+        }
+    )
+
+    fun launchCamera() {
+        try {
+            val dir = File(context.cacheDir, "camera").apply { mkdirs() }
+            val file = File(dir, "photo_${System.currentTimeMillis()}.jpg")
+            val uri = FileProvider.getUriForFile(
+                context, context.packageName + ".fileprovider", file
+            )
+            pendingCameraUri = uri
+            cameraLauncher.launch(uri)
+        } catch (e: Exception) {
+            Toast.makeText(context, strings.photoFailed, Toast.LENGTH_SHORT).show()
+        }
+    }
+
     // Bold / italic / strikethrough over the focused block's selection. The
     // WYSIWYG spans are serialized back to markdown markers on save.
     fun applyFormat(style: FormatStyle) {
@@ -2499,6 +2540,12 @@ fun NoteEntryScreen(
                     description = strings.recordNote,
                     tint = if (recorder.isRecording) Color.Red else primary,
                     onClick = { if (recorder.isRecording) stopRecordingAndInsert() else onRecordClick() }
+                )
+                EditorCommandButton(
+                    icon = AppIcons.Camera,
+                    description = strings.takePhoto,
+                    tint = primary,
+                    onClick = { launchCamera() }
                 )
                 EditorCommandButton(
                     icon = AppIcons.Image,

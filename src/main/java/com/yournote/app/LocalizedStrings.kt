@@ -42,6 +42,9 @@ data class Strings(
     val reminderPickTime: String,
     val reminderNotificationDenied: String,
     // Backlinks ([[note name]] -> open note, [[ picker)
+    // Camera capture
+    val takePhoto: String,
+    val photoFailed: String,
     // Voice notes
     val recordNote: String,
     val recording: String,
@@ -274,6 +277,8 @@ val EnglishStrings = Strings(
     reminderPickTime = "Pick time",
     reminderNotificationDenied = "Notifications are off — reminders cannot be shown",
     backlinkNotFound = "Note not found: ",
+    takePhoto = "Take photo",
+    photoFailed = "Could not use the camera",
     recordNote = "Record voice note",
     recording = "Recording…",
     stop = "Stop",
@@ -493,6 +498,8 @@ val ChineseStrings = Strings(
     reminderPickTime = "选择时间",
     reminderNotificationDenied = "通知权限已关闭，无法提醒",
     backlinkNotFound = "未找到笔记：",
+    takePhoto = "拍照插入",
+    photoFailed = "无法使用相机",
     recordNote = "录音笔记",
     recording = "录音中…",
     stop = "停止",

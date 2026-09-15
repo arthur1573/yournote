@@ -36,6 +36,18 @@
             </intent-filter>
         </activity>
 
+        <!-- Camera capture: the photo app writes to an app-cache file through
+             this provider, then the note imports it (no storage permission). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
         <!-- Home-screen widget: recent notes list + new-note shortcut. -->
         <receiver
             android:name="com.yournote.app.NoteWidgetProvider"

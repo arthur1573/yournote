@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FileProvider paths for the camera capture flow: the photo is written to
+     the app cache first, then imported into app-private files/images. -->
+<paths>
+    <cache-path name="camera" path="camera/" />
+</paths>
