@@ -373,6 +373,7 @@ class MainActivity : FragmentActivity() {
                         note?.let { n ->
                             val reminderContext = LocalContext.current
                             NoteEntryScreen(
+                                noteId = noteId,
                                 initialTitle = n.title,
                                 initialContent = n.content,
                                 initialTimestamp = n.timestamp,
@@ -1291,6 +1292,7 @@ private fun ReadOnlyLogDialog(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun NoteEntryScreen(
+    noteId: Int = 0,
     initialTitle: String = "",
     initialContent: String = "",
     initialTimestamp: Long = System.currentTimeMillis(),
@@ -1328,6 +1330,16 @@ fun NoteEntryScreen(
     // Backlink picker state: typing `[[` opens a note list to pick a target.
     var linkPickerOpen by remember { mutableStateOf(false) }
     var backlinksOpen by remember { mutableStateOf(false) }
+    // Version history (OneNote-style): snapshot list + restore confirmation.
+    var versionHistoryOpen by remember { mutableStateOf(false) }
+    var versions by remember { mutableStateOf<List<NoteVersion>>(emptyList()) }
+    var pendingRestore by remember { mutableStateOf<NoteVersion?>(null) }
+    var showRestoreConfirm by remember { mutableStateOf(false) }
+    LaunchedEffect(versionHistoryOpen, noteId) {
+        if (versionHistoryOpen && noteId > 0) {
+            versions = viewModel.getVersions(noteId)
+        }
+    }
     var linkPickerBlock by remember { mutableIntStateOf(0) }
     val allNotes by viewModel.notes.collectAsStateWithLifecycle()
     // Image pending deletion confirmation: (block index, file name).
@@ -2100,6 +2112,18 @@ fun NoteEntryScreen(
         onContentChange(title, buildContent(), indents)
     }
 
+    // Leaving the editor finalizes a version-history checkpoint (if the note
+    // changed), then navigates back. Covers the top-bar back button and the
+    // system back gesture/button. Defined after buildContent() (local funs are
+    // order-sensitive in Kotlin).
+    val leaveEditor: () -> Unit = {
+        if (noteId > 0) {
+            viewModel.finalizeVersion(noteId, title, buildContent(), indents)
+        }
+        onNavigateUp()
+    }
+    BackHandler { leaveEditor() }
+
     // Edge-to-edge: on Android 15+ (SDK 35) the system ignores
     // windowSoftInputMode, so the keyboard inset must be consumed manually.
     // On older versions the window is already resized by adjustResize and
@@ -2117,7 +2141,7 @@ fun NoteEntryScreen(
             TopAppBar(
                 title = {},
                 navigationIcon = {
-                    IconButton(onClick = onNavigateUp) {
+                    IconButton(onClick = leaveEditor) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White)
                     }
                 },
@@ -2205,6 +2229,14 @@ fun NoteEntryScreen(
                                         showEditorMenu = false
                                         val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
                                         pdfLauncher.launch("yournote_$safeTitle.pdf")
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(strings.versionHistory) },
+                                    enabled = noteId > 0,
+                                    onClick = {
+                                        showEditorMenu = false
+                                        versionHistoryOpen = true
                                     }
                                 )
                                 DropdownMenuItem(
@@ -2305,6 +2337,49 @@ fun NoteEntryScreen(
                 strings = strings,
                 themeState = themeState
             )
+        }
+
+        // OneNote-style version history: automatic snapshots, tap to restore.
+        if (versionHistoryOpen) {
+            VersionHistorySheet(
+                versions = versions,
+                onDismiss = { versionHistoryOpen = false },
+                onRestore = { v ->
+                    versionHistoryOpen = false
+                    pendingRestore = v
+                    showRestoreConfirm = true
+                },
+                strings = strings,
+                themeState = themeState
+            )
+        }
+        if (showRestoreConfirm) {
+            val v = pendingRestore
+            if (v != null) {
+                AlertDialog(
+                    onDismissRequest = { showRestoreConfirm = false },
+                    title = { Text(strings.versionRestoreConfirm) },
+                    text = { Text(v.title.ifBlank { strings.untitledNote }) },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            showRestoreConfirm = false
+                            pendingRestore = null
+                            scope.launch {
+                                val restored = viewModel.restoreVersion(v)
+                                if (restored != null) {
+                                    title = restored.title
+                                    blocks = parseBlocks(restored.content)
+                                    indents = restored.indents
+                                    Toast.makeText(context, strings.restored, Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        }) { Text(strings.versionRestore) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showRestoreConfirm = false }) { Text(strings.cancel) }
+                    }
+                )
+            }
         }
 
         Column(
@@ -3015,10 +3090,85 @@ fun BacklinksSheet(
     }
 }
 
+/** OneNote-style version history sheet: automatic snapshots of the note,
+ *  newest first. Tapping a version asks the caller to restore it. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun VersionHistorySheet(
+    versions: List<NoteVersion>,
+    onDismiss: () -> Unit,
+    onRestore: (NoteVersion) -> Unit,
+    strings: Strings,
+    themeState: AppThemeState
+) {
+    val textColor = if (themeState.darkMode) DarkText else LightText
+    val subtextColor = if (themeState.darkMode) DarkSubtext else LightSubtext
+    val primary = themeColorOf(themeState.themeColor).primary
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp)
+        ) {
+            Text(strings.versionHistory, style = MaterialTheme.typography.titleMedium, color = textColor)
+            Spacer(Modifier.height(4.dp))
+            Text(strings.versionHistoryDesc, style = MaterialTheme.typography.bodySmall, color = subtextColor)
+            Spacer(Modifier.height(8.dp))
+            if (versions.isEmpty()) {
+                Text(
+                    strings.versionEmpty,
+                    color = subtextColor,
+                    modifier = Modifier.padding(vertical = 20.dp)
+                )
+            } else {
+                LazyColumn(modifier = Modifier.heightIn(max = 400.dp)) {
+                    items(versions.size) { i ->
+                        val v = versions[i]
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onRestore(v) }
+                                .padding(vertical = 12.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    v.title.ifBlank { strings.untitledNote },
+                                    color = textColor,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    formatReminderTime(v.createdAt),
+                                    color = subtextColor,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                            if (v.content.isNotBlank()) {
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    v.content.lineSequence().firstOrNull { it.isNotBlank() }
+                                        ?: "",
+                                    color = subtextColor,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /** Bottom sheet shown when the user types `[[` in the editor: lists active
  *  notes (filterable) so a backlink target can be picked instead of being
- *  typed by hand. Selecting inserts `[[title]]` at the caret. */
-@OptIn(ExperimentalMaterial3Api::class)
+ *  typed by hand. Selecting inserts `[[title]]` at the caret. */@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LinkNotePicker(
     notes: List<Note>,

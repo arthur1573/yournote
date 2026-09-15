@@ -54,4 +54,23 @@ interface NoteDao {
 
     @Query("DELETE FROM notes WHERE deletedAt IS NOT NULL")
     suspend fun emptyTrash()
+
+    // ─── Version history (OneNote-style snapshots) ────────────────────────
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertVersion(version: NoteVersion)
+
+    /** Newest first. */
+    @Query("SELECT * FROM note_versions WHERE noteId = :noteId ORDER BY createdAt DESC, id DESC")
+    suspend fun getVersions(noteId: Int): List<NoteVersion>
+
+    @Query("SELECT COUNT(*) FROM note_versions WHERE noteId = :noteId")
+    suspend fun countVersions(noteId: Int): Int
+
+    /** Keep only the newest [keep] snapshots for a note (oldest dropped). */
+    @Query("DELETE FROM note_versions WHERE noteId = :noteId AND id NOT IN (SELECT id FROM note_versions WHERE noteId = :noteId ORDER BY createdAt DESC, id DESC LIMIT :keep)")
+    suspend fun trimVersions(noteId: Int, keep: Int)
+
+    @Query("DELETE FROM note_versions WHERE noteId = :noteId")
+    suspend fun deleteVersionsForNote(noteId: Int)
 }

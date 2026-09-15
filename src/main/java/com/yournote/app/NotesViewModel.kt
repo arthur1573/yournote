@@ -20,6 +20,9 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     private companion object {
         const val TRASH_RETENTION_MS = 30L * 24 * 60 * 60 * 1000
+        // Edits within this window collapse into one version snapshot
+        // (OneNote-style edit-session granularity instead of per-keystroke).
+        const val VERSION_MERGE_MS = 5L * 60 * 1000
     }
 
     private val db = AppDatabase.getDatabase(application)
@@ -104,6 +107,11 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                         } else {
                             val existing = dao.getActiveNoteByUuid(uuid)
                             if (existing != null) {
+                                // Snapshot the state *before* this save so the
+                                // history shows what the note looked like.
+                                snapshotBeforeSave(
+                                    existing.id, existing.title, existing.content, existing.indents
+                                )
                                 // Update the same note instead of creating a duplicate.
                                 dao.updateNote(existing.copy(
                                     title = title,
@@ -177,6 +185,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteForever(note: Note) {
         viewModelScope.launch {
             dao.deleteForever(note.id)
+            dao.deleteVersionsForNote(note.id)
             cleanupOrphanImages()
             NoteWidgetProvider.notifyChanged(getApplication())
         }
@@ -290,6 +299,68 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             }
         } else {
             dao.insertNote(syncedNote.copy(id = 0))
+        }
+    }
+
+    // ─── Version history (OneNote-style) ─────────────────────────────────
+
+    /**
+     * Records the state that is about to be overwritten. Consecutive saves
+     * within [VERSION_MERGE_MS] collapse into the latest snapshot instead of
+     * growing a per-keystroke list; identical content is skipped entirely.
+     */
+    private suspend fun snapshotBeforeSave(noteId: Int, title: String, content: String, indents: String) {
+        val latest = dao.getVersions(noteId).firstOrNull()
+        if (latest != null && latest.title == title && latest.content == content) return
+        val now = System.currentTimeMillis()
+        if (latest != null && now - latest.createdAt < VERSION_MERGE_MS) {
+            // Merge into the newest snapshot (same id → replace).
+            dao.insertVersion(latest.copy(
+                title = title, content = content, indents = indents, createdAt = now
+            ))
+        } else {
+            dao.insertVersion(NoteVersion(
+                noteId = noteId, title = title, content = content, indents = indents
+            ))
+        }
+        dao.trimVersions(noteId, NoteVersion.MAX_PER_NOTE)
+    }
+
+    /** Newest-first snapshot list for the history sheet. */
+    suspend fun getVersions(noteId: Int): List<NoteVersion> = dao.getVersions(noteId)
+
+    /**
+     * Restores a snapshot into the note (title/content/indents). Returns the
+     * restored note so the caller can refresh editor state.
+     */
+    suspend fun restoreVersion(version: NoteVersion): Note? {
+        val existing = dao.getNoteById(version.noteId) ?: return null
+        val restored = existing.copy(
+            title = version.title,
+            content = version.content,
+            indents = version.indents,
+            timestamp = System.currentTimeMillis(),
+            updatedAt = System.currentTimeMillis()
+        )
+        dao.updateNote(restored)
+        NoteWidgetProvider.notifyChanged(getApplication())
+        return restored
+    }
+
+    /**
+     * Checkpoint created when leaving the editor: if the current state differs
+     * from the latest snapshot, force a new version (no merge window) so every
+     * editing session is captured as one history entry.
+     */
+    fun finalizeVersion(noteId: Int, title: String, content: String, indents: String) {
+        viewModelScope.launch {
+            if (noteId <= 0) return@launch
+            val latest = dao.getVersions(noteId).firstOrNull()
+            if (latest != null && latest.title == title && latest.content == content) return@launch
+            dao.insertVersion(NoteVersion(
+                noteId = noteId, title = title, content = content, indents = indents
+            ))
+            dao.trimVersions(noteId, NoteVersion.MAX_PER_NOTE)
         }
     }
 }
