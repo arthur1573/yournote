@@ -1037,6 +1037,7 @@ fun NoteEntryScreen(
     // When set to a block index, that block gains focus after the next layout pass.
     var pendingFocus by remember { mutableIntStateOf(-1) }
     val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     val scrollState = rememberScrollState()
     val context = LocalContext.current
     val strings = resolveStrings(themeState.language)
@@ -1316,8 +1317,17 @@ fun NoteEntryScreen(
         newBlocks.add(idx + 1, Block.Image(fileName))
         newBlocks.add(idx + 2, Block.Text(TextFieldValue(after, selection = TextRange(0, 0))))
         blocks = newBlocks
-        focusIndex = idx + 2
-        pendingFocus = idx + 2
+        // After inserting an image, drop the focus and close the keyboard:
+        // no caret to show next to the image (avoids the intermittent blank
+        // strip above the keyboard), and the note is left in a view state.
+        // focusIndex=-1 alone is NOT enough: the TextField that still holds
+        // real Compose focus re-fires onFocusChanged during the recomposition
+        // caused by a large image, writing its index back and re-showing the
+        // caret plus an auto-scroll. clearFocus() releases it for real.
+        focusIndex = -1
+        pendingFocus = -1
+        focusManager.clearFocus()
+        keyboardController?.hide()
     }
 
     // System photo picker (no runtime permission required): save the picked
@@ -1458,14 +1468,6 @@ fun NoteEntryScreen(
                                 expanded = showEditorMenu,
                                 onDismissRequest = { showEditorMenu = false }
                             ) {
-                                DropdownMenuItem(
-                                    text = { Text(strings.saveAsPdf) },
-                                    onClick = {
-                                        showEditorMenu = false
-                                        val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
-                                        pdfLauncher.launch("yournote_$safeTitle.pdf")
-                                    }
-                                )
                                 // Pin to top / unpin (only meaningful once the note
                                 // exists, i.e. when editing an existing note).
                                 DropdownMenuItem(
@@ -1475,6 +1477,14 @@ fun NoteEntryScreen(
                                         showEditorMenu = false
                                         pinned = !pinned
                                         onTogglePin?.invoke()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(strings.saveAsPdf) },
+                                    onClick = {
+                                        showEditorMenu = false
+                                        val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
+                                        pdfLauncher.launch("yournote_$safeTitle.pdf")
                                     }
                                 )
                             }
