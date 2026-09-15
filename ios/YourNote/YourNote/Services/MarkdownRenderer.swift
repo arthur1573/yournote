@@ -61,8 +61,7 @@ enum MarkdownRenderer {
         while let range = rest.range(of: #"\*\*\*(.+?)\*\*\*"#, options: .regularExpression) {
             out += italicPass(String(rest[..<range.lowerBound]), baseFontSize: baseFontSize)
             var seg = AttributedString(strip(rest[range], 3))
-            seg[AttributeScopes.SwiftUIAttributes.FontAttribute.self] = .system(size: baseFontSize, weight: .bold)
-            seg[AttributeScopes.SwiftUIAttributes.InlinePresentationIntentAttribute.self] = .emphasized
+            seg[AttributeScopes.SwiftUIAttributes.FontAttribute.self] = Font.system(size: baseFontSize, weight: .bold).italic()
             out += seg
             rest = rest[range.upperBound...]
         }
@@ -76,7 +75,7 @@ enum MarkdownRenderer {
         while let range = rest.range(of: #"\*\*(.+?)\*\*"#, options: .regularExpression) {
             out += underlinePass(String(rest[..<range.lowerBound]), baseFontSize: baseFontSize)
             var seg = AttributedString(strip(rest[range], 2))
-            seg[AttributeScopes.SwiftUIAttributes.FontAttribute.self] = .system(size: baseFontSize, weight: .bold)
+            seg[AttributeScopes.SwiftUIAttributes.FontAttribute.self] = Font.system(size: baseFontSize, weight: .bold)
             out += seg
             rest = rest[range.upperBound...]
         }
@@ -90,7 +89,7 @@ enum MarkdownRenderer {
         while let range = rest.range(of: #"\*(.+?)\*"#, options: .regularExpression) {
             out += AttributedString(String(rest[..<range.lowerBound]))
             var seg = AttributedString(strip(rest[range], 1))
-            seg[AttributeScopes.SwiftUIAttributes.InlinePresentationIntentAttribute.self] = .emphasized
+            seg[AttributeScopes.SwiftUIAttributes.FontAttribute.self] = Font.system(size: baseFontSize).italic()
             out += seg
             rest = rest[range.upperBound...]
         }
