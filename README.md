@@ -61,7 +61,7 @@
 
 **固定链接**（每次发版自动更新为最新构建）：
 
-- Pages 哈希名（文件名含构建哈希，发版后自动更新）：<https://yournote-4v0.pages.dev/yournote-0.4-c367dc4.apk>
+- Pages 哈希名（文件名含构建哈希，发版后自动更新）：<https://yournote-4v0.pages.dev/yournote-0.4-cfee742.apk>
 - Pages 固定名：<https://yournote-4v0.pages.dev/yournote-0.4.apk>
 - Cloudflare R2：<https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-0.4.apk>
 - [GitHub Releases](https://github.com/arthur1573/yournote/releases)（私有仓库，直链需登录 GitHub）
