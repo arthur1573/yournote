@@ -329,6 +329,20 @@ fun toggleStyleIn(annotated: AnnotatedString, start: Int, end: Int, style: Forma
     }
 }
 
+/**
+ * Forces a style on/off over [start, end) (not a toggle): when [on] is true
+ * the style is guaranteed applied everywhere in the range, when false it is
+ * guaranteed removed, while all other span properties are preserved.
+ */
+fun setStyleIn(annotated: AnnotatedString, start: Int, end: Int, style: FormatStyle, on: Boolean): AnnotatedString {
+    val s = start.coerceIn(0, annotated.length)
+    val e = end.coerceIn(s, annotated.length)
+    if (e <= s) return annotated
+    var out = removeStyleFrom(annotated, s, e, style)
+    if (on) out = addStyleTo(out, s, e, style)
+    return out
+}
+
 /** Prepends plain text (e.g. a list marker) to an annotated string. */
 fun prependToAnnotated(annotated: AnnotatedString, prefix: String): AnnotatedString =
     buildAnnotatedString {

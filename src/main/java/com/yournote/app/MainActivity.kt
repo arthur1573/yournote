@@ -978,7 +978,9 @@ fun NoteCard(
 
 // ─── Note content blocks (text + inline images + audio) ─────────
 private sealed interface Block {
-    data class Text(val value: TextFieldValue) : Block
+    /** [todoDone] == null → plain paragraph; false → "☐ " open to-do;
+     *  true → "☑ " checked to-do (rendered as a tappable checkbox). */
+    data class Text(val value: TextFieldValue, val todoDone: Boolean? = null) : Block
     data class Image(val fileName: String) : Block
     data class Audio(val fileName: String, val durationSec: Int) : Block
 }
@@ -999,7 +1001,7 @@ private fun parseBlocks(content: String): List<Block> {
     var last = 0
     for (m in marks) {
         if (m.index > last) {
-            out.add(Block.Text(TextFieldValue(parseRichText(content.substring(last, m.index)))))
+            out.addAll(parseRichChunks(content.substring(last, m.index)))
         }
         when {
             m.text.startsWith("[img:") ->
@@ -1015,9 +1017,45 @@ private fun parseBlocks(content: String): List<Block> {
         last = m.index + m.length
     }
     if (last < content.length) {
-        out.add(Block.Text(TextFieldValue(parseRichText(content.substring(last)))))
+        out.addAll(parseRichChunks(content.substring(last)))
     }
     if (out.isEmpty()) out.add(Block.Text(TextFieldValue("")))
+    return out
+}
+
+/** Splits a plain-text run into text blocks, lifting leading to-do prefixes
+ *  (☐ / ☑) out of the editable text into per-block [Block.Text.todoDone]. */
+private fun parseRichChunks(text: String): List<Block> {
+    if (text.isEmpty()) return emptyList()
+    val lines = text.split('\n')
+    val out = mutableListOf<Block>()
+    val buf = StringBuilder()
+    fun flush() {
+        if (buf.isNotEmpty()) {
+            out.add(Block.Text(TextFieldValue(parseRichText(buf.toString()))))
+            buf.setLength(0)
+        }
+    }
+    for (line in lines) {
+        val done = when {
+            line.startsWith(TODO_DONE_PREFIX) -> true
+            line.startsWith(TODO_OPEN_PREFIX) -> false
+            else -> null
+        }
+        if (done != null) {
+            flush()
+            out.add(
+                Block.Text(
+                    TextFieldValue(parseRichText(line.substring(TODO_OPEN_PREFIX.length))),
+                    todoDone = done
+                )
+            )
+        } else {
+            if (buf.isNotEmpty()) buf.append('\n')
+            buf.append(line)
+        }
+    }
+    flush()
     return out
 }
 
@@ -1443,7 +1481,14 @@ fun NoteEntryScreen(
 
     fun buildContent(): String = blocks.joinToString("") { b ->
         when (b) {
-            is Block.Text -> serializeRichText(b.value.annotatedString)
+            is Block.Text -> {
+                val body = serializeRichText(b.value.annotatedString)
+                when (b.todoDone) {
+                    null -> body
+                    true -> TODO_DONE_PREFIX + body
+                    false -> TODO_OPEN_PREFIX + body
+                }
+            }
             is Block.Image -> "[img:${b.fileName}]"
             is Block.Audio -> "[aud:${b.fileName}|${b.durationSec}]"
         }
@@ -1452,7 +1497,14 @@ fun NoteEntryScreen(
     /** Plain text variant (formatting markers stripped) for PDF export. */
     fun buildPlainContent(): String = blocks.joinToString("") { b ->
         when (b) {
-            is Block.Text -> b.value.text
+            is Block.Text -> {
+                val body = b.value.text
+                when (b.todoDone) {
+                    null -> body
+                    true -> TODO_DONE_PREFIX + body
+                    false -> TODO_OPEN_PREFIX + body
+                }
+            }
             is Block.Image -> "[img:${b.fileName}]"
             is Block.Audio -> "[录音:${AudioStore.formatDuration(b.durationSec)}]"
         }
@@ -1467,7 +1519,12 @@ fun NoteEntryScreen(
         for (b in blocks) {
             when (b) {
                 is Block.Text -> {
-                    val md = serializeRichText(b.value.annotatedString)
+                    val body = serializeRichText(b.value.annotatedString)
+                    val md = when (b.todoDone) {
+                        null -> body
+                        true -> TODO_DONE_PREFIX + body
+                        false -> TODO_OPEN_PREFIX + body
+                    }
                     sb.append(md)
                     if (md.isNotEmpty() && !md.endsWith("\n")) sb.append("\n")
                 }
@@ -1529,7 +1586,9 @@ fun NoteEntryScreen(
             }
         }
         if (value != old) pushHistory()
-        blocks = blocks.toMutableList().apply { this[index] = Block.Text(value) }
+        blocks = blocks.toMutableList().apply {
+            this[index] = Block.Text(value, todoDone = (blocks[index] as? Block.Text)?.todoDone)
+        }
         focusIndex = index
         lastTextIndex = index
         // While typing, keep the caret line above the keyboard (no-op when the
@@ -1548,7 +1607,10 @@ fun NoteEntryScreen(
         val newSel = TextRange(before.length + title.length + 2)
         pushHistory()
         blocks = blocks.toMutableList().apply {
-            this[index] = Block.Text(TextFieldValue(newText, selection = newSel))
+            this[index] = Block.Text(
+                TextFieldValue(newText, selection = newSel),
+                todoDone = block.todoDone
+            )
         }
         focusIndex = index
         lastTextIndex = index
@@ -1665,7 +1727,7 @@ fun NoteEntryScreen(
         if (newAnn == t.annotatedString) return
         pushHistory()
         blocks = blocks.toMutableList().apply {
-            this[idx] = Block.Text(TextFieldValue(newAnn, selection = sel))
+            this[idx] = Block.Text(TextFieldValue(newAnn, selection = sel), todoDone = block.todoDone)
         }
     }
 
@@ -1674,6 +1736,35 @@ fun NoteEntryScreen(
     fun applyLinePrefix(mode: LinePrefix) {
         val idx = focusIndex
         val block = blocks.getOrNull(idx) as? Block.Text ?: return
+        // To-do blocks render their checkbox separately from the text, so the
+        // toolbar to-do button toggles the checkbox state, and bullet/number
+        // markers go into the visible text (making the block plain again).
+        if (block.todoDone != null) {
+            when (mode) {
+                LinePrefix.TODO -> {
+                    pushHistory()
+                    blocks = blocks.toMutableList().apply {
+                        this[idx] = Block.Text(block.value, todoDone = null)
+                    }
+                }
+                LinePrefix.BULLET, LinePrefix.NUMBER -> {
+                    val t = block.value
+                    val sel = t.selection
+                    val (newAnn, newSel) = toggleLinePrefix(
+                        t.annotatedString, sel.start, sel.end, mode
+                    )
+                    if (newAnn == t.annotatedString) return
+                    pushHistory()
+                    blocks = blocks.toMutableList().apply {
+                        this[idx] = Block.Text(
+                            TextFieldValue(newAnn, selection = TextRange(newSel.first, newSel.last)),
+                            todoDone = null
+                        )
+                    }
+                }
+            }
+            return
+        }
         val t = block.value
         val sel = t.selection
         val (newAnn, newSel) = toggleLinePrefix(
@@ -1682,7 +1773,27 @@ fun NoteEntryScreen(
         if (newAnn == t.annotatedString) return
         pushHistory()
         blocks = blocks.toMutableList().apply {
-            this[idx] = Block.Text(TextFieldValue(newAnn, selection = TextRange(newSel.first, newSel.last)))
+            this[idx] = Block.Text(
+                TextFieldValue(newAnn, selection = TextRange(newSel.first, newSel.last)),
+                todoDone = block.todoDone
+            )
+        }
+    }
+
+    // Tap the checkbox of a to-do line: flip the stored ☐/☑ state and force
+    // the whole line's strikethrough to match (checking → strikethrough).
+    fun toggleTodo(index: Int, done: Boolean) {
+        val block = blocks.getOrNull(index) as? Block.Text ?: return
+        if (block.todoDone == null) return
+        pushHistory()
+        val ann = block.value.annotatedString
+        val range = findLineRange(ann.text, 0, 0) ?: (0..ann.length)
+        val newAnn = setStyleIn(ann, range.first, range.last + 1, FormatStyle.Strikethrough, done)
+        blocks = blocks.toMutableList().apply {
+            this[index] = Block.Text(
+                TextFieldValue(newAnn, selection = block.value.selection),
+                todoDone = done
+            )
         }
     }
 
@@ -2167,6 +2278,36 @@ fun NoteEntryScreen(
                     key(index) {
                         when (block) {
                             is Block.Text -> {
+                                // To-do blocks: the ☐/☑ prefix is lifted out of
+                                // the editable text into a tappable checkbox on
+                                // the leading edge (OneNote-style checklist).
+                                val todo = block.todoDone
+                                val todoToggle: (@Composable (Boolean) -> Unit)? = if (todo != null) {
+                                    { checked ->
+                                        Checkbox(
+                                            checked = checked,
+                                            onCheckedChange = { toggleTodo(index, it) },
+                                            colors = CheckboxDefaults.colors(
+                                                checkedColor = primary,
+                                                uncheckedColor = subtextColor
+                                            )
+                                        )
+                                    }
+                                } else null
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    if (todoToggle != null) {
+                                        Box(
+                                            modifier = Modifier.padding(top = 2.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            todoToggle(todo!!)
+                                        }
+                                        Spacer(Modifier.width(2.dp))
+                                    }
+                                    Box(modifier = Modifier.weight(1f)) {
                                 // Display layer: backlink decoration ([[note]]
                                 // renders as a tappable link) + render-level
                                 // paragraph indent (wrapped lines align). Both
@@ -2243,7 +2384,8 @@ fun NoteEntryScreen(
                                             pushHistory()
                                             blocks = blocks.toMutableList().apply {
                                                 this[index] = Block.Text(
-                                                    TextFieldValue(newAnn, selection = TextRange(start + INDENT_SPACES))
+                                                    TextFieldValue(newAnn, selection = TextRange(start + INDENT_SPACES)),
+                                                    todoDone = block.todoDone
                                                 )
                                             }
                                             true
@@ -2272,6 +2414,8 @@ fun NoteEntryScreen(
                                     }
                                 }
                             )
+                                }
+                                }
                             }
                             is Block.Image -> Box {
                                 InlineImageBlock(
