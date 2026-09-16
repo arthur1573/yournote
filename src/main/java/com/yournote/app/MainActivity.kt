@@ -352,7 +352,10 @@ class MainActivity : FragmentActivity() {
                             onContentChange = { title, content, indents ->
                                 viewModel.autoSaveNote(title, content, indents)
                             },
-                            onOpenNoteById = { id -> navController.navigate("edit/$id") },
+                            onOpenNoteById = { id ->
+                                if (id == 0) navController.navigate("add")
+                                else navController.navigate("edit/$id")
+                            },
                             viewModel = viewModel,
                             themeState = themeState,
                             autoFocusKeyboard = true
@@ -403,7 +406,10 @@ class MainActivity : FragmentActivity() {
                                         viewModel.setReminder(current.id, reminderAt)
                                     }
                                 },
-                                onOpenNoteById = { id -> navController.navigate("edit/$id") },
+                                onOpenNoteById = { id ->
+                                    if (id == 0) navController.navigate("add")
+                                    else navController.navigate("edit/$id")
+                                },
                                 viewModel = viewModel,
                                 themeState = themeState
                             )
@@ -971,7 +977,7 @@ fun NotesScreen(
                 listOf<Pair<String, () -> Unit>>(
                     strings.cpNewNote to {
                         viewModel.setCurrentNoteId(0)
-                        navController.navigate("edit/0")
+                        navController.navigate("add")
                     },
                     strings.cpDailyNote to {
                         val today = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
@@ -3912,7 +3918,7 @@ private fun CommandPaletteSheet(
     val q = query.trim().lowercase()
     val filteredCommands = if (q.isBlank()) commands else
         commands.filter { it.first.lowercase().contains(q) }
-    val filteredNotes = if (q.isBlank()) notes.take(8) else notes.filter {
+    val filteredNotes = if (q.isBlank()) notes.sortedByDescending { it.timestamp }.take(8) else notes.filter {
         it.title.lowercase().contains(q) || it.content.lowercase().contains(q)
     }.take(12)
 
