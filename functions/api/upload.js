@@ -6,14 +6,17 @@
 //   POST /api/upload  (X-Kind: log, default)
 //     -> stores the log, returns its PUBLIC url  /api/logs/<name>
 //   POST /api/upload  (X-Kind: feedback)
-//     -> stores the feedback under a random id, returns its PRIVATE url
-//        /api/feedback/<id>  (requires ?token=FEEDBACK_ADMIN_TOKEN to read)
+//     -> stores the feedback under a random id (with customMetadata t/v for
+//        the public board), returns its PUBLIC url /api/feedback/<id>
+//        Feedback is now PUBLIC: anyone can read it via GET /api/feedback
+//        (list) and GET /api/feedback/<id> (item).
 export async function onRequestPost(context) {
   const { request, env } = context;
   try {
     const kind = (request.headers.get("X-Kind") || "log").trim().toLowerCase();
     const filename =
       request.headers.get("X-Filename") || `log-${Date.now()}.log`;
+    const version = (request.headers.get("X-Version") || "").trim();
     const body = await request.arrayBuffer();
     if (!body || body.byteLength === 0) {
       return new Response("empty body", { status: 400 });
@@ -24,12 +27,14 @@ export async function onRequestPost(context) {
 
     let key;
     let publicUrl;
+    let meta;
     if (kind === "feedback") {
-      // Private channel: random id, no timestamp/version in the name so it
-      // cannot be guessed; readable only with the admin token.
+      // Public board: random id, timestamp + app version stored as
+      // customMetadata so the list endpoint needs no per-item reads.
       const id = crypto.randomUUID();
       key = `feedback/${id}`;
       publicUrl = `${new URL(request.url).origin}/api/feedback/${id}`;
+      meta = { t: String(Date.now()), v: version || "unknown" };
     } else {
       const safe = filename.replace(/[^a-zA-Z0-9._-]/g, "_");
       key = `logs/${safe}`;
@@ -37,13 +42,14 @@ export async function onRequestPost(context) {
     }
     await env.YOURNOTE_LOGS.put(key, body, {
       httpMetadata: { contentType: "text/plain" },
+      customMetadata: meta,
     });
     return new Response(publicUrl, {
       status: 200,
       headers: {
         "Access-Control-Allow-Origin": "*",
         "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-        "Access-Control-Allow-Headers": "Content-Type, X-Filename, X-Kind",
+        "Access-Control-Allow-Headers": "Content-Type, X-Filename, X-Kind, X-Version",
       },
     });
   } catch (e) {
@@ -56,7 +62,7 @@ export async function onRequestOptions() {
     headers: {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, X-Filename, X-Kind",
+      "Access-Control-Allow-Headers": "Content-Type, X-Filename, X-Kind, X-Version",
     },
   });
 }

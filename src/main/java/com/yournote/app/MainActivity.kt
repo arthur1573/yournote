@@ -5176,6 +5176,7 @@ fun SettingsScreen(
                     var lastLogLinkState by remember { mutableStateOf(settingsManager.lastLogLink) }
                     // Feedback state (uploaded to R2; the link stays visible).
                     var showFeedbackDialog by remember { mutableStateOf(false) }
+                    var showFeedbackList by remember { mutableStateOf(false) }
                     var feedbackText by remember { mutableStateOf("") }
                     var feedbackBusy by remember { mutableStateOf(false) }
                     var lastFeedbackLinkState by remember { mutableStateOf(settingsManager.lastFeedbackLink) }
@@ -5296,6 +5297,26 @@ fun SettingsScreen(
                         ) {
                             Text(if (feedbackBusy) strings.processing else strings.feedbackSubmit, color = primary)
                         }
+                    }
+                    SettingsRow(
+                        title = strings.feedbackList,
+                        subtitle = strings.feedbackListDesc,
+                        textColor = textColor,
+                        subtextColor = subtextColor
+                    ) {
+                        TextButton(onClick = { showFeedbackList = true }) {
+                            Text(strings.feedbackView, color = primary)
+                        }
+                    }
+                    if (showFeedbackList) {
+                        FeedbackListDialog(
+                            strings = strings,
+                            primary = primary,
+                            textColor = textColor,
+                            subtextColor = subtextColor,
+                            cardBg = cardBg,
+                            onDismiss = { showFeedbackList = false }
+                        )
                     }
                     if (showFeedbackDialog) {
                         AlertDialog(
@@ -6171,4 +6192,146 @@ private fun TemplateEditSheet(
             }
         }
     }
+}
+
+/** One row of the public feedback board with its lazily fetched body. */
+private class FeedbackRow(
+    val item: DebugLog.FeedbackItem,
+    var body: String? = null,
+    var bodyFailed: Boolean = false
+)
+
+/** Public feedback board dialog: lists feedback submitted by all users. */
+@Composable
+private fun FeedbackListDialog(
+    strings: Strings,
+    primary: Color,
+    textColor: Color,
+    subtextColor: Color,
+    cardBg: Color,
+    onDismiss: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    // 0 loading, 1 loaded, 2 failed, 3 empty
+    var state by remember { mutableStateOf(0) }
+    val rows = remember { mutableStateListOf<FeedbackRow>() }
+
+    fun loadList() {
+        state = 0
+        scope.launch(Dispatchers.IO) {
+            val list = DebugLog.fetchFeedbackList()
+            withContext(Dispatchers.Main) {
+                if (list.isEmpty()) {
+                    state = 3
+                } else {
+                    rows.clear()
+                    list.forEach { rows.add(FeedbackRow(it)) }
+                    state = 1
+                    // Fetch bodies of the first 20 items in parallel.
+                    rows.take(20).forEach { r ->
+                        scope.launch(Dispatchers.IO) {
+                            val b = DebugLog.fetchFeedbackBody(r.item)
+                            withContext(Dispatchers.Main) {
+                                val idx = rows.indexOf(r)
+                                if (idx >= 0) rows[idx] = FeedbackRow(r.item, b ?: "", b == null)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) { loadList() }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(strings.feedbackList) },
+        text = {
+            Box(Modifier.fillMaxWidth()) {
+                when (state) {
+                    0 -> Box(
+                        Modifier.fillMaxWidth().padding(24.dp),
+                        contentAlignment = Alignment.Center
+                    ) { CircularProgressIndicator(color = primary) }
+                    3 -> Text(
+                        strings.feedbackListEmpty,
+                        color = textColor,
+                        modifier = Modifier.fillMaxWidth().padding(12.dp)
+                    )
+                    1 -> LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                        items(rows.size) { i ->
+                            val r = rows[i]
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 6.dp)
+                                    .background(cardBg, RoundedCornerShape(10.dp))
+                                    .padding(12.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        r.item.timeMillis?.let { ts ->
+                                            SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(ts))
+                                        } ?: strings.feedbackTimeUnknown,
+                                        color = subtextColor,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                    r.item.version?.takeIf { it.isNotBlank() && it != "unknown" }?.let { v ->
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            "${strings.feedbackVersionPrefix} $v",
+                                            color = primary,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                when {
+                                    r.body == null && !r.bodyFailed -> Text(
+                                        "…",
+                                        color = subtextColor,
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                    r.body.isNullOrBlank() -> Text(
+                                        "—",
+                                        color = subtextColor,
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                    else -> Text(
+                                        r.body.orEmpty(),
+                                        color = textColor,
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    else -> Column(
+                        Modifier.fillMaxWidth().padding(12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(strings.feedbackListLoadFailed, color = textColor)
+                        Spacer(Modifier.height(8.dp))
+                        TextButton(onClick = { loadList() }) {
+                            Text(strings.feedbackListRetry, color = primary)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (state == 1 || state == 3) {
+                    TextButton(onClick = { loadList() }) {
+                        Text(strings.feedbackListRetry, color = primary)
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(strings.done, color = textColor)
+                }
+            }
+        }
+    )
 }

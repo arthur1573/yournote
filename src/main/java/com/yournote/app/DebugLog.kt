@@ -69,6 +69,15 @@ object DebugLog {
     private const val UPLOAD_URL =
         "https://yournote-4v0.pages.dev/api/upload"
 
+    /** Public feedback board: lists all user-submitted feedback (id + time + version). */
+    private const val FEEDBACK_LIST_URL =
+        "https://yournote-4v0.pages.dev/api/feedback"
+
+    /** One entry of the public feedback board. */
+    data class FeedbackItem(val id: String, val timeMillis: Long?, val version: String?) {
+        fun bodyUrl(): String = "https://yournote-4v0.pages.dev/api/feedback/$id"
+    }
+
     /** Result of saving a log file. uri (Android 10+ MediaStore content uri) or file (fallback). */
     data class SavedLog(val name: String, val uri: String? = null, val file: File? = null) {
         /** Human-readable location the user can actually reach. */
@@ -424,6 +433,10 @@ object DebugLog {
             conn.setRequestProperty("Content-Type", "text/plain; charset=utf-8")
             conn.setRequestProperty("X-Filename", filename)
             if (kind.isNotBlank()) conn.setRequestProperty("X-Kind", kind)
+            if (kind == "feedback") {
+                val ctx = autoCtx
+                if (ctx != null) conn.setRequestProperty("X-Version", appVersion(ctx))
+            }
             conn.outputStream.use { out -> out.write(text.toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode
             if (code in 200..299) {
@@ -434,5 +447,62 @@ object DebugLog {
         } catch (e: Exception) {
             null
         }
+    }
+
+    /**
+     * Fetch the public feedback board (list of id + time + version, newest
+     * first). Returns an empty list on any failure.
+     */
+    fun fetchFeedbackList(): List<FeedbackItem> {
+        return try {
+            val conn = URL(FEEDBACK_LIST_URL).openConnection() as HttpURLConnection
+            conn.requestMethod = "GET"
+            conn.connectTimeout = 20_000
+            conn.readTimeout = 40_000
+            val code = conn.responseCode
+            if (code in 200..299) {
+                val text = (conn.inputStream ?: conn.errorStream)
+                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                parseFeedbackList(text)
+            } else emptyList()
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    /** Fetch the plain-text body of one feedback item, or null on failure. */
+    fun fetchFeedbackBody(item: FeedbackItem): String? {
+        return try {
+            val conn = URL(item.bodyUrl()).openConnection() as HttpURLConnection
+            conn.requestMethod = "GET"
+            conn.connectTimeout = 20_000
+            conn.readTimeout = 40_000
+            val code = conn.responseCode
+            if (code in 200..299) {
+                (conn.inputStream ?: conn.errorStream)
+                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            } else null
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** Parse the board JSON: [{"id","t","v"}, ...]. Malformed items are skipped. */
+    private fun parseFeedbackList(text: String): List<FeedbackItem> {
+        val items = mutableListOf<FeedbackItem>()
+        try {
+            val arr = org.json.JSONArray(text)
+            for (i in 0 until arr.length()) {
+                try {
+                    val o = arr.getJSONObject(i)
+                    val id = o.optString("id")
+                    if (id.isBlank()) continue
+                    val t = if (o.has("t") && !o.isNull("t")) o.optLong("t") else null
+                    val v = if (o.has("v") && !o.isNull("v")) o.optString("v") else null
+                    items.add(FeedbackItem(id, t, v))
+                } catch (ignore: Exception) { }
+            }
+        } catch (e: Exception) { }
+        return items
     }
 }
