@@ -1,5 +1,7 @@
 # yournote · Your Notes
 
+![CI 状态](https://img.shields.io/endpoint?url=https%3A%2F%2Fpub-a307354ef46d491a977537361a335951.r2.dev%2Fci-status.json&style=flat&logo=github)
+
 A local-first Android notes app built with Kotlin + Jetpack Compose + Room.
 All note data stays on your device; no cloud service is required (the only
 network capability is **manually** uploading debug logs for troubleshooting).

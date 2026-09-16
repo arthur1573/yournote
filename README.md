@@ -1,6 +1,7 @@
 # yournote · 你的笔记
 
-> **中文** | [English](README_EN.md)
+> **中文** | [English](README_EN.md)  
+![CI 状态](https://img.shields.io/endpoint?url=https%3A%2F%2Fpub-a307354ef46d491a977537361a335951.r2.dev%2Fci-status.json&style=flat&logo=github)
 
 一款本地优先的 Android 笔记应用，使用 Kotlin + Jetpack Compose + Room 构建。
 所有笔记数据只保存在设备本地，不依赖任何云服务（唯一联网能力是**手动**上传调试日志，用于排查问题）。

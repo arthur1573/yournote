@@ -195,3 +195,34 @@ jobs:
           wrangler r2 object put "yournote-apk/yournote-${VERSION}.apk" --file build/outputs/apk/release/yournote-release.apk --remote
           # Fixed-name object: the stable R2 link always serves the newest APK.
           wrangler r2 object put "yournote-apk/yournote-latest.apk" --file build/outputs/apk/release/yournote-release.apk --remote
+
+      # CI health switch: after EVERY run (success or failure) publish a tiny
+      # status file to R2. Success -> "on" (green), failure -> "off" (red).
+      # Check it anytime at:
+      #   https://pub-a307354ef46d491a977537361a335951.r2.dev/ci-status.json
+      # or as a README badge via shields.io.
+      - name: Update CI status switch on R2
+        if: always()
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          set -euo pipefail
+          python3 - "$JOB_STATUS" "${{ github.ref_name }}" "${{ github.sha }}" "${{ github.run_id }}" "${{ github.repository }}" <<'PY'
+          import json, os, sys
+          job, branch, sha, run_id, repo = sys.argv[1:6]
+          ok = job == "success"
+          data = {
+              "schemaVersion": 1,
+              "label": "CI",
+              "message": "on" if ok else "off",
+              "color": "brightgreen" if ok else "red",
+              "branch": branch,
+              "sha": sha[:7],
+              "time": os.popen("date -u +%Y-%m-%dT%H:%M:%SZ").read().strip(),
+              "runUrl": f"https://github.com/{repo}/actions/runs/{run_id}",
+          }
+          open("ci-status.json", "w").write(json.dumps(data))
+          PY
+          wrangler r2 object put yournote-apk/ci-status.json --file ci-status.json --remote
