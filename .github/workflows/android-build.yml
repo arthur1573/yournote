@@ -100,7 +100,6 @@ jobs:
           else
             echo "llama.cpp already present, skipped"
           fi
-          ls src/third_party/llama.cpp | head -5
 
       - name: Build signed release APK
         if: github.event_name != 'pull_request'
