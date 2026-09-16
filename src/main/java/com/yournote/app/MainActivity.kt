@@ -5770,7 +5770,7 @@ private fun AskSheet(
             Spacer(Modifier.height(12.dp))
 
             // On-device model lifecycle: pick a tier, download once, then ready.
-            if (llmState is LocalLlm.State.NeedDownload || llmState is LocalLlm.State.Downloading || llmState is LocalLlm.State.LoadingModel) {
+            if (llmState is LocalLlm.State.NeedDownload || llmState is LocalLlm.State.Downloading || llmState is LocalLlm.State.LoadingModel || llmState is LocalLlm.State.Error) {
                 val context = LocalContext.current
                 val selectedDef = LocalLlm.selectedModel(context)
                 val downloadedIds = LocalLlm.downloaded(context).map { it.id }.toSet()
@@ -5800,10 +5800,8 @@ private fun AskSheet(
                                 .background(if (isSelected) primary.copy(alpha = 0.08f) else Color.Transparent)
                                 .clickable {
                                     if (!isSelected) {
-                                        scope.launch {
-                                            LocalLlm.selectModel(context, def.id)
-                                            LocalLlm.downloadModel(def)
-                                        }
+                                        // 只选中，不自动下载，避免误触下载大模型
+                                        scope.launch { LocalLlm.selectModel(context, def.id) }
                                     } else if (isDownloaded && llmState is LocalLlm.State.NeedDownload) {
                                         scope.launch { LocalLlm.downloadModel(def) }
                                     }

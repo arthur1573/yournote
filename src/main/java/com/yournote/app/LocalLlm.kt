@@ -180,7 +180,10 @@ object LocalLlm {
 
     /** 已下载完成的档位（文件存在且体积达标）。 */
     fun downloaded(context: Context): List<ModelDef> =
-        CATALOG.filter { d -> localFile(context, d).length() >= 100_000_000 }
+        CATALOG.filter { d ->
+            val f = localFile(context, d)
+            f.length() >= 100_000_000 && File(f.path + ".done").exists()
+        }
 
     fun formatSize(bytes: Long): String {
         if (bytes <= 0) return "0 B"
@@ -207,7 +210,7 @@ object LocalLlm {
         val def = selectedModel(ctx)
         val dest = localFile(ctx, def)
         modelFile = dest
-        if (dest.exists() && dest.length() >= 100_000_000) {
+        if (dest.exists() && dest.length() >= 100_000_000 && File(dest.path + ".done").exists()) {
             loadFrom(dest, ctx)
         } else {
             _state.value = State.NeedDownload
@@ -220,7 +223,7 @@ object LocalLlm {
         val def = selectedModel(ctx)
         val dest = localFile(ctx, def)
         modelFile = dest
-        if (dest.exists() && dest.length() >= 100_000_000) {
+        if (dest.exists() && dest.length() >= 100_000_000 && File(dest.path + ".done").exists()) {
             loadFrom(dest, ctx)
             return true
         }
@@ -228,7 +231,10 @@ object LocalLlm {
         progressBytes.value = dest.length()
         return try {
             val ok = if (def.r2Parts > 0) downloadShards(def, dest) else downloadDirect(def, dest)
-            if (ok) loadFrom(dest, ctx)
+            if (ok) {
+                runCatching { File(dest.path + ".done").writeText("ok") }
+                loadFrom(dest, ctx)
+            }
             ok
         } catch (t: Throwable) {
             _state.value = State.Error(t.message ?: t.javaClass.simpleName)
@@ -247,6 +253,7 @@ object LocalLlm {
     fun deleteModel(def: ModelDef) {
         val ctx = appContext ?: return
         runCatching { localFile(ctx, def).delete() }
+        runCatching { File(localFile(ctx, def).path + ".done").delete() }
         if (selectedModel(ctx).id == def.id) {
             modelFile = null
             if (engine != null) {
@@ -277,7 +284,7 @@ object LocalLlm {
                     var read: Int
                     while (input.read(buf).also { read = it } != -1) {
                         output.write(buf, 0, read)
-                        progressBytes.value += read
+                        progressBytes.value = dest.length()
                     }
                 }
             }
@@ -325,11 +332,11 @@ object LocalLlm {
                         while (input.read(buf).also { read = it } != -1) {
                             raf.write(buf, 0, read)
                             downloaded += read
-                            progressBytes.value += read
+                            progressBytes.value = downloaded
                         }
                     }
                 }
-                return total >= 100_000_000
+                return true
             } else if (code == 200) {
                 // 不支持 Range，从头下
                 if (downloaded > 0) {
@@ -344,11 +351,11 @@ object LocalLlm {
                         while (input.read(buf).also { read = it } != -1) {
                             output.write(buf, 0, read)
                             downloaded += read
-                            progressBytes.value += read
+                            progressBytes.value = downloaded
                         }
                     }
                 }
-                return total >= 100_000_000
+                return true
             } else {
                 throw IllegalStateException("HTTP $code")
             }
