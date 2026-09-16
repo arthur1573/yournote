@@ -217,11 +217,13 @@ jobs:
           wrangler r2 object put "yournote-apk/yournote-latest.apk" --file build/outputs/apk/release/yournote-release.apk --remote
 
       # CI health switch: after EVERY run (success or failure) publish a tiny
-      # status file to R2. Success -> "on" (green), failure -> "off" (red).
+      # status file — to R2 AND committed into the repository itself.
+      # Success -> "on" (green), failure -> "off" (red).
       # Check it anytime at:
-      #   https://pub-a307354ef46d491a977537361a335951.r2.dev/ci-status.json
-      # or as a README badge via shields.io.
-      - name: Update CI status switch on R2
+      #   R2:      https://pub-a307354ef46d491a977537361a335951.r2.dev/ci-status.json
+      #   Repo:    ci-status.json in the repo root (this branch)
+      #   README:  shields.io badge
+      - name: Update CI status switch (R2 + repository)
         if: always()
         continue-on-error: true
         env:
@@ -245,4 +247,12 @@ jobs:
           }
           open("ci-status.json", "w").write(json.dumps(data))
           PY
+          # 1) Public copy on R2 (badge + quick URL).
           wrangler r2 object put yournote-apk/ci-status.json --file ci-status.json --remote
+          # 2) Copy committed into the repository so the switch is visible in
+          #    git history / clones too. [skip ci] stops an infinite loop.
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add ci-status.json
+          git commit -m "ci: status switch ${JOB_STATUS} [skip ci]" || echo "no change to commit"
+          git push origin HEAD:${GITHUB_REF_NAME}
