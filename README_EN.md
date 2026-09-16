@@ -1,47 +1,58 @@
 # yournote · Your Notes
 
+> **中文** | [English](README_EN.md)  
 ![CI 状态](https://img.shields.io/endpoint?url=https%3A%2F%2Fpub-a307354ef46d491a977537361a335951.r2.dev%2Fci-status.json&style=flat&logo=github)
 
-A local-first Android notes app built with Kotlin + Jetpack Compose + Room.
-All note data stays on your device; no cloud service is required (the only
-network capability is **manually** uploading debug logs for troubleshooting).
+A **local-first** Android notes app built with Kotlin + Jetpack Compose + Room.
+All data stays on your device; no cloud service is required. Optional
+**end-to-end encryption** (master password + AES-256-GCM) and **on-device LLM**
+(offline Q&A, auto-tagging). The only network capabilities are **manually**
+uploading debug logs / feedback, and downloading local AI models on demand.
 
 ## Features
 
-- Create, edit, and auto-save notes
-- Full-text search with multi-match highlighting (light/dark green pairs) and jump-to-any-match
-- Insert images into note body (centered, screen-adaptive, tap for full screen); keyboard closes and the caret is not stolen after insert
-- **Camera capture**: the camera button opens the system camera; the photo lands in the note immediately (FileProvider-based, no storage permission)
-- Editor bottom toolbar: bold / italic / strikethrough / to-do / list
-- **Interactive to-do list**: tap the checkbox to check/uncheck (checked lines get a strikethrough); state persists with the note
-- **Voice notes**: record m4a right from the editor bar — play/pause preview, delete; recordings live in app-private storage (no storage permission needed)
-- **Backlinks** (Obsidian-style): the editor menu shows every note that links to the current one with context snippets — tap to jump
-- **Related notes** (Obsidian graph, simplified): the editor menu ranks related notes by relevance — direct relations (links / backlinks / mentions) first, indirect (shared links / shared mentions) after, with relation tags, tap to jump
-- **Tasks overview** (Evernote-style): the home menu aggregates every ☐/☑ todo across all notes — open first, done after, tap to jump to its note
-- **Command palette + global search + quick switcher** (Obsidian-style): open from either home or editor menu — one input filters commands and notes at once. Type a keyword for global search (title + content), type a command name to run it (new / daily note / theme switch / backup-restore), or leave it empty for common commands and recent notes
-- **Trash batch actions**: select mode (long-press a card) with select-all, batch restore and batch permanent delete; single restore/delete and 30-day auto purge kept
-- **Export TXT / HTML**: besides Markdown, the editor menu can export plain-text TXT and self-contained HTML (rich text → bold/italic/strikethrough tags)
-- **Statistics**: the home menu shows vault-wide stats — note count, characters, tags, open/done todos, links, images, recordings
-- **Unlinked mentions** (Obsidian-style knowledge graph): below the backlinks, the sheet lists notes whose titles appear in your text but aren't yet wrapped in `[[]]` — tap to wire them up
-- **Tags `#tag`**: type `#tag` in the body and it is auto-detected and colored; the home screen shows a scrollable tag bar with note counts — tap a tag to filter (combined with search)
-- **Paragraph indent**: rendering preserves auto-wrapping, and wrapped lines follow the paragraph indent
-- Export a single note to PDF
-- **Export to Markdown**: one tap in the editor menu exports a `.md` file
+### Writing & Editing
+- Create, edit, and auto-save; full-text search with multi-match highlighting and jump-to-any-match
+- Rich text: bold / italic / strikethrough / to-do list / lists
+- Insert images (centered, screen-adaptive, tap for full screen, camera capture straight into the note); voice notes (m4a — play/pause preview, delete; app-private storage, no storage permission)
+- **Paragraph indent**: indent / outdent the whole paragraph at the caret (Python-style; auto-wrapping preserved, later input keeps the indent)
+- Toast feedback on text copy/cut
+
+### Organization & Links (Obsidian-style)
+- **Backlinks**: see every note that links to the current one with context snippets — tap to jump
+- **Unlinked mentions**: below the backlinks, notes whose titles appear in your text but aren't wrapped in `[[]]` — tap to wire them up
+- **Related notes**: ranked by relevance — direct relations first, indirect after, with relation tags
+- **Tags `#tag`**: type `#tag` in the body and it is auto-detected and colored; home screen tag bar with note counts — tap to filter (combined with search)
+- **Auto-tagging**: the on-device LLM reads the note and suggests tags — apply with one tap
+- **Tasks overview**: aggregate every ☐/☑ todo across all notes — open first, done after, tap to jump
+- **Statistics**: vault-wide counts — notes, characters, tags, open/done todos, links, images, recordings
+- **Command palette + global search + quick switcher**: one input filters commands and notes at once (new / daily note / theme switch / backup-restore, …)
 - Pin notes (editor menu)
+
+### Export & Share
+- Export a single note to **PDF** (paginated A4)
+- Export **Markdown** / **TXT** / **HTML** (rich text → bold/italic/strikethrough tags)
 - **Share to yournote**: share text / links / images from other apps straight into a note
-- **Home-screen widget**: recent notes plus a one-tap new-note shortcut right on the home screen
-- Trash: deleted notes are permanently removed after 30 days
+- Encrypted backup: export/import `.yournote` files, encrypted with your own password (PBKDF2 + AES-GCM)
+
+### Versions & Security
+- **Version history**: leaving the editor auto-saves a snapshot whenever the note changed — view and restore any past version
+- **End-to-end encryption (E2EE)**: master password + PBKDF2 (120k iterations) derive a key that wraps a random data key; titles, content and images are encrypted field-level with AES-256-GCM. Enabling migrates all existing data; while locked, no process can read plaintext (the home-screen widget shows "Locked"). The key lives in memory only while unlocked — **a forgotten master password means the data cannot be recovered**
+- Trash: deleted notes are permanently removed after 30 days; select mode supports batch restore / batch permanent delete
+
+### Local AI (fully offline)
+- **Ask my notes**: the on-device LLM (llama.cpp) answers questions based on your whole vault — data never leaves the device
+- **Free model choice**: 9 models — Qwen2.5 0.5B / 1.5B / 3B, Qwen3 0.6B / 1.7B / 4B, Llama3.2 1B, DeepSeek-R1 1.5B, MiniCPM3 4B; downloaded on demand (direct link + hf-mirror fallback), never bundled into the APK
+- **Read aloud**: the editor menu reads the whole note with the system TTS (offline)
+
+### UI & Widgets
+- Home-screen widget: recent notes right on the home screen; rows and font size adapt to the widget size
 - Custom theme colors (green/blue/purple/orange/red/cyan/pink/indigo), dark mode, font size adjustment
 - Bilingual UI (Chinese/English), follows the system by default; UI text never mixes languages (Chinese UI is all-Chinese, English UI is all-English)
-- Encrypted backup: export/import `.yournote` backup files, encrypted with your own password (PBKDF2 + AES-GCM)
-- Toast feedback on text copy/cut ("Copied" / "Cut")
-- **Debug log** (in Settings):
-  - Debug mode is on by default; records taps, keyboard, focus, and caret events
-  - Log files are saved to the phone's Downloads folder (MediaStore, no permission needed on Android 10+; Android 9 and below requests storage permission on first save, manageable in system settings)
-  - "Save log locally" and "Upload log to server" are two separate actions
-  - After an upload, a **public link** is shown and stays visible in Settings forever (survives restarts); tap to copy or open. File names embed the version (e.g. `yournote-0.5-debug-…`)
-  - Uncaught crashes are written to `crash-*.log`; upload failures and crash info also go into the log
-- **Feedback** (in Settings): write ratings / ideas / bugs and upload them to Cloudflare R2 in one tap; the upload link also stays visible in Settings for forwarding to the developer
+
+### Debug & Feedback (in Settings)
+- **Debug log**: on by default — records taps, keyboard, focus, caret and crashes; save locally or upload, then a **public link** stays visible forever (survives restarts); file names embed the version; uncaught crashes are written to `crash-*.log`
+- **Feedback**: write ratings / ideas / bugs and upload in one tap; the link stays visible for forwarding to the developer
 
 ## Screenshots
 
@@ -52,9 +63,9 @@ Home screen: empty state shown when there are no notes (centered).
 ## Tech Stack
 
 - Kotlin + Jetpack Compose (Material 3)
-- Room (KSP) local database
-- Navigation Compose
-- Coroutines
+- Room (KSP) local database · Navigation Compose · Coroutines
+- C/C++ native library llama.cpp (NDK build, on-device LLM inference)
+- Android TextToSpeech (offline read-aloud)
 - minSdk 24 / targetSdk 37
 
 ## Known-Issue Notes
@@ -71,7 +82,7 @@ Toolchain: Gradle 9.7.1 (via wrapper) · AGP 9.4.0 · Kotlin 2.4.20 · Compose B
 ./gradlew assembleDebug
 ```
 
-Signed release builds are produced automatically by GitHub Actions. The CI uses a Docker build image (ghcr.io/arthur1573/yournote/build-env) and the pipeline is: build → upload GitHub Release → deploy Cloudflare Pages → update README links → upload Cloudflare R2 backup.
+Signed release builds are produced automatically by GitHub Actions. The CI uses a Docker build image (ghcr.io/arthur1573/yournote/build-env) and the pipeline is: build → upload GitHub Release → deploy Cloudflare Pages → update README links → upload Cloudflare R2 backup → update the CI health switch (`ci-status.json`, on on success / off on failure, shown live by the badge at the top of this README).
 
 **Unified signing**: the release keystore lives in GitHub Secrets (`ANDROID_KEYSTORE_*`); CI and local builds share the same signature. To build locally with the same signature, just place a copy of `yournote-release.keystore` + `keystore.properties` in the project root — APKs built on any machine can then be installed over the official release.
 
@@ -94,10 +105,10 @@ Signed release builds are produced automatically by GitHub Actions. The CI uses 
 - Cloudflare R2: <https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-0.5.apk>
 - [GitHub Releases](https://github.com/arthur1573/yournote/releases) (private repo; direct links require signing in to GitHub)
 
-> Tip: check the file size after downloading — the complete APK is about 1.8 MB (1,849,023 bytes). If the size differs, the download was interrupted; delete and download again.
+> Tip: check the file size after downloading — the complete APK is about 11 MB (release build). Local AI models are **not bundled** in the APK; they are downloaded on demand the first time you use "Ask my notes" / auto-tagging (the 0.3B tier is about 346 MB; larger tiers 0.4–3 GB, selectable). If the size differs, the download was interrupted; delete and download again.
 
 ## License
 
 MIT License, see [LICENSE](LICENSE).
 
-> Note: backup encryption derives keys from the user's password; the code contains no hardcoded keys. Note bodies are stored in plaintext in the local database (a local-first design that stops casual access, not a determined attacker).
+> Note: backup encryption and E2EE derive keys from the user's password; the code contains no hardcoded keys. Without E2EE, note bodies are stored in plaintext in the local database (a local-first design that stops casual access, not a determined attacker). **With E2EE enabled, titles, content and images are fully encrypted at rest** and unreadable while locked — you can enable or disable it anytime in Settings.
