@@ -579,6 +579,7 @@ fun NotesScreen(
     var noteToDelete by remember { mutableStateOf<Note?>(null) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
+    var tasksOpen by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -793,6 +794,13 @@ fun NotesScreen(
                                     navController.navigate("trash")
                                 }
                             )
+                            DropdownMenuItem(
+                                text = { Text(strings.tasks) },
+                                onClick = {
+                                    showMenu = false
+                                    tasksOpen = true
+                                }
+                            )
                         }
                     }
                 },
@@ -917,6 +925,27 @@ fun NotesScreen(
                         Text(strings.cancel)
                     }
                 }
+            )
+        }
+
+        // Evernote-style tasks overview: all ☐/☑ across notes in one sheet.
+        if (tasksOpen) {
+            val taskList = remember(notes) { findTasks(notes) }
+            TasksSheet(
+                tasks = taskList,
+                onDismiss = { tasksOpen = false },
+                onOpen = { noteTitle ->
+                    tasksOpen = false
+                    scope.launch {
+                        val id = viewModel.openOrCreateByTitle(noteTitle)
+                        if (id != null) {
+                            viewModel.setCurrentNoteId(id)
+                            navController.navigate("edit/$id")
+                        }
+                    }
+                },
+                strings = strings,
+                themeState = themeState
             )
         }
 
@@ -1272,6 +1301,27 @@ private fun findRelatedNotes(
         if (relations.isNotEmpty()) out.add(RelatedNote(nTitle, score, relations))
     }
     return out.sortedByDescending { it.score }.take(30)
+}
+
+/** One task row pulled out of a note: the text after the ☐/☑ prefix,
+ *  the note it lives in, and its completion state. */
+private data class TaskItem(val text: String, val noteTitle: String, val done: Boolean)
+
+/** Evernote-style tasks overview: scan every note's lines for ☐ / ☑
+ *  prefixes and collect them into one flat list (open first, then done). */
+private fun findTasks(notes: List<Note>): List<TaskItem> {
+    val out = mutableListOf<TaskItem>()
+    for (note in notes) {
+        for (line in note.content.split("\n")) {
+            val trimmed = line.trim()
+            if (trimmed.startsWith(TODO_OPEN_PREFIX)) {
+                out.add(TaskItem(trimmed.removePrefix(TODO_OPEN_PREFIX).trim(), note.title, false))
+            } else if (trimmed.startsWith(TODO_DONE_PREFIX)) {
+                out.add(TaskItem(trimmed.removePrefix(TODO_DONE_PREFIX).trim(), note.title, true))
+            }
+        }
+    }
+    return out.sortedWith(compareBy<TaskItem> { it.done }.thenBy { it.noteTitle.lowercase() })
 }
 
 @Composable
@@ -3480,6 +3530,114 @@ private fun RelationRow(
                 )
                 Spacer(Modifier.width(6.dp))
             }
+        }
+    }
+}
+
+/** Evernote-style tasks overview: every ☐/☑ line across all notes,
+ *  grouped open-first then done, each row showing its source note. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TasksSheet(
+    tasks: List<TaskItem>,
+    onDismiss: () -> Unit,
+    onOpen: (String) -> Unit,
+    strings: Strings,
+    themeState: AppThemeState
+) {
+    val textColor = if (themeState.darkMode) DarkText else LightText
+    val subtextColor = if (themeState.darkMode) DarkSubtext else LightSubtext
+    val primary = themeColorOf(themeState.themeColor).primary
+    val open = tasks.filter { !it.done }
+    val done = tasks.filter { it.done }
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp)
+        ) {
+            Text(strings.tasks, style = MaterialTheme.typography.titleMedium, color = textColor)
+            Spacer(Modifier.height(4.dp))
+            Text(strings.tasksDesc, style = MaterialTheme.typography.bodySmall, color = subtextColor)
+            Spacer(Modifier.height(8.dp))
+            if (tasks.isEmpty()) {
+                Text(
+                    strings.tasksEmpty,
+                    color = subtextColor,
+                    modifier = Modifier.padding(vertical = 20.dp)
+                )
+            } else {
+                LazyColumn(modifier = Modifier.heightIn(max = 520.dp)) {
+                    if (open.isNotEmpty()) {
+                        item {
+                            Text(
+                                strings.tasksOpen,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = textColor,
+                                modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+                            )
+                        }
+                        items(open.size) { i ->
+                            TaskRow(open[i], textColor, subtextColor, primary, onOpen)
+                        }
+                    }
+                    if (done.isNotEmpty()) {
+                        item {
+                            Column {
+                                Spacer(Modifier.height(10.dp))
+                                HorizontalDivider(color = subtextColor.copy(alpha = 0.3f))
+                                Spacer(Modifier.height(10.dp))
+                                Text(
+                                    strings.tasksDone,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = textColor
+                                )
+                                Spacer(Modifier.height(2.dp))
+                            }
+                        }
+                        items(done.size) { i ->
+                            TaskRow(done[i], textColor, subtextColor, primary, onOpen)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TaskRow(
+    task: TaskItem,
+    textColor: Color,
+    subtextColor: Color,
+    primary: Color,
+    onOpen: (String) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onOpen(task.noteTitle) }
+            .padding(vertical = 10.dp)
+    ) {
+        Text(
+            if (task.done) TODO_DONE_PREFIX else TODO_OPEN_PREFIX,
+            color = if (task.done) primary else subtextColor,
+            style = MaterialTheme.typography.bodyLarge
+        )
+        Spacer(Modifier.width(6.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                task.text,
+                color = if (task.done) subtextColor else textColor,
+                style = MaterialTheme.typography.bodyLarge,
+                textDecoration = if (task.done) TextDecoration.LineThrough else null,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(task.noteTitle, color = primary, style = MaterialTheme.typography.labelSmall)
         }
     }
 }

@@ -15,6 +15,7 @@ network capability is **manually** uploading debug logs for troubleshooting).
 - **Voice notes**: record m4a right from the editor bar — play/pause preview, delete; recordings live in app-private storage (no storage permission needed)
 - **Backlinks** (Obsidian-style): the editor menu shows every note that links to the current one with context snippets — tap to jump
 - **Related notes** (Obsidian graph, simplified): the editor menu ranks related notes by relevance — direct relations (links / backlinks / mentions) first, indirect (shared links / shared mentions) after, with relation tags, tap to jump
+- **Tasks overview** (Evernote-style): the home menu aggregates every ☐/☑ todo across all notes — open first, done after, tap to jump to its note
 - **Unlinked mentions** (Obsidian-style knowledge graph): below the backlinks, the sheet lists notes whose titles appear in your text but aren't yet wrapped in `[[]]` — tap to wire them up
 - **Tags `#tag`**: type `#tag` in the body and it is auto-detected and colored; the home screen shows a scrollable tag bar with note counts — tap a tag to filter (combined with search)
 - **Paragraph indent**: rendering preserves auto-wrapping, and wrapped lines follow the paragraph indent
