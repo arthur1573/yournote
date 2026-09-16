@@ -580,6 +580,7 @@ fun NotesScreen(
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var tasksOpen by remember { mutableStateOf(false) }
+    var paletteOpen by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -801,6 +802,13 @@ fun NotesScreen(
                                     tasksOpen = true
                                 }
                             )
+                            DropdownMenuItem(
+                                text = { Text(strings.commandPalette) },
+                                onClick = {
+                                    showMenu = false
+                                    paletteOpen = true
+                                }
+                            )
                         }
                     }
                 },
@@ -943,6 +951,62 @@ fun NotesScreen(
                             navController.navigate("edit/$id")
                         }
                     }
+                },
+                strings = strings,
+                themeState = themeState
+            )
+        }
+
+        // Obsidian-style command palette + quick switcher.
+        if (paletteOpen) {
+            val paletteCommands = remember {
+                listOf<Pair<String, () -> Unit>>(
+                    strings.cpNewNote to {
+                        viewModel.setCurrentNoteId(0)
+                        navController.navigate("edit/0")
+                    },
+                    strings.cpDailyNote to {
+                        val today = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+                        scope.launch {
+                            val id = viewModel.openOrCreateByTitle(today)
+                            if (id != null) {
+                                viewModel.setCurrentNoteId(id)
+                                navController.navigate("edit/$id")
+                            }
+                        }
+                    },
+                    strings.cpOpenSearch to {
+                        isSearching = true
+                        searchAutoFocusPending = true
+                    },
+                    strings.cpTasks to { tasksOpen = true },
+                    strings.cpToggleTheme to {
+                        themeState.darkMode = !themeState.darkMode
+                        settingsManager.darkMode = themeState.darkMode
+                    },
+                    strings.cpNextColor to {
+                        val options = ThemeColorOptions
+                        val idx = options.indexOfFirst { it.key == themeState.themeColor }
+                        val next = options[(idx + 1) % options.size]
+                        settingsManager.themeColor = next.key
+                    },
+                    strings.cpTrash to { navController.navigate("trash") },
+                    strings.cpSettings to { navController.navigate("settings") },
+                    strings.cpBackup to {
+                        val dateFormat = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault())
+                        val fileName = "yournote_${dateFormat.format(Date())}.yournote"
+                        exportLauncher.launch(fileName)
+                    },
+                    strings.cpRestore to { importLauncher.launch("*/*") }
+                )
+            }
+            CommandPaletteSheet(
+                commands = paletteCommands,
+                notes = notes,
+                onDismiss = { paletteOpen = false },
+                onOpenNote = { note ->
+                    viewModel.setCurrentNoteId(note.id)
+                    navController.navigate("edit/${note.id}")
                 },
                 strings = strings,
                 themeState = themeState
@@ -1558,6 +1622,7 @@ fun NoteEntryScreen(
     var linkPickerOpen by remember { mutableStateOf(false) }
     var backlinksOpen by remember { mutableStateOf(false) }
     var relatedNotesOpen by remember { mutableStateOf(false) }
+    var paletteOpen by remember { mutableStateOf(false) }
     // Version history (OneNote-style): snapshot list + restore confirmation.
     var versionHistoryOpen by remember { mutableStateOf(false) }
     var versions by remember { mutableStateOf<List<NoteVersion>>(emptyList()) }
@@ -2484,6 +2549,13 @@ fun NoteEntryScreen(
                                     }
                                 )
                                 DropdownMenuItem(
+                                    text = { Text(strings.commandPalette) },
+                                    onClick = {
+                                        showEditorMenu = false
+                                        paletteOpen = true
+                                    }
+                                )
+                                DropdownMenuItem(
                                     text = { Text(strings.exportMarkdown) },
                                     onClick = {
                                         showEditorMenu = false
@@ -2596,6 +2668,37 @@ fun NoteEntryScreen(
                     relatedNotesOpen = false
                     scope.launch { openBacklink(name) }
                 },
+                strings = strings,
+                themeState = themeState
+            )
+        }
+
+        // Obsidian-style command palette + quick switcher inside the editor.
+        if (paletteOpen) {
+            val editorCommands = remember {
+                listOf<Pair<String, () -> Unit>>(
+                    strings.cpNewNote to { onOpenNoteById(0) },
+                    strings.cpDailyNote to {
+                        val today = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+                        scope.launch {
+                            val id = viewModel.openOrCreateByTitle(today)
+                            if (id != null) onOpenNoteById(id)
+                        }
+                    },
+                    strings.cpBacklinks to { backlinksOpen = true },
+                    strings.cpRelated to { relatedNotesOpen = true },
+                    strings.cpVersionHistory to { versionHistoryOpen = true },
+                    strings.cpExportMarkdown to {
+                        val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
+                        markdownLauncher.launch("yournote_$safeTitle.md")
+                    }
+                )
+            }
+            CommandPaletteSheet(
+                commands = editorCommands,
+                notes = allNotes,
+                onDismiss = { paletteOpen = false },
+                onOpenNote = { note -> onOpenNoteById(note.id) },
                 strings = strings,
                 themeState = themeState
             )
@@ -3638,6 +3741,147 @@ private fun TaskRow(
             )
             Spacer(Modifier.height(2.dp))
             Text(task.noteTitle, color = primary, style = MaterialTheme.typography.labelSmall)
+        }
+    }
+}
+
+/** Obsidian-style command palette + quick switcher: one input box filters
+ *  both commands (top) and note titles/content (bottom). Commands are built
+ *  by the caller so both home and editor screens can offer context-aware sets. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CommandPaletteSheet(
+    commands: List<Pair<String, () -> Unit>>,
+    notes: List<Note>,
+    onDismiss: () -> Unit,
+    onOpenNote: (Note) -> Unit,
+    strings: Strings,
+    themeState: AppThemeState
+) {
+    val textColor = if (themeState.darkMode) DarkText else LightText
+    val subtextColor = if (themeState.darkMode) DarkSubtext else LightSubtext
+    val primary = themeColorOf(themeState.themeColor).primary
+    var query by remember { mutableStateOf("") }
+    val q = query.trim().lowercase()
+    val filteredCommands = if (q.isBlank()) commands else
+        commands.filter { it.first.lowercase().contains(q) }
+    val filteredNotes = if (q.isBlank()) notes.take(8) else notes.filter {
+        it.title.lowercase().contains(q) || it.content.lowercase().contains(q)
+    }.take(12)
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp)
+        ) {
+            Text(strings.commandPalette, style = MaterialTheme.typography.titleMedium, color = textColor)
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text(strings.cpHint, color = subtextColor) },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = textColor),
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = primary,
+                    unfocusedBorderColor = subtextColor.copy(alpha = 0.4f)
+                )
+            )
+            Spacer(Modifier.height(8.dp))
+            if (filteredCommands.isEmpty() && filteredNotes.isEmpty()) {
+                Text(
+                    strings.cpNoMatch,
+                    color = subtextColor,
+                    modifier = Modifier.padding(vertical = 20.dp)
+                )
+            } else {
+                LazyColumn(modifier = Modifier.heightIn(max = 480.dp)) {
+                    if (filteredCommands.isNotEmpty()) {
+                        item {
+                            Text(
+                                strings.cpCommands,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = textColor,
+                                modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+                            )
+                        }
+                        items(filteredCommands.size) { i ->
+                            val (label, action) = filteredCommands[i]
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onDismiss()
+                                        action()
+                                    }
+                                    .padding(vertical = 12.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Search,
+                                    contentDescription = null,
+                                    tint = primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(label, color = textColor, style = MaterialTheme.typography.bodyLarge)
+                            }
+                        }
+                    }
+                    if (filteredNotes.isNotEmpty()) {
+                        item {
+                            Column {
+                                Spacer(Modifier.height(10.dp))
+                                HorizontalDivider(color = subtextColor.copy(alpha = 0.3f))
+                                Spacer(Modifier.height(10.dp))
+                                Text(
+                                    strings.cpNotes,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = textColor
+                                )
+                                Spacer(Modifier.height(2.dp))
+                            }
+                        }
+                        items(filteredNotes.size) { i ->
+                            val note = filteredNotes[i]
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onDismiss()
+                                        onOpenNote(note)
+                                    }
+                                    .padding(vertical = 12.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Add,
+                                    contentDescription = null,
+                                    tint = subtextColor,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(note.title, color = textColor, style = MaterialTheme.typography.bodyLarge)
+                                    val firstLine = note.content.lineSequence().firstOrNull().orEmpty().trim()
+                                    if (firstLine.isNotEmpty()) {
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            firstLine,
+                                            color = subtextColor,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
