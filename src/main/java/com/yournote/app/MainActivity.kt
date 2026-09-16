@@ -46,6 +46,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
@@ -3097,6 +3099,42 @@ fun NoteEntryScreen(
                                                 }
                                             } catch (e: Exception) {
                                                 DebugLog.log("drag", "err idx=$index ${e.javaClass.simpleName}: ${e.message}")
+                                            }
+                                        }
+                                    }
+                                    // Tap on a [[backlink]]: jump to the linked
+                                    // note instead of placing the caret. The
+                                    // field's own caret gesture would swallow the
+                                    // tap, so we observe the down even when
+                                    // consumed (requireUnconsumed=false) and
+                                    // consume it ourselves only when it lands on
+                                    // a link.
+                                    .pointerInput(block.value.text) {
+                                        awaitEachGesture {
+                                            val down = try {
+                                                awaitFirstDown(requireUnconsumed = false)
+                                            } catch (e: Exception) {
+                                                return@awaitEachGesture
+                                            }
+                                            val layout = blockLayouts.getOrNull(index)
+                                            val target = if (layout != null) {
+                                                val textOffset = try {
+                                                    layout.getOffsetForPosition(down.position)
+                                                } catch (e: Exception) {
+                                                    -1
+                                                }
+                                                if (textOffset >= 0) backlinkAt(block.value.text, textOffset) else null
+                                            } else null
+                                            if (target != null) {
+                                                down.consume()
+                                                focusManager.clearFocus()
+                                                keyboardController?.hide()
+                                                openBacklink(target)
+                                            }
+                                            try {
+                                                waitForUpOrCancellation()
+                                            } catch (e: Exception) {
+                                                // consumed by the field — fine
                                             }
                                         }
                                     }
