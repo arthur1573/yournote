@@ -69,19 +69,6 @@ object DebugLog {
     private const val UPLOAD_URL =
         "https://yournote-4v0.pages.dev/api/upload"
 
-    /** Public feedback board: lists all user-submitted feedback (id + time + version). */
-    private const val FEEDBACK_LIST_URL =
-        "https://yournote-4v0.pages.dev/api/feedback"
-
-    /** Admin-only list of private feedback items (requires ?token=). */
-    private const val FEEDBACK_PRIVATE_LIST_URL =
-        "https://yournote-4v0.pages.dev/api/feedback/private"
-
-    /** One entry of the public feedback board. */
-    data class FeedbackItem(val id: String, val timeMillis: Long?, val version: String?) {
-        fun bodyUrl(): String = "https://yournote-4v0.pages.dev/api/feedback/$id"
-    }
-
     /** Result of saving a log file. uri (Android 10+ MediaStore content uri) or file (fallback). */
     data class SavedLog(val name: String, val uri: String? = null, val file: File? = null) {
         /** Human-readable location the user can actually reach. */
@@ -424,8 +411,8 @@ object DebugLog {
     /**
      * Upload arbitrary text to the R2-backed server and return the result URL,
      * or null on any failure. [kind] "log" (default) stays public (used for
-     * debug logs the user shares for analysis); "feedback" goes to the public
-     * board by default, or to the private channel when [public] is false
+     * debug logs the user shares for analysis); "feedback" goes to the private
+     * private developer channel by default; [public] must be false (feedback is never public)
      * (hidden from the board; requires the admin token to read).
      */
     fun uploadText(text: String, filename: String, kind: String = "log", public: Boolean = true): String? {
@@ -455,83 +442,4 @@ object DebugLog {
         }
     }
 
-    /**
-     * Fetch the public feedback board (list of id + time + version, newest
-     * first). Returns an empty list on any failure.
-     */
-    fun fetchFeedbackList(): List<FeedbackItem> {
-        return try {
-            val conn = URL(FEEDBACK_LIST_URL).openConnection() as HttpURLConnection
-            conn.requestMethod = "GET"
-            conn.connectTimeout = 20_000
-            conn.readTimeout = 40_000
-            val code = conn.responseCode
-            if (code in 200..299) {
-                val text = (conn.inputStream ?: conn.errorStream)
-                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
-                parseFeedbackList(text)
-            } else emptyList()
-        } catch (e: Exception) {
-            emptyList()
-        }
-    }
-
-    /** Fetch the plain-text body of one feedback item, or null on failure.
-     *  [token] is required for private items (admin only). */
-    fun fetchFeedbackBody(item: FeedbackItem, token: String? = null): String? {
-        return try {
-            val url = if (token.isNullOrBlank()) item.bodyUrl() else "${item.bodyUrl()}?token=${android.net.Uri.encode(token)}"
-            val conn = URL(url).openConnection() as HttpURLConnection
-            conn.requestMethod = "GET"
-            conn.connectTimeout = 20_000
-            conn.readTimeout = 40_000
-            val code = conn.responseCode
-            if (code in 200..299) {
-                (conn.inputStream ?: conn.errorStream)
-                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
-            } else null
-        } catch (e: Exception) {
-            null
-        }
-    }
-
-    /** Fetch the admin-only list of private feedback items.
-     *  Returns null when the token is rejected (403 / network failure) so the
-     *  UI can tell "wrong token" apart from "no private feedback yet". */
-    fun fetchPrivateFeedbackList(token: String): List<FeedbackItem>? {
-        return try {
-            val url = "$FEEDBACK_PRIVATE_LIST_URL?token=${android.net.Uri.encode(token)}"
-            val conn = URL(url).openConnection() as HttpURLConnection
-            conn.requestMethod = "GET"
-            conn.connectTimeout = 20_000
-            conn.readTimeout = 40_000
-            val code = conn.responseCode
-            if (code in 200..299) {
-                val text = (conn.inputStream ?: conn.errorStream)
-                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
-                parseFeedbackList(text)
-            } else null
-        } catch (e: Exception) {
-            null
-        }
-    }
-
-    /** Parse the board JSON: [{"id","t","v"}, ...]. Malformed items are skipped. */
-    private fun parseFeedbackList(text: String): List<FeedbackItem> {
-        val items = mutableListOf<FeedbackItem>()
-        try {
-            val arr = org.json.JSONArray(text)
-            for (i in 0 until arr.length()) {
-                try {
-                    val o = arr.getJSONObject(i)
-                    val id = o.optString("id")
-                    if (id.isBlank()) continue
-                    val t = if (o.has("t") && !o.isNull("t")) o.optLong("t") else null
-                    val v = if (o.has("v") && !o.isNull("v")) o.optString("v") else null
-                    items.add(FeedbackItem(id, t, v))
-                } catch (ignore: Exception) { }
-            }
-        } catch (e: Exception) { }
-        return items
-    }
 }
