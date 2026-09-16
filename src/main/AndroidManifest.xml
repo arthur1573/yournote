@@ -75,6 +75,12 @@
             android:name="com.yournote.app.ReminderReceiver"
             android:exported="false" />
 
+        <!-- Quick note (OneNote Quick Note style): saves text submitted from
+             the persistent notification's remote input. -->
+        <receiver
+            android:name="com.yournote.app.QuickNoteReceiver"
+            android:exported="false" />
+
         <!-- "Send to yournote" capture entry: text / links / images shared from
              other apps are saved as a new note. No UI, returns to the sender. -->
         <activity

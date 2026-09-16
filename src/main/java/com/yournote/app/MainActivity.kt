@@ -253,6 +253,12 @@ class SettingsManager(context: Context) {
         get() = prefs.getBoolean("debug_mode", true)
         set(value) = prefs.edit().putBoolean("debug_mode", value).apply()
 
+    // Quick note (OneNote Quick Note style): a persistent notification with a
+    // remote-input action for jotting a note from anywhere. Off by default.
+    var quickNoteEnabled: Boolean
+        get() = prefs.getBoolean("quick_note_enabled", false)
+        set(value) = prefs.edit().putBoolean("quick_note_enabled", value).apply()
+
     // Last upload links, persisted so the Settings page keeps showing them.
     var lastLogLink: String?
         get() = prefs.getString("last_log_link", null)
@@ -297,6 +303,7 @@ class AppThemeState(settings: SettingsManager) {
     var themeColor by mutableStateOf(settings.themeColor)
     var sortOrder by mutableStateOf(settings.sortOrder)
     var debugMode by mutableStateOf(settings.debugMode)
+    var quickNoteEnabled by mutableStateOf(settings.quickNoteEnabled)
     var appLockEnabled by mutableStateOf(settings.appLockEnabled)
 }
 
@@ -333,6 +340,8 @@ class MainActivity : ComponentActivity() {
         if (settingsManager.debugMode) {
             DebugLog.start(this)
         }
+        // Quick note: keep the persistent notification in sync with the toggle.
+        QuickNoteManager.sync(this, settingsManager.quickNoteEnabled)
         themeState = AppThemeState(settingsManager)
         // Refresh any home-screen widgets on app start: widgets are not
         // re-rendered automatically after an app update, and this makes sure
@@ -5251,6 +5260,9 @@ fun SettingsScreen(
                     val storagePermLauncher = rememberLauncherForActivityResult(
                         ActivityResultContracts.RequestPermission()
                     ) { /* granted -> the next save writes to public Downloads */ }
+                    val notifPermLauncher = rememberLauncherForActivityResult(
+                        ActivityResultContracts.RequestPermission()
+                    ) { /* granted -> the persistent quick-note notification appears */ }
                     fun needStoragePerm(): Boolean =
                         Build.VERSION.SDK_INT <= 28 &&
                         androidx.core.content.ContextCompat.checkSelfPermission(
@@ -5349,6 +5361,37 @@ fun SettingsScreen(
                         subtextColor = subtextColor,
                         primary = primary
                     )
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    // Quick note: persistent notification with remote input, so
+                    // the user can jot a note from anywhere. Off by default.
+                    SettingsRow(
+                        title = strings.quickNote,
+                        subtitle = strings.quickNoteDesc,
+                        textColor = textColor,
+                        subtextColor = subtextColor
+                    ) {
+                        Switch(
+                            checked = themeState.quickNoteEnabled,
+                            onCheckedChange = {
+                                val enable = it
+                                if (enable && Build.VERSION.SDK_INT >= 33 &&
+                                    ContextCompat.checkSelfPermission(
+                                        context, Manifest.permission.POST_NOTIFICATIONS
+                                    ) != PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                                themeState.quickNoteEnabled = enable
+                                settingsManager.quickNoteEnabled = enable
+                                QuickNoteManager.sync(context, enable)
+                                Toast.makeText(
+                                    context,
+                                    if (enable) strings.quickNoteOnToast else strings.quickNoteOffToast,
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        )
+                    }
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                     // Feedback: collect ratings/ideas/bugs, upload to R2, keep the link.
                     SettingsRow(
