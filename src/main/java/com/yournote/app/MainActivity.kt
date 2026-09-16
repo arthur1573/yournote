@@ -2906,6 +2906,7 @@ fun NoteEntryScreen(
                 confirmButton = {
                     TextButton(onClick = {
                         pickedDateUtc = dateState.selectedDateMillis
+                            ?: localMillisToUtcDay(reminderAt ?: System.currentTimeMillis())
                         showDatePicker = false
                         showTimePicker = true
                     }) { Text(strings.reminderPickTime) }
