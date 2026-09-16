@@ -20,7 +20,7 @@ network capability is **manually** uploading debug logs for troubleshooting).
 - **Tasks overview** (Evernote-style): the home menu aggregates every ☐/☑ todo across all notes — open first, done after, tap to jump to its note
 - **Command palette + global search + quick switcher** (Obsidian-style): open from either home or editor menu — one input filters commands and notes at once. Type a keyword for global search (title + content), type a command name to run it (new / daily note / theme switch / backup-restore), or leave it empty for common commands and recent notes
 - **Trash batch actions**: select mode (long-press a card) with select-all, batch restore and batch permanent delete; single restore/delete and 30-day auto purge kept
-- **Export TXT / HTML**: besides Markdown, the editor menu can export plain-text TXT and self-contained HTML (rich text → <b>/<i>/<s> tags)
+- **Export TXT / HTML**: besides Markdown, the editor menu can export plain-text TXT and self-contained HTML (rich text → `<b>`/`<i>`/`<s>` tags)
 - **Statistics**: the home menu shows vault-wide stats — note count, characters, tags, open/done todos, links, images, recordings
 - **Unlinked mentions** (Obsidian-style knowledge graph): below the backlinks, the sheet lists notes whose titles appear in your text but aren't yet wrapped in `[[]]` — tap to wire them up
 - **Tags `#tag`**: type `#tag` in the body and it is auto-detected and colored; the home screen shows a scrollable tag bar with note counts — tap a tag to filter (combined with search)
