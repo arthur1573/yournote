@@ -420,10 +420,11 @@ object DebugLog {
     /**
      * Upload arbitrary text to the R2-backed server and return the result URL,
      * or null on any failure. [kind] "log" (default) stays public (used for
-     * debug logs the user shares for analysis); "feedback" goes to the
-     * private channel (random id, requires the admin token to read).
+     * debug logs the user shares for analysis); "feedback" goes to the public
+     * board by default, or to the private channel when [public] is false
+     * (hidden from the board; requires the admin token to read).
      */
-    fun uploadText(text: String, filename: String, kind: String = "log"): String? {
+    fun uploadText(text: String, filename: String, kind: String = "log", public: Boolean = true): String? {
         return try {
             val conn = URL(UPLOAD_URL).openConnection() as HttpURLConnection
             conn.requestMethod = "POST"
@@ -434,6 +435,7 @@ object DebugLog {
             conn.setRequestProperty("X-Filename", filename)
             if (kind.isNotBlank()) conn.setRequestProperty("X-Kind", kind)
             if (kind == "feedback") {
+                conn.setRequestProperty("X-Public", if (public) "true" else "false")
                 val ctx = autoCtx
                 if (ctx != null) conn.setRequestProperty("X-Version", appVersion(ctx))
             }

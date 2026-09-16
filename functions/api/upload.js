@@ -6,10 +6,13 @@
 //   POST /api/upload  (X-Kind: log, default)
 //     -> stores the log, returns its PUBLIC url  /api/logs/<name>
 //   POST /api/upload  (X-Kind: feedback)
-//     -> stores the feedback under a random id (with customMetadata t/v for
+//     -> stores the feedback under a random id (with customMetadata t/v/p for
 //        the public board), returns its PUBLIC url /api/feedback/<id>
-//        Feedback is now PUBLIC: anyone can read it via GET /api/feedback
+//        Feedback is PUBLIC by default: anyone can read it via GET /api/feedback
 //        (list) and GET /api/feedback/<id> (item).
+//        When the app sends X-Public: false, the item is stored as PRIVATE
+//        (p=1): it never appears in the board list and reading it requires
+//        ?token=FEEDBACK_ADMIN_TOKEN.
 export async function onRequestPost(context) {
   const { request, env } = context;
   try {
@@ -17,6 +20,7 @@ export async function onRequestPost(context) {
     const filename =
       request.headers.get("X-Filename") || `log-${Date.now()}.log`;
     const version = (request.headers.get("X-Version") || "").trim();
+    const isPublic = (request.headers.get("X-Public") || "true").trim().toLowerCase() !== "false";
     const body = await request.arrayBuffer();
     if (!body || body.byteLength === 0) {
       return new Response("empty body", { status: 400 });
@@ -34,7 +38,7 @@ export async function onRequestPost(context) {
       const id = crypto.randomUUID();
       key = `feedback/${id}`;
       publicUrl = `${new URL(request.url).origin}/api/feedback/${id}`;
-      meta = { t: String(Date.now()), v: version || "unknown" };
+      meta = { t: String(Date.now()), v: version || "unknown", p: isPublic ? "0" : "1" };
     } else {
       const safe = filename.replace(/[^a-zA-Z0-9._-]/g, "_");
       key = `logs/${safe}`;
@@ -49,7 +53,7 @@ export async function onRequestPost(context) {
       headers: {
         "Access-Control-Allow-Origin": "*",
         "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-        "Access-Control-Allow-Headers": "Content-Type, X-Filename, X-Kind, X-Version",
+        "Access-Control-Allow-Headers": "Content-Type, X-Filename, X-Kind, X-Version, X-Public",
       },
     });
   } catch (e) {
@@ -62,7 +66,7 @@ export async function onRequestOptions() {
     headers: {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, X-Filename, X-Kind, X-Version",
+      "Access-Control-Allow-Headers": "Content-Type, X-Filename, X-Kind, X-Version, X-Public",
     },
   });
 }

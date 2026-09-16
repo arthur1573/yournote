@@ -5178,6 +5178,7 @@ fun SettingsScreen(
                     var showFeedbackDialog by remember { mutableStateOf(false) }
                     var showFeedbackList by remember { mutableStateOf(false) }
                     var feedbackText by remember { mutableStateOf("") }
+                    var feedbackPublic by remember { mutableStateOf(true) }
                     var feedbackBusy by remember { mutableStateOf(false) }
                     var lastFeedbackLinkState by remember { mutableStateOf(settingsManager.lastFeedbackLink) }
                     // Storage permission for saving logs on Android 9 (API 28)
@@ -5330,6 +5331,24 @@ fun SettingsScreen(
                                     minLines = 4,
                                     modifier = Modifier.fillMaxWidth()
                                 )
+                                Spacer(Modifier.height(8.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { feedbackPublic = !feedbackPublic },
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Checkbox(
+                                        checked = feedbackPublic,
+                                        onCheckedChange = { feedbackPublic = it },
+                                        colors = CheckboxDefaults.colors(checkedColor = primary)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Column {
+                                        Text(strings.feedbackPublic, color = textColor, style = MaterialTheme.typography.bodySmall)
+                                        Text(strings.feedbackPublicDesc, color = subtextColor, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
                             },
                             confirmButton = {
                                 TextButton(onClick = {
@@ -5353,7 +5372,8 @@ fun SettingsScreen(
                                                     DebugLog.uploadText(
                                                         body,
                                                         "feedback-${DebugLog.appVersion(context).ifBlank { "unknown" }}-$fbTs.txt",
-                                                        "feedback"
+                                                        "feedback",
+                                                        feedbackPublic
                                                     )
                                                 }
                                             } else null
@@ -5362,7 +5382,11 @@ fun SettingsScreen(
                                         if (link != null) {
                                             // Private channel: the link needs the admin token to open,
                                             // so do not surface it in the UI.
-                                            Toast.makeText(context, strings.feedbackThanks, Toast.LENGTH_LONG).show()
+                                            Toast.makeText(
+                                                context,
+                                                if (feedbackPublic) strings.feedbackThanks else strings.feedbackThanksPrivate,
+                                                Toast.LENGTH_LONG
+                                            ).show()
                                         } else {
                                             Toast.makeText(
                                                 context,

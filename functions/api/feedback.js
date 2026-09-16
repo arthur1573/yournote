@@ -20,8 +20,10 @@ export async function onRequestGet(context) {
     const listed = await env.YOURNOTE_LOGS.list({ prefix: "feedback/", limit });
     const items = [];
     for (const obj of listed.objects) {
-      const id = obj.key.replace(/^feedback\//, "");
       const m = obj.customMetadata || {};
+      // Private items (p=1) never appear on the public board.
+      if (m.p === "1") continue;
+      const id = obj.key.replace(/^feedback\//, "");
       items.push({
         id,
         t: m.t ? Number(m.t) : null,
