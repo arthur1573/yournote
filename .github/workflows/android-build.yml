@@ -87,9 +87,11 @@ jobs:
         run: |
           set -euo pipefail
           LLAMA_SHA=0a8b29a607604625b4351760a849a96140464abe
-          if [ ! -d third_party/llama.cpp/.git ]; then
-            mkdir -p third_party/llama.cpp
-            cd third_party/llama.cpp
+          # CMakeLists.txt looks at src/main/cpp/../../third_party/llama.cpp,
+          # i.e. src/third_party/llama.cpp — NOT the repo root.
+          if [ ! -d src/third_party/llama.cpp/.git ]; then
+            mkdir -p src/third_party/llama.cpp
+            cd src/third_party/llama.cpp
             git init -q
             git remote add origin https://github.com/ggml-org/llama.cpp
             git fetch --depth 1 origin "$LLAMA_SHA"
@@ -98,6 +100,7 @@ jobs:
           else
             echo "llama.cpp already present, skipped"
           fi
+          ls src/third_party/llama.cpp | head -5
 
       - name: Build signed release APK
         if: github.event_name != 'pull_request'
