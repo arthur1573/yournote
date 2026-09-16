@@ -150,6 +150,10 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Calendar
 import java.util.Date
+import android.os.Handler
+import android.os.Looper
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
 
 // ─── Theme Colors ───────────────────────────────────────────
@@ -1896,6 +1900,42 @@ fun NoteEntryScreen(
     val tagColor = if (themeState.darkMode) Color(0xFF4DB6AC) else Color(0xFF00796B)
     val scope = rememberCoroutineScope()
 
+    // ─── Text-to-speech (read the note aloud, fully on-device / offline) ───
+    var ttsReady by remember { mutableStateOf(false) }
+    var readingNote by remember { mutableStateOf(false) }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    val tts = remember {
+        TextToSpeech(context) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                mainHandler.post { ttsReady = true }
+            }
+        }
+    }
+    LaunchedEffect(ttsReady) {
+        if (ttsReady) {
+            tts.language = Locale.CHINA
+            tts.setSpeechRate(1.0f)
+            tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {}
+                override fun onDone(utteranceId: String?) {
+                    mainHandler.post { readingNote = false }
+                }
+                @Deprecated("Deprecated in Java")
+                override fun onError(utteranceId: String?) {
+                    mainHandler.post { readingNote = false }
+                }
+                override fun onError(utteranceId: String?, errorCode: Int) {
+                    mainHandler.post { readingNote = false }
+                }
+            })
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            tts.stop()
+            tts.shutdown()
+        }
+    }
     // Hide the fixed title area when scrolling down through the note body;
     // show it again when scrolling back near the top (with hysteresis).
     var titleHidden by remember { mutableStateOf(false) }
@@ -2084,6 +2124,19 @@ fun NoteEntryScreen(
             is Block.Image -> "[img:${b.fileName}]"
             is Block.Audio -> "[录音:${AudioStore.formatDuration(b.durationSec)}]"
         }
+    }
+    /** Spoken variant for text-to-speech: strips rich-text markers and turns
+     *  image / audio blocks into short spoken placeholders. */
+    fun plainTextForTts(): String {
+        val raw = buildPlainContent()
+        return raw
+            .replace(Regex("\\[img:[^]]+\\]"), "（图片）")
+            .replace(Regex("\\[录音:[^]]+\\]"), "（录音）")
+            .replace("☐", "未完成")
+            .replace("☑", "已完成")
+            .replace(Regex("[#*`_|>~]"), "")
+            .replace(Regex("\n{3,}"), "\n\n")
+            .trim()
     }
 
     /** Markdown file body: H1 title, serialized rich-text markers and image references. */
@@ -2854,6 +2907,24 @@ fun NoteEntryScreen(
                                         showEditorMenu = false
                                         val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
                                         pdfLauncher.launch("yournote_$safeTitle.pdf")
+                                    }
+                                )
+                                // Read the note aloud (on-device TTS, offline).
+                                DropdownMenuItem(
+                                    text = { Text(if (readingNote) strings.stopReading else strings.readNote) },
+                                    enabled = ttsReady,
+                                    onClick = {
+                                        showEditorMenu = false
+                                        if (readingNote) {
+                                            tts.stop()
+                                            readingNote = false
+                                        } else {
+                                            val text = plainTextForTts()
+                                            if (text.isNotBlank()) {
+                                                tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "yournote-read")
+                                                readingNote = true
+                                            }
+                                        }
                                     }
                                 )
                                 // Auto-tag (on-device LLM): suggests #tags from the
