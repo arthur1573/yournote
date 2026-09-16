@@ -1216,6 +1216,64 @@ private fun findUnlinkedMentions(
     return out
 }
 
+/** One related note: title + relevance score + human relation keys. */
+private data class RelatedNote(
+    val title: String,
+    val score: Float,
+    val relations: List<String>
+)
+
+/** Obsidian graph, simplified to a ranked list. Direct relations are
+ *  strong (link / backlink / mention in either direction); indirect ones
+ *  come from shared links or shared mentions with a third note. */
+private fun findRelatedNotes(
+    currentTitle: String,
+    currentContent: String,
+    notes: List<Note>
+): List<RelatedNote> {
+    if (currentTitle.isBlank()) return emptyList()
+    val linkTargets = { content: String ->
+        BACKLINK_REGEX.findAll(content).map { it.value.substring(2, it.value.length - 2) }.toSet()
+    }
+    val mentionsOf = { content: String, notes: List<Note>, self: String ->
+        val masked = BACKLINK_REGEX.replace(content) { " ".repeat(it.value.length) }
+        notes.filter { it.title != self && it.title.length >= 2 && masked.contains(it.title) }
+            .map { it.title }.toSet()
+    }
+    val linksOfC = linkTargets(currentContent)
+    val mentionsOfC = mentionsOf(currentContent, notes, currentTitle)
+    val maskedC = BACKLINK_REGEX.replace(currentContent) { " ".repeat(it.value.length) }
+
+    val out = mutableListOf<RelatedNote>()
+    for (n in notes) {
+        val nTitle = n.title
+        if (nTitle.isBlank() || nTitle == currentTitle) continue
+        val relations = mutableListOf<String>()
+        var score = 0f
+
+        val linksOfN = linkTargets(n.content)
+        val maskedN = BACKLINK_REGEX.replace(n.content) { " ".repeat(it.value.length) }
+
+        // 1. This note links to N.
+        if (nTitle in linksOfC) { score += 3f; relations.add("linked") }
+        // 2. N links back to this note.
+        if (currentTitle in linksOfN) { score += 3f; relations.add("backlinked") }
+        // 3. This note mentions N (plain text).
+        if (nTitle in mentionsOfC) { score += 1.5f; relations.add("mentioned") }
+        // 4. N mentions this note (plain text).
+        if (maskedN.contains(currentTitle)) { score += 1.5f; relations.add("mentionedBy") }
+        // 5. Shared third-party links.
+        val sharedLinks = (linksOfC intersect linksOfN).count { it.isNotBlank() }
+        if (sharedLinks > 0) { score += minOf(sharedLinks, 6) * 0.5f; relations.add("shared") }
+        // 6. Shared third-party mentions.
+        val sharedMentions = mentionsOfC.count { m -> m != nTitle && maskedN.contains(m) }
+        if (sharedMentions > 0) { score += minOf(sharedMentions, 4) * 0.25f; relations.add("sharedMention") }
+
+        if (relations.isNotEmpty()) out.add(RelatedNote(nTitle, score, relations))
+    }
+    return out.sortedByDescending { it.score }.take(30)
+}
+
 @Composable
 private fun InlineImageBlock(
     fileName: String,
@@ -1449,6 +1507,7 @@ fun NoteEntryScreen(
     // Backlink picker state: typing `[[` opens a note list to pick a target.
     var linkPickerOpen by remember { mutableStateOf(false) }
     var backlinksOpen by remember { mutableStateOf(false) }
+    var relatedNotesOpen by remember { mutableStateOf(false) }
     // Version history (OneNote-style): snapshot list + restore confirmation.
     var versionHistoryOpen by remember { mutableStateOf(false) }
     var versions by remember { mutableStateOf<List<NoteVersion>>(emptyList()) }
@@ -2368,6 +2427,13 @@ fun NoteEntryScreen(
                                     }
                                 )
                                 DropdownMenuItem(
+                                    text = { Text(strings.relatedNotes) },
+                                    onClick = {
+                                        showEditorMenu = false
+                                        relatedNotesOpen = true
+                                    }
+                                )
+                                DropdownMenuItem(
                                     text = { Text(strings.exportMarkdown) },
                                     onClick = {
                                         showEditorMenu = false
@@ -2459,6 +2525,25 @@ fun NoteEntryScreen(
                 onDismiss = { backlinksOpen = false },
                 onOpen = { name ->
                     backlinksOpen = false
+                    scope.launch { openBacklink(name) }
+                },
+                strings = strings,
+                themeState = themeState
+            )
+        }
+
+        // Obsidian graph simplified: ranked list of related notes (direct
+        // links/mentions first, then shared third-party links/mentions).
+        if (relatedNotesOpen) {
+            val currentContent = buildContent()
+            val related = remember(title, allNotes, currentContent) {
+                findRelatedNotes(title, currentContent, allNotes)
+            }
+            RelatedNotesSheet(
+                related = related,
+                onDismiss = { relatedNotesOpen = false },
+                onOpen = { name ->
+                    relatedNotesOpen = false
                     scope.launch { openBacklink(name) }
                 },
                 strings = strings,
@@ -3269,6 +3354,131 @@ fun BacklinksSheet(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Obsidian graph simplified: ranked related-notes panel. Direct relations
+ *  (linked / backlinked / mentioned) come first, then indirect ones found
+ *  through shared third-party links or mentions. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RelatedNotesSheet(
+    related: List<RelatedNote>,
+    onDismiss: () -> Unit,
+    onOpen: (String) -> Unit,
+    strings: Strings,
+    themeState: AppThemeState
+) {
+    val textColor = if (themeState.darkMode) DarkText else LightText
+    val subtextColor = if (themeState.darkMode) DarkSubtext else LightSubtext
+    val primary = themeColorOf(themeState.themeColor).primary
+    val relationLabel: (String) -> String = { key ->
+        when (key) {
+            "linked" -> strings.relLinked
+            "backlinked" -> strings.relBacklinked
+            "mentioned" -> strings.relMentioned
+            "mentionedBy" -> strings.relMentionedBy
+            "shared" -> strings.relShared
+            "sharedMention" -> strings.relSharedMention
+            else -> key
+        }
+    }
+    val direct = related.filter { r ->
+        r.relations.any { it in setOf("linked", "backlinked", "mentioned", "mentionedBy") }
+    }
+    val indirect = related.filter { r ->
+        r.relations.all { it in setOf("shared", "sharedMention") }
+    }
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp)
+        ) {
+            Text(strings.relatedNotes, style = MaterialTheme.typography.titleMedium, color = textColor)
+            Spacer(Modifier.height(4.dp))
+            Text(strings.relatedNotesDesc, style = MaterialTheme.typography.bodySmall, color = subtextColor)
+            Spacer(Modifier.height(8.dp))
+            if (related.isEmpty()) {
+                Text(
+                    strings.relatedEmpty,
+                    color = subtextColor,
+                    modifier = Modifier.padding(vertical = 20.dp)
+                )
+            } else {
+                LazyColumn(modifier = Modifier.heightIn(max = 520.dp)) {
+                    if (direct.isNotEmpty()) {
+                        item {
+                            Text(
+                                strings.relatedDirect,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = textColor,
+                                modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+                            )
+                        }
+                        items(direct.size) { i ->
+                            val r = direct[i]
+                            RelationRow(r, relationLabel, textColor, subtextColor, primary, onOpen)
+                        }
+                    }
+                    if (indirect.isNotEmpty()) {
+                        item {
+                            Column {
+                                Spacer(Modifier.height(10.dp))
+                                HorizontalDivider(color = subtextColor.copy(alpha = 0.3f))
+                                Spacer(Modifier.height(10.dp))
+                                Text(
+                                    strings.relatedIndirect,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = textColor
+                                )
+                                Spacer(Modifier.height(2.dp))
+                            }
+                        }
+                        items(indirect.size) { i ->
+                            val r = indirect[i]
+                            RelationRow(r, relationLabel, textColor, subtextColor, primary, onOpen)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RelationRow(
+    r: RelatedNote,
+    label: (String) -> String,
+    textColor: Color,
+    subtextColor: Color,
+    primary: Color,
+    onOpen: (String) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onOpen(r.title) }
+            .padding(vertical = 10.dp)
+    ) {
+        Text(r.title, color = textColor, style = MaterialTheme.typography.bodyLarge)
+        Spacer(Modifier.height(2.dp))
+        Row(modifier = Modifier.fillMaxWidth()) {
+            r.relations.take(3).forEach { key ->
+                Text(
+                    label(key),
+                    color = primary,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(primary.copy(alpha = 0.10f))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+                Spacer(Modifier.width(6.dp))
             }
         }
     }
