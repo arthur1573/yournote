@@ -13,18 +13,65 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * On-device LLM (llama.cpp + Qwen2-0.5B) manager.
+ * On-device LLM (llama.cpp + Qwen2.5 系列 GGUF) manager.
  *
- * The model is downloaded once from the project's GitHub release (the APK
- * stays small); afterwards everything runs fully offline. The model is loaded
- * once and kept resident for chat. Generation streams tokens via [generate];
- * RAG context is prepared by the caller and wrapped into the prompt.
+ * - 模型不进 APK：装好软件后在"问我的笔记"里按档位选择下载（增量下载）。
+ * - 三个档位：0.5B（R2 分片，国内直连）/ 1.5B / 3B（HuggingFace 直链，
+ *   失败自动切换 hf-mirror 镜像；直链支持断点续传）。
+ * - 加载后常驻内存，对话全程离线；RAG 上下文由调用方注入提示词。
  */
 object LocalLlm {
+
+    data class ModelDef(
+        val id: String,
+        val label: String,
+        val tagline: String,
+        val fileName: String,
+        val approxBytes: Long,
+        /** >0 表示模型在 R2 以 .part0..N 分片存放；0 表示单文件直链。 */
+        val r2Parts: Int,
+        /** R2 分片基址（分片模式）或 HuggingFace 直链（直链模式）。 */
+        val baseUrl: String,
+        /** 直链模式的备用源（如 hf-mirror），分片模式为空。 */
+        val fallbackUrl: String = ""
+    )
+
+    val CATALOG: List<ModelDef> = listOf(
+        ModelDef(
+            id = "qwen-0.5b",
+            label = "Qwen2.5 0.5B",
+            tagline = "轻量 · 中文够用 · 流畅",
+            fileName = "qwen2-0_5b-instruct-q4_k_m.gguf",
+            approxBytes = 346L * 1024 * 1024,
+            r2Parts = 3,
+            baseUrl = "https://pub-a307354ef46d491a977537361a335951.r2.dev/models/qwen2-0_5b-instruct-q4_k_m.gguf"
+        ),
+        ModelDef(
+            id = "qwen-1.5b",
+            label = "Qwen2.5 1.5B",
+            tagline = "推荐 · 质量与速度均衡",
+            fileName = "qwen2.5-1.5b-instruct-q4_k_m.gguf",
+            approxBytes = 986L * 1024 * 1024,
+            r2Parts = 0,
+            baseUrl = "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+            fallbackUrl = "https://hf-mirror.com/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf"
+        ),
+        ModelDef(
+            id = "qwen-3b",
+            label = "Qwen2.5 3B",
+            tagline = "质量最好 · 需要较强设备",
+            fileName = "qwen2.5-3b-instruct-q4_k_m.gguf",
+            approxBytes = 1990L * 1024 * 1024,
+            r2Parts = 0,
+            baseUrl = "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf",
+            fallbackUrl = "https://hf-mirror.com/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf"
+        )
+    )
 
     sealed class State {
         object Idle : State()
@@ -42,14 +89,8 @@ object LocalLlm {
     private val _state = MutableStateFlow<State>(State.Idle)
     val state: StateFlow<State> = _state.asStateFlow()
 
-    // One-time model download from the project's public R2 bucket (346 MB,
-    // Q4_K_M). The model is stored as 3 shards (each < 300 MiB, the wrangler
-    // upload limit); the app downloads all shards and concatenates them into
-    // one GGUF file. After the first download everything runs fully offline.
-    private const val MODEL_BASE_URL =
-        "https://pub-a307354ef46d491a977537361a335951.r2.dev/models/qwen2-0_5b-instruct-q4_k_m.gguf"
-    private const val MODEL_PARTS = 3
-    private const val MODEL_NAME = "qwen2-0_5b-instruct-q4_k_m.gguf"
+    private const val PREFS = "llm_prefs"
+    private const val KEY_SELECTED = "selected_model_id"
     private const val SYSTEM_PROMPT =
         "你是一个完全离线的本地笔记助手，使用中文回答。" +
         "根据用户提供的笔记内容回答问题；笔记中没有的信息，直接说明“笔记中没有找到”，不要编造。"
@@ -58,8 +99,40 @@ object LocalLlm {
     private var appContext: Context? = null
     private var modelFile: File? = null
 
-    /** Kick off the async pipeline: check local model → download if needed →
-     *  load. Idempotent; safe to call on app start. */
+    // ---------- 模型目录 ----------
+
+    fun defFor(id: String): ModelDef = CATALOG.find { it.id == id } ?: CATALOG.first()
+
+    fun selectedModel(context: Context): ModelDef {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val id = prefs.getString(KEY_SELECTED, null)
+        return CATALOG.find { it.id == id } ?: CATALOG.first()
+    }
+
+    fun selectModel(context: Context, id: String) {
+        if (CATALOG.none { it.id == id }) return
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(KEY_SELECTED, id).apply()
+    }
+
+    /** 各档位本地文件（可能不存在）。 */
+    fun localFile(context: Context, def: ModelDef): File = File(context.filesDir, def.fileName)
+
+    /** 已下载完成的档位（文件存在且体积达标）。 */
+    fun downloaded(context: Context): List<ModelDef> =
+        CATALOG.filter { d -> localFile(context, d).length() >= 100_000_000 }
+
+    fun formatSize(bytes: Long): String {
+        if (bytes <= 0) return "0 B"
+        val mb = bytes / 1024.0 / 1024.0
+        return if (mb >= 1024) String.format("%.2f GB", mb / 1024.0)
+        else String.format("%.0f MB", mb)
+    }
+
+    // ---------- 生命周期 ----------
+
+    /** Kick off the async pipeline: check local model → load if present.
+     *  Never auto-downloads; the user picks a tier in the sheet. */
     fun warmUp(context: Context) {
         appContext = context.applicationContext
         if (engine != null) return
@@ -71,59 +144,156 @@ object LocalLlm {
         val engine = engine
         if (engine != null) return
         val ctx = appContext ?: return
-        val dest = File(ctx.filesDir, MODEL_NAME)
+        val def = selectedModel(ctx)
+        val dest = localFile(ctx, def)
         modelFile = dest
-        if (!dest.exists() || dest.length() < 100_000_000) {
+        if (dest.exists() && dest.length() >= 100_000_000) {
+            loadFrom(dest, ctx)
+        } else {
             _state.value = State.NeedDownload
-            return
         }
-        loadFrom(dest, ctx)
     }
 
-    /** Downloads the model shards (one time) with progress in [progressBytes]. */
+    /** 下载当前选中模型（分片或直链），带进度。 */
     suspend fun downloadModel(): Boolean {
         val ctx = appContext ?: return false
-        val dest = modelFile ?: File(ctx.filesDir, MODEL_NAME)
-        if (dest.exists() && dest.length() >= 300_000_000) {
+        val def = selectedModel(ctx)
+        val dest = localFile(ctx, def)
+        modelFile = dest
+        if (dest.exists() && dest.length() >= 100_000_000) {
             loadFrom(dest, ctx)
             return true
         }
         _state.value = State.Downloading
+        progressBytes.value = dest.length()
         return try {
-            val ok = withContext(Dispatchers.IO) {
-                dest.parentFile?.mkdirs()
-                // Shard 0 creates/overwrites the file; shards 1..N append.
-                var mode = false
-                for (i in 0 until MODEL_PARTS) {
-                    val conn = URL("$MODEL_BASE_URL.part$i").openConnection() as HttpURLConnection
-                    conn.connectTimeout = 30_000
-                    conn.readTimeout = 60_000
-                    conn.instanceFollowRedirects = true
-                    conn.connect()
-                    if (conn.responseCode !in 200..299) {
-                        conn.disconnect()
-                        return@withContext false
-                    }
-                    conn.inputStream.use { input ->
-                        java.io.FileOutputStream(dest, mode).use { output ->
-                            val buf = ByteArray(128 * 1024)
-                            var read: Int
-                            while (input.read(buf).also { read = it } != -1) {
-                                output.write(buf, 0, read)
-                                progressBytes.value += read
-                            }
-                        }
-                    }
-                    conn.disconnect()
-                    mode = true
-                }
-                true
-            }
+            val ok = if (def.r2Parts > 0) downloadShards(def, dest) else downloadDirect(def, dest)
             if (ok) loadFrom(dest, ctx)
             ok
         } catch (t: Throwable) {
             _state.value = State.Error(t.message ?: t.javaClass.simpleName)
             false
+        }
+    }
+
+    /** 下载指定档位（可在 UI 中切换档位后调用）。 */
+    suspend fun downloadModel(def: ModelDef): Boolean {
+        if (CATALOG.none { it.id == def.id }) return false
+        val ctx = appContext ?: return false
+        selectModel(ctx, def.id)
+        return downloadModel()
+    }
+
+    fun deleteModel(def: ModelDef) {
+        val ctx = appContext ?: return
+        runCatching { localFile(ctx, def).delete() }
+        if (selectedModel(ctx).id == def.id) {
+            modelFile = null
+            if (engine != null) {
+                runCatching { engine?.cleanUp() }
+                engine = null
+            }
+            _state.value = State.NeedDownload
+        }
+    }
+
+    private suspend fun downloadShards(def: ModelDef, dest: File): Boolean = withContext(Dispatchers.IO) {
+        dest.parentFile?.mkdirs()
+        // Shard 0 creates/overwrites the file; shards 1..N append.
+        var mode = false
+        for (i in 0 until def.r2Parts) {
+            val conn = URL("${def.baseUrl}.part$i").openConnection() as HttpURLConnection
+            conn.connectTimeout = 30_000
+            conn.readTimeout = 60_000
+            conn.instanceFollowRedirects = true
+            conn.connect()
+            if (conn.responseCode !in 200..299) {
+                conn.disconnect()
+                return@withContext false
+            }
+            conn.inputStream.use { input ->
+                java.io.FileOutputStream(dest, mode).use { output ->
+                    val buf = ByteArray(128 * 1024)
+                    var read: Int
+                    while (input.read(buf).also { read = it } != -1) {
+                        output.write(buf, 0, read)
+                        progressBytes.value += read
+                    }
+                }
+            }
+            conn.disconnect()
+            mode = true
+        }
+        true
+    }
+
+    /** 直链单文件下载：断点续传（Range），主源失败自动切备用镜像。 */
+    private suspend fun downloadDirect(def: ModelDef, dest: File): Boolean = withContext(Dispatchers.IO) {
+        dest.parentFile?.mkdirs()
+        val sources = listOf(def.baseUrl) + if (def.fallbackUrl.isNotBlank()) listOf(def.fallbackUrl) else emptyList()
+        var lastError: Throwable? = null
+        for (url in sources) {
+            try {
+                if (downloadRange(url, dest)) return@withContext true
+            } catch (t: Throwable) {
+                lastError = t
+            }
+        }
+        lastError?.let { throw it }
+        false
+    }
+
+    private fun downloadRange(url: String, dest: File): Boolean {
+        var downloaded = dest.length()
+        val conn = URL(url).openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = "GET"
+            conn.setRequestProperty("User-Agent", "yournote-model-downloader/0.6")
+            if (downloaded > 0) conn.setRequestProperty("Range", "bytes=$downloaded-")
+            conn.connectTimeout = 30_000
+            conn.readTimeout = 60_000
+            conn.instanceFollowRedirects = true
+            val code = conn.responseCode
+            if (code == 206) {
+                // 服务器支持续传
+                val total = (conn.contentLength + downloaded).coerceAtLeast(downloaded)
+                RandomAccessFile(dest, "rw").use { raf ->
+                    raf.seek(downloaded)
+                    val buf = ByteArray(128 * 1024)
+                    conn.inputStream.use { input ->
+                        var read: Int
+                        while (input.read(buf).also { read = it } != -1) {
+                            raf.write(buf, 0, read)
+                            downloaded += read
+                            progressBytes.value += read
+                        }
+                    }
+                }
+                return total >= 100_000_000
+            } else if (code == 200) {
+                // 不支持 Range，从头下
+                if (downloaded > 0) {
+                    dest.delete()
+                    downloaded = 0
+                }
+                val total = conn.contentLength.toLong().coerceAtLeast(1)
+                java.io.FileOutputStream(dest).use { output ->
+                    val buf = ByteArray(128 * 1024)
+                    conn.inputStream.use { input ->
+                        var read: Int
+                        while (input.read(buf).also { read = it } != -1) {
+                            output.write(buf, 0, read)
+                            downloaded += read
+                            progressBytes.value += read
+                        }
+                    }
+                }
+                return total >= 100_000_000
+            } else {
+                throw IllegalStateException("HTTP $code")
+            }
+        } finally {
+            conn.disconnect()
         }
     }
 

@@ -5257,7 +5257,6 @@ private fun AskSheet(
     val subtextColor = if (themeState.darkMode) DarkSubtext else LightSubtext
     val primary = themeColorOf(themeState.themeColor).primary
     val cardBg = if (themeState.darkMode) DarkCard else LightCard
-    val MODEL_SIZE_MB = 346
     var messages by remember { mutableStateOf(listOf<AskChatMsg>()) }
     var input by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
@@ -5346,8 +5345,11 @@ private fun AskSheet(
             Text(strings.askHint, style = MaterialTheme.typography.bodySmall, color = subtextColor)
             Spacer(Modifier.height(12.dp))
 
-            // On-device model lifecycle: download once, then ready.
-            if (llmState is LocalLlm.State.NeedDownload || llmState is LocalLlm.State.Downloading) {
+            // On-device model lifecycle: pick a tier, download once, then ready.
+            if (llmState is LocalLlm.State.NeedDownload || llmState is LocalLlm.State.Downloading || llmState is LocalLlm.State.LoadingModel) {
+                val context = LocalContext.current
+                val selectedDef = LocalLlm.selectedModel(context)
+                val downloadedIds = LocalLlm.downloaded(context).map { it.id }.toSet()
                 val downloading = llmState is LocalLlm.State.Downloading
                 val progress by LocalLlm.progressBytes.collectAsStateWithLifecycle()
                 Column(
@@ -5358,29 +5360,100 @@ private fun AskSheet(
                         .padding(12.dp)
                 ) {
                     Text(
-                        if (downloading) strings.llmDownloading else strings.llmNeedDownload,
+                        if (llmState is LocalLlm.State.LoadingModel) strings.llmLoading else strings.llmPickModel,
                         color = textColor,
                         style = MaterialTheme.typography.bodyMedium
                     )
-                    Spacer(Modifier.height(6.dp))
-                    if (downloading) {
-                        LinearProgressIndicator(
-                            progress = { if (MODEL_SIZE_MB > 0) (progress.toFloat() / MODEL_SIZE_MB).coerceIn(0f, 1f) else 0f },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "${progress / 1024 / 1024} / $MODEL_SIZE_MB MB",
-                            color = subtextColor,
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                    } else {
-                        Button(
-                            onClick = { scope.launch { LocalLlm.downloadModel() } },
-                            colors = ButtonDefaults.buttonColors(containerColor = primary)
+                    Spacer(Modifier.height(8.dp))
+                    LocalLlm.CATALOG.forEach { def ->
+                        val isSelected = def.id == selectedDef.id
+                        val isDownloaded = def.id in downloadedIds
+                        val showProgress = downloading && isSelected
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (isSelected) primary.copy(alpha = 0.08f) else Color.Transparent)
+                                .clickable {
+                                    if (!isSelected) {
+                                        scope.launch {
+                                            LocalLlm.selectModel(context, def.id)
+                                            LocalLlm.downloadModel(def)
+                                        }
+                                    } else if (isDownloaded && llmState is LocalLlm.State.NeedDownload) {
+                                        scope.launch { LocalLlm.downloadModel(def) }
+                                    }
+                                }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(strings.llmDownload)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        if (isSelected) "● " + def.label else "○ " + def.label,
+                                        color = if (isSelected) primary else textColor,
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                    if (def.id == "qwen-1.5b") {
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            strings.llmModelRecommended,
+                                            color = primary,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(primary.copy(alpha = 0.12f))
+                                                .padding(horizontal = 6.dp, vertical = 1.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    "${def.tagline} · ${LocalLlm.formatSize(def.approxBytes)}",
+                                    color = subtextColor,
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                            when {
+                                showProgress -> Text(
+                                    "${progress / 1024 / 1024} / ${def.approxBytes / 1024 / 1024} MB",
+                                    color = subtextColor,
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                                llmState is LocalLlm.State.LoadingModel && isSelected -> Text(
+                                    strings.llmLoading,
+                                    color = subtextColor,
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                                isDownloaded && isSelected -> Text(
+                                    strings.llmModelUse,
+                                    color = primary,
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                                isDownloaded -> Text(
+                                    strings.llmModelDownloaded,
+                                    color = primary,
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                                else -> Text(
+                                    strings.llmDownload,
+                                    color = primary,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable { scope.launch { LocalLlm.downloadModel(def) } }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
                         }
+                        if (showProgress) {
+                            Spacer(Modifier.height(4.dp))
+                            LinearProgressIndicator(
+                                progress = { if (def.approxBytes > 0) (progress.toFloat() / def.approxBytes).coerceIn(0f, 1f) else 0f },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        Spacer(Modifier.height(4.dp))
                     }
                 }
                 Spacer(Modifier.height(8.dp))
