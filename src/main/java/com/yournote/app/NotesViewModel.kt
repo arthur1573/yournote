@@ -69,8 +69,13 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     suspend fun getNoteForEdit(id: Int): Note? = dao.getNoteById(id)
 
-    /** Resolve a [[backlink]] target by exact active-title match. */
-    suspend fun findNoteByTitle(title: String): Note? = dao.getActiveNoteByTitle(title)
+    /** Resolve a [[backlink]] target: exact active-title match first, then a
+     *  case-insensitive, whitespace-trimmed fallback so hand-typed links and
+     *  links from the backlinks panel resolve reliably. */
+    suspend fun findNoteByTitle(title: String): Note? {
+        val t = title.trim()
+        return dao.getActiveNoteByTitle(t) ?: dao.getActiveNoteByTitleCI(t)
+    }
 
     /** Daily-note helper: return the note titled [title] if it exists, otherwise
      *  create it (empty content) and return the new id. */

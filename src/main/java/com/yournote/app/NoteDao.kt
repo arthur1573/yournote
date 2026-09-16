@@ -25,6 +25,11 @@ interface NoteDao {
     @Query("SELECT * FROM notes WHERE deletedAt IS NULL AND title = :title LIMIT 1")
     suspend fun getActiveNoteByTitle(title: String): Note?
 
+    /** Case-insensitive, whitespace-trimmed title lookup for [[backlinks]] so a
+     *  hand-typed `[[note name]]` still resolves when case or spacing differs. */
+    @Query("SELECT * FROM notes WHERE deletedAt IS NULL AND LOWER(TRIM(title)) = LOWER(TRIM(:title)) LIMIT 1")
+    suspend fun getActiveNoteByTitleCI(title: String): Note?
+
     @Query("SELECT * FROM notes WHERE id = :id LIMIT 1")
     suspend fun getNoteById(id: Int): Note?
 

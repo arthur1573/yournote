@@ -72,14 +72,21 @@ class RecorderController(
         timerJob = null
         val rec = recorder
         recorder = null
-        try {
-            rec?.stop()
-        } catch (e: Exception) {
-            // <1s recordings can throw on stop(); keep the partial file.
-        }
-        try {
-            rec?.release()
-        } catch (e: Exception) {
+        // MediaRecorder requires stop()/release() on the same thread that
+        // started it (the main thread here). Calling stop() from a background
+        // thread can crash the native layer in a way try/catch cannot catch,
+        // so hop back to Main for the recorder calls; the file copy below
+        // stays on IO.
+        withContext(Dispatchers.Main) {
+            try {
+                rec?.stop()
+            } catch (e: Exception) {
+                // <1s recordings can throw on stop(); keep the partial file.
+            }
+            try {
+                rec?.release()
+            } catch (e: Exception) {
+            }
         }
         outputFile?.takeIf { it.exists() && it.length() > 0 }
     }

@@ -34,7 +34,10 @@ val BACKLINK_REGEX = Regex("\\[\\[([^\\[\\]\\n]+)\\]\\]")
 
 /**
  * Wraps every `[[note name]]` segment of [text] in a clickable link so the
- * editor can render it as a colored link and open the target note.
+ * editor can render it as a colored link and open the target note. The
+ * `[[` / `]]` brackets are rendered invisible (transparent placeholders) so
+ * the stored text keeps its literal markers and caret/selection positions
+ * stay aligned, while the visible copy reads as a clean blue note name.
  * Existing spans (bold/italic/...) are preserved; the returned string is only
  * a display-layer decoration — callers must keep the original value in state.
  */
@@ -50,6 +53,14 @@ fun withBacklinks(
     for (span in text.spanStyles) builder.addStyle(span.item, span.start, span.end)
     for (m in BACKLINK_REGEX.findAll(text.text)) {
         val name = m.groupValues[1]
+        val range = m.range
+        val innerStart = range.first + 2
+        val innerEnd = range.last - 1 // first char index of the closing `]]`
+        // Invisible brackets: keep the width as an alignment placeholder so
+        // stored text, caret and storage stay exactly aligned.
+        builder.addStyle(SpanStyle(color = Color.Transparent), range.first, innerStart)
+        builder.addStyle(SpanStyle(color = Color.Transparent), innerEnd, range.last + 1)
+        // Clickable link covers only the visible note name.
         val link = LinkAnnotation.Clickable(
             tag = "backlink:$name",
             styles = TextLinkStyles(
@@ -57,7 +68,7 @@ fun withBacklinks(
             ),
             linkInteractionListener = LinkInteractionListener { _ -> onOpen(name) }
         )
-        builder.addLink(link, m.range.first, m.range.last + 1)
+        builder.addLink(link, innerStart, innerEnd)
     }
     return builder.toAnnotatedString()
 }
