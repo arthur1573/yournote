@@ -95,3 +95,4 @@ test_images/
 
 # llama.cpp third-party source (clone locally for native builds)
 third_party/
+cf-deploy/
