@@ -408,9 +408,13 @@ object DebugLog {
         }
     }
 
-    /** Upload arbitrary text (e.g. user feedback) to the R2-backed server and
-     *  return the public URL, or null on any failure. */
-    fun uploadText(text: String, filename: String): String? {
+    /**
+     * Upload arbitrary text to the R2-backed server and return the result URL,
+     * or null on any failure. [kind] "log" (default) stays public (used for
+     * debug logs the user shares for analysis); "feedback" goes to the
+     * private channel (random id, requires the admin token to read).
+     */
+    fun uploadText(text: String, filename: String, kind: String = "log"): String? {
         return try {
             val conn = URL(UPLOAD_URL).openConnection() as HttpURLConnection
             conn.requestMethod = "POST"
@@ -419,6 +423,7 @@ object DebugLog {
             conn.readTimeout = 40_000
             conn.setRequestProperty("Content-Type", "text/plain; charset=utf-8")
             conn.setRequestProperty("X-Filename", filename)
+            if (kind.isNotBlank()) conn.setRequestProperty("X-Kind", kind)
             conn.outputStream.use { out -> out.write(text.toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode
             if (code in 200..299) {

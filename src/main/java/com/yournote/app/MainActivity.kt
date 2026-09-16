@@ -4954,16 +4954,6 @@ fun SettingsScreen(
                             Text(if (feedbackBusy) strings.processing else strings.feedbackSubmit, color = primary)
                         }
                     }
-                    UploadLinkRow(
-                        title = strings.lastUploadLink,
-                        link = lastFeedbackLinkState,
-                        emptyText = strings.noUploadYet,
-                        hint = strings.tapToCopy,
-                        copyText = strings.copyLink,
-                        textColor = textColor,
-                        subtextColor = subtextColor,
-                        primary = primary
-                    )
                     if (showFeedbackDialog) {
                         AlertDialog(
                             onDismissRequest = { showFeedbackDialog = false },
@@ -4998,15 +4988,16 @@ fun SettingsScreen(
                                                     val fbTs = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
                                                     DebugLog.uploadText(
                                                         body,
-                                                        "feedback-${DebugLog.appVersion(context).ifBlank { "unknown" }}-$fbTs.txt"
+                                                        "feedback-${DebugLog.appVersion(context).ifBlank { "unknown" }}-$fbTs.txt",
+                                                        "feedback"
                                                     )
                                                 }
                                             } else null
                                         } catch (e: Exception) { null }
                                         feedbackBusy = false
                                         if (link != null) {
-                                            lastFeedbackLinkState = link
-                                            settingsManager.lastFeedbackLink = link
+                                            // Private channel: the link needs the admin token to open,
+                                            // so do not surface it in the UI.
                                             Toast.makeText(context, strings.feedbackThanks, Toast.LENGTH_LONG).show()
                                         } else {
                                             Toast.makeText(
