@@ -1,4 +1,4 @@
-package com.yournote.app
+﻿package com.yournote.app
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
@@ -9,6 +9,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -27,6 +29,13 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     private val db = AppDatabase.getDatabase(application)
     private val dao = db.noteDao()
+
+    // One-shot event: id of a newly inserted note (first autosave of a
+    // brand-new note). The add route consumes it to switch to edit/{id}, so
+    // the editor save identity is never shared between the new-note page and
+    // a real note.
+    private val _savedNoteEvents = MutableSharedFlow<Int>(extraBufferCapacity = 8)
+    val savedNoteEvents: SharedFlow<Int> = _savedNoteEvents
 
     private val _notes = dao.getActiveNotes()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -109,6 +118,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                             val newId = dao.insertNote(note)
                             currentNoteId = newId.toInt()
                             currentNoteUuid = note.uuid
+                            _savedNoteEvents.tryEmit(newId.toInt())
                         } else {
                             val existing = dao.getActiveNoteByUuid(uuid)
                             if (existing != null) {
@@ -131,6 +141,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                                 val newId = dao.insertNote(note)
                                 currentNoteId = newId.toInt()
                                 currentNoteUuid = note.uuid
+                                _savedNoteEvents.tryEmit(newId.toInt())
                             }
                         }
                     }

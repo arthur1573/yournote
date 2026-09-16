@@ -1,4 +1,4 @@
-// yournote · 本地优先的 Android 笔记应用
+﻿// yournote · 本地优先的 Android 笔记应用
 @file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 package com.yournote.app
 
@@ -126,6 +126,7 @@ import androidx.navigation.NavController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.activity.ComponentActivity
@@ -361,6 +362,28 @@ class MainActivity : ComponentActivity() {
                         NotesScreen(viewModel, navController, themeState, settingsManager)
                     }
                     composable("add") {
+                        // The new-note page must never inherit another note's save
+                        // identity: every time it becomes the current destination
+                        // (first entry or returning from a backlink jump) reset to
+                        // "brand new note" so autosave inserts instead of overwriting.
+                        val currentBackStackEntry by navController.currentBackStackEntryAsState()
+                        LaunchedEffect(currentBackStackEntry?.id) {
+                            if (currentBackStackEntry?.destination?.route == "add") {
+                                viewModel.setCurrentNoteId(0)
+                            }
+                        }
+                        // First autosave of a brand-new note inserts a row; switch the
+                        // route to edit/{id} so the editor keeps a stable identity and
+                        // later backlink jumps return to the same saved note.
+                        LaunchedEffect(Unit) {
+                            viewModel.savedNoteEvents.collect { savedId ->
+                                if (savedId > 0) {
+                                    navController.navigate("edit/$savedId") {
+                                        popUpTo("add") { inclusive = true }
+                                    }
+                                }
+                            }
+                        }
                         NoteEntryScreen(
                             onNavigateUp = { navController.navigateUp() },
                             onContentChange = { title, content, indents ->
@@ -386,6 +409,20 @@ class MainActivity : ComponentActivity() {
                             note = loaded
                             if (loaded != null) viewModel.setCurrentNote(loaded)
                             else viewModel.setCurrentNoteId(0)
+                        }
+                        // Re-bind the save identity whenever this page becomes the
+                        // current destination again (first entry, or returning from a
+                        // backlink jump). A jump leaves the shared uuid pointing at the
+                        // jumped-to note; without this the next autosave would update
+                        // the wrong row.
+                        val currentBackStackEntry by navController.currentBackStackEntryAsState()
+                        LaunchedEffect(currentBackStackEntry?.id) {
+                            if (currentBackStackEntry?.destination?.route == "edit/{noteId}") {
+                                val id = currentBackStackEntry?.arguments?.getInt("noteId") ?: noteId
+                                val loaded = viewModel.getNoteForEdit(id)
+                                if (loaded != null) viewModel.setCurrentNote(loaded)
+                                else viewModel.setCurrentNoteId(0)
+                            }
                         }
                         note?.let { n ->
                             val reminderContext = LocalContext.current
