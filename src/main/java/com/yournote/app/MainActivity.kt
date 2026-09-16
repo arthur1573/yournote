@@ -34,8 +34,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.viewModels
-import androidx.biometric.BiometricManager
-import androidx.biometric.BiometricPrompt
 import androidx.compose.animation.AnimatedVisibility
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.Image
@@ -126,7 +124,9 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import androidx.fragment.app.FragmentActivity
+import androidx.activity.ComponentActivity
+import android.app.Activity
+import android.app.KeyguardManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -272,7 +272,7 @@ class AppThemeState(settings: SettingsManager) {
 }
 
 // ─── Main Activity ────────────────────────────────────────────
-class MainActivity : FragmentActivity() {
+class MainActivity : ComponentActivity() {
     private val viewModel by viewModels<NotesViewModel>()
     private lateinit var settingsManager: SettingsManager
     private lateinit var themeState: AppThemeState
@@ -283,6 +283,16 @@ class MainActivity : FragmentActivity() {
     /** Biometric lock state: false at launch; stays false until the user
      *  verifies with fingerprint / face (or the lock is disabled). */
     private var appUnlocked by mutableStateOf(false)
+
+    /** Keyguard-based unlock result flags (set by onActivityResult, consumed by
+     *  Compose effects). */
+    private var pendingUnlock by mutableStateOf(false)
+    private var pendingEnableLock by mutableStateOf(false)
+
+    companion object {
+        const val REQ_UNLOCK = 2001
+        const val REQ_ENABLE_LOCK = 2002
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -466,6 +476,19 @@ class MainActivity : FragmentActivity() {
                 LaunchedEffect(appUnlocked) {
                     if (appUnlocked) handleWidgetIntent(intent)
                 }
+                LaunchedEffect(pendingUnlock) {
+                    if (pendingUnlock) {
+                        pendingUnlock = false
+                        appUnlocked = true
+                    }
+                }
+                LaunchedEffect(pendingEnableLock) {
+                    if (pendingEnableLock) {
+                        pendingEnableLock = false
+                        themeState.appLockEnabled = true
+                        settingsManager.appLockEnabled = true
+                    }
+                }
             }
         }
     }
@@ -476,6 +499,14 @@ class MainActivity : FragmentActivity() {
         // Only route taps once the app is unlocked; a locked launch defers
         // routing to the LaunchedEffect above when the lock is lifted.
         if (appUnlocked) handleWidgetIntent(intent)
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        when (requestCode) {
+            REQ_UNLOCK -> if (resultCode == RESULT_OK) pendingUnlock = true
+            REQ_ENABLE_LOCK -> if (resultCode == RESULT_OK) pendingEnableLock = true
+        }
     }
 
     /** Routes home-screen widget taps: note_id → open editor. Safe to call
@@ -3407,7 +3438,7 @@ private fun EditorCommandButton(
  *  with fingerprint / face before the main UI is revealed. */
 @Composable
 fun AppLockScreen(
-    activity: FragmentActivity,
+    activity: Activity,
     themeState: AppThemeState,
     onUnlocked: () -> Unit
 ) {
@@ -3419,40 +3450,13 @@ fun AppLockScreen(
     val textColor = if (themeState.darkMode) DarkText else LightText
     val onUnlockedState = rememberUpdatedState(onUnlocked)
 
-    val prompt = remember(activity) {
-        BiometricPrompt(activity, object : BiometricPrompt.AuthenticationCallback() {
-            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                onUnlockedState.value()
-            }
-
-            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                errorMsg = errString.toString()
-            }
-
-            override fun onAuthenticationFailed() {
-                errorMsg = strings.biometricFailed
-            }
-        })
-    }
 
     fun authenticate() {
-        val can = BiometricManager.from(context).canAuthenticate(
-            BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                BiometricManager.Authenticators.BIOMETRIC_WEAK
-        )
-        if (can == BiometricManager.BIOMETRIC_SUCCESS) {
+        val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        if (km?.isKeyguardSecure == true) {
             errorMsg = null
-            prompt.authenticate(
-                BiometricPrompt.PromptInfo.Builder()
-                    .setTitle(strings.unlockApp)
-                    .setSubtitle(strings.appLockDesc)
-                    .setNegativeButtonText(strings.cancel)
-                    .setAllowedAuthenticators(
-                        BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                            BiometricManager.Authenticators.BIOMETRIC_WEAK
-                    )
-                    .build()
-            )
+            val intent = km.createConfirmDeviceCredentialIntent(strings.unlockApp, null)
+            activity.startActivityForResult(intent, MainActivity.REQ_UNLOCK)
         } else {
             errorMsg = strings.biometricNotAvailable
         }
@@ -3503,21 +3507,8 @@ fun AppLockSettingRow(
 ) {
     val context = LocalContext.current
     val strings = resolveStrings(themeState.language)
-    val activity = context as? FragmentActivity
+    val activity = context as? Activity
 
-    val enableState = rememberUpdatedState {
-        themeState.appLockEnabled = true
-        settingsManager.appLockEnabled = true
-    }
-    val prompt = remember(activity) {
-        activity?.let { act ->
-            BiometricPrompt(act, object : BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                    enableState.value()
-                }
-            })
-        }
-    }
 
     SettingsRow(
         title = strings.appLock,
@@ -3529,22 +3520,10 @@ fun AppLockSettingRow(
             checked = themeState.appLockEnabled,
             onCheckedChange = { enabled ->
                 if (enabled) {
-                    val can = BiometricManager.from(context).canAuthenticate(
-                        BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                            BiometricManager.Authenticators.BIOMETRIC_WEAK
-                    )
-                    if (can == BiometricManager.BIOMETRIC_SUCCESS && prompt != null) {
-                        prompt.authenticate(
-                            BiometricPrompt.PromptInfo.Builder()
-                                .setTitle(strings.appLock)
-                                .setSubtitle(strings.appLockDesc)
-                                .setNegativeButtonText(strings.cancel)
-                                .setAllowedAuthenticators(
-                                    BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                                        BiometricManager.Authenticators.BIOMETRIC_WEAK
-                                )
-                                .build()
-                        )
+                    val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+                    if (km?.isKeyguardSecure == true) {
+                        val intent = km.createConfirmDeviceCredentialIntent(strings.appLock, null)
+                        activity?.startActivityForResult(intent, MainActivity.REQ_ENABLE_LOCK)
                     } else {
                         Toast.makeText(context, strings.biometricNotAvailable, Toast.LENGTH_SHORT).show()
                     }

@@ -90,3 +90,5 @@ test_images/
 .wrangler/
 
 # CI trigger marker (see .github/workflows/android-build.yml)
+
+.gradle-user/

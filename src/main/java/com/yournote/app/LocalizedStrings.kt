@@ -4,903 +4,876 @@ import java.util.Locale
 
 /**
  * UI strings for the whole app, localized in Chinese and English.
- * The active set is chosen by the user's language setting ("system" follows the device locale).
+ * The active set is chosen by the user language setting ("system" follows the device locale).
+ * NOTE: kept as a plain class with per-field assignment (not a 286-arg data class)
+ * so the constructor call stays under the 32-argument ART verifier limit.
  */
-data class Strings(
-    val appName: String,
-    // Top bar / menu
-    val searchNotes: String,
-    val settings: String,
-    val backupNotes: String,
-    val restoreNotes: String,
-    // Tasks overview (Evernote-style): all todos across notes in one place
-    val tasks: String,
-    val tasksDesc: String,
-    val tasksOpen: String,
-    val tasksDone: String,
-    // Command palette (Obsidian-style): search notes + run commands from one box
-    val commandPalette: String,
-    val cpHint: String,
-    val cpCommands: String,
-    val cpNotes: String,
-    val cpNoMatch: String,
-    val cpToggleTheme: String,
-    val cpNextColor: String,
-    val cpOpenSearch: String,
-    val cpNewNote: String,
-    val cpDailyNote: String,
-    val cpTasks: String,
-    val cpTrash: String,
-    val cpSettings: String,
-    val cpBackup: String,
-    val cpRestore: String,
-    val cpBacklinks: String,
-    val cpRelated: String,
-    val cpVersionHistory: String,
-    // Export formats
-    val exportTxt: String,
-    val exportHtml: String,
-    val txtExported: String,
-    val txtExportFailed: String,
-    val htmlExported: String,
-    val htmlExportFailed: String,
-    // Trash batch actions
-    val trashSelect: String,
-    val trashSelectAll: String,
-    val restoreSelected: (Int) -> String,
-    val deleteSelected: (Int) -> String,
-    // Notes statistics
-    val stats: String,
-    val statsNotes: String,
-    val statsChars: String,
-    val statsTags: String,
-    val statsOpen: String,
-    val statsDone: String,
-    val statsLinks: String,
-    val statsImages: String,
-    val statsAudios: String,
-    val cpExportMarkdown: String,
-    val tasksEmpty: String,
-    val trash: String,
-    val searchNotesPlaceholder: String,
-    val closeSearch: String,
-    val newNote: String,
-    // Share capture ("send to yournote" from other apps)
-    val sharedSaved: String,
-    val imageNoteTitle: String,
-    // Notes list
-    val noNotesYet: String,
-    val noNotesMatch: (String) -> String,
-    val moveToTrashTitle: String,
-    val moveToTrashText: String,
-    val cancel: String,
-    val confirm: String,
-    val backupPasswordTitle: String,
-    val restorePasswordTitle: String,
-    val backupPasswordHint: String,
-    val delete: String,
-    // Note reminders
-    val setReminder: String,
-    val updateReminder: String,
-    val cancelReminder: String,
-    val reminderDone: String,
-    val reminderAtTime: (String) -> String,
-    val reminderNotification: String,
-    val reminderPickDate: String,
-    val reminderPickTime: String,
-    val reminderNotificationDenied: String,
-    // Backlinks ([[note name]] -> open note, [[ picker)
-    // Daily note (Obsidian-style)
-    val dailyNote: String,
-    // Related notes (Obsidian graph simplified: direct + shared links)
-    val relatedNotes: String,
-    val relatedNotesDesc: String,
-    val relatedDirect: String,
-    val relatedIndirect: String,
-    val relatedEmpty: String,
-    val relLinked: String,
-    val relBacklinked: String,
-    val relMentioned: String,
-    val relMentionedBy: String,
-    val relShared: String,
-    val relSharedMention: String,
-    // Backlinks (Obsidian-style incoming links)
-    val backlinks: String,
-    val backlinksDesc: String,
-    val backlinksEmpty: String,
-    // Version history (OneNote-style automatic snapshots)
-    val versionHistory: String,
-    val versionHistoryDesc: String,
-    val versionEmpty: String,
-    val versionRestore: String,
-    val versionRestoreConfirm: String,
-    val restored: String,
-    // Unlinked mentions (Obsidian-style)
-    val unlinkedMentions: String,
-    val unlinkedMentionsDesc: String,
-    // Tags (#tag)
-    val allTags: String,
-    val tagTapToast: (String) -> String,
-    // Camera capture
-    val takePhoto: String,
-    val photoFailed: String,
-    // Voice notes
-    val recordNote: String,
-    val recording: String,
-    val stop: String,
-    val recordingSaved: String,
-    val recordFailed: String,
-    val micPermissionDenied: String,
-    val voiceNote: String,
-    val play: String,
-    val pause: String,
-    val deleteAudioTitle: String,
-    val deleteAudioConfirm: String,
-    val backlinkNotFound: String,
-    val linkToNote: String,
-    val linkToNoteDesc: String,
-    val linkNoNotes: String,
-    // App lock (biometric)
-    val security: String,
-    val appLock: String,
-    val appLockDesc: String,
-    val appLockEnabledTitle: String,
-    val unlockApp: String,
-    val biometricNotAvailable: String,
-    val biometricFailed: String,
-    // Shared bits
-    val untitledNote: String,
-    val noContent: String,
-    val datePattern: String,
-    val back: String,
-    // Editor
-    val titlePlaceholder: String,
-    val contentPlaceholder: String,
-    val autoSaved: String,
-    val saveAsPdf: String,
-    val pdfSaved: String,
-    val pdfExportFailed: String,
-    val exportMarkdown: String,
-    val mdExported: String,
-    val mdExportFailed: String,
-    val more: String,
-    val bold: String,
-    val italic: String,
-    val strikethrough: String,
-    val image: String,
-    val addImage: String,
-    val imageAddFailed: String,
-    val deleteImageTitle: String,
-    val deleteImageConfirm: String,
-    val todoList: String,
-    val bulletList: String,
-    val numberedList: String,
-    val indent: String,
-    val indentDecrease: String,
-    val indentNoTarget: String,
-    val pin: String,
-    val unpin: String,
-    // Search
-    val matchXofY: (Int, Int) -> String,
-    val noMatches: String,
-    val previousMatch: String,
-    val nextMatch: String,
-    val editNote: String,
-    val close: String,
-    val prev: String,
-    val next: String,
-    val edit: String,
-    // Trash
-    val trashTitle: String,
-    val emptyTrash: String,
-    val trashIsEmpty: String,
-    val trashRetention: String,
-    val deletedAt: (String) -> String,
-    val restore: String,
-    val noteRestored: String,
-    val deleteForeverTitle: String,
-    val deleteForeverText: String,
-    val emptyTrashTitle: String,
-    val emptyTrashText: (Int) -> String,
-    val trashEmptied: String,
-    // Import / Export
-    val backupSaved: String,
-    val exportFailed: String,
-    val notesRestored: String,
-    val invalidFileFormat: String,
-    val importFailedEmpty: String,
-    val importFailedInvalid: String,
-    val importFailed: String,
-    // Settings
-    val appearance: String,
-    val darkMode: String,
-    val darkModeDesc: String,
-    val fontSize: String,
-    val fontSizeDesc: String,
-    val fontSmall: String,
-    val fontMedium: String,
-    val fontLarge: String,
-    val fontXl: String,
-    // Language options
-    val languageChinese: String,
-    val languageEnglish: String,
-    val language: String,
-    val languageDesc: String,
-    val languageSystem: String,
-    val noteSorting: String,
-    val noteSortingDesc: String,
-    val sortByCreated: String,
-    val sortByModified: String,
-    val undo: String,
-    val redo: String,
-    val themeColor: String,
-    val themeColorDesc: String,
-    val colorGreen: String,
-    val colorBlue: String,
-    val colorPurple: String,
-    val colorOrange: String,
-    val colorRed: String,
-    val colorTeal: String,
-    val colorPink: String,
-    val colorIndigo: String,
-    val data: String,
-    val clearAllNotes: String,
-    val clearAllNotesDesc: String,
-    val clear: String,
-    val clearAll: String,
-    val clearConfirmTitle: String,
-    val clearConfirmText: String,
-    val allNotesCleared: String,
-    val about: String,
-    val version: (String) -> String,
-    val inspiredBy: String,
-    val inspiredByDesc: String,
-    // Debug & log
-    val debugSection: String,
-    val debugMode: String,
-    val debugModeDesc: String,
-    val debugOnToast: String,
-    val debugOffToast: (String) -> String,
-    val noLog: String,
-    val logLocation: String,
-    val logLocationDesc: (String) -> String,
-    val logNotGenerated: String,
-    val viewLog: String,
-    val createAndUpload: String,
-    val createAndUploadDesc: String,
-    val saveLogLocally: String,
-    val saveLogLocallyDesc: String,
-    val uploadToServer: String,
-    val uploadToServerDesc: String,
-    val saveLog: String,
-    val uploadLog: String,
-    val uploadSucceededTitle: String,
-    val uploadedShareHint: (String) -> String,
-    val copyLink: String,
-    val linkCopied: String,
-    val openLink: String,
-    val done: String,
-    // Feedback (visible in Settings, uploaded to Cloudflare R2)
-    val feedback: String,
-    val feedbackDesc: String,
-    val feedbackHint: String,
-    val feedbackSubmit: String,
-    val feedbackEmpty: String,
-    val feedbackThanks: String,
-    val lastUploadLink: String,
-    val noUploadYet: String,
-    val tapToCopy: String,
-    val cutLabel: String,
-    val copyLabel: String,
-    val pasteLabel: String,
-    val selectAllLabel: String,
-    val cutToast: String,
-    val copyToast: String,
-    val logSavedTo: (String) -> String,
-    val processing: String,
-    val uploadNow: String,
-    val uploadTitle: String,
-    val uploadText: String,
-    val uploadedResult: (String, String) -> String,
-    val noNetwork: (String) -> String,
-    val uploadFailed: (String) -> String,
-    val uploadFailedHint: String,
-    val allowAndUpload: String,
-    val cancelLocalOnly: String,
-    val canceledNetwork: (String) -> String,
-    val debugLogTitle: (String?) -> String,
-    val noLogContent: String,
-    val downloadsFolder: String,
-    val unknownLocation: String,
-    // Upload results produced in DebugLog
-    val logSaveFailed: (String) -> String,
-    val uploadMissingFile: (String) -> String,
-    val uploadEmptyContent: String,
-    val uploadSuccessLink: (String) -> String,
-    val uploadSuccessNoLink: String,
-    val uploadHttpError: (Int, String) -> String,
-    val uploadTimeout: String,
-    val uploadNetError: (String) -> String,
-    val uploadUnknownError: (String) -> String,
-)
+class Strings {
+    var appName: String = ""
+    var searchNotes: String = ""
+    var settings: String = ""
+    var backupNotes: String = ""
+    var restoreNotes: String = ""
+    var tasks: String = ""
+    var tasksDesc: String = ""
+    var tasksOpen: String = ""
+    var tasksDone: String = ""
+    var commandPalette: String = ""
+    var cpHint: String = ""
+    var cpCommands: String = ""
+    var cpNotes: String = ""
+    var cpNoMatch: String = ""
+    var cpToggleTheme: String = ""
+    var cpNextColor: String = ""
+    var cpOpenSearch: String = ""
+    var cpNewNote: String = ""
+    var cpDailyNote: String = ""
+    var cpTasks: String = ""
+    var cpTrash: String = ""
+    var cpSettings: String = ""
+    var cpBackup: String = ""
+    var cpRestore: String = ""
+    var cpBacklinks: String = ""
+    var cpRelated: String = ""
+    var cpVersionHistory: String = ""
+    var exportTxt: String = ""
+    var exportHtml: String = ""
+    var txtExported: String = ""
+    var txtExportFailed: String = ""
+    var htmlExported: String = ""
+    var htmlExportFailed: String = ""
+    var trashSelect: String = ""
+    var trashSelectAll: String = ""
+    var restoreSelected: (Int) -> String = { _ -> "" }
+    var deleteSelected: (Int) -> String = { _ -> "" }
+    var stats: String = ""
+    var statsNotes: String = ""
+    var statsChars: String = ""
+    var statsTags: String = ""
+    var statsOpen: String = ""
+    var statsDone: String = ""
+    var statsLinks: String = ""
+    var statsImages: String = ""
+    var statsAudios: String = ""
+    var cpExportMarkdown: String = ""
+    var tasksEmpty: String = ""
+    var trash: String = ""
+    var searchNotesPlaceholder: String = ""
+    var closeSearch: String = ""
+    var newNote: String = ""
+    var sharedSaved: String = ""
+    var imageNoteTitle: String = ""
+    var noNotesYet: String = ""
+    var noNotesMatch: (String) -> String = { _ -> "" }
+    var moveToTrashTitle: String = ""
+    var moveToTrashText: String = ""
+    var cancel: String = ""
+    var confirm: String = ""
+    var backupPasswordTitle: String = ""
+    var restorePasswordTitle: String = ""
+    var backupPasswordHint: String = ""
+    var delete: String = ""
+    var setReminder: String = ""
+    var updateReminder: String = ""
+    var cancelReminder: String = ""
+    var reminderDone: String = ""
+    var reminderAtTime: (String) -> String = { _ -> "" }
+    var reminderNotification: String = ""
+    var reminderPickDate: String = ""
+    var reminderPickTime: String = ""
+    var reminderNotificationDenied: String = ""
+    var dailyNote: String = ""
+    var relatedNotes: String = ""
+    var relatedNotesDesc: String = ""
+    var relatedDirect: String = ""
+    var relatedIndirect: String = ""
+    var relatedEmpty: String = ""
+    var relLinked: String = ""
+    var relBacklinked: String = ""
+    var relMentioned: String = ""
+    var relMentionedBy: String = ""
+    var relShared: String = ""
+    var relSharedMention: String = ""
+    var backlinks: String = ""
+    var backlinksDesc: String = ""
+    var backlinksEmpty: String = ""
+    var versionHistory: String = ""
+    var versionHistoryDesc: String = ""
+    var versionEmpty: String = ""
+    var versionRestore: String = ""
+    var versionRestoreConfirm: String = ""
+    var restored: String = ""
+    var unlinkedMentions: String = ""
+    var unlinkedMentionsDesc: String = ""
+    var allTags: String = ""
+    var tagTapToast: (String) -> String = { _ -> "" }
+    var takePhoto: String = ""
+    var photoFailed: String = ""
+    var recordNote: String = ""
+    var recording: String = ""
+    var stop: String = ""
+    var recordingSaved: String = ""
+    var recordFailed: String = ""
+    var micPermissionDenied: String = ""
+    var voiceNote: String = ""
+    var play: String = ""
+    var pause: String = ""
+    var deleteAudioTitle: String = ""
+    var deleteAudioConfirm: String = ""
+    var backlinkNotFound: String = ""
+    var linkToNote: String = ""
+    var linkToNoteDesc: String = ""
+    var linkNoNotes: String = ""
+    var security: String = ""
+    var appLock: String = ""
+    var appLockDesc: String = ""
+    var appLockEnabledTitle: String = ""
+    var unlockApp: String = ""
+    var biometricNotAvailable: String = ""
+    var biometricFailed: String = ""
+    var untitledNote: String = ""
+    var noContent: String = ""
+    var datePattern: String = ""
+    var back: String = ""
+    var titlePlaceholder: String = ""
+    var contentPlaceholder: String = ""
+    var autoSaved: String = ""
+    var saveAsPdf: String = ""
+    var pdfSaved: String = ""
+    var pdfExportFailed: String = ""
+    var exportMarkdown: String = ""
+    var mdExported: String = ""
+    var mdExportFailed: String = ""
+    var more: String = ""
+    var bold: String = ""
+    var italic: String = ""
+    var strikethrough: String = ""
+    var image: String = ""
+    var addImage: String = ""
+    var imageAddFailed: String = ""
+    var deleteImageTitle: String = ""
+    var deleteImageConfirm: String = ""
+    var todoList: String = ""
+    var bulletList: String = ""
+    var numberedList: String = ""
+    var indent: String = ""
+    var indentDecrease: String = ""
+    var indentNoTarget: String = ""
+    var pin: String = ""
+    var unpin: String = ""
+    var matchXofY: (Int, Int) -> String = { _, _ -> "" }
+    var noMatches: String = ""
+    var previousMatch: String = ""
+    var nextMatch: String = ""
+    var editNote: String = ""
+    var close: String = ""
+    var prev: String = ""
+    var next: String = ""
+    var edit: String = ""
+    var trashTitle: String = ""
+    var emptyTrash: String = ""
+    var trashIsEmpty: String = ""
+    var trashRetention: String = ""
+    var deletedAt: (String) -> String = { _ -> "" }
+    var restore: String = ""
+    var noteRestored: String = ""
+    var deleteForeverTitle: String = ""
+    var deleteForeverText: String = ""
+    var emptyTrashTitle: String = ""
+    var emptyTrashText: (Int) -> String = { _ -> "" }
+    var trashEmptied: String = ""
+    var backupSaved: String = ""
+    var exportFailed: String = ""
+    var notesRestored: String = ""
+    var invalidFileFormat: String = ""
+    var importFailedEmpty: String = ""
+    var importFailedInvalid: String = ""
+    var importFailed: String = ""
+    var appearance: String = ""
+    var darkMode: String = ""
+    var darkModeDesc: String = ""
+    var fontSize: String = ""
+    var fontSizeDesc: String = ""
+    var fontSmall: String = ""
+    var fontMedium: String = ""
+    var fontLarge: String = ""
+    var fontXl: String = ""
+    var languageChinese: String = ""
+    var languageEnglish: String = ""
+    var language: String = ""
+    var languageDesc: String = ""
+    var languageSystem: String = ""
+    var noteSorting: String = ""
+    var noteSortingDesc: String = ""
+    var sortByCreated: String = ""
+    var sortByModified: String = ""
+    var undo: String = ""
+    var redo: String = ""
+    var themeColor: String = ""
+    var themeColorDesc: String = ""
+    var colorGreen: String = ""
+    var colorBlue: String = ""
+    var colorPurple: String = ""
+    var colorOrange: String = ""
+    var colorRed: String = ""
+    var colorTeal: String = ""
+    var colorPink: String = ""
+    var colorIndigo: String = ""
+    var data: String = ""
+    var clearAllNotes: String = ""
+    var clearAllNotesDesc: String = ""
+    var clear: String = ""
+    var clearAll: String = ""
+    var clearConfirmTitle: String = ""
+    var clearConfirmText: String = ""
+    var allNotesCleared: String = ""
+    var about: String = ""
+    var version: (String) -> String = { _ -> "" }
+    var inspiredBy: String = ""
+    var inspiredByDesc: String = ""
+    var debugSection: String = ""
+    var debugMode: String = ""
+    var debugModeDesc: String = ""
+    var debugOnToast: String = ""
+    var debugOffToast: (String) -> String = { _ -> "" }
+    var noLog: String = ""
+    var logLocation: String = ""
+    var logLocationDesc: (String) -> String = { _ -> "" }
+    var logNotGenerated: String = ""
+    var viewLog: String = ""
+    var createAndUpload: String = ""
+    var createAndUploadDesc: String = ""
+    var saveLogLocally: String = ""
+    var saveLogLocallyDesc: String = ""
+    var uploadToServer: String = ""
+    var uploadToServerDesc: String = ""
+    var saveLog: String = ""
+    var uploadLog: String = ""
+    var uploadSucceededTitle: String = ""
+    var uploadedShareHint: (String) -> String = { _ -> "" }
+    var copyLink: String = ""
+    var linkCopied: String = ""
+    var openLink: String = ""
+    var done: String = ""
+    var feedback: String = ""
+    var feedbackDesc: String = ""
+    var feedbackHint: String = ""
+    var feedbackSubmit: String = ""
+    var feedbackEmpty: String = ""
+    var feedbackThanks: String = ""
+    var lastUploadLink: String = ""
+    var noUploadYet: String = ""
+    var tapToCopy: String = ""
+    var cutLabel: String = ""
+    var copyLabel: String = ""
+    var pasteLabel: String = ""
+    var selectAllLabel: String = ""
+    var cutToast: String = ""
+    var copyToast: String = ""
+    var logSavedTo: (String) -> String = { _ -> "" }
+    var processing: String = ""
+    var uploadNow: String = ""
+    var uploadTitle: String = ""
+    var uploadText: String = ""
+    var uploadedResult: (String, String) -> String = { _, _ -> "" }
+    var noNetwork: (String) -> String = { _ -> "" }
+    var uploadFailed: (String) -> String = { _ -> "" }
+    var uploadFailedHint: String = ""
+    var allowAndUpload: String = ""
+    var cancelLocalOnly: String = ""
+    var canceledNetwork: (String) -> String = { _ -> "" }
+    var debugLogTitle: (String?) -> String = { _ -> "" }
+    var noLogContent: String = ""
+    var downloadsFolder: String = ""
+    var unknownLocation: String = ""
+    var logSaveFailed: (String) -> String = { _ -> "" }
+    var uploadMissingFile: (String) -> String = { _ -> "" }
+    var uploadEmptyContent: String = ""
+    var uploadSuccessLink: (String) -> String = { _ -> "" }
+    var uploadSuccessNoLink: String = ""
+    var uploadHttpError: (Int, String) -> String = { _, _ -> "" }
+    var uploadTimeout: String = ""
+    var uploadNetError: (String) -> String = { _ -> "" }
+    var uploadUnknownError: (String) -> String = { _ -> "" }
+}
 
-val EnglishStrings = Strings(
-    appName = "yournote",
-    searchNotes = "Search",
-    settings = "Settings",
-    backupNotes = "Backup Notes",
-    restoreNotes = "Restore Notes",
-    tasks = "Tasks",
-    tasksDesc = "All to-dos across your notes",
-    tasksOpen = "Open",
-    tasksDone = "Done",
-    commandPalette = "Command palette",
-    cpHint = "Type a command or note title…",
-    cpCommands = "Commands",
-    cpNotes = "Notes",
-    cpNoMatch = "No matches — try another keyword",
-    cpToggleTheme = "Toggle dark / light mode",
-    cpNextColor = "Next theme color",
-    cpOpenSearch = "Global search",
-    cpNewNote = "New note",
-    cpDailyNote = "Daily note",
-    cpTasks = "Tasks overview",
-    cpTrash = "Trash",
-    cpSettings = "Settings",
-    cpBackup = "Backup notes",
-    cpRestore = "Restore notes",
-    cpBacklinks = "Backlinks",
-    cpRelated = "Related notes",
-    cpVersionHistory = "Version history",
-    exportTxt = "Export as TXT",
-    exportHtml = "Export as HTML",
-    txtExported = "TXT exported",
-    txtExportFailed = "TXT export failed",
-    htmlExported = "HTML exported",
-    htmlExportFailed = "HTML export failed",
-    trashSelect = "Select",
-    trashSelectAll = "Select all",
-    restoreSelected = { n -> "Restore $n" },
-    deleteSelected = { n -> "Delete $n" },
-    stats = "Statistics",
-    statsNotes = "Notes",
-    statsChars = "Characters",
-    statsTags = "Tags",
-    statsOpen = "Open todos",
-    statsDone = "Done todos",
-    statsLinks = "Links",
-    statsImages = "Images",
-    statsAudios = "Recordings",
-    cpExportMarkdown = "Export as Markdown",
-    tasksEmpty = "No tasks yet — start a line with ☐ in any note",
-    trash = "Trash",
-    searchNotesPlaceholder = "Search notes...",
-    closeSearch = "Close search",
-    newNote = "New Note",
-    sharedSaved = "Saved to a new note",
-    imageNoteTitle = "Image note",
-    noNotesYet = "No notes yet.\nTap the + button to create one.",
-    noNotesMatch = { q -> "No notes match \"$q\"" },
-    moveToTrashTitle = "Move to Trash?",
-    moveToTrashText = "This note will be moved to the trash and permanently deleted after 30 days.",
-    cancel = "Cancel",
-    confirm = "OK",
-    backupPasswordTitle = "Set backup password",
-    restorePasswordTitle = "Enter backup password",
-    backupPasswordHint = "Password used to encrypt/decrypt this backup",
-    delete = "Delete",
-    setReminder = "Set reminder",
-    updateReminder = "Update reminder",
-    cancelReminder = "Cancel reminder",
-    reminderDone = "Reminder set",
-    reminderAtTime = { t -> "Reminder: " + t },
-    reminderNotification = "Tap to open the note",
-    reminderPickDate = "Pick date",
-    reminderPickTime = "Pick time",
-    reminderNotificationDenied = "Notifications are off — reminders cannot be shown",
-    backlinkNotFound = "Note not found: ",
-    takePhoto = "Take photo",
-    dailyNote = "Daily note",
-    backlinks = "Backlinks",
-    relatedNotes = "Related notes",
-    relatedNotesDesc = "Notes linked to this one, or sharing links with it",
-    relatedDirect = "Directly related",
-    relatedIndirect = "Indirectly related",
-    relatedEmpty = "No related notes found — link notes together to build your knowledge graph",
-    relLinked = "links",
-    relBacklinked = "linked back",
-    relMentioned = "mentions",
-    relMentionedBy = "mentioned by",
-    relShared = "shared link",
-    relSharedMention = "shared mention",
-    backlinksDesc = "Notes that link to this note",
-    backlinksEmpty = "No notes link to this note yet — add [[note name]] anywhere to connect it",
-    versionHistory = "Version history",
-    versionHistoryDesc = "Automatic snapshots of this note — tap one to restore",
-    versionEmpty = "No versions yet — edits are captured automatically as you type",
-    versionRestore = "Restore this version",
-    versionRestoreConfirm = "Restoring replaces the current title and content. Continue?",
-    restored = "Restored",
-    unlinkedMentions = "Unlinked mentions",
-    unlinkedMentionsDesc = "Notes mentioned in text but not linked yet",
-    allTags = "All",
-    tagTapToast = { t -> "Tag #$t" },
-    photoFailed = "Could not use the camera",
-    recordNote = "Record voice note",
-    recording = "Recording…",
-    stop = "Stop",
-    recordingSaved = "Recording added",
-    recordFailed = "Recording failed",
-    micPermissionDenied = "Microphone permission is off — enable it in system settings to record",
-    voiceNote = "Voice note",
-    play = "Play",
-    pause = "Pause",
-    deleteAudioTitle = "Delete recording?",
-    deleteAudioConfirm = "Remove this recording from the note?",
-    linkToNote = "Link to note",
-    linkToNoteDesc = "Type [[ to pick a note from the list",
-    linkNoNotes = "No other notes yet — create one first",
-    security = "Security",
-    appLock = "App lock",
-    appLockDesc = "Unlock with fingerprint / face when opening the app",
-    appLockEnabledTitle = "Locked",
-    unlockApp = "Unlock",
-    biometricNotAvailable = "No fingerprint / face available on this device",
-    biometricFailed = "Unlock failed, try again",
-    untitledNote = "Untitled Note",
-    noContent = "No content",
-    datePattern = "MMM dd, yyyy HH:mm",
-    back = "Back",
-    titlePlaceholder = "Title",
-    contentPlaceholder = "Start typing...",
-    autoSaved = "Auto-saved",
-    saveAsPdf = "Save as PDF",
-    pdfSaved = "PDF saved",
-    pdfExportFailed = "PDF export failed",
-    exportMarkdown = "Export as Markdown",
-    mdExported = "Markdown exported",
-    mdExportFailed = "Markdown export failed",
-    more = "More",
-    bold = "Bold",
-    italic = "Italic",
-    strikethrough = "Strikethrough",
-    image = "Image",
-    addImage = "Add image",
-    imageAddFailed = "Failed to add image",
-    deleteImageTitle = "Delete image",
-    deleteImageConfirm = "Remove this image from the note?",
-    todoList = "To-do",
-    bulletList = "Bulleted list",
-    numberedList = "Numbered list",
-    indent = "Indent",
-    indentDecrease = "Decrease indent",
-    indentNoTarget = "Put the caret in the paragraph you want to indent",
-    pin = "Pin to top",
-    unpin = "Unpin",
-    matchXofY = { c, n -> "Match $c of $n" },
-    noMatches = "No matches",
-    previousMatch = "Previous match",
-    nextMatch = "Next match",
-    editNote = "Edit note",
-    close = "Close",
-    prev = "Prev",
-    next = "Next",
-    edit = "Edit",
-    trashTitle = "Trash",
-    emptyTrash = "Empty trash",
-    trashIsEmpty = "Trash is empty",
-    trashRetention = "Deleted notes stay here for 30 days",
-    deletedAt = { d -> "Deleted $d" },
-    restore = "Restore",
-    noteRestored = "Note restored",
-    deleteForeverTitle = "Delete Forever?",
-    deleteForeverText = "This note will be permanently deleted and cannot be restored.",
-    emptyTrashTitle = "Empty Trash?",
-    emptyTrashText = { n -> "All $n notes in trash will be permanently deleted." },
-    trashEmptied = "Trash emptied",
-    backupSaved = "Backup saved!",
-    exportFailed = "Export failed",
-    notesRestored = "Notes restored!",
-    invalidFileFormat = "Invalid file format: expected a .yournote backup",
-    importFailedEmpty = "Import failed: empty file",
-    importFailedInvalid = "Import failed: invalid or corrupted backup",
-    importFailed = "Import failed",
-    appearance = "Appearance",
-    darkMode = "Dark Mode",
-    darkModeDesc = "Switch to dark theme",
-    fontSize = "Font Size",
-    fontSizeDesc = "Adjust text size in editor",
-    fontSmall = "Small",
-    fontMedium = "Medium",
-    fontLarge = "Large",
-    fontXl = "XL",
-    languageChinese = "Chinese",
-    languageEnglish = "English",
-    language = "Language",
-    languageDesc = "Choose the app language",
-    languageSystem = "System default",
-    noteSorting = "Note sorting",
-    noteSortingDesc = "How notes are ordered",
-    sortByCreated = "Creation time",
-    sortByModified = "Modification time",
-    undo = "Undo",
-    redo = "Redo",
-    themeColor = "Theme Color",
-    themeColorDesc = "Choose the app accent color",
-    colorGreen = "Green",
-    colorBlue = "Blue",
-    colorPurple = "Purple",
-    colorOrange = "Orange",
-    colorRed = "Red",
-    colorTeal = "Teal",
-    colorPink = "Pink",
-    colorIndigo = "Indigo",
-    data = "Data",
-    clearAllNotes = "Clear All Notes",
-    clearAllNotesDesc = "Permanently delete all notes",
-    clear = "Clear",
-    clearAll = "Clear All",
-    clearConfirmTitle = "Clear All Notes",
-    clearConfirmText = "This will permanently delete ALL notes. This action cannot be undone. Are you sure?",
-    allNotesCleared = "All notes cleared",
-    about = "About",
-    version = { v -> "Version $v" },
-    inspiredBy = "Inspired by",
-    inspiredByDesc = "OneNote · Apple Notes · Jupyter",
-    debugSection = "Debug",
-    debugMode = "Debug mode",
-    debugModeDesc = "Records crashes, auto-save and backup/upload results to a log in the Downloads folder",
-    debugOnToast = "Debug on: logs will auto-save to Downloads",
-    debugOffToast = { n -> "Debug off: log saved $n" },
-    noLog = "(no log)",
-    logLocation = "Log location",
-    logLocationDesc = { n -> "Debug logs auto-save to the phone Downloads folder (includes upload failures & crashes): $n" },
-    logNotGenerated = "Not generated yet; it is created automatically once debug mode is on",
-    viewLog = "View log",
-    createAndUpload = "Generate & upload log",
-    createAndUploadDesc = "Creates a log file in Downloads; asks for network permission first when online upload is enabled",
-    saveLogLocally = "Save log locally",
-    saveLogLocallyDesc = "Creates a log file in the phone Downloads folder; does not upload",
-    uploadToServer = "Upload log to server",
-    uploadToServerDesc = "Uploads the log to the cloud server (asks first)",
-    saveLog = "Save log",
-    uploadLog = "Upload log",
-    feedback = "Feedback",
-    feedbackDesc = "Share ratings, feature ideas or bugs — uploaded to Cloudflare R2",
-    feedbackHint = "Write your feedback here…",
-    feedbackSubmit = "Submit",
-    feedbackEmpty = "Please enter some feedback first",
-    feedbackThanks = "Thank you! Feedback uploaded",
-    lastUploadLink = "Latest upload link",
-    noUploadYet = "Not uploaded yet",
-    tapToCopy = "Tap to copy",
-    uploadSucceededTitle = "Upload succeeded",
-    uploadedShareHint = { p -> "The log has been uploaded. You can forward the link below to others; a copy is also saved locally: $p" },
-    copyLink = "Copy link",
-    linkCopied = "Link copied",
-    openLink = "Open link",
-    done = "Done",
-    cutLabel = "Cut",
-    copyLabel = "Copy",
-    pasteLabel = "Paste",
-    selectAllLabel = "Select all",
-    cutToast = "Cut",
-    copyToast = "Copied",
-    logSavedTo = { p -> "Log saved to: $p" },
-    processing = "Working…",
-    uploadNow = "Upload now",
-    uploadTitle = "Allow online log upload?",
-    uploadText = "The debug log will be sent to a cloud server (Cloudflare R2) to analyze display issues. Only the log is uploaded — note content is never uploaded. Allow?",
-    uploadedResult = { r, p -> "Uploaded: $r (log also saved to: $p)" },
-    noNetwork = { p -> "No network connection; log saved to: $p" },
-    uploadFailed = { e -> "Upload failed: $e" },
-    uploadFailedHint = "If it still fails, allow network access for this app in System Settings → Apps → Network management",
-    allowAndUpload = "Allow & upload",
-    cancelLocalOnly = "Cancel (local only)",
-    canceledNetwork = { p -> "Upload canceled; log saved to: $p" },
-    debugLogTitle = { n -> "Debug log${n?.let { " · $it" } ?: ""}" },
-    noLogContent = "(no log content yet)",
-    downloadsFolder = "Downloads",
-    unknownLocation = "Unknown location",
-    logSaveFailed = { e -> "Save failed: $e" },
-    uploadMissingFile = { p -> "Upload failed: saved log file not found ($p)" },
-    uploadEmptyContent = "Upload failed: log content is empty (debug mode off? Turn on \"Debug mode\" in Settings first)",
-    uploadSuccessLink = { l -> "Upload succeeded\nDownload link: $l" },
-    uploadSuccessNoLink = "Upload succeeded (server returned no link)",
-    uploadHttpError = { c, b -> "Upload failed (HTTP $c): $b" },
-    uploadTimeout = "Upload failed: network timeout",
-    uploadNetError = { e -> "Upload failed: network error $e" },
-    uploadUnknownError = { e -> "Upload failed: $e" },
-)
+val EnglishStrings = Strings().apply {
+    appName = "yournote"
+    searchNotes = "Search"
+    settings = "Settings"
+    backupNotes = "Backup Notes"
+    restoreNotes = "Restore Notes"
+    tasks = "Tasks"
+    tasksDesc = "All to-dos across your notes"
+    tasksOpen = "Open"
+    tasksDone = "Done"
+    commandPalette = "Command palette"
+    cpHint = "Type a command or note title…"
+    cpCommands = "Commands"
+    cpNotes = "Notes"
+    cpNoMatch = "No matches — try another keyword"
+    cpToggleTheme = "Toggle dark / light mode"
+    cpNextColor = "Next theme color"
+    cpOpenSearch = "Global search"
+    cpNewNote = "New note"
+    cpDailyNote = "Daily note"
+    cpTasks = "Tasks overview"
+    cpTrash = "Trash"
+    cpSettings = "Settings"
+    cpBackup = "Backup notes"
+    cpRestore = "Restore notes"
+    cpBacklinks = "Backlinks"
+    cpRelated = "Related notes"
+    cpVersionHistory = "Version history"
+    exportTxt = "Export as TXT"
+    exportHtml = "Export as HTML"
+    txtExported = "TXT exported"
+    txtExportFailed = "TXT export failed"
+    htmlExported = "HTML exported"
+    htmlExportFailed = "HTML export failed"
+    trashSelect = "Select"
+    trashSelectAll = "Select all"
+    restoreSelected = { n -> "Restore $n" }
+    deleteSelected = { n -> "Delete $n" }
+    stats = "Statistics"
+    statsNotes = "Notes"
+    statsChars = "Characters"
+    statsTags = "Tags"
+    statsOpen = "Open todos"
+    statsDone = "Done todos"
+    statsLinks = "Links"
+    statsImages = "Images"
+    statsAudios = "Recordings"
+    cpExportMarkdown = "Export as Markdown"
+    tasksEmpty = "No tasks yet — start a line with ☐ in any note"
+    trash = "Trash"
+    searchNotesPlaceholder = "Search notes..."
+    closeSearch = "Close search"
+    newNote = "New Note"
+    sharedSaved = "Saved to a new note"
+    imageNoteTitle = "Image note"
+    noNotesYet = "No notes yet.\nTap the + button to create one."
+    noNotesMatch = { q -> "No notes match \"$q\"" }
+    moveToTrashTitle = "Move to Trash?"
+    moveToTrashText = "This note will be moved to the trash and permanently deleted after 30 days."
+    cancel = "Cancel"
+    confirm = "OK"
+    backupPasswordTitle = "Set backup password"
+    restorePasswordTitle = "Enter backup password"
+    backupPasswordHint = "Password used to encrypt/decrypt this backup"
+    delete = "Delete"
+    setReminder = "Set reminder"
+    updateReminder = "Update reminder"
+    cancelReminder = "Cancel reminder"
+    reminderDone = "Reminder set"
+    reminderAtTime = { t -> "Reminder: " + t }
+    reminderNotification = "Tap to open the note"
+    reminderPickDate = "Pick date"
+    reminderPickTime = "Pick time"
+    reminderNotificationDenied = "Notifications are off — reminders cannot be shown"
+    backlinkNotFound = "Note not found: "
+    takePhoto = "Take photo"
+    dailyNote = "Daily note"
+    backlinks = "Backlinks"
+    relatedNotes = "Related notes"
+    relatedNotesDesc = "Notes linked to this one, or sharing links with it"
+    relatedDirect = "Directly related"
+    relatedIndirect = "Indirectly related"
+    relatedEmpty = "No related notes found — link notes together to build your knowledge graph"
+    relLinked = "links"
+    relBacklinked = "linked back"
+    relMentioned = "mentions"
+    relMentionedBy = "mentioned by"
+    relShared = "shared link"
+    relSharedMention = "shared mention"
+    backlinksDesc = "Notes that link to this note"
+    backlinksEmpty = "No notes link to this note yet — add [[note name]] anywhere to connect it"
+    versionHistory = "Version history"
+    versionHistoryDesc = "Automatic snapshots of this note — tap one to restore"
+    versionEmpty = "No versions yet — edits are captured automatically as you type"
+    versionRestore = "Restore this version"
+    versionRestoreConfirm = "Restoring replaces the current title and content. Continue?"
+    restored = "Restored"
+    unlinkedMentions = "Unlinked mentions"
+    unlinkedMentionsDesc = "Notes mentioned in text but not linked yet"
+    allTags = "All"
+    tagTapToast = { t -> "Tag #$t" }
+    photoFailed = "Could not use the camera"
+    recordNote = "Record voice note"
+    recording = "Recording…"
+    stop = "Stop"
+    recordingSaved = "Recording added"
+    recordFailed = "Recording failed"
+    micPermissionDenied = "Microphone permission is off — enable it in system settings to record"
+    voiceNote = "Voice note"
+    play = "Play"
+    pause = "Pause"
+    deleteAudioTitle = "Delete recording?"
+    deleteAudioConfirm = "Remove this recording from the note?"
+    linkToNote = "Link to note"
+    linkToNoteDesc = "Type [[ to pick a note from the list"
+    linkNoNotes = "No other notes yet — create one first"
+    security = "Security"
+    appLock = "App lock"
+    appLockDesc = "Unlock with fingerprint / face when opening the app"
+    appLockEnabledTitle = "Locked"
+    unlockApp = "Unlock"
+    biometricNotAvailable = "No fingerprint / face available on this device"
+    biometricFailed = "Unlock failed, try again"
+    untitledNote = "Untitled Note"
+    noContent = "No content"
+    datePattern = "MMM dd, yyyy HH:mm"
+    back = "Back"
+    titlePlaceholder = "Title"
+    contentPlaceholder = "Start typing..."
+    autoSaved = "Auto-saved"
+    saveAsPdf = "Save as PDF"
+    pdfSaved = "PDF saved"
+    pdfExportFailed = "PDF export failed"
+    exportMarkdown = "Export as Markdown"
+    mdExported = "Markdown exported"
+    mdExportFailed = "Markdown export failed"
+    more = "More"
+    bold = "Bold"
+    italic = "Italic"
+    strikethrough = "Strikethrough"
+    image = "Image"
+    addImage = "Add image"
+    imageAddFailed = "Failed to add image"
+    deleteImageTitle = "Delete image"
+    deleteImageConfirm = "Remove this image from the note?"
+    todoList = "To-do"
+    bulletList = "Bulleted list"
+    numberedList = "Numbered list"
+    indent = "Indent"
+    indentDecrease = "Decrease indent"
+    indentNoTarget = "Put the caret in the paragraph you want to indent"
+    pin = "Pin to top"
+    unpin = "Unpin"
+    matchXofY = { c, n -> "Match $c of $n" }
+    noMatches = "No matches"
+    previousMatch = "Previous match"
+    nextMatch = "Next match"
+    editNote = "Edit note"
+    close = "Close"
+    prev = "Prev"
+    next = "Next"
+    edit = "Edit"
+    trashTitle = "Trash"
+    emptyTrash = "Empty trash"
+    trashIsEmpty = "Trash is empty"
+    trashRetention = "Deleted notes stay here for 30 days"
+    deletedAt = { d -> "Deleted $d" }
+    restore = "Restore"
+    noteRestored = "Note restored"
+    deleteForeverTitle = "Delete Forever?"
+    deleteForeverText = "This note will be permanently deleted and cannot be restored."
+    emptyTrashTitle = "Empty Trash?"
+    emptyTrashText = { n -> "All $n notes in trash will be permanently deleted." }
+    trashEmptied = "Trash emptied"
+    backupSaved = "Backup saved!"
+    exportFailed = "Export failed"
+    notesRestored = "Notes restored!"
+    invalidFileFormat = "Invalid file format: expected a .yournote backup"
+    importFailedEmpty = "Import failed: empty file"
+    importFailedInvalid = "Import failed: invalid or corrupted backup"
+    importFailed = "Import failed"
+    appearance = "Appearance"
+    darkMode = "Dark Mode"
+    darkModeDesc = "Switch to dark theme"
+    fontSize = "Font Size"
+    fontSizeDesc = "Adjust text size in editor"
+    fontSmall = "Small"
+    fontMedium = "Medium"
+    fontLarge = "Large"
+    fontXl = "XL"
+    languageChinese = "Chinese"
+    languageEnglish = "English"
+    language = "Language"
+    languageDesc = "Choose the app language"
+    languageSystem = "System default"
+    noteSorting = "Note sorting"
+    noteSortingDesc = "How notes are ordered"
+    sortByCreated = "Creation time"
+    sortByModified = "Modification time"
+    undo = "Undo"
+    redo = "Redo"
+    themeColor = "Theme Color"
+    themeColorDesc = "Choose the app accent color"
+    colorGreen = "Green"
+    colorBlue = "Blue"
+    colorPurple = "Purple"
+    colorOrange = "Orange"
+    colorRed = "Red"
+    colorTeal = "Teal"
+    colorPink = "Pink"
+    colorIndigo = "Indigo"
+    data = "Data"
+    clearAllNotes = "Clear All Notes"
+    clearAllNotesDesc = "Permanently delete all notes"
+    clear = "Clear"
+    clearAll = "Clear All"
+    clearConfirmTitle = "Clear All Notes"
+    clearConfirmText = "This will permanently delete ALL notes. This action cannot be undone. Are you sure?"
+    allNotesCleared = "All notes cleared"
+    about = "About"
+    version = { v -> "Version $v" }
+    inspiredBy = "Inspired by"
+    inspiredByDesc = "OneNote · Apple Notes · Jupyter"
+    debugSection = "Debug"
+    debugMode = "Debug mode"
+    debugModeDesc = "Records crashes, auto-save and backup/upload results to a log in the Downloads folder"
+    debugOnToast = "Debug on: logs will auto-save to Downloads"
+    debugOffToast = { n -> "Debug off: log saved $n" }
+    noLog = "(no log)"
+    logLocation = "Log location"
+    logLocationDesc = { n -> "Debug logs auto-save to the phone Downloads folder (includes upload failures & crashes): $n" }
+    logNotGenerated = "Not generated yet; it is created automatically once debug mode is on"
+    viewLog = "View log"
+    createAndUpload = "Generate & upload log"
+    createAndUploadDesc = "Creates a log file in Downloads; asks for network permission first when online upload is enabled"
+    saveLogLocally = "Save log locally"
+    saveLogLocallyDesc = "Creates a log file in the phone Downloads folder; does not upload"
+    uploadToServer = "Upload log to server"
+    uploadToServerDesc = "Uploads the log to the cloud server (asks first)"
+    saveLog = "Save log"
+    uploadLog = "Upload log"
+    feedback = "Feedback"
+    feedbackDesc = "Share ratings, feature ideas or bugs — uploaded to Cloudflare R2"
+    feedbackHint = "Write your feedback here…"
+    feedbackSubmit = "Submit"
+    feedbackEmpty = "Please enter some feedback first"
+    feedbackThanks = "Thank you! Feedback uploaded"
+    lastUploadLink = "Latest upload link"
+    noUploadYet = "Not uploaded yet"
+    tapToCopy = "Tap to copy"
+    uploadSucceededTitle = "Upload succeeded"
+    uploadedShareHint = { p -> "The log has been uploaded. You can forward the link below to others; a copy is also saved locally: $p" }
+    copyLink = "Copy link"
+    linkCopied = "Link copied"
+    openLink = "Open link"
+    done = "Done"
+    cutLabel = "Cut"
+    copyLabel = "Copy"
+    pasteLabel = "Paste"
+    selectAllLabel = "Select all"
+    cutToast = "Cut"
+    copyToast = "Copied"
+    logSavedTo = { p -> "Log saved to: $p" }
+    processing = "Working…"
+    uploadNow = "Upload now"
+    uploadTitle = "Allow online log upload?"
+    uploadText = "The debug log will be sent to a cloud server (Cloudflare R2) to analyze display issues. Only the log is uploaded — note content is never uploaded. Allow?"
+    uploadedResult = { r, p -> "Uploaded: $r (log also saved to: $p)" }
+    noNetwork = { p -> "No network connection; log saved to: $p" }
+    uploadFailed = { e -> "Upload failed: $e" }
+    uploadFailedHint = "If it still fails, allow network access for this app in System Settings → Apps → Network management"
+    allowAndUpload = "Allow & upload"
+    cancelLocalOnly = "Cancel (local only)"
+    canceledNetwork = { p -> "Upload canceled; log saved to: $p" }
+    debugLogTitle = { n -> "Debug log${n?.let { " · $it" } ?: ""}" }
+    noLogContent = "(no log content yet)"
+    downloadsFolder = "Downloads"
+    unknownLocation = "Unknown location"
+    logSaveFailed = { e -> "Save failed: $e" }
+    uploadMissingFile = { p -> "Upload failed: saved log file not found ($p)" }
+    uploadEmptyContent = "Upload failed: log content is empty (debug mode off? Turn on \"Debug mode\" in Settings first)"
+    uploadSuccessLink = { l -> "Upload succeeded\nDownload link: $l" }
+    uploadSuccessNoLink = "Upload succeeded (server returned no link)"
+    uploadHttpError = { c, b -> "Upload failed (HTTP $c): $b" }
+    uploadTimeout = "Upload failed: network timeout"
+    uploadNetError = { e -> "Upload failed: network error $e" }
+    uploadUnknownError = { e -> "Upload failed: $e" }
+}
 
-val ChineseStrings = Strings(
-    appName = "你的笔记",
-    searchNotes = "搜索",
-    settings = "设置",
-    backupNotes = "备份笔记",
-    restoreNotes = "恢复笔记",
-    tasks = "任务汇总",
-    tasksDesc = "散落在各笔记里的待办，一屏查看",
-    tasksOpen = "未完成",
-    tasksDone = "已完成",
-    commandPalette = "命令面板",
-    cpHint = "输入命令或笔记标题…",
-    cpCommands = "命令",
-    cpNotes = "笔记",
-    cpNoMatch = "无匹配结果——换个关键词试试",
-    cpToggleTheme = "切换深色 / 浅色模式",
-    cpNextColor = "下一个主题色",
-    cpOpenSearch = "全局搜索",
-    cpNewNote = "新建笔记",
-    cpDailyNote = "每日笔记",
-    cpTasks = "任务汇总",
-    cpTrash = "回收站",
-    cpSettings = "设置",
-    cpBackup = "备份笔记",
-    cpRestore = "恢复笔记",
-    cpBacklinks = "反向链接",
-    cpRelated = "相关笔记",
-    cpVersionHistory = "版本历史",
-    exportTxt = "导出 TXT",
-    exportHtml = "导出 HTML",
-    txtExported = "TXT 已导出",
-    txtExportFailed = "TXT 导出失败",
-    htmlExported = "HTML 已导出",
-    htmlExportFailed = "HTML 导出失败",
-    trashSelect = "选择",
-    trashSelectAll = "全选",
-    restoreSelected = { n -> "恢复 $n 篇" },
-    deleteSelected = { n -> "删除 $n 篇" },
-    stats = "笔记统计",
-    statsNotes = "笔记总数",
-    statsChars = "总字数",
-    statsTags = "标签数",
-    statsOpen = "未完成待办",
-    statsDone = "已完成待办",
-    statsLinks = "双链数",
-    statsImages = "图片数",
-    statsAudios = "录音数",
-    cpExportMarkdown = "导出 Markdown",
-    tasksEmpty = "还没有待办——在任意笔记中以 ☐ 开头输入即可创建",
-    trash = "回收站",
-    searchNotesPlaceholder = "搜索笔记…",
-    closeSearch = "关闭搜索",
-    newNote = "新建笔记",
-    sharedSaved = "已保存到新笔记",
-    imageNoteTitle = "图片笔记",
-    noNotesYet = "还没有笔记\n点击右下角 + 新建笔记",
-    noNotesMatch = { q -> "没有与“$q”匹配的笔记" },
-    moveToTrashTitle = "移到回收站？",
-    moveToTrashText = "笔记将移入回收站，30 天后自动彻底删除。",
-    cancel = "取消",
-    confirm = "确定",
-    backupPasswordTitle = "设置备份密码",
-    restorePasswordTitle = "输入备份密码",
-    backupPasswordHint = "用于加密/解密此备份的密码",
-    delete = "删除",
-    setReminder = "设置提醒",
-    updateReminder = "修改提醒",
-    cancelReminder = "取消提醒",
-    reminderDone = "提醒已设置",
-    reminderAtTime = { t -> "提醒时间：" + t },
-    reminderNotification = "点击打开笔记",
-    reminderPickDate = "选择日期",
-    reminderPickTime = "选择时间",
-    reminderNotificationDenied = "通知权限已关闭，无法提醒",
-    backlinkNotFound = "未找到笔记：",
-    takePhoto = "拍照插入",
-    dailyNote = "每日笔记",
-    backlinks = "反向链接",
-    relatedNotes = "相关笔记",
-    relatedNotesDesc = "与当前笔记有链接或共同引用的笔记",
-    relatedDirect = "直接相关",
-    relatedIndirect = "间接相关",
-    relatedEmpty = "未找到相关笔记——把笔记互相链接起来，构建你的知识图谱",
-    relLinked = "引用",
-    relBacklinked = "被引用",
-    relMentioned = "提及",
-    relMentionedBy = "被提及",
-    relShared = "共同引用",
-    relSharedMention = "共同提及",
-    backlinksDesc = "引用了本笔记的笔记",
-    backlinksEmpty = "还没有笔记引用此笔记——在任何笔记中写 [[笔记名]] 即可建立连接",
-    versionHistory = "版本历史",
-    versionHistoryDesc = "本笔记的自动快照——点击可恢复",
-    versionEmpty = "暂无版本——编辑时会自动记录快照",
-    versionRestore = "恢复此版本",
-    versionRestoreConfirm = "恢复将替换当前标题和内容，确定继续？",
-    restored = "已恢复",
-    unlinkedMentions = "未链接提及",
-    unlinkedMentionsDesc = "正文里提到但还没用 [[]] 链接的笔记",
-    allTags = "全部",
-    tagTapToast = { t -> "标签 #$t" },
-    photoFailed = "无法使用相机",
-    recordNote = "录音笔记",
-    recording = "录音中…",
-    stop = "停止",
-    recordingSaved = "录音已添加",
-    recordFailed = "录音失败",
-    micPermissionDenied = "麦克风权限已关闭——请在系统设置中开启后录音",
-    voiceNote = "语音笔记",
-    play = "播放",
-    pause = "暂停",
-    deleteAudioTitle = "删除录音？",
-    deleteAudioConfirm = "从笔记中移除这段录音？",
-    linkToNote = "链接笔记",
-    linkToNoteDesc = "输入 [[ 从列表中选择笔记",
-    linkNoNotes = "还没有其他笔记——先创建一篇",
-    security = "安全",
-    appLock = "应用锁",
-    appLockDesc = "打开应用时用指纹/面容解锁",
-    appLockEnabledTitle = "已锁定",
-    unlockApp = "解锁",
-    biometricNotAvailable = "此设备没有可用的指纹/面容",
-    biometricFailed = "解锁失败，请重试",
-    untitledNote = "无标题笔记",
-    noContent = "无内容",
-    datePattern = "yyyy年M月d日 HH:mm",
-    back = "返回",
-    titlePlaceholder = "标题",
-    contentPlaceholder = "开始输入…",
-    autoSaved = "已自动保存",
-    saveAsPdf = "导出为 PDF",
-    pdfSaved = "PDF 已保存",
-    pdfExportFailed = "PDF 导出失败",
-    exportMarkdown = "导出为 Markdown",
-    mdExported = "Markdown 已导出",
-    mdExportFailed = "Markdown 导出失败",
-    more = "更多",
-    bold = "加粗",
-    italic = "斜体",
-    strikethrough = "删除线",
-    image = "图片",
-    addImage = "添加图片",
-    imageAddFailed = "添加图片失败",
-    deleteImageTitle = "删除图片",
-    deleteImageConfirm = "从笔记中移除这张图片？",
-    todoList = "待办清单",
-    bulletList = "项目符号",
-    numberedList = "编号列表",
-    indent = "缩进",
-    indentDecrease = "减少缩进",
-    indentNoTarget = "请把光标放在要缩进的段落里",
-    pin = "置顶",
-    unpin = "取消置顶",
-    matchXofY = { c, n -> "第 $c 个，共 $n 个" },
-    noMatches = "无匹配",
-    previousMatch = "上一个匹配",
-    nextMatch = "下一个匹配",
-    editNote = "编辑笔记",
-    close = "关闭",
-    prev = "上一个",
-    next = "下一个",
-    edit = "编辑",
-    trashTitle = "回收站",
-    emptyTrash = "清空回收站",
-    trashIsEmpty = "回收站是空的",
-    trashRetention = "删除的笔记会保留 30 天",
-    deletedAt = { d -> "删除于 $d" },
-    restore = "恢复",
-    noteRestored = "笔记已恢复",
-    deleteForeverTitle = "彻底删除？",
-    deleteForeverText = "此笔记将被永久删除，无法恢复。",
-    emptyTrashTitle = "清空回收站？",
-    emptyTrashText = { n -> "回收站中的 $n 条笔记将被永久删除。" },
-    trashEmptied = "回收站已清空",
-    backupSaved = "备份已保存！",
-    exportFailed = "导出失败",
-    notesRestored = "笔记已恢复！",
-    invalidFileFormat = "文件格式无效：请选择 .yournote 备份文件",
-    importFailedEmpty = "导入失败：文件为空",
-    importFailedInvalid = "导入失败：备份文件无效或已损坏",
-    importFailed = "导入失败",
-    appearance = "外观",
-    darkMode = "深色模式",
-    darkModeDesc = "切换深色主题",
-    fontSize = "字号",
-    fontSizeDesc = "调整编辑器文字大小",
-    fontSmall = "小",
-    fontMedium = "中",
-    fontLarge = "大",
-    fontXl = "特大",
-    languageChinese = "中文",
-    languageEnglish = "英文",
-    language = "语言",
-    languageDesc = "选择界面语言",
-    languageSystem = "跟随系统",
-    noteSorting = "笔记排序",
-    noteSortingDesc = "笔记列表排序方式",
-    sortByCreated = "按创建时间",
-    sortByModified = "按修改时间",
-    undo = "撤销",
-    redo = "重做",
-    themeColor = "主题颜色",
-    themeColorDesc = "选择应用主色",
-    colorGreen = "绿色",
-    colorBlue = "蓝色",
-    colorPurple = "紫色",
-    colorOrange = "橙色",
-    colorRed = "红色",
-    colorTeal = "青色",
-    colorPink = "粉色",
-    colorIndigo = "靛蓝",
-    data = "数据",
-    clearAllNotes = "清空所有笔记",
-    clearAllNotesDesc = "永久删除所有笔记",
-    clear = "清空",
-    clearAll = "全部清空",
-    clearConfirmTitle = "清空所有笔记？",
-    clearConfirmText = "将永久删除全部笔记，此操作无法撤销。确定？",
-    allNotesCleared = "所有笔记已清空",
-    about = "关于",
-    version = { v -> "版本 $v" },
-    inspiredBy = "灵感来源",
-    inspiredByDesc = "OneNote · Apple Notes · Jupyter",
-    debugSection = "调试",
-    debugMode = "调试模式",
-    debugModeDesc = "开启后记录崩溃、自动保存与备份/上传结果，日志自动保存到手机下载目录，无需手动生成",
-    debugOnToast = "调试已开启，日志将自动保存到下载目录",
-    debugOffToast = { n -> "调试已关闭，日志已保存：$n" },
-    noLog = "（无日志）",
-    logLocation = "日志保存位置",
-    logLocationDesc = { n -> "调试模式下日志自动保存在手机「下载」文件夹（含上传失败与崩溃信息）：$n" },
-    logNotGenerated = "尚未生成，开启调试模式后自动生成",
-    viewLog = "查看日志",
-    createAndUpload = "生成并上传日志",
-    createAndUploadDesc = "生成日志文件（保存在手机下载目录）；开启联网上传后会先询问联网权限",
-    saveLogLocally = "保存日志到本地",
-    saveLogLocallyDesc = "生成日志文件保存到手机「下载」文件夹，不上传",
-    uploadToServer = "上传日志到服务器",
-    uploadToServerDesc = "把日志上传到云端服务器（上传前会先询问）",
-    saveLog = "保存日志",
-    uploadLog = "上传日志",
-    feedback = "反馈",
-    feedbackDesc = "分享你的评分、建议或问题——会上传到云端（Cloudflare R2）",
-    feedbackHint = "在这里写下你的评价或建议…",
-    feedbackSubmit = "提交",
-    feedbackEmpty = "请先输入内容",
-    feedbackThanks = "感谢反馈！已上传",
-    lastUploadLink = "最近上传链接",
-    noUploadYet = "尚未上传",
-    tapToCopy = "点击复制",
-    uploadSucceededTitle = "上传成功",
-    uploadedShareHint = { p -> "日志已上传，可把下面的链接转送给其他人；本地也保存了一份：$p" },
-    copyLink = "复制链接",
-    linkCopied = "链接已复制",
-    openLink = "打开链接",
-    done = "完成",
-    cutLabel = "剪切",
-    copyLabel = "复制",
-    pasteLabel = "粘贴",
-    selectAllLabel = "全选",
-    cutToast = "已剪切",
-    copyToast = "已复制",
-    logSavedTo = { p -> "日志已保存到：$p" },
-    processing = "处理中…",
-    uploadNow = "立即上传",
-    uploadTitle = "允许联网上传日志？",
-    uploadText = "将把调试日志文件发送到云端服务器（Cloudflare R2）用于分析键盘等显示问题。只上传日志，不上传任何笔记内容。是否允许？",
-    uploadedResult = { r, p -> "上传成功：$r（日志已保存到：$p）" },
-    noNetwork = { p -> "当前无网络连接，日志已保存到：$p" },
-    uploadFailed = { e -> "操作失败：$e" },
-    uploadFailedHint = "如仍失败，请在系统设置-应用-联网管理里确认本应用允许联网",
-    allowAndUpload = "允许并上传",
-    cancelLocalOnly = "取消（仅本地）",
-    canceledNetwork = { p -> "已取消联网，日志仅保存到：$p" },
-    debugLogTitle = { n -> "调试日志${n?.let { " · $it" } ?: ""}" },
-    noLogContent = "（暂无日志内容）",
-    downloadsFolder = "下载",
-    unknownLocation = "未知位置",
-    logSaveFailed = { e -> "保存失败：$e" },
-    uploadMissingFile = { p -> "上传失败：找不到已保存的日志文件（$p）" },
-    uploadEmptyContent = "上传失败：日志内容为空（调试模式未开启？请先在设置里开启「调试模式」再生成日志）",
-    uploadSuccessLink = { l -> "上传成功\n下载链接：$l" },
-    uploadSuccessNoLink = "上传成功（服务端未返回链接）",
-    uploadHttpError = { c, b -> "上传失败(HTTP $c): $b" },
-    uploadTimeout = "上传失败：网络超时",
-    uploadNetError = { e -> "上传失败：网络错误 $e" },
-    uploadUnknownError = { e -> "上传失败：$e" },
-)
+val ChineseStrings = Strings().apply {
+    appName = "你的笔记"
+    searchNotes = "搜索"
+    settings = "设置"
+    backupNotes = "备份笔记"
+    restoreNotes = "恢复笔记"
+    tasks = "任务汇总"
+    tasksDesc = "散落在各笔记里的待办，一屏查看"
+    tasksOpen = "未完成"
+    tasksDone = "已完成"
+    commandPalette = "命令面板"
+    cpHint = "输入命令或笔记标题…"
+    cpCommands = "命令"
+    cpNotes = "笔记"
+    cpNoMatch = "无匹配结果——换个关键词试试"
+    cpToggleTheme = "切换深色 / 浅色模式"
+    cpNextColor = "下一个主题色"
+    cpOpenSearch = "全局搜索"
+    cpNewNote = "新建笔记"
+    cpDailyNote = "每日笔记"
+    cpTasks = "任务汇总"
+    cpTrash = "回收站"
+    cpSettings = "设置"
+    cpBackup = "备份笔记"
+    cpRestore = "恢复笔记"
+    cpBacklinks = "反向链接"
+    cpRelated = "相关笔记"
+    cpVersionHistory = "版本历史"
+    exportTxt = "导出 TXT"
+    exportHtml = "导出 HTML"
+    txtExported = "TXT 已导出"
+    txtExportFailed = "TXT 导出失败"
+    htmlExported = "HTML 已导出"
+    htmlExportFailed = "HTML 导出失败"
+    trashSelect = "选择"
+    trashSelectAll = "全选"
+    restoreSelected = { n -> "恢复 $n 篇" }
+    deleteSelected = { n -> "删除 $n 篇" }
+    stats = "笔记统计"
+    statsNotes = "笔记总数"
+    statsChars = "总字数"
+    statsTags = "标签数"
+    statsOpen = "未完成待办"
+    statsDone = "已完成待办"
+    statsLinks = "双链数"
+    statsImages = "图片数"
+    statsAudios = "录音数"
+    cpExportMarkdown = "导出 Markdown"
+    tasksEmpty = "还没有待办——在任意笔记中以 ☐ 开头输入即可创建"
+    trash = "回收站"
+    searchNotesPlaceholder = "搜索笔记…"
+    closeSearch = "关闭搜索"
+    newNote = "新建笔记"
+    sharedSaved = "已保存到新笔记"
+    imageNoteTitle = "图片笔记"
+    noNotesYet = "还没有笔记\n点击右下角 + 新建笔记"
+    noNotesMatch = { q -> "没有与“$q”匹配的笔记" }
+    moveToTrashTitle = "移到回收站？"
+    moveToTrashText = "笔记将移入回收站，30 天后自动彻底删除。"
+    cancel = "取消"
+    confirm = "确定"
+    backupPasswordTitle = "设置备份密码"
+    restorePasswordTitle = "输入备份密码"
+    backupPasswordHint = "用于加密/解密此备份的密码"
+    delete = "删除"
+    setReminder = "设置提醒"
+    updateReminder = "修改提醒"
+    cancelReminder = "取消提醒"
+    reminderDone = "提醒已设置"
+    reminderAtTime = { t -> "提醒时间：" + t }
+    reminderNotification = "点击打开笔记"
+    reminderPickDate = "选择日期"
+    reminderPickTime = "选择时间"
+    reminderNotificationDenied = "通知权限已关闭，无法提醒"
+    backlinkNotFound = "未找到笔记："
+    takePhoto = "拍照插入"
+    dailyNote = "每日笔记"
+    backlinks = "反向链接"
+    relatedNotes = "相关笔记"
+    relatedNotesDesc = "与当前笔记有链接或共同引用的笔记"
+    relatedDirect = "直接相关"
+    relatedIndirect = "间接相关"
+    relatedEmpty = "未找到相关笔记——把笔记互相链接起来，构建你的知识图谱"
+    relLinked = "引用"
+    relBacklinked = "被引用"
+    relMentioned = "提及"
+    relMentionedBy = "被提及"
+    relShared = "共同引用"
+    relSharedMention = "共同提及"
+    backlinksDesc = "引用了本笔记的笔记"
+    backlinksEmpty = "还没有笔记引用此笔记——在任何笔记中写 [[笔记名]] 即可建立连接"
+    versionHistory = "版本历史"
+    versionHistoryDesc = "本笔记的自动快照——点击可恢复"
+    versionEmpty = "暂无版本——编辑时会自动记录快照"
+    versionRestore = "恢复此版本"
+    versionRestoreConfirm = "恢复将替换当前标题和内容，确定继续？"
+    restored = "已恢复"
+    unlinkedMentions = "未链接提及"
+    unlinkedMentionsDesc = "正文里提到但还没用 [[]] 链接的笔记"
+    allTags = "全部"
+    tagTapToast = { t -> "标签 #$t" }
+    photoFailed = "无法使用相机"
+    recordNote = "录音笔记"
+    recording = "录音中…"
+    stop = "停止"
+    recordingSaved = "录音已添加"
+    recordFailed = "录音失败"
+    micPermissionDenied = "麦克风权限已关闭——请在系统设置中开启后录音"
+    voiceNote = "语音笔记"
+    play = "播放"
+    pause = "暂停"
+    deleteAudioTitle = "删除录音？"
+    deleteAudioConfirm = "从笔记中移除这段录音？"
+    linkToNote = "链接笔记"
+    linkToNoteDesc = "输入 [[ 从列表中选择笔记"
+    linkNoNotes = "还没有其他笔记——先创建一篇"
+    security = "安全"
+    appLock = "应用锁"
+    appLockDesc = "打开应用时用指纹/面容解锁"
+    appLockEnabledTitle = "已锁定"
+    unlockApp = "解锁"
+    biometricNotAvailable = "此设备没有可用的指纹/面容"
+    biometricFailed = "解锁失败，请重试"
+    untitledNote = "无标题笔记"
+    noContent = "无内容"
+    datePattern = "yyyy年M月d日 HH:mm"
+    back = "返回"
+    titlePlaceholder = "标题"
+    contentPlaceholder = "开始输入…"
+    autoSaved = "已自动保存"
+    saveAsPdf = "导出为 PDF"
+    pdfSaved = "PDF 已保存"
+    pdfExportFailed = "PDF 导出失败"
+    exportMarkdown = "导出为 Markdown"
+    mdExported = "Markdown 已导出"
+    mdExportFailed = "Markdown 导出失败"
+    more = "更多"
+    bold = "加粗"
+    italic = "斜体"
+    strikethrough = "删除线"
+    image = "图片"
+    addImage = "添加图片"
+    imageAddFailed = "添加图片失败"
+    deleteImageTitle = "删除图片"
+    deleteImageConfirm = "从笔记中移除这张图片？"
+    todoList = "待办清单"
+    bulletList = "项目符号"
+    numberedList = "编号列表"
+    indent = "缩进"
+    indentDecrease = "减少缩进"
+    indentNoTarget = "请把光标放在要缩进的段落里"
+    pin = "置顶"
+    unpin = "取消置顶"
+    matchXofY = { c, n -> "第 $c 个，共 $n 个" }
+    noMatches = "无匹配"
+    previousMatch = "上一个匹配"
+    nextMatch = "下一个匹配"
+    editNote = "编辑笔记"
+    close = "关闭"
+    prev = "上一个"
+    next = "下一个"
+    edit = "编辑"
+    trashTitle = "回收站"
+    emptyTrash = "清空回收站"
+    trashIsEmpty = "回收站是空的"
+    trashRetention = "删除的笔记会保留 30 天"
+    deletedAt = { d -> "删除于 $d" }
+    restore = "恢复"
+    noteRestored = "笔记已恢复"
+    deleteForeverTitle = "彻底删除？"
+    deleteForeverText = "此笔记将被永久删除，无法恢复。"
+    emptyTrashTitle = "清空回收站？"
+    emptyTrashText = { n -> "回收站中的 $n 条笔记将被永久删除。" }
+    trashEmptied = "回收站已清空"
+    backupSaved = "备份已保存！"
+    exportFailed = "导出失败"
+    notesRestored = "笔记已恢复！"
+    invalidFileFormat = "文件格式无效：请选择 .yournote 备份文件"
+    importFailedEmpty = "导入失败：文件为空"
+    importFailedInvalid = "导入失败：备份文件无效或已损坏"
+    importFailed = "导入失败"
+    appearance = "外观"
+    darkMode = "深色模式"
+    darkModeDesc = "切换深色主题"
+    fontSize = "字号"
+    fontSizeDesc = "调整编辑器文字大小"
+    fontSmall = "小"
+    fontMedium = "中"
+    fontLarge = "大"
+    fontXl = "特大"
+    languageChinese = "中文"
+    languageEnglish = "英文"
+    language = "语言"
+    languageDesc = "选择界面语言"
+    languageSystem = "跟随系统"
+    noteSorting = "笔记排序"
+    noteSortingDesc = "笔记列表排序方式"
+    sortByCreated = "按创建时间"
+    sortByModified = "按修改时间"
+    undo = "撤销"
+    redo = "重做"
+    themeColor = "主题颜色"
+    themeColorDesc = "选择应用主色"
+    colorGreen = "绿色"
+    colorBlue = "蓝色"
+    colorPurple = "紫色"
+    colorOrange = "橙色"
+    colorRed = "红色"
+    colorTeal = "青色"
+    colorPink = "粉色"
+    colorIndigo = "靛蓝"
+    data = "数据"
+    clearAllNotes = "清空所有笔记"
+    clearAllNotesDesc = "永久删除所有笔记"
+    clear = "清空"
+    clearAll = "全部清空"
+    clearConfirmTitle = "清空所有笔记？"
+    clearConfirmText = "将永久删除全部笔记，此操作无法撤销。确定？"
+    allNotesCleared = "所有笔记已清空"
+    about = "关于"
+    version = { v -> "版本 $v" }
+    inspiredBy = "灵感来源"
+    inspiredByDesc = "OneNote · Apple Notes · Jupyter"
+    debugSection = "调试"
+    debugMode = "调试模式"
+    debugModeDesc = "开启后记录崩溃、自动保存与备份/上传结果，日志自动保存到手机下载目录，无需手动生成"
+    debugOnToast = "调试已开启，日志将自动保存到下载目录"
+    debugOffToast = { n -> "调试已关闭，日志已保存：$n" }
+    noLog = "（无日志）"
+    logLocation = "日志保存位置"
+    logLocationDesc = { n -> "调试模式下日志自动保存在手机「下载」文件夹（含上传失败与崩溃信息）：$n" }
+    logNotGenerated = "尚未生成，开启调试模式后自动生成"
+    viewLog = "查看日志"
+    createAndUpload = "生成并上传日志"
+    createAndUploadDesc = "生成日志文件（保存在手机下载目录）；开启联网上传后会先询问联网权限"
+    saveLogLocally = "保存日志到本地"
+    saveLogLocallyDesc = "生成日志文件保存到手机「下载」文件夹，不上传"
+    uploadToServer = "上传日志到服务器"
+    uploadToServerDesc = "把日志上传到云端服务器（上传前会先询问）"
+    saveLog = "保存日志"
+    uploadLog = "上传日志"
+    feedback = "反馈"
+    feedbackDesc = "分享你的评分、建议或问题——会上传到云端（Cloudflare R2）"
+    feedbackHint = "在这里写下你的评价或建议…"
+    feedbackSubmit = "提交"
+    feedbackEmpty = "请先输入内容"
+    feedbackThanks = "感谢反馈！已上传"
+    lastUploadLink = "最近上传链接"
+    noUploadYet = "尚未上传"
+    tapToCopy = "点击复制"
+    uploadSucceededTitle = "上传成功"
+    uploadedShareHint = { p -> "日志已上传，可把下面的链接转送给其他人；本地也保存了一份：$p" }
+    copyLink = "复制链接"
+    linkCopied = "链接已复制"
+    openLink = "打开链接"
+    done = "完成"
+    cutLabel = "剪切"
+    copyLabel = "复制"
+    pasteLabel = "粘贴"
+    selectAllLabel = "全选"
+    cutToast = "已剪切"
+    copyToast = "已复制"
+    logSavedTo = { p -> "日志已保存到：$p" }
+    processing = "处理中…"
+    uploadNow = "立即上传"
+    uploadTitle = "允许联网上传日志？"
+    uploadText = "将把调试日志文件发送到云端服务器（Cloudflare R2）用于分析键盘等显示问题。只上传日志，不上传任何笔记内容。是否允许？"
+    uploadedResult = { r, p -> "上传成功：$r（日志已保存到：$p）" }
+    noNetwork = { p -> "当前无网络连接，日志已保存到：$p" }
+    uploadFailed = { e -> "操作失败：$e" }
+    uploadFailedHint = "如仍失败，请在系统设置-应用-联网管理里确认本应用允许联网"
+    allowAndUpload = "允许并上传"
+    cancelLocalOnly = "取消（仅本地）"
+    canceledNetwork = { p -> "已取消联网，日志仅保存到：$p" }
+    debugLogTitle = { n -> "调试日志${n?.let { " · $it" } ?: ""}" }
+    noLogContent = "（暂无日志内容）"
+    downloadsFolder = "下载"
+    unknownLocation = "未知位置"
+    logSaveFailed = { e -> "保存失败：$e" }
+    uploadMissingFile = { p -> "上传失败：找不到已保存的日志文件（$p）" }
+    uploadEmptyContent = "上传失败：日志内容为空（调试模式未开启？请先在设置里开启「调试模式」再生成日志）"
+    uploadSuccessLink = { l -> "上传成功\n下载链接：$l" }
+    uploadSuccessNoLink = "上传成功（服务端未返回链接）"
+    uploadHttpError = { c, b -> "上传失败(HTTP $c): $b" }
+    uploadTimeout = "上传失败：网络超时"
+    uploadNetError = { e -> "上传失败：网络错误 $e" }
+    uploadUnknownError = { e -> "上传失败：$e" }
+}
 
 /** Resolves the active strings from the stored setting; "system" follows the device locale. */
 fun resolveStrings(language: String): Strings = when (language) {
