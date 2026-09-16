@@ -581,6 +581,7 @@ fun NotesScreen(
     var showMenu by remember { mutableStateOf(false) }
     var tasksOpen by remember { mutableStateOf(false) }
     var paletteOpen by remember { mutableStateOf(false) }
+    var statsOpen by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -809,6 +810,13 @@ fun NotesScreen(
                                     paletteOpen = true
                                 }
                             )
+                            DropdownMenuItem(
+                                text = { Text(strings.stats) },
+                                onClick = {
+                                    showMenu = false
+                                    statsOpen = true
+                                }
+                            )
                         }
                     }
                 },
@@ -1008,6 +1016,17 @@ fun NotesScreen(
                     viewModel.setCurrentNoteId(note.id)
                     navController.navigate("edit/${note.id}")
                 },
+                strings = strings,
+                themeState = themeState
+            )
+        }
+
+        // Vault statistics: counts across all notes.
+        if (statsOpen) {
+            val stats = remember(notes) { computeNoteStats(notes) }
+            StatsSheet(
+                stats = stats,
+                onDismiss = { statsOpen = false },
                 strings = strings,
                 themeState = themeState
             )
@@ -1370,6 +1389,43 @@ private fun findRelatedNotes(
 /** One task row pulled out of a note: the text after the ☐/☑ prefix,
  *  the note it lives in, and its completion state. */
 private data class TaskItem(val text: String, val noteTitle: String, val done: Boolean)
+
+/** One-line stats across the whole vault, computed from active notes. */
+private data class NoteStats(
+    val notes: Int,
+    val chars: Int,
+    val tags: Int,
+    val todosOpen: Int,
+    val todosDone: Int,
+    val links: Int,
+    val images: Int,
+    val audios: Int
+)
+
+private fun computeNoteStats(notes: List<Note>): NoteStats {
+    var chars = 0
+    val tags = HashSet<String>()
+    var todosOpen = 0
+    var todosDone = 0
+    var links = 0
+    var images = 0
+    var audios = 0
+    val tagRegex = Regex("#([\\p{L}\\p{N}_-]+)")
+    for (n in notes) {
+        chars += n.title.replace(Regex("\\s+"), "").length
+        chars += n.content.replace(Regex("\\s+"), "").length
+        tagRegex.findAll(n.content).forEach { m -> tags.add(m.groupValues[1]) }
+        links += BACKLINK_REGEX.findAll(n.content).count()
+        images += Regex("\\[img:").findAll(n.content).count()
+        audios += Regex("\\[aud:").findAll(n.content).count()
+        for (line in n.content.split("\n")) {
+            val t = line.trim()
+            if (t.startsWith(TODO_OPEN_PREFIX)) todosOpen++
+            else if (t.startsWith(TODO_DONE_PREFIX)) todosDone++
+        }
+    }
+    return NoteStats(notes.size, chars, tags.size, todosOpen, todosDone, links, images, audios)
+}
 
 /** Evernote-style tasks overview: scan every note's lines for ☐ / ☑
  *  prefixes and collect them into one flat list (open first, then done). */
@@ -1875,6 +1931,49 @@ fun NoteEntryScreen(
                 is Block.Audio -> sb.append("[录音 ${AudioStore.formatDuration(b.durationSec)}](${b.fileName})\n")
             }
         }
+        return sb.toString()
+    }
+
+    /** Plain TXT export body: title line + plain text (formatting stripped). */
+    fun buildTxtContent(): String {
+        val sb = StringBuilder()
+        if (title.isNotBlank()) {
+            sb.append(title).append("\n\n")
+        }
+        sb.append(buildPlainContent())
+        return sb.toString()
+    }
+
+    /** Self-contained HTML export: title + paragraphs with basic rich text. */
+    fun buildHtmlContent(): String {
+        fun esc(s: String) = s
+            .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        val sb = StringBuilder()
+        sb.append("<!DOCTYPE html>\n<html lang=\"zh\">\n<head>\n<meta charset=\"utf-8\">\n")
+        sb.append("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n")
+        sb.append("<title>").append(esc(title)).append("</title>\n")
+        sb.append("<style>body{font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;max-width:720px;margin:24px auto;padding:0 16px;line-height:1.75;color:#222;background:#fff}h1{font-size:1.6em;border-bottom:1px solid #eee;padding-bottom:8px}</style>\n")
+        sb.append("</head>\n<body>\n")
+        if (title.isNotBlank()) sb.append("<h1>").append(esc(title)).append("</h1>\n")
+        for (b in blocks) {
+            when (b) {
+                is Block.Text -> {
+                    val prefix = when (b.todoDone) {
+                        null -> ""
+                        true -> "☑ "
+                        false -> "☐ "
+                    }
+                    var html = esc(serializeRichText(b.value.annotatedString))
+                    html = html.replace(Regex("~~(.+?)~~"), "<s>$1</s>")
+                    html = html.replace(Regex("\\*\\*(.+?)\\*\\*"), "<b>$1</b>")
+                    html = html.replace(Regex("\\*(.+?)\\*"), "<i>$1</i>")
+                    sb.append("<p>").append(esc(prefix)).append(html).append("</p>\n")
+                }
+                is Block.Image -> sb.append("<p>[图片 ").append(esc(b.fileName)).append("]</p>\n")
+                is Block.Audio -> sb.append("<p>[录音 ").append(AudioStore.formatDuration(b.durationSec)).append("]</p>\n")
+            }
+        }
+        sb.append("</body>\n</html>\n")
         return sb.toString()
     }
 
@@ -2397,6 +2496,38 @@ fun NoteEntryScreen(
         }
     )
 
+    val txtLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/plain"),
+        onResult = { uri ->
+            uri?.let {
+                try {
+                    context.contentResolver.openOutputStream(it)?.use { stream ->
+                        stream.write(buildTxtContent().toByteArray(Charsets.UTF_8))
+                    }
+                    Toast.makeText(context, strings.txtExported, Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    Toast.makeText(context, strings.txtExportFailed, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    )
+
+    val htmlLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/html"),
+        onResult = { uri ->
+            uri?.let {
+                try {
+                    context.contentResolver.openOutputStream(it)?.use { stream ->
+                        stream.write(buildHtmlContent().toByteArray(Charsets.UTF_8))
+                    }
+                    Toast.makeText(context, strings.htmlExported, Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    Toast.makeText(context, strings.htmlExportFailed, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    )
+
     val textColor = if (themeState.darkMode) DarkText else LightText
     val subtextColor = if (themeState.darkMode) DarkSubtext else LightSubtext
     val bgColor = if (themeState.darkMode) DarkSurface else LightSurface
@@ -2561,6 +2692,22 @@ fun NoteEntryScreen(
                                         showEditorMenu = false
                                         val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
                                         markdownLauncher.launch("yournote_$safeTitle.md")
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(strings.exportTxt) },
+                                    onClick = {
+                                        showEditorMenu = false
+                                        val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
+                                        txtLauncher.launch("yournote_$safeTitle.txt")
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(strings.exportHtml) },
+                                    onClick = {
+                                        showEditorMenu = false
+                                        val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
+                                        htmlLauncher.launch("yournote_$safeTitle.html")
                                     }
                                 )
                             }
@@ -3881,6 +4028,74 @@ private fun CommandPaletteSheet(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Vault statistics: note count, characters, tags, todos, links, media. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun StatsSheet(
+    stats: NoteStats,
+    onDismiss: () -> Unit,
+    strings: Strings,
+    themeState: AppThemeState
+) {
+    val textColor = if (themeState.darkMode) DarkText else LightText
+    val subtextColor = if (themeState.darkMode) DarkSubtext else LightSubtext
+    val primary = themeColorOf(themeState.themeColor).primary
+
+    @Composable
+    fun androidx.compose.foundation.layout.RowScope.StatCell(value: Int, label: String) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (themeState.darkMode) DarkCard else LightCard)
+                .padding(vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                if (value >= 10000) "%.1fw".format(value / 10000f) else "$value",
+                style = MaterialTheme.typography.titleLarge.copy(color = primary, fontWeight = FontWeight.Bold)
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(label, color = subtextColor, style = MaterialTheme.typography.labelMedium)
+        }
+    }
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp)
+        ) {
+            Text(strings.stats, style = MaterialTheme.typography.titleMedium, color = textColor)
+            Spacer(Modifier.height(12.dp))
+            Row(modifier = Modifier.fillMaxWidth()) {
+                StatCell(stats.notes, strings.statsNotes)
+                Spacer(Modifier.width(10.dp))
+                StatCell(stats.chars, strings.statsChars)
+                Spacer(Modifier.width(10.dp))
+                StatCell(stats.tags, strings.statsTags)
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(modifier = Modifier.fillMaxWidth()) {
+                StatCell(stats.todosOpen, strings.statsOpen)
+                Spacer(Modifier.width(10.dp))
+                StatCell(stats.todosDone, strings.statsDone)
+                Spacer(Modifier.width(10.dp))
+                StatCell(stats.links, strings.statsLinks)
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(modifier = Modifier.fillMaxWidth()) {
+                StatCell(stats.images, strings.statsImages)
+                Spacer(Modifier.width(10.dp))
+                StatCell(stats.audios, strings.statsAudios)
+                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.weight(1f))
             }
         }
     }

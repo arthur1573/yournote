@@ -2,6 +2,7 @@ package com.yournote.app
 
 import android.widget.Toast
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
@@ -69,18 +72,63 @@ fun TrashScreen(
     var noteToDelete by remember { mutableStateOf<Note?>(null) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showEmptyDialog by remember { mutableStateOf(false) }
+    var selectionMode by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf(setOf<Int>()) }
+
+    fun toggleSelect(id: Int) {
+        selected = if (id in selected) selected - id else selected + id
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(strings.trashTitle, color = textColor) },
                 navigationIcon = {
-                    TextButton(onClick = onNavigateUp) {
-                        Text(strings.back, color = textColor)
+                    TextButton(onClick = {
+                        if (selectionMode) {
+                            selectionMode = false
+                            selected = emptySet()
+                        } else onNavigateUp()
+                    }) {
+                        Text(if (selectionMode) strings.cancel else strings.back, color = textColor)
                     }
                 },
                 actions = {
-                    if (trashNotes.isNotEmpty()) {
+                    if (selectionMode) {
+                        TextButton(onClick = {
+                            selected = if (selected.size == trashNotes.size) emptySet<Int>()
+                            else trashNotes.map { it.id }.toSet()
+                        }) {
+                            Text(strings.trashSelectAll, color = textColor)
+                        }
+                        TextButton(
+                            onClick = {
+                                val toRestore = trashNotes.filter { it.id in selected }
+                                toRestore.forEach { viewModel.restoreNote(it) }
+                                selectionMode = false
+                                selected = emptySet<Int>()
+                                Toast.makeText(context, strings.restoreSelected(toRestore.size), Toast.LENGTH_SHORT).show()
+                            },
+                            enabled = selected.isNotEmpty()
+                        ) {
+                            Text(strings.restoreSelected(selected.size), color = textColor)
+                        }
+                        TextButton(
+                            onClick = {
+                                val toDelete = trashNotes.filter { it.id in selected }
+                                toDelete.forEach { viewModel.deleteForever(it) }
+                                selectionMode = false
+                                selected = emptySet<Int>()
+                                Toast.makeText(context, strings.deleteSelected(toDelete.size), Toast.LENGTH_SHORT).show()
+                            },
+                            enabled = selected.isNotEmpty()
+                        ) {
+                            Text(strings.deleteSelected(selected.size), color = Color.Red)
+                        }
+                    } else if (trashNotes.isNotEmpty()) {
+                        TextButton(onClick = { selectionMode = true }) {
+                            Text(strings.trashSelect, color = textColor)
+                        }
                         TextButton(onClick = { showEmptyDialog = true }) {
                             Text(strings.emptyTrash, color = textColor)
                         }
@@ -130,9 +178,15 @@ fun TrashScreen(
                         textColor = textColor,
                         subtextColor = subtextColor,
                         cardBg = cardBg,
+                        selectionMode = selectionMode,
+                        selected = note.id in selected,
+                        onToggleSelect = { toggleSelect(note.id) },
                         onRestore = {
-                            viewModel.restoreNote(note)
-                            Toast.makeText(context, strings.noteRestored, Toast.LENGTH_SHORT).show()
+                            if (selectionMode) toggleSelect(note.id)
+                            else {
+                                viewModel.restoreNote(note)
+                                Toast.makeText(context, strings.noteRestored, Toast.LENGTH_SHORT).show()
+                            }
                         },
                         onDeleteForever = {
                             noteToDelete = note
@@ -200,6 +254,9 @@ fun TrashCard(
     textColor: Color,
     subtextColor: Color,
     cardBg: Color,
+    selectionMode: Boolean = false,
+    selected: Boolean = false,
+    onToggleSelect: () -> Unit = {},
     onRestore: () -> Unit,
     onDeleteForever: () -> Unit
 ) {
@@ -209,19 +266,37 @@ fun TrashCard(
     Card(
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = cardBg),
-        modifier = Modifier.fillMaxWidth()
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) cardBg.copy(alpha = 0.5f) else cardBg
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(
+                onClick = { if (selectionMode) onToggleSelect() },
+                onLongClick = { if (!selectionMode) onToggleSelect() }
+            )
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
-            Text(
-                text = note.title.ifBlank { strings.untitledNote },
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.Bold,
-                    color = textColor
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (selectionMode) {
+                    Icon(
+                        if (selected) Icons.Default.Check else Icons.Default.Close,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                        tint = if (selected) Color(0xFF2E7D32) else subtextColor
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
+                Text(
+                    text = note.title.ifBlank { strings.untitledNote },
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        color = textColor
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = strings.deletedAt(deletedDate),
