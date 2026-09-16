@@ -15,6 +15,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.content.Context
 import android.content.Intent
+import android.provider.MediaStore
 import android.content.SharedPreferences
 import android.graphics.Rect
 import android.net.Uri
@@ -45,6 +46,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -2221,6 +2223,15 @@ fun NoteEntryScreen(
     )
 
     fun launchCamera() {
+        // Check a camera app actually exists (Android 11+ package visibility
+        // hides it unless declared in <queries>): on devices with no camera
+        // app, launching TakePicture would fail — report it instead.
+        val camIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+        val hasCamera = camIntent.resolveActivity(context.packageManager) != null
+        if (!hasCamera) {
+            Toast.makeText(context, strings.noCameraApp, Toast.LENGTH_SHORT).show()
+            return
+        }
         try {
             val dir = File(context.cacheDir, "camera").apply { mkdirs() }
             val file = File(dir, "photo_${System.currentTimeMillis()}.jpg")
@@ -3039,19 +3050,9 @@ fun NoteEntryScreen(
                                     TextFieldValue(
                                         applyParagraphIndents(
                                             withTags(
-                                                withBacklinks(block.value.annotatedString, primary) { name ->
-                                                    scope.launch { openBacklink(name) }
-                                                },
+                                                withBacklinks(block.value.annotatedString, primary),
                                                 tagColor
-                                            ) { tag ->
-                                                scope.launch {
-                                                    Toast.makeText(
-                                                        context,
-                                                        strings.tagTapToast(tag),
-                                                        Toast.LENGTH_SHORT
-                                                    ).show()
-                                                }
-                                            },
+                                            ),
                                             indents
                                         ),
                                         selection = block.value.selection
@@ -3124,6 +3125,37 @@ fun NoteEntryScreen(
                                             true
                                         } else {
                                             false
+                                        }
+                                    }
+                                    // Tap detection for [[backlinks]] and #tags:
+                                    // the tapped character is resolved through
+                                    // the text layout and handled here (link
+                                    // annotations proved unreliable in this
+                                    // TextField setup). Taps outside a
+                                    // link/tag are left untouched so caret
+                                    // placement keeps working.
+                                    .pointerInput(styledValue.text) {
+                                        detectTapGestures { pos ->
+                                            val layout = blockLayouts[index]
+                                            val text = styledValue.text
+                                            if (layout != null && text.isNotEmpty()) {
+                                                val offset = layout.getOffsetForPosition(pos)
+                                                if (offset in 0 until text.length) {
+                                                    val name = backlinkAt(text, offset)
+                                                    if (name != null) {
+                                                        scope.launch { openBacklink(name) }
+                                                    } else {
+                                                        val tag = tagAt(text, offset)
+                                                        if (tag != null) {
+                                                            Toast.makeText(
+                                                                context,
+                                                                strings.tagTapToast(tag),
+                                                                Toast.LENGTH_SHORT
+                                                            ).show()
+                                                        }
+                                                    }
+                                                }
+                                            }
                                         }
                                     },
                                 textStyle = MaterialTheme.typography.bodyLarge.copy(

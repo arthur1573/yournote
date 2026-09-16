@@ -2,10 +2,7 @@ package com.yournote.app
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.LinkInteractionListener
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -33,26 +30,25 @@ import androidx.compose.ui.text.withStyle
 val BACKLINK_REGEX = Regex("\\[\\[([^\\[\\]\\n]+)\\]\\]")
 
 /**
- * Wraps every `[[note name]]` segment of [text] in a clickable link so the
- * editor can render it as a colored link and open the target note. The
- * `[[` / `]]` brackets are rendered invisible (transparent placeholders) so
- * the stored text keeps its literal markers and caret/selection positions
- * stay aligned, while the visible copy reads as a clean blue note name.
+ * Styles every `[[note name]]` segment of [text] as a blue underlined note
+ * name, with the `[[` / `]]` brackets rendered invisible (transparent
+ * placeholders) so the stored text keeps its literal markers and
+ * caret/selection positions stay aligned. No LinkAnnotation is attached —
+ * tap handling lives in the editor's pointer layer (see `backlinkAt`) because
+ * LinkAnnotation clicks proved unreliable in this TextField setup.
  * Existing spans (bold/italic/...) are preserved; the returned string is only
  * a display-layer decoration — callers must keep the original value in state.
  */
 fun withBacklinks(
     text: AnnotatedString,
-    linkColor: Color,
-    onOpen: (String) -> Unit
+    linkColor: Color
 ): AnnotatedString {
     // Build from the plain text (not from `text` itself): the text-only
-    // constructor carries no annotations, so previously-injected backlink
-    // links never accumulate across edits. Span styles are copied explicitly.
+    // constructor carries no annotations, so previously-injected decorations
+    // never accumulate across edits. Span styles are copied explicitly.
     val builder = AnnotatedString.Builder(text.text)
     for (span in text.spanStyles) builder.addStyle(span.item, span.start, span.end)
     for (m in BACKLINK_REGEX.findAll(text.text)) {
-        val name = m.groupValues[1]
         val range = m.range
         val innerStart = range.first + 2
         val innerEnd = range.last - 1 // first char index of the closing `]]`
@@ -60,15 +56,11 @@ fun withBacklinks(
         // stored text, caret and storage stay exactly aligned.
         builder.addStyle(SpanStyle(color = Color.Transparent), range.first, innerStart)
         builder.addStyle(SpanStyle(color = Color.Transparent), innerEnd, range.last + 1)
-        // Clickable link covers only the visible note name.
-        val link = LinkAnnotation.Clickable(
-            tag = "backlink:$name",
-            styles = TextLinkStyles(
-                style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)
-            ),
-            linkInteractionListener = LinkInteractionListener { _ -> onOpen(name) }
+        // Blue underlined note name (pure style; tap handled in the editor).
+        builder.addStyle(
+            SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline),
+            innerStart, innerEnd
         )
-        builder.addLink(link, innerStart, innerEnd)
     }
     return builder.toAnnotatedString()
 }
@@ -91,35 +83,39 @@ fun extractTags(content: String): List<String> {
 }
 
 /**
- * Wraps every `#tag` segment of [text] in a colored, clickable span. Existing
- * spans AND previously-injected links (e.g. backlinks) are preserved — call this
- * AFTER [withBacklinks] so both layers stay interactive.
+ * Styles every `#tag` segment of [text] in the tag color. Existing spans are
+ * preserved; no LinkAnnotation is attached (tap handling lives in the
+ * editor's pointer layer via [tagAt]). Call this AFTER [withBacklinks] so
+ * both layers of decoration stay active.
  */
 fun withTags(
     text: AnnotatedString,
-    tagColor: Color,
-    onTag: (String) -> Unit
+    tagColor: Color
 ): AnnotatedString {
     val builder = AnnotatedString.Builder(text.text)
     for (span in text.spanStyles) builder.addStyle(span.item, span.start, span.end)
-    // Carry over links added by an earlier decoration pass (e.g. backlinks).
-    for (link in text.getLinkAnnotations(0, text.text.length)) {
-        when (val item = link.item) {
-            is LinkAnnotation.Clickable -> builder.addLink(item, link.start, link.end)
-            is LinkAnnotation.Url -> builder.addLink(item, link.start, link.end)
-            else -> {}
-        }
-    }
     for (m in TAG_REGEX.findAll(text.text)) {
-        val name = m.groupValues[1]
-        val link = LinkAnnotation.Clickable(
-            tag = "tag:$name",
-            styles = TextLinkStyles(style = SpanStyle(color = tagColor)),
-            linkInteractionListener = LinkInteractionListener { _ -> onTag(name) }
-        )
-        builder.addLink(link, m.range.first, m.range.last + 1)
+        builder.addStyle(SpanStyle(color = tagColor), m.range.first, m.range.last + 1)
     }
     return builder.toAnnotatedString()
+}
+
+/** If [offset] lands inside a `[[note name]]`, returns the note name; else null. */
+fun backlinkAt(text: String, offset: Int): String? {
+    for (m in BACKLINK_REGEX.findAll(text)) {
+        val innerStart = m.range.first + 2
+        val innerEnd = m.range.last - 1
+        if (offset in innerStart until innerEnd) return m.groupValues[1]
+    }
+    return null
+}
+
+/** If [offset] lands inside a `#tag`, returns the tag name (no `#`); else null. */
+fun tagAt(text: String, offset: Int): String? {
+    for (m in TAG_REGEX.findAll(text)) {
+        if (offset in m.range) return m.groupValues[1]
+    }
+    return null
 }
 
 private data class RichSegment(

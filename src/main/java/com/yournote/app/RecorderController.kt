@@ -42,7 +42,9 @@ class RecorderController(
             r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
             r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
             r.setAudioEncodingBitRate(96_000)
-            r.setAudioSamplingRate(44_100)
+            // NOTE: no setAudioSamplingRate — forcing 44.1 kHz made some
+            // devices fail (or crash natively) at start(). The platform
+            // default sampling rate is used instead for wider compatibility.
             r.setOutputFile(file.absolutePath)
             r.prepare()
             r.start()
