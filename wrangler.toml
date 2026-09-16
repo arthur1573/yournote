@@ -4,6 +4,11 @@ name = "yournote"
 pages_build_output_dir = "cf-deploy"
 compatibility_date = "2025-01-01"
 
+[vars]
+# Admin token guarding the private feedback channel (readable only with this
+# token via GET /api/feedback/<id>?token=... and GET /api/feedback/private?token=...).
+FEEDBACK_ADMIN_TOKEN = "***REMOVED-FEEDBACK-ADMIN-TOKEN***"
+
 [[r2_buckets]]
 binding = "YOURNOTE_LOGS"
 bucket_name = "yournote-logs"
