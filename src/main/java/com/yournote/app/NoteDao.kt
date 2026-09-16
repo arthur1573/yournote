@@ -78,4 +78,21 @@ interface NoteDao {
 
     @Query("DELETE FROM note_versions WHERE noteId = :noteId")
     suspend fun deleteVersionsForNote(noteId: Int)
+
+    // ---- Templates ----
+
+    @Query("SELECT * FROM templates ORDER BY sortOrder ASC, id ASC")
+    fun getTemplates(): Flow<List<TemplateEntity>>
+
+    @Query("SELECT COUNT(*) FROM templates")
+    suspend fun countTemplates(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTemplate(t: TemplateEntity): Long
+
+    @Update
+    suspend fun updateTemplate(t: TemplateEntity)
+
+    @Query("DELETE FROM templates WHERE id = :id")
+    suspend fun deleteTemplate(id: Int)
 }

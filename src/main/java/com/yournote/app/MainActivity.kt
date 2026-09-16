@@ -634,6 +634,7 @@ fun NotesScreen(
     settingsManager: SettingsManager
 ) {
     val notes by viewModel.notes.collectAsStateWithLifecycle()
+    val templates by viewModel.templates.collectAsStateWithLifecycle()
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var isSearching by rememberSaveable { mutableStateOf(false) }
     var searchAutoFocusPending by rememberSaveable { mutableStateOf(false) }
@@ -660,6 +661,11 @@ fun NotesScreen(
     var tasksOpen by remember { mutableStateOf(false) }
     var paletteOpen by remember { mutableStateOf(false) }
     var statsOpen by remember { mutableStateOf(false) }
+    var askOpen by remember { mutableStateOf(false) }
+    var templateOpen by remember { mutableStateOf(false) }
+    var manageTemplatesOpen by remember { mutableStateOf(false) }
+    var editingTemplate by remember { mutableStateOf<TemplateEntity?>(null) }
+    var editTemplateOpen by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -895,6 +901,13 @@ fun NotesScreen(
                                     statsOpen = true
                                 }
                             )
+                            DropdownMenuItem(
+                                text = { Text(strings.askMyNotes) },
+                                onClick = {
+                                    showMenu = false
+                                    askOpen = true
+                                }
+                            )
                         }
                     }
                 },
@@ -906,10 +919,7 @@ fun NotesScreen(
         },
         floatingActionButton = {
             FloatingActionButton(
-                onClick = {
-                    viewModel.setCurrentNoteId(0)
-                    navController.navigate("add")
-                },
+                onClick = { templateOpen = true },
                 containerColor = if (themeState.darkMode) theme.accent else theme.primary,
                 contentColor = if (themeState.darkMode) Color.Black else Color.White
             ) {
@@ -1105,6 +1115,84 @@ fun NotesScreen(
             StatsSheet(
                 stats = stats,
                 onDismiss = { statsOpen = false },
+                strings = strings,
+                themeState = themeState
+            )
+        }
+
+        // Offline "ask my notes": local retrieval-based Q&A (no network/LLM).
+        if (askOpen) {
+            AskSheet(
+                notes = notes,
+                onDismiss = { askOpen = false },
+                onOpenNote = { id ->
+                    askOpen = false
+                    viewModel.setCurrentNoteId(id)
+                    navController.navigate("edit/$id")
+                },
+                strings = strings,
+                themeState = themeState
+            )
+        }
+
+        // New-note template library: FAB opens a picker (blank + built-ins).
+        if (templateOpen) {
+            TemplateSheet(
+                templates = templates,
+                onDismiss = { templateOpen = false },
+                onPick = { t ->
+                    templateOpen = false
+                    scope.launch {
+                        val newId = viewModel.createNoteFromTemplate(t.name, NoteTemplates.resolve(t.content))
+                        viewModel.setCurrentNoteId(newId)
+                        navController.navigate("edit/$newId")
+                    }
+                },
+                onManage = {
+                    templateOpen = false
+                    manageTemplatesOpen = true
+                },
+                strings = strings,
+                themeState = themeState
+            )
+        }
+
+        // Template management: add / edit / delete user templates.
+        if (manageTemplatesOpen) {
+            ManageTemplatesSheet(
+                templates = templates,
+                onDismiss = { manageTemplatesOpen = false },
+                onAdd = {
+                    editingTemplate = null
+                    manageTemplatesOpen = false
+                    editTemplateOpen = true
+                },
+                onEdit = { t ->
+                    editingTemplate = t
+                    manageTemplatesOpen = false
+                    editTemplateOpen = true
+                },
+                onDelete = { t ->
+                    scope.launch { viewModel.deleteTemplate(t.id) }
+                },
+                strings = strings,
+                themeState = themeState
+            )
+        }
+
+        // Template editor: name + content with {{date}}/{{time}} variables.
+        if (editTemplateOpen) {
+            TemplateEditSheet(
+                template = editingTemplate,
+                onDismiss = { editTemplateOpen = false },
+                onSave = { name, content ->
+                    editTemplateOpen = false
+                    scope.launch {
+                        val t = editingTemplate
+                        if (t == null) viewModel.addTemplate(name, content)
+                        else viewModel.updateTemplate(t.copy(name = name, content = content))
+                    }
+                },
                 strings = strings,
                 themeState = themeState
             )
@@ -5120,5 +5208,315 @@ private fun queryDisplayName(context: Context, uri: Uri): String? {
         null
     }
 }
-// 0.4 build trigger
-// 0.4 CI retry
+
+/** Offline "ask my notes" bottom sheet: local retrieval-based Q&A with no
+ *  network, no LLM, no model files. Typing a question ranks all notes by
+ *  keyword hits (title-weighted, CJK bigram tokenization) and shows matched
+ *  notes with snippets; tapping a hit opens the note. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AskSheet(
+    notes: List<Note>,
+    onDismiss: () -> Unit,
+    onOpenNote: (Int) -> Unit,
+    strings: Strings,
+    themeState: AppThemeState
+) {
+    var query by remember { mutableStateOf("") }
+    val textColor = if (themeState.darkMode) DarkText else LightText
+    val subtextColor = if (themeState.darkMode) DarkSubtext else LightSubtext
+    val primary = themeColorOf(themeState.themeColor).primary
+    val cardBg = if (themeState.darkMode) DarkCard else LightCard
+
+    // Recompute on every keystroke; corpus is small (all notes in memory).
+    val answer = remember(query, notes) {
+        if (query.isBlank()) null else LocalAnswerEngine.answer(query, notes)
+    }
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(strings.askMyNotes, style = MaterialTheme.typography.titleMedium, color = textColor)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    strings.askOffline,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(primary.copy(alpha = 0.12f))
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(strings.askHint, style = MaterialTheme.typography.bodySmall, color = subtextColor)
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text(strings.askHint, color = subtextColor) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+            if (answer == null) {
+                Text(
+                    strings.askHint,
+                    color = subtextColor,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(vertical = 16.dp)
+                )
+            } else if (answer.totalHits == 0) {
+                Text(
+                    strings.askNoMatch,
+                    color = subtextColor,
+                    modifier = Modifier.padding(vertical = 20.dp)
+                )
+            } else {
+                Text(
+                    strings.askIntro(answer.totalHits, answer.notes.size),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = primary
+                )
+                Spacer(Modifier.height(6.dp))
+                LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+                    items(answer.notes.size) { i ->
+                        val hit = answer.notes[i]
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(cardBg)
+                                .clickable { onOpenNote(hit.noteId) }
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                hit.title,
+                                color = textColor,
+                                style = MaterialTheme.typography.bodyLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (hit.snippet.isNotBlank()) {
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    hit.snippet,
+                                    color = subtextColor,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** New-note template library sheet: "blank" plus built-in & user templates.
+ *  Picking a template creates the note with its {{date}}/{{time}} variables
+ *  already resolved. "Manage" opens the template management sheet. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TemplateSheet(
+    templates: List<TemplateEntity>,
+    onDismiss: () -> Unit,
+    onPick: (TemplateEntity) -> Unit,
+    onManage: () -> Unit,
+    strings: Strings,
+    themeState: AppThemeState
+) {
+    val textColor = if (themeState.darkMode) DarkText else LightText
+    val subtextColor = if (themeState.darkMode) DarkSubtext else LightSubtext
+    val primary = themeColorOf(themeState.themeColor).primary
+    val cardBg = if (themeState.darkMode) DarkCard else LightCard
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 20.dp)
+        ) {
+            Text(strings.templateLibrary, style = MaterialTheme.typography.titleMedium, color = textColor)
+            Spacer(Modifier.height(4.dp))
+            Text(strings.templateHint, style = MaterialTheme.typography.bodySmall, color = subtextColor)
+            Spacer(Modifier.height(12.dp))
+            LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
+                items(templates.size) { i ->
+                    val t = templates[i]
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(cardBg)
+                            .clickable { onPick(t) }
+                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                    ) {
+                        Text(t.name, color = textColor, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                        if (t.content.isNotBlank()) {
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                t.content.lineSequence().first().take(26),
+                                color = subtextColor,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            TextButton(onClick = onManage, modifier = Modifier.align(Alignment.End)) {
+                Text(strings.templateManage, color = primary)
+            }
+        }
+    }
+}
+
+/** Template management: list all templates, add a new one, edit or delete
+ *  user templates (built-ins are editable but not deletable). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ManageTemplatesSheet(
+    templates: List<TemplateEntity>,
+    onDismiss: () -> Unit,
+    onAdd: () -> Unit,
+    onEdit: (TemplateEntity) -> Unit,
+    onDelete: (TemplateEntity) -> Unit,
+    strings: Strings,
+    themeState: AppThemeState
+) {
+    val textColor = if (themeState.darkMode) DarkText else LightText
+    val subtextColor = if (themeState.darkMode) DarkSubtext else LightSubtext
+    val primary = themeColorOf(themeState.themeColor).primary
+    val cardBg = if (themeState.darkMode) DarkCard else LightCard
+    val danger = Color(0xFFD9534F)
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 20.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(strings.templateManage, style = MaterialTheme.typography.titleMedium, color = textColor, modifier = Modifier.weight(1f))
+                TextButton(onClick = onAdd) {
+                    Text(strings.templateNew, color = primary)
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            if (templates.isEmpty()) {
+                Text(strings.templateEmpty, color = subtextColor, modifier = Modifier.padding(vertical = 20.dp))
+            } else {
+                LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
+                    items(templates.size) { i ->
+                        val t = templates[i]
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(cardBg)
+                                .clickable { onEdit(t) }
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(t.name, color = textColor, style = MaterialTheme.typography.bodyLarge)
+                                if (t.content.isNotBlank()) {
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        t.content.lineSequence().first().take(24),
+                                        color = subtextColor,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            if (!t.isSystem) {
+                                IconButton(onClick = { onDelete(t) }) {
+                                    Icon(Icons.Default.Delete, contentDescription = strings.templateDelete, tint = danger)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Template editor: name + multi-line content with a {{date}}/{{time}}
+ *  placeholder hint. Used for both new and existing templates. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TemplateEditSheet(
+    template: TemplateEntity?,
+    onDismiss: () -> Unit,
+    onSave: (String, String) -> Unit,
+    strings: Strings,
+    themeState: AppThemeState
+) {
+    val textColor = if (themeState.darkMode) DarkText else LightText
+    val subtextColor = if (themeState.darkMode) DarkSubtext else LightSubtext
+    val primary = themeColorOf(themeState.themeColor).primary
+    val isNew = template == null
+    var name by remember { mutableStateOf(template?.name ?: "") }
+    var content by remember { mutableStateOf(template?.content ?: "") }
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp)
+        ) {
+            Text(
+                if (isNew) strings.templateNew else strings.templateEdit,
+                style = MaterialTheme.typography.titleMedium,
+                color = textColor
+            )
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text(strings.templateName) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = content,
+                onValueChange = { content = it },
+                label = { Text(strings.templateContent) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 140.dp, max = 320.dp)
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(strings.templateVarHint, color = subtextColor, style = MaterialTheme.typography.labelSmall)
+            Spacer(Modifier.height(12.dp))
+            Button(
+                onClick = { onSave(name.trim(), content) },
+                enabled = name.isNotBlank(),
+                modifier = Modifier.align(Alignment.End),
+                colors = ButtonDefaults.buttonColors(containerColor = primary)
+            ) {
+                Text(strings.templateSave)
+            }
+        }
+    }
+}

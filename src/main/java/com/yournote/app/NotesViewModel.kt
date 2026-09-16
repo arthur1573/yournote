@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -47,6 +48,11 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     val trashNotes: StateFlow<List<Note>> = _trashNotes
 
+    private val _templates = dao.getTemplates()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val templates: StateFlow<List<TemplateEntity>> = _templates
+
     init {
         viewModelScope.launch {
             // Permanently delete trash entries older than 30 days.
@@ -65,6 +71,31 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     private var currentNoteId: Int = 0
     private var currentNoteUuid: String? = null
     private val saveMutex = Mutex()
+
+    init {
+        // Seed the built-in template library on first launch.
+        viewModelScope.launch {
+            if (dao.countTemplates() == 0) {
+                NoteTemplates.builtin().forEach { dao.insertTemplate(it) }
+            }
+        }
+    }
+
+    // ---- Template CRUD ----
+
+    suspend fun addTemplate(name: String, content: String) {
+        val last = dao.getTemplates().first().lastOrNull()
+        val nextOrder = (last?.sortOrder ?: -1) + 1
+        dao.insertTemplate(TemplateEntity(name = name, content = content, sortOrder = nextOrder))
+    }
+
+    suspend fun updateTemplate(t: TemplateEntity) {
+        dao.updateTemplate(t)
+    }
+
+    suspend fun deleteTemplate(id: Int) {
+        dao.deleteTemplate(id)
+    }
 
     fun setCurrentNoteId(id: Int) {
         currentNoteId = id
@@ -101,6 +132,16 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             dao.insertNote(Note(title = title, content = content))
             NoteWidgetProvider.notifyChanged(getApplication())
         }
+    }
+
+    // Create a note from a template; returns the new note id for navigation.
+    suspend fun createNoteFromTemplate(title: String, content: String): Int {
+        val note = Note(title = title, content = content)
+        val id = dao.insertNote(note).toInt()
+        currentNoteId = id
+        currentNoteUuid = note.uuid
+        NoteWidgetProvider.notifyChanged(getApplication())
+        return id
     }
 
     fun autoSaveNote(title: String, content: String, indents: String = "") {
