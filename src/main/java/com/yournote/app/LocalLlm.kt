@@ -52,6 +52,26 @@ object LocalLlm {
             baseUrl = "https://pub-a307354ef46d491a977537361a335951.r2.dev/models/qwen2-0_5b-instruct-q4_k_m.gguf"
         ),
         ModelDef(
+            id = "qwen3-0.6b",
+            label = "Qwen3 0.6B",
+            tagline = "轻量增强 · 新版推理更强",
+            fileName = "Qwen3-0.6B-Q4_K_M.gguf",
+            approxBytes = 396705472L,
+            r2Parts = 0,
+            baseUrl = "https://huggingface.co/unsloth/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf",
+            fallbackUrl = "https://hf-mirror.com/unsloth/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf"
+        ),
+        ModelDef(
+            id = "llama-3.2-1b",
+            label = "Llama 3.2 1B",
+            tagline = "英文通用 · 轻量",
+            fileName = "Llama-3.2-1B-Instruct-Q4_K_M.gguf",
+            approxBytes = 807694368L,
+            r2Parts = 0,
+            baseUrl = "https://huggingface.co/unsloth/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q4_K_M.gguf",
+            fallbackUrl = "https://hf-mirror.com/unsloth/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q4_K_M.gguf"
+        ),
+        ModelDef(
             id = "qwen-1.5b",
             label = "Qwen2.5 1.5B",
             tagline = "推荐 · 质量与速度均衡",
@@ -62,6 +82,26 @@ object LocalLlm {
             fallbackUrl = "https://hf-mirror.com/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf"
         ),
         ModelDef(
+            id = "deepseek-r1-1.5b",
+            label = "DeepSeek-R1 1.5B",
+            tagline = "推理型 · 会思考再回答",
+            fileName = "DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M.gguf",
+            approxBytes = 1117321312L,
+            r2Parts = 0,
+            baseUrl = "https://huggingface.co/unsloth/DeepSeek-R1-Distill-Qwen-1.5B-GGUF/resolve/main/DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M.gguf",
+            fallbackUrl = "https://hf-mirror.com/unsloth/DeepSeek-R1-Distill-Qwen-1.5B-GGUF/resolve/main/DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M.gguf"
+        ),
+        ModelDef(
+            id = "qwen3-1.7b",
+            label = "Qwen3 1.7B",
+            tagline = "均衡增强 · 中文质量好",
+            fileName = "Qwen3-1.7B-Q4_K_M.gguf",
+            approxBytes = 1107409472L,
+            r2Parts = 0,
+            baseUrl = "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf",
+            fallbackUrl = "https://hf-mirror.com/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf"
+        ),
+        ModelDef(
             id = "qwen-3b",
             label = "Qwen2.5 3B",
             tagline = "质量最好 · 需要较强设备",
@@ -70,6 +110,26 @@ object LocalLlm {
             r2Parts = 0,
             baseUrl = "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf",
             fallbackUrl = "https://hf-mirror.com/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf"
+        ),
+        ModelDef(
+            id = "minicpm3-4b",
+            label = "MiniCPM3 4B",
+            tagline = "中文强 · 面壁智能",
+            fileName = "minicpm3-4b-q4_k_m.gguf",
+            approxBytes = 2469791584L,
+            r2Parts = 0,
+            baseUrl = "https://huggingface.co/openbmb/MiniCPM3-4B-GGUF/resolve/main/minicpm3-4b-q4_k_m.gguf",
+            fallbackUrl = "https://hf-mirror.com/openbmb/MiniCPM3-4B-GGUF/resolve/main/minicpm3-4b-q4_k_m.gguf"
+        ),
+        ModelDef(
+            id = "qwen3-4b",
+            label = "Qwen3 4B",
+            tagline = "高质量增强 · 需较强设备",
+            fileName = "Qwen3-4B-Q4_K_M.gguf",
+            approxBytes = 2497281312L,
+            r2Parts = 0,
+            baseUrl = "https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf",
+            fallbackUrl = "https://hf-mirror.com/unsloth/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf"
         )
     )
 
