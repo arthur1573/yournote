@@ -92,3 +92,6 @@ test_images/
 # CI trigger marker (see .github/workflows/android-build.yml)
 
 .gradle-user/
+
+# llama.cpp third-party source (clone locally for native builds)
+third_party/
