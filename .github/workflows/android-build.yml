@@ -6,7 +6,6 @@ on:
     paths-ignore:
       - 'README.md'
       - 'README_EN.md'
-      - '.github/**'
       - 'docker/**'
       - 'scripts/**'
       - 'tools/**'
