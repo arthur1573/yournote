@@ -6218,14 +6218,15 @@ private fun TemplateEditSheet(
     }
 }
 
-/** One row of the public feedback board with its lazily fetched body. */
+/** One row of the feedback board with its lazily fetched body. */
 private class FeedbackRow(
     val item: DebugLog.FeedbackItem,
     var body: String? = null,
     var bodyFailed: Boolean = false
 )
 
-/** Public feedback board dialog: lists feedback submitted by all users. */
+/** Feedback board dialog: public board by default; admin mode (enter the
+ *  admin token) additionally lists private feedback items. */
 @Composable
 private fun FeedbackListDialog(
     strings: Strings,
@@ -6235,12 +6236,34 @@ private fun FeedbackListDialog(
     cardBg: Color,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
+    val prefs = remember {
+        context.getSharedPreferences("yournote_prefs", Context.MODE_PRIVATE)
+    }
     val scope = rememberCoroutineScope()
     // 0 loading, 1 loaded, 2 failed, 3 empty
     var state by remember { mutableStateOf(0) }
+    var adminMode by remember { mutableStateOf(false) }
+    var adminLoggedIn by remember { mutableStateOf(false) }
+    var adminToken by remember {
+        mutableStateOf(prefs.getString("feedback_admin_token", "") ?: "")
+    }
+    var adminError by remember { mutableStateOf(false) }
     val rows = remember { mutableStateListOf<FeedbackRow>() }
 
-    fun loadList() {
+    fun loadBodies(tok: String?) {
+        rows.take(20).forEach { r ->
+            scope.launch(Dispatchers.IO) {
+                val b = DebugLog.fetchFeedbackBody(r.item, tok)
+                withContext(Dispatchers.Main) {
+                    val idx = rows.indexOf(r)
+                    if (idx >= 0) rows[idx] = FeedbackRow(r.item, b ?: "", b == null)
+                }
+            }
+        }
+    }
+
+    fun loadPublic() {
         state = 0
         scope.launch(Dispatchers.IO) {
             val list = DebugLog.fetchFeedbackList()
@@ -6251,39 +6274,106 @@ private fun FeedbackListDialog(
                     rows.clear()
                     list.forEach { rows.add(FeedbackRow(it)) }
                     state = 1
-                    // Fetch bodies of the first 20 items in parallel.
-                    rows.take(20).forEach { r ->
-                        scope.launch(Dispatchers.IO) {
-                            val b = DebugLog.fetchFeedbackBody(r.item)
-                            withContext(Dispatchers.Main) {
-                                val idx = rows.indexOf(r)
-                                if (idx >= 0) rows[idx] = FeedbackRow(r.item, b ?: "", b == null)
-                            }
-                        }
+                    loadBodies(null)
+                }
+            }
+        }
+    }
+
+    fun login() {
+        adminError = false
+        state = 0
+        scope.launch(Dispatchers.IO) {
+            val list = DebugLog.fetchPrivateFeedbackList(adminToken.trim())
+            withContext(Dispatchers.Main) {
+                if (list == null) {
+                    adminError = true
+                    state = 2
+                } else {
+                    prefs.edit().putString("feedback_admin_token", adminToken.trim()).apply()
+                    adminLoggedIn = true
+                    if (list.isEmpty()) {
+                        state = 3
+                    } else {
+                        rows.clear()
+                        list.forEach { rows.add(FeedbackRow(it)) }
+                        state = 1
+                        loadBodies(adminToken.trim())
                     }
                 }
             }
         }
     }
 
-    LaunchedEffect(Unit) { loadList() }
+    fun logout() {
+        prefs.edit().remove("feedback_admin_token").apply()
+        adminToken = ""
+        adminLoggedIn = false
+        adminMode = false
+        adminError = false
+        loadPublic()
+    }
+
+    LaunchedEffect(Unit) { loadPublic() }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(strings.feedbackList) },
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (adminLoggedIn) strings.feedbackAdmin else strings.feedbackList)
+                Spacer(Modifier.weight(1f))
+                if (!adminLoggedIn) {
+                    TextButton(onClick = { adminMode = true }) {
+                        Text(strings.feedbackAdmin, color = primary)
+                    }
+                } else {
+                    TextButton(onClick = { logout() }) {
+                        Text(strings.feedbackAdminLogout, color = subtextColor)
+                    }
+                }
+            }
+        },
         text = {
             Box(Modifier.fillMaxWidth()) {
-                when (state) {
-                    0 -> Box(
+                when {
+                    // Admin sign-in form (first time or after logout).
+                    !adminLoggedIn && adminMode -> Column(
+                        Modifier.fillMaxWidth().padding(vertical = 8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = adminToken,
+                            onValueChange = {
+                                adminToken = it
+                                adminError = false
+                            },
+                            placeholder = { Text(strings.feedbackAdminTokenHint) },
+                            singleLine = true,
+                            isError = adminError,
+                            supportingText = if (adminError) {
+                                { Text(strings.feedbackAdminError, color = subtextColor) }
+                            } else null,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Button(
+                            onClick = { login() },
+                            enabled = adminToken.isNotBlank(),
+                            modifier = Modifier.align(Alignment.End),
+                            colors = ButtonDefaults.buttonColors(containerColor = primary)
+                        ) {
+                            Text(strings.feedbackAdminLogin)
+                        }
+                    }
+                    state == 0 -> Box(
                         Modifier.fillMaxWidth().padding(24.dp),
                         contentAlignment = Alignment.Center
                     ) { CircularProgressIndicator(color = primary) }
-                    3 -> Text(
-                        strings.feedbackListEmpty,
+                    state == 3 -> Text(
+                        if (adminLoggedIn) strings.feedbackAdminEmpty else strings.feedbackListEmpty,
                         color = textColor,
                         modifier = Modifier.fillMaxWidth().padding(12.dp)
                     )
-                    1 -> LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                    state == 1 -> LazyColumn(Modifier.heightIn(max = 420.dp)) {
                         items(rows.size) { i ->
                             val r = rows[i]
                             Column(
@@ -6336,9 +6426,14 @@ private fun FeedbackListDialog(
                         Modifier.fillMaxWidth().padding(12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text(strings.feedbackListLoadFailed, color = textColor)
+                        Text(
+                            if (adminError) strings.feedbackAdminError else strings.feedbackListLoadFailed,
+                            color = textColor
+                        )
                         Spacer(Modifier.height(8.dp))
-                        TextButton(onClick = { loadList() }) {
+                        TextButton(onClick = {
+                            if (adminLoggedIn) login() else loadPublic()
+                        }) {
                             Text(strings.feedbackListRetry, color = primary)
                         }
                     }
@@ -6348,7 +6443,7 @@ private fun FeedbackListDialog(
         confirmButton = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (state == 1 || state == 3) {
-                    TextButton(onClick = { loadList() }) {
+                    TextButton(onClick = { if (adminLoggedIn) login() else loadPublic() }) {
                         Text(strings.feedbackListRetry, color = primary)
                     }
                 }

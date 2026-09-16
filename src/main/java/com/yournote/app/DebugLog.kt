@@ -73,6 +73,10 @@ object DebugLog {
     private const val FEEDBACK_LIST_URL =
         "https://yournote-4v0.pages.dev/api/feedback"
 
+    /** Admin-only list of private feedback items (requires ?token=). */
+    private const val FEEDBACK_PRIVATE_LIST_URL =
+        "https://yournote-4v0.pages.dev/api/feedback/private"
+
     /** One entry of the public feedback board. */
     data class FeedbackItem(val id: String, val timeMillis: Long?, val version: String?) {
         fun bodyUrl(): String = "https://yournote-4v0.pages.dev/api/feedback/$id"
@@ -472,10 +476,12 @@ object DebugLog {
         }
     }
 
-    /** Fetch the plain-text body of one feedback item, or null on failure. */
-    fun fetchFeedbackBody(item: FeedbackItem): String? {
+    /** Fetch the plain-text body of one feedback item, or null on failure.
+     *  [token] is required for private items (admin only). */
+    fun fetchFeedbackBody(item: FeedbackItem, token: String? = null): String? {
         return try {
-            val conn = URL(item.bodyUrl()).openConnection() as HttpURLConnection
+            val url = if (token.isNullOrBlank()) item.bodyUrl() else "${item.bodyUrl()}?token=${android.net.Uri.encode(token)}"
+            val conn = URL(url).openConnection() as HttpURLConnection
             conn.requestMethod = "GET"
             conn.connectTimeout = 20_000
             conn.readTimeout = 40_000
@@ -483,6 +489,27 @@ object DebugLog {
             if (code in 200..299) {
                 (conn.inputStream ?: conn.errorStream)
                     ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            } else null
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** Fetch the admin-only list of private feedback items.
+     *  Returns null when the token is rejected (403 / network failure) so the
+     *  UI can tell "wrong token" apart from "no private feedback yet". */
+    fun fetchPrivateFeedbackList(token: String): List<FeedbackItem>? {
+        return try {
+            val url = "$FEEDBACK_PRIVATE_LIST_URL?token=${android.net.Uri.encode(token)}"
+            val conn = URL(url).openConnection() as HttpURLConnection
+            conn.requestMethod = "GET"
+            conn.connectTimeout = 20_000
+            conn.readTimeout = 40_000
+            val code = conn.responseCode
+            if (code in 200..299) {
+                val text = (conn.inputStream ?: conn.errorStream)
+                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                parseFeedbackList(text)
             } else null
         } catch (e: Exception) {
             null
