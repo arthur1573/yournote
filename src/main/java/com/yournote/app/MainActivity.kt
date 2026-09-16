@@ -1869,6 +1869,11 @@ fun NoteEntryScreen(
     var lastTextIndex by remember { mutableIntStateOf(0) }
     var viewerImage by remember { mutableStateOf<String?>(null) }
     var showEditorMenu by remember { mutableStateOf(false) }
+    // Auto-tag (on-device LLM): suggested #tags appended to the note content.
+    var showAutoTagDialog by remember { mutableStateOf(false) }
+    var autoTags by remember { mutableStateOf<List<String>>(emptyList()) }
+    var autoTagBusy by remember { mutableStateOf(false) }
+    val llmState by LocalLlm.state.collectAsStateWithLifecycle()
     // Undo/redo stacks for the editor (title + content blocks).
     var undoStack by remember { mutableStateOf<List<EditorSnapshot>>(emptyList()) }
     var redoStack by remember { mutableStateOf<List<EditorSnapshot>>(emptyList()) }
@@ -2849,6 +2854,17 @@ fun NoteEntryScreen(
                                         pdfLauncher.launch("yournote_$safeTitle.pdf")
                                     }
                                 )
+                                // Auto-tag (on-device LLM): suggests #tags from the
+                                // note content and appends them on confirmation.
+                                DropdownMenuItem(
+                                    text = { Text(strings.autoTag) },
+                                    onClick = {
+                                        showEditorMenu = false
+                                        autoTags = emptyList()
+                                        autoTagBusy = false
+                                        showAutoTagDialog = true
+                                    }
+                                )
                                 DropdownMenuItem(
                                     text = { Text(strings.versionHistory) },
                                     enabled = noteId > 0,
@@ -3041,6 +3057,80 @@ fun NoteEntryScreen(
                 onOpenNote = { note -> onOpenNoteById(note.id) },
                 strings = strings,
                 themeState = themeState
+            )
+        }
+
+        // Auto-tag dialog: on-device LLM suggests #tags, user applies or cancels.
+        if (showAutoTagDialog) {
+            LaunchedEffect(llmState) {
+                if (showAutoTagDialog &&
+                    llmState is LocalLlm.State.Ready &&
+                    !autoTagBusy && autoTags.isEmpty()
+                ) {
+                    autoTagBusy = true
+                    autoTags = LocalLlm.suggestTags(buildContent())
+                    autoTagBusy = false
+                }
+            }
+            AlertDialog(
+                onDismissRequest = { showAutoTagDialog = false },
+                title = { Text(strings.autoTag) },
+                text = {
+                    Column {
+                        when {
+                            llmState !is LocalLlm.State.Ready ->
+                                Text(strings.autoTagNeedLlm, color = textColor)
+                            autoTagBusy -> Text(strings.autoTagGenerating, color = textColor)
+                            autoTags.isEmpty() -> Text(strings.autoTagNone, color = textColor)
+                            else -> {
+                                Text(strings.autoTagPick, style = MaterialTheme.typography.bodySmall, color = subtextColor)
+                                Spacer(Modifier.height(10.dp))
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    autoTags.forEach { tag ->
+                                        Surface(
+                                            color = primary.copy(alpha = 0.14f),
+                                            shape = RoundedCornerShape(50),
+                                            contentColor = primary
+                                        ) {
+                                            Text(
+                                                "#$tag",
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                                style = MaterialTheme.typography.bodyMedium
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    if (llmState is LocalLlm.State.Ready && !autoTagBusy && autoTags.isNotEmpty()) {
+                        TextButton(
+                            onClick = {
+                                pushHistory()
+                                val tagLine = autoTags.joinToString(" ") { "#$it" }
+                                blocks = parseBlocks(
+                                    (buildContent().trimEnd() + "\n\n" + tagLine)
+                                )
+                                showAutoTagDialog = false
+                                Toast.makeText(
+                                    context,
+                                    strings.autoTagApplied,
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        ) {
+                            Text(strings.autoTagApply)
+                        }
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showAutoTagDialog = false }) { Text(strings.cancel) }
+                }
             )
         }
 

@@ -316,6 +316,36 @@ object LocalLlm {
         return e.sendUserPrompt(prompt, 512)
     }
 
+    /**
+     * One-shot generation that collects the whole streamed answer (used for
+     * short structured outputs like tags). Returns null when the model is
+     * not loaded.
+     */
+    suspend fun generateOnce(prompt: String, maxTokens: Int = 256): String? {
+        val e = engine ?: return null
+        val sb = StringBuilder()
+        val flow = runCatching { e.sendUserPrompt(prompt, maxTokens) }.getOrNull() ?: return null
+        runCatching { flow.collect { sb.append(it) } }
+        return sb.toString().trim()
+    }
+
+    /** Asks the model to suggest 3-5 short Chinese tags for [content]. */
+    suspend fun suggestTags(content: String): List<String> {
+        val body = content.replace(Regex("\\s+"), " ").trim().take(1500)
+        if (body.isBlank()) return emptyList()
+        val prompt =
+            "你是笔记整理助手。阅读下面笔记内容，提取 3 到 5 个最合适的标签。\n" +
+            "要求：每个标签是 2-6 个汉字的中文词语；不要带 # 号；不要重复；用顿号“、”分隔；只输出标签本身，不要任何解释。\n\n" +
+            "笔记内容：\n$body\n\n标签："
+        val out = generateOnce(prompt, 192) ?: return emptyList()
+        return out
+            .split(Regex("[、,，\\s;；]+"))
+            .map { it.trim().trimStart('#', '-', '*', '·').trim('"', '“', '”', '。', '.', '，', ',') }
+            .filter { it.isNotBlank() && it.length in 1..12 && !it.contains(Regex("[a-zA-Z]{4,}")) }
+            .distinct()
+            .take(5)
+    }
+
     /** RAG: build the model prompt from the user question + retrieved notes. */
     fun buildRagPrompt(question: String, hits: List<LocalAnswerEngine.Hit>, notesById: Map<Int, Note>): String {
         if (hits.isEmpty()) return question
