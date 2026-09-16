@@ -1,4 +1,4 @@
-﻿// yournote · 本地优先的 Android 笔记应用
+// yournote · 本地优先的 Android 笔记应用
 @file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 package com.yournote.app
 
@@ -2256,7 +2256,12 @@ fun NoteEntryScreen(
         pushHistory()
         val newBlocks = blocks.toMutableList()
         if (newBlocks.isEmpty()) newBlocks.add(Block.Text(TextFieldValue("")))
-        val idx = if (newBlocks.getOrNull(focusIndex) is Block.Text) focusIndex else 0
+        var idx = if (newBlocks.getOrNull(focusIndex) is Block.Text) focusIndex else -1
+        if (idx < 0) idx = newBlocks.indexOfFirst { it is Block.Text }
+        if (idx < 0) {
+            newBlocks.add(0, Block.Text(TextFieldValue("")))
+            idx = 0
+        }
         val t = (newBlocks[idx] as Block.Text).value
         val sel = t.selection
         val annotated = t.annotatedString
@@ -2545,7 +2550,15 @@ fun NoteEntryScreen(
         pushHistory()
         val newBlocks = blocks.toMutableList()
         if (newBlocks.isEmpty()) newBlocks.add(Block.Text(TextFieldValue("")))
-        val idx = if (newBlocks.getOrNull(focusIndex) is Block.Text) focusIndex else 0
+        // The caret may sit on a non-text block (notes that start with an image
+        // or audio have Block.Image/Block.Audio at index 0). Never cast blindly:
+        // fall back to the first Text block, or prepend an empty one if none.
+        var idx = if (newBlocks.getOrNull(focusIndex) is Block.Text) focusIndex else -1
+        if (idx < 0) idx = newBlocks.indexOfFirst { it is Block.Text }
+        if (idx < 0) {
+            newBlocks.add(0, Block.Text(TextFieldValue("")))
+            idx = 0
+        }
         val t = (newBlocks[idx] as Block.Text).value
         val sel = t.selection
         val annotated = t.annotatedString
