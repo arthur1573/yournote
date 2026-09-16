@@ -6,9 +6,9 @@ package com.yournote.app
  * No LLM, no network, no model files: the query is tokenized locally
  * (ASCII words kept whole, CJK runs split into bigrams for better recall)
  * and every note is scored by keyword hits (title hits weighted higher).
- * The answer is assembled by rules — matched notes, extracted snippets and
- * a hit summary — so it is honest about being a retrieval-based, local
- * answer rather than AI-generated prose.
+ * The answer is assembled by rules — an opening summary line, key sentences
+ * extracted from the matched notes, and the ranked note list — so it is an
+ * honest, on-device "chat with your notes" rather than AI-generated prose.
  */
 object LocalAnswerEngine {
 
@@ -23,7 +23,10 @@ object LocalAnswerEngine {
         val query: String,
         val keywords: List<String>,
         val totalHits: Int,
-        val notes: List<Hit>
+        val notes: List<Hit>,
+        /** Key sentences (with matched keywords) extracted from the hits,
+         *  deduplicated — the "body" of the local answer. */
+        val points: List<String>
     )
 
     private val CJK = Regex("[\u4e00-\u9fff\u3400-\u4dbf]")
@@ -59,14 +62,32 @@ object LocalAnswerEngine {
         return out.toList()
     }
 
-    /** Runs the query against every note and returns ranked hits. */
+    /** Splits text into sentences on common Chinese/ASCII sentence enders. */
+    private fun splitSentences(text: String): List<String> {
+        val out = mutableListOf<String>()
+        var start = 0
+        for (i in text.indices) {
+            val c = text[i]
+            if (c == '。' || c == '！' || c == '？' || c == '!' || c == '?' || c == '；' || c == ';' || c == '\n') {
+                val s = text.substring(start, i).trim()
+                if (s.length >= 4) out.add(s)
+                start = i + 1
+            }
+        }
+        val last = text.substring(start).trim()
+        if (last.length >= 4) out.add(last)
+        return out
+    }
+
+    /** Runs the query against every note and returns a rule-based answer. */
     fun answer(query: String, notes: List<Note>): Answer {
         val q = query.trim()
         val keywords = tokenize(q)
-        if (q.isEmpty() || keywords.isEmpty()) return Answer(q, emptyList(), 0, emptyList())
+        if (q.isEmpty() || keywords.isEmpty()) return Answer(q, emptyList(), 0, emptyList(), emptyList())
 
         val hits = mutableListOf<Hit>()
         var totalHits = 0
+        val pointSet = LinkedHashSet<String>()
         for (note in notes) {
             val content = note.content
             if (content.isBlank() && note.title.isBlank()) continue
@@ -74,8 +95,6 @@ object LocalAnswerEngine {
             val snippets = LinkedHashSet<String>()
             for (kw in keywords) {
                 if (kw.isEmpty()) continue
-                // Title hits weigh more (a titled note about the topic is
-                // more relevant than a passing mention in the body).
                 if (note.title.contains(kw, ignoreCase = true)) {
                     score += 6
                     totalHits++
@@ -100,10 +119,20 @@ object LocalAnswerEngine {
                         score = score
                     )
                 )
+                // Key sentences: complete sentences containing any keyword.
+                for (sentence in splitSentences(content)) {
+                    if (keywords.any { sentence.contains(it, ignoreCase = true) }) pointSet.add(sentence)
+                }
             }
         }
         hits.sortByDescending { it.score }
-        return Answer(q, keywords, totalHits, hits.take(12))
+        return Answer(
+            query = q,
+            keywords = keywords,
+            totalHits = totalHits,
+            notes = hits.take(12),
+            points = pointSet.take(6)
+        )
     }
 
     private fun snippetOf(text: String, idx: Int, len: Int): String {

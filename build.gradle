@@ -29,12 +29,30 @@ def gitBranch() {
 
 android {
     namespace 'com.yournote.app'
+    ndkVersion '27.2.12479018'
     compileSdk 37
 
     defaultConfig {
         applicationId "com.yournote.app"
         minSdk 24
         targetSdk 37
+        ndk {
+            abiFilters += ['arm64-v8a']
+        }
+        externalNativeBuild {
+            cmake {
+                arguments.addAll([
+                    "-DCMAKE_BUILD_TYPE=Release",
+                    "-DBUILD_SHARED_LIBS=OFF",
+                    "-DLLAMA_BUILD_APP=OFF",
+                    "-DLLAMA_BUILD_COMMON=ON",
+                    "-DLLAMA_OPENSSL=OFF",
+                    "-DGGML_NATIVE=OFF",
+                    "-DGGML_BACKEND_DL=OFF",
+                    "-DGGML_LLAMAFILE=OFF"
+                ])
+            }
+        }
         versionCode gitVersionCode()
         versionName gitBranch()
     }
@@ -76,6 +94,13 @@ android {
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+    }
+
+    externalNativeBuild {
+        cmake {
+            path 'src/main/cpp/CMakeLists.txt'
+            version '3.31.5'
+        }
     }
 }
 

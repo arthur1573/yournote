@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -314,6 +315,9 @@ class MainActivity : ComponentActivity() {
         // re-rendered automatically after an app update, and this makes sure
         // an installed widget always shows the current notes.
         runCatching { NoteWidgetProvider.notifyChanged(this) }
+        // Warm up the on-device LLM (copy model from assets + load) in the
+        // background so the chat is ready when the user opens it.
+        LocalLlm.warmUp(applicationContext)
 
         setContent {
             val theme = themeColorOf(themeState.themeColor)
@@ -5227,6 +5231,19 @@ private fun queryDisplayName(context: Context, uri: Uri): String? {
  *  network, no LLM, no model files. Typing a question ranks all notes by
  *  keyword hits (title-weighted, CJK bigram tokenization) and shows matched
  *  notes with snippets; tapping a hit opens the note. */
+/** One message in the offline chat: a user question or the generated answer
+ *  (local retrieval summary, or on-device LLM stream) with source note hits. */
+private data class AskChatMsg(
+    val isUser: Boolean,
+    val text: String,
+    val hits: List<LocalAnswerEngine.Hit> = emptyList(),
+    val generating: Boolean = false
+)
+
+/** Offline "ask my notes" chat: fully local Q&A. When the on-device LLM is
+ *  ready the question is answered by the local model with retrieved-note
+ *  context (RAG, streamed token by token); otherwise it falls back to the
+ *  rule-based retrieval summary. No network ever. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AskSheet(
@@ -5236,15 +5253,67 @@ private fun AskSheet(
     strings: Strings,
     themeState: AppThemeState
 ) {
-    var query by remember { mutableStateOf("") }
     val textColor = if (themeState.darkMode) DarkText else LightText
     val subtextColor = if (themeState.darkMode) DarkSubtext else LightSubtext
     val primary = themeColorOf(themeState.themeColor).primary
     val cardBg = if (themeState.darkMode) DarkCard else LightCard
+    val MODEL_SIZE_MB = 346
+    var messages by remember { mutableStateOf(listOf<AskChatMsg>()) }
+    var input by remember { mutableStateOf("") }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val llmState by LocalLlm.state.collectAsStateWithLifecycle()
+    val llmReady = llmState is LocalLlm.State.Ready
 
-    // Recompute on every keystroke; corpus is small (all notes in memory).
-    val answer = remember(query, notes) {
-        if (query.isBlank()) null else LocalAnswerEngine.answer(query, notes)
+    fun updateLastBot(text: String, hits: List<LocalAnswerEngine.Hit> = emptyList(), generating: Boolean = false) {
+        val msgs = messages
+        if (msgs.isNotEmpty() && !msgs.last().isUser) {
+            messages = msgs.dropLast(1) + AskChatMsg(isUser = false, text = text, hits = hits, generating = generating)
+        }
+    }
+
+    fun send() {
+        val q = input.trim()
+        if (q.isEmpty()) return
+        input = ""
+        messages = messages + AskChatMsg(isUser = true, text = q)
+        messages = messages + AskChatMsg(isUser = false, text = "", generating = true)
+        scope.launch {
+            if (llmReady) {
+                // RAG: retrieve context from the local index, then let the
+                // on-device model generate the answer from it.
+                val answer = LocalAnswerEngine.answer(q, notes)
+                val notesById = notes.associateBy { it.id }
+                val prompt = LocalLlm.buildRagPrompt(q, answer.notes, notesById)
+                val flow = LocalLlm.generate(prompt)
+                val sb = StringBuilder()
+                if (flow != null) {
+                    flow.collect { token ->
+                        sb.append(token)
+                        updateLastBot(sb.toString(), generating = true)
+                    }
+                    updateLastBot(sb.toString().ifBlank { strings.askNoMatch }, hits = answer.notes)
+                } else {
+                    updateLastBot(strings.askNoMatch, hits = emptyList())
+                }
+            } else {
+                // Fallback: rule-based retrieval summary (always available).
+                val answer = LocalAnswerEngine.answer(q, notes)
+                val body = if (answer.totalHits == 0) {
+                    strings.askNoMatch
+                } else {
+                    buildString {
+                        append(strings.askIntro(answer.totalHits, answer.notes.size))
+                        if (answer.points.isNotEmpty()) {
+                            append("\n\n")
+                            answer.points.forEach { append("• ").append(it).append("\n") }
+                        }
+                    }.trim()
+                }
+                updateLastBot(body, hits = answer.notes)
+            }
+            scope.launch { listState.animateScrollToItem(messages.lastIndex) }
+        }
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -5252,13 +5321,19 @@ private fun AskSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp)
+                .padding(bottom = 24.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.askMyNotes, style = MaterialTheme.typography.titleMedium, color = textColor)
                 Spacer(Modifier.width(8.dp))
+                val badge = when (llmState) {
+                    is LocalLlm.State.Ready -> strings.llmReadyBadge
+                    is LocalLlm.State.Error -> strings.llmError
+                    LocalLlm.State.NeedDownload, LocalLlm.State.Downloading, LocalLlm.State.LoadingModel -> strings.llmLoading
+                    else -> strings.askOffline
+                }
                 Text(
-                    strings.askOffline,
+                    badge,
                     style = MaterialTheme.typography.labelSmall,
                     color = primary,
                     modifier = Modifier
@@ -5270,65 +5345,133 @@ private fun AskSheet(
             Spacer(Modifier.height(4.dp))
             Text(strings.askHint, style = MaterialTheme.typography.bodySmall, color = subtextColor)
             Spacer(Modifier.height(12.dp))
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text(strings.askHint, color = subtextColor) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(8.dp))
-            if (answer == null) {
-                Text(
-                    strings.askHint,
-                    color = subtextColor,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(vertical = 16.dp)
-                )
-            } else if (answer.totalHits == 0) {
-                Text(
-                    strings.askNoMatch,
-                    color = subtextColor,
-                    modifier = Modifier.padding(vertical = 20.dp)
-                )
-            } else {
-                Text(
-                    strings.askIntro(answer.totalHits, answer.notes.size),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = primary
-                )
-                Spacer(Modifier.height(6.dp))
-                LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
-                    items(answer.notes.size) { i ->
-                        val hit = answer.notes[i]
+
+            // On-device model lifecycle: download once, then ready.
+            if (llmState is LocalLlm.State.NeedDownload || llmState is LocalLlm.State.Downloading) {
+                val downloading = llmState is LocalLlm.State.Downloading
+                val progress by LocalLlm.progressBytes.collectAsStateWithLifecycle()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(cardBg)
+                        .padding(12.dp)
+                ) {
+                    Text(
+                        if (downloading) strings.llmDownloading else strings.llmNeedDownload,
+                        color = textColor,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    if (downloading) {
+                        LinearProgressIndicator(
+                            progress = { if (MODEL_SIZE_MB > 0) (progress.toFloat() / MODEL_SIZE_MB).coerceIn(0f, 1f) else 0f },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "${progress / 1024 / 1024} / $MODEL_SIZE_MB MB",
+                            color = subtextColor,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    } else {
+                        Button(
+                            onClick = { scope.launch { LocalLlm.downloadModel() } },
+                            colors = ButtonDefaults.buttonColors(containerColor = primary)
+                        ) {
+                            Text(strings.llmDownload)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+
+            LazyColumn(state = listState, modifier = Modifier.heightIn(max = 440.dp)) {
+                if (messages.isEmpty()) {
+                    item {
+                        Text(
+                            strings.askWelcome,
+                            color = subtextColor,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier
+                                .padding(vertical = 24.dp)
+                                .fillMaxWidth()
+                        )
+                    }
+                }
+                items(messages.size) { i ->
+                    val m = messages[i]
+                    if (m.isUser) {
+                        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                            Text(
+                                m.text,
+                                color = Color.White,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(primary)
+                                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                            )
+                        }
+                    } else {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(14.dp))
                                 .background(cardBg)
-                                .clickable { onOpenNote(hit.noteId) }
-                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
                         ) {
                             Text(
-                                hit.title,
+                                if (m.generating && m.text.isBlank()) "…" else m.text,
                                 color = textColor,
-                                style = MaterialTheme.typography.bodyLarge,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                style = MaterialTheme.typography.bodyMedium
                             )
-                            if (hit.snippet.isNotBlank()) {
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    hit.snippet,
-                                    color = subtextColor,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                            if (m.hits.isNotEmpty()) {
+                                Spacer(Modifier.height(10.dp))
+                                Text(strings.askSource, color = primary, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                                Spacer(Modifier.height(4.dp))
+                                m.hits.take(4).forEach { hit ->
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(primary.copy(alpha = 0.08f))
+                                            .clickable { onOpenNote(hit.noteId) }
+                                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                                    ) {
+                                        Text(hit.title, color = primary, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        if (hit.snippet.isNotBlank()) {
+                                            Spacer(Modifier.height(2.dp))
+                                            Text(hit.snippet, color = subtextColor, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                    Spacer(Modifier.height(4.dp))
+                                }
                             }
                         }
-                        Spacer(Modifier.height(6.dp))
                     }
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    placeholder = { Text(strings.askHint, color = subtextColor) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { send() })
+                )
+                Spacer(Modifier.width(8.dp))
+                Button(
+                    onClick = { send() },
+                    enabled = input.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(containerColor = primary)
+                ) {
+                    Text(strings.askSend)
                 }
             }
         }
