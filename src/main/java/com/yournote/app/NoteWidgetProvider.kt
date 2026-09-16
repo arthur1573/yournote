@@ -81,16 +81,28 @@ class NoteWidgetProvider : AppWidgetProvider() {
         DebugLog.log("widget", "refresh started ids=${ids.contentToString()}")
         Thread {
             try {
-                val notes = AppDatabase.getDatabase(context)
+                val raw = AppDatabase.getDatabase(context)
                     .noteDao().getRecentNotesForWidget()
-                Log.d(TAG, "loaded ${notes.size} notes")
-                DebugLog.log("widget", "loaded ${notes.size} notes")
+                Log.d(TAG, "loaded ${raw.size} notes")
+                DebugLog.log("widget", "loaded ${raw.size} notes")
+                // E2EE: titles are encrypted at rest. While locked (fresh
+                // process / no master password yet) the widget shows a locked
+                // placeholder instead of ciphertext.
+                val locked = E2eeManager.isLocked(context)
+                val notes = if (locked) {
+                    emptyList()
+                } else {
+                    raw.map { n -> n.copy(
+                        title = E2eeManager.decryptText(n.title),
+                        content = E2eeManager.decryptText(n.content)
+                    ) }
+                }
                 val sp = prefs(context)
                 for (id in ids) {
                     // Keep the row count chosen by the last resize; a brand-new
                     // widget defaults to a single big row (minimum size).
                     val rows = sp.getInt("widget_rows_$id", 1).coerceIn(1, MAX_ROWS)
-                    val views = buildViews(context, notes, rows)
+                    val views = buildViews(context, notes, rows, locked)
                     mgr.updateAppWidget(id, views)
                     Log.d(TAG, "updated id=$id rows=$rows")
                 }
@@ -156,11 +168,27 @@ class NoteWidgetProvider : AppWidgetProvider() {
         else -> 4
     }
 
-    private fun buildViews(context: Context, notes: List<Note>, rows: Int): RemoteViews {
+    private fun buildViews(context: Context, notes: List<Note>, rows: Int, locked: Boolean = false): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_notes)
 
         // Tapping anywhere on the widget opens the app.
         views.setOnClickPendingIntent(R.id.widget_root, openApp(context))
+
+        if (locked) {
+            val rowIdsL = intArrayOf(
+                R.id.widget_note_0, R.id.widget_note_1, R.id.widget_note_2,
+                R.id.widget_note_3, R.id.widget_note_4, R.id.widget_note_5
+            )
+            views.setTextViewText(rowIdsL[0], context.getString(R.string.widget_locked))
+            views.setTextViewTextSize(rowIdsL[0], android.util.TypedValue.COMPLEX_UNIT_SP, textSizeFor(rows))
+            views.setViewPadding(rowIdsL[0], 0, rowPaddingFor(rows), 0, rowPaddingFor(rows))
+            views.setViewVisibility(rowIdsL[0], View.VISIBLE)
+            views.setOnClickPendingIntent(rowIdsL[0], openApp(context))
+            for (i in 1 until rowIdsL.size) {
+                views.setViewVisibility(rowIdsL[i], View.GONE)
+            }
+            return views
+        }
 
         val rowIds = intArrayOf(
             R.id.widget_note_0, R.id.widget_note_1, R.id.widget_note_2,

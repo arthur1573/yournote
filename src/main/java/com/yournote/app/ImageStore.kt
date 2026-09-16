@@ -26,16 +26,28 @@ object ImageStore {
     fun imageFile(context: Context, fileName: String): File =
         File(imagesDir(context), fileName)
 
-    /** Returns the file name of the newly stored image, or null on failure. */
+    /** Returns the file name of the newly stored image, or null on failure.
+     *  When E2EE is active the JPEG is stored encrypted (AES-GCM); otherwise
+     *  it is stored as a plain JPEG, so both states are transparent here. */
     fun saveImage(context: Context, uri: Uri): String? {
         return try {
             val fileName = "img_${System.currentTimeMillis()}_${(1000..9999).random()}.jpg"
             val outFile = imageFile(context, fileName)
             val bitmap = decodeSampled(uri, context, maxDim = 2048)
-            outFile.outputStream().use { os ->
+            val plain = File(context.cacheDir, "img_plain_$fileName")
+            plain.outputStream().use { os ->
                 bitmap.compress(Bitmap.CompressFormat.JPEG, 85, os)
             }
             if (!bitmap.isRecycled) bitmap.recycle()
+            if (E2eeManager.isUnlocked()) {
+                if (E2eeManager.encryptFile(plain, outFile)) {
+                    plain.delete()
+                } else {
+                    plain.renameTo(outFile)
+                }
+            } else {
+                plain.renameTo(outFile)
+            }
             fileName
         } catch (e: Exception) {
             null
@@ -69,6 +81,40 @@ object ImageStore {
         return uris
     }
 
+    /** Encrypts every plain image file in the images dir in place (E2EE
+     *  migration). Plain files are replaced by their encrypted form. */
+    fun encryptAllImages(context: Context): Int {
+        var count = 0
+        val dir = imagesDir(context)
+        dir.listFiles()?.forEach { f ->
+            if (f.isFile && !E2eeManager.isEncryptedImage(f)) {
+                val tmp = File(dir, f.name + ".enc")
+                if (E2eeManager.encryptFile(f, tmp)) {
+                    if (f.delete() && tmp.renameTo(f)) count++
+                    else tmp.delete()
+                }
+            }
+        }
+        return count
+    }
+
+    /** Decrypts every encrypted image file back to plain JPEG (E2EE
+     *  disable migration). */
+    fun decryptAllImages(context: Context): Int {
+        var count = 0
+        val dir = imagesDir(context)
+        dir.listFiles()?.forEach { f ->
+            if (f.isFile && E2eeManager.isEncryptedImage(f)) {
+                val tmp = File(dir, f.name + ".dec")
+                if (E2eeManager.decryptFile(f, tmp)) {
+                    if (f.delete() && tmp.renameTo(f)) count++
+                    else tmp.delete()
+                }
+            }
+        }
+        return count
+    }
+
     /** All file names referenced by [content]'s image marks, in order. */
     fun extractImageNames(content: String): List<String> =
         MARK_REGEX
@@ -95,15 +141,27 @@ object ImageStore {
     private fun decodeFileSampled(file: File, maxDim: Int): Bitmap? {
         if (!file.exists()) return null
         return try {
+            // Decrypt encrypted images to a temp file before decoding; plain
+            // legacy images are decoded directly.
+            val tmp = if (E2eeManager.isEncryptedImage(file)) {
+                val t = File(file.parentFile, file.name + ".dec")
+                if (E2eeManager.decryptFile(file, t)) t else null
+            } else null
+            val src = tmp ?: file
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            BitmapFactory.decodeFile(src.absolutePath, bounds)
             var sample = 1
             while (bounds.outWidth / sample > maxDim || bounds.outHeight / sample > maxDim) {
                 sample *= 2
             }
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                tmp?.delete()
+                return null
+            }
             val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-            BitmapFactory.decodeFile(file.absolutePath, opts)
+            val bmp = BitmapFactory.decodeFile(src.absolutePath, opts)
+            tmp?.delete()
+            bmp
         } catch (e: Exception) {
             null
         }

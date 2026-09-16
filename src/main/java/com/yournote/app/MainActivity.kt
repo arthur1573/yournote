@@ -348,12 +348,14 @@ class MainActivity : ComponentActivity() {
                 this@MainActivity.navController = navController
                 val bgColor = if (themeState.darkMode) DarkBg else LightBg
 
-                // Biometric app lock gate: when enabled, the whole UI stays
-                // behind a fingerprint / face unlock screen until verified.
-                if (themeState.appLockEnabled && !appUnlocked) {
+                // Lock gate: biometric app lock and/or E2EE (master-password)
+                // both keep the whole UI behind the unlock screen.
+                val e2eeLocked = E2eeManager.isLocked(this@MainActivity)
+                if ((themeState.appLockEnabled || E2eeManager.isEnabled(this@MainActivity)) && !appUnlocked) {
                     AppLockScreen(
                         activity = this@MainActivity,
                         themeState = themeState,
+                        e2eeEnabled = E2eeManager.isEnabled(this@MainActivity),
                         onUnlocked = { appUnlocked = true }
                     )
                 } else {
@@ -3743,6 +3745,7 @@ private fun EditorCommandButton(
 fun AppLockScreen(
     activity: Activity,
     themeState: AppThemeState,
+    e2eeEnabled: Boolean,
     onUnlocked: () -> Unit
 ) {
     val context = LocalContext.current
@@ -3751,6 +3754,7 @@ fun AppLockScreen(
     val primary = themeColorOf(themeState.themeColor).primary
     val bgColor = if (themeState.darkMode) DarkBg else LightBg
     val textColor = if (themeState.darkMode) DarkText else LightText
+    val subtextColor = if (themeState.darkMode) DarkSubtext else LightSubtext
     val onUnlockedState = rememberUpdatedState(onUnlocked)
 
 
@@ -3765,7 +3769,11 @@ fun AppLockScreen(
         }
     }
 
-    LaunchedEffect(Unit) { authenticate() }
+    LaunchedEffect(Unit) {
+        // E2EE needs the master password typed in; biometrics alone cannot
+        // unwrap the data key.
+        if (!e2eeEnabled) authenticate()
+    }
 
     Box(
         modifier = Modifier
@@ -3782,13 +3790,56 @@ fun AppLockScreen(
             )
             Spacer(Modifier.height(16.dp))
             Text(
-                strings.appLockEnabledTitle,
+                if (e2eeEnabled) strings.e2eeLockedTitle else strings.appLockEnabledTitle,
                 style = MaterialTheme.typography.titleLarge,
                 color = textColor
             )
             Spacer(Modifier.height(28.dp))
-            Button(onClick = { authenticate() }) {
-                Text(strings.unlockApp)
+            if (e2eeEnabled) {
+                var password by remember { mutableStateOf("") }
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = {
+                        password = it
+                        if (errorMsg != null) errorMsg = null
+                    },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    keyboardActions = KeyboardActions(onDone = {
+                        if (E2eeManager.unlock(context, password)) {
+                            password = ""
+                            onUnlockedState.value()
+                        } else {
+                            errorMsg = strings.e2eeWrongPassword
+                        }
+                    }),
+                    placeholder = { Text(strings.e2eePassword, color = subtextColor) },
+                    modifier = Modifier.fillMaxWidth(0.7f)
+                )
+                Spacer(Modifier.height(20.dp))
+                Button(onClick = {
+                    if (E2eeManager.unlock(context, password)) {
+                        password = ""
+                        onUnlockedState.value()
+                    } else {
+                        errorMsg = strings.e2eeWrongPassword
+                    }
+                }) {
+                    Text(strings.e2eeUnlock)
+                }
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    strings.e2eeForgot,
+                    color = subtextColor,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 32.dp)
+                )
+            } else {
+                Button(onClick = { authenticate() }) {
+                    Text(strings.unlockApp)
+                }
             }
             errorMsg?.let {
                 Spacer(Modifier.height(12.dp))
@@ -3834,6 +3885,220 @@ fun AppLockSettingRow(
                     themeState.appLockEnabled = false
                     settingsManager.appLockEnabled = false
                 }
+            }
+        )
+    }
+}
+
+// ─── End-to-End Encryption (E2EE) ─────────────────────────────
+/** Settings row: enable / disable / change the E2EE master password.
+ *  Enabling encrypts all existing notes + images in place; disabling
+ *  decrypts them back (requires the master password). */
+@Composable
+fun E2eeSettingRow(
+    themeState: AppThemeState,
+    viewModel: NotesViewModel,
+    textColor: Color,
+    subtextColor: Color,
+    primary: Color
+) {
+    val context = LocalContext.current
+    val strings = resolveStrings(themeState.language)
+    val scope = rememberCoroutineScope()
+    var e2eeOn by remember { mutableStateOf(E2eeManager.isEnabled(context)) }
+    var showEnableDialog by remember { mutableStateOf(false) }
+    var showManageDialog by remember { mutableStateOf(false) }
+    var e2eeBusy by remember { mutableStateOf(false) }
+    var toastMsg by remember { mutableStateOf<String?>(null) }
+    toastMsg?.let {
+        LaunchedEffect(it) {
+            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+            toastMsg = null
+        }
+    }
+
+    SettingsRow(
+        title = strings.e2ee,
+        subtitle = strings.e2eeDesc,
+        textColor = textColor,
+        subtextColor = subtextColor
+    ) {
+        if (e2eeOn) {
+            TextButton(
+                enabled = !e2eeBusy,
+                onClick = { showManageDialog = true }
+            ) {
+                Text(strings.e2eeLockNow, color = primary)
+            }
+        } else {
+            TextButton(
+                enabled = !e2eeBusy,
+                onClick = { showEnableDialog = true }
+            ) {
+                Text(strings.e2eeEnable, color = primary)
+            }
+        }
+    }
+
+    // Enable dialog: set master password, then migrate existing data.
+    if (showEnableDialog) {
+        var pw by remember { mutableStateOf("") }
+        var confirm by remember { mutableStateOf("") }
+        var err by remember { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = { showEnableDialog = false },
+            title = { Text(strings.e2ee) },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = pw,
+                        onValueChange = { pw = it; err = null },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        placeholder = { Text(strings.e2eePassword) }
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = confirm,
+                        onValueChange = { confirm = it; err = null },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        placeholder = { Text(strings.e2eeConfirmPassword) }
+                    )
+                    err?.let {
+                        Spacer(Modifier.height(8.dp))
+                        Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(strings.e2eeForgot, color = subtextColor, fontSize = 12.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !e2eeBusy,
+                    onClick = {
+                        when {
+                            pw.length < 6 -> err = strings.e2eeTooShort
+                            pw != confirm -> err = strings.e2eeMismatch
+                            else -> {
+                                e2eeBusy = true
+                                showEnableDialog = false
+                                scope.launch {
+                                    E2eeManager.enable(context, pw)
+                                    viewModel.migrateToEncrypted()
+                                    ImageStore.encryptAllImages(context)
+                                    e2eeBusy = false
+                                    e2eeOn = true
+                                    toastMsg = strings.e2eeMigrated
+                                }
+                            }
+                        }
+                    }
+                ) {
+                    Text(if (e2eeBusy) strings.e2eeMigrating else strings.e2eeEnable, color = primary)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEnableDialog = false }) { Text(strings.cancel) }
+            }
+        )
+    }
+
+    // Manage dialog: change password / disable encryption.
+    if (showManageDialog) {
+        var curPw by remember { mutableStateOf("") }
+        var newPw by remember { mutableStateOf("") }
+        var newConfirm by remember { mutableStateOf("") }
+        var mode by remember { mutableStateOf("change") } // "change" | "disable"
+        var err by remember { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = { showManageDialog = false },
+            title = {
+                Text(if (mode == "change") strings.e2eeChangePassword else strings.e2eeDisable)
+            },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = curPw,
+                        onValueChange = { curPw = it; err = null },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        placeholder = { Text(strings.e2eePassword) }
+                    )
+                    if (mode == "change") {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = newPw,
+                            onValueChange = { newPw = it; err = null },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            placeholder = { Text(strings.e2eeNewPassword) }
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = newConfirm,
+                            onValueChange = { newConfirm = it; err = null },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            placeholder = { Text(strings.e2eeConfirmPassword) }
+                        )
+                    } else {
+                        Spacer(Modifier.height(8.dp))
+                        Text(strings.e2eeForgot, color = subtextColor, fontSize = 12.sp)
+                    }
+                    err?.let {
+                        Spacer(Modifier.height(8.dp))
+                        Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !e2eeBusy,
+                    onClick = {
+                        if (mode == "change") {
+                            when {
+                                newPw.length < 6 -> err = strings.e2eeTooShort
+                                newPw != newConfirm -> err = strings.e2eeMismatch
+                                !E2eeManager.changePassword(context, curPw, newPw) ->
+                                    err = strings.e2eeWrongPassword
+                                else -> {
+                                    showManageDialog = false
+                                    toastMsg = strings.e2eePasswordChanged
+                                }
+                            }
+                        } else {
+                            e2eeBusy = true
+                            scope.launch {
+                                if (!E2eeManager.unlock(context, curPw)) {
+                                    e2eeBusy = false
+                                    err = strings.e2eeWrongPassword
+                                } else {
+                                    viewModel.decryptAll()
+                                    ImageStore.decryptAllImages(context)
+                                    E2eeManager.disable(context, curPw)
+                                    e2eeBusy = false
+                                    e2eeOn = false
+                                    showManageDialog = false
+                                    toastMsg = strings.e2eeDisabled
+                                }
+                            }
+                        }
+                    }
+                ) {
+                    Text(
+                        if (mode == "change") strings.e2eeChangePassword else strings.e2eeDisable,
+                        color = primary
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showManageDialog = false }) { Text(strings.cancel) }
             }
         )
     }
@@ -4780,12 +5045,19 @@ fun SettingsScreen(
                 }
             }
 
-            // Security section: biometric app lock
+            // Security section: biometric app lock + E2EE
             item {
                 SettingsSectionCard(title = strings.security, cardBg = cardBg, textColor = textColor) {
                     AppLockSettingRow(
                         themeState = themeState,
                         settingsManager = settingsManager,
+                        textColor = textColor,
+                        subtextColor = subtextColor,
+                        primary = primary
+                    )
+                    E2eeSettingRow(
+                        themeState = themeState,
+                        viewModel = viewModel,
                         textColor = textColor,
                         subtextColor = subtextColor,
                         primary = primary

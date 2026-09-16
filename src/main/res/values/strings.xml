@@ -1,5 +1,6 @@
 <resources>
     <string name="app_name">yournote</string>
     <string name="widget_open">Open yournote</string>
+    <string name="widget_locked">Locked</string>
     <string name="widget_untitled">Untitled</string>
 </resources>

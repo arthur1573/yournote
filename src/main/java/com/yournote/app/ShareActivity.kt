@@ -67,7 +67,16 @@ class ShareActivity : ComponentActivity() {
                     text.lineSequence().first().take(30)
                 }
                 val dao = AppDatabase.getDatabase(this@ShareActivity).noteDao()
-                dao.insertNote(Note(title = title, content = body.toString()))
+                // E2EE: while locked the data key is not in memory, so writing
+                // would silently store plaintext — refuse instead.
+                if (E2eeManager.isLocked(this@ShareActivity)) {
+                    return@withContext false
+                }
+                val note = Note(title = title, content = body.toString())
+                dao.insertNote(note.copy(
+                    title = E2eeManager.encryptText(note.title),
+                    content = E2eeManager.encryptText(note.content)
+                ))
                 true
             }
             if (saved) {

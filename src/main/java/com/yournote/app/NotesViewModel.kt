@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -39,11 +40,13 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     val savedNoteEvents: SharedFlow<Int> = _savedNoteEvents
 
     private val _notes = dao.getActiveNotes()
+        .map { list -> list.map { decryptNote(it) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val notes: StateFlow<List<Note>> = _notes
 
     private val _trashNotes = dao.getTrashNotes()
+        .map { list -> list.map { decryptNote(it) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val trashNotes: StateFlow<List<Note>> = _trashNotes
@@ -107,21 +110,53 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         currentNoteUuid = note.uuid
     }
 
-    suspend fun getNoteForEdit(id: Int): Note? = dao.getNoteById(id)
+    suspend fun getNoteForEdit(id: Int): Note? =
+        dao.getNoteById(id)?.let { decryptNote(it) }
 
-    /** Resolve a [[backlink]] target: exact active-title match first, then a
-     *  case-insensitive, whitespace-trimmed fallback so hand-typed links and
-     *  links from the backlinks panel resolve reliably. */
+    // ─── E2EE helpers ──────────────────────────────────────────────────
+    // Note.title/content are stored encrypted when E2EE is enabled; the VM is
+    // the single boundary: everything above it (UI, search, LLM, widgets)
+    // works on decrypted text, everything below it (DAO) receives ciphertext.
+
+    private fun encryptNote(n: Note): Note = n.copy(
+        title = E2eeManager.encryptText(n.title),
+        content = E2eeManager.encryptText(n.content)
+    )
+
+    private fun decryptNote(n: Note): Note = n.copy(
+        title = E2eeManager.decryptText(n.title),
+        content = E2eeManager.decryptText(n.content)
+    )
+
+    private fun encryptVersion(v: NoteVersion): NoteVersion = v.copy(
+        title = E2eeManager.encryptText(v.title),
+        content = E2eeManager.encryptText(v.content)
+    )
+
+    private fun decryptVersion(v: NoteVersion): NoteVersion = v.copy(
+        title = E2eeManager.decryptText(v.title),
+        content = E2eeManager.decryptText(v.content)
+    )
+
+    /** Resolve a [[backlink]] target against the decrypted in-memory list
+     *  (titles are encrypted at rest, so SQL title lookups are unavailable).
+     *  Exact match first, then a case-insensitive, whitespace-trimmed
+     *  fallback so hand-typed links and links from the backlinks panel
+     *  resolve reliably. */
     suspend fun findNoteByTitle(title: String): Note? {
         val t = title.trim()
-        return dao.getActiveNoteByTitle(t) ?: dao.getActiveNoteByTitleCI(t)
+        val all = notes.value + trashNotes.value
+        all.firstOrNull { it.title == t }?.let { return it }
+        return all.firstOrNull {
+            it.title.trim().equals(t, ignoreCase = true)
+        }
     }
 
     /** Daily-note helper: return the note titled [title] if it exists, otherwise
      *  create it (empty content) and return the new id. */
     suspend fun openOrCreateByTitle(title: String): Int? {
         findNoteByTitle(title)?.let { return it.id }
-        val id = dao.insertNote(Note(title = title, content = ""))
+        val id = dao.insertNote(encryptNote(Note(title = title, content = "")))
         NoteWidgetProvider.notifyChanged(getApplication())
         return id.toInt()
     }
@@ -129,7 +164,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     // Manual add
     fun addNote(title: String, content: String) {
         viewModelScope.launch {
-            dao.insertNote(Note(title = title, content = content))
+            dao.insertNote(encryptNote(Note(title = title, content = content)))
             NoteWidgetProvider.notifyChanged(getApplication())
         }
     }
@@ -137,7 +172,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     // Create a note from a template; returns the new note id for navigation.
     suspend fun createNoteFromTemplate(title: String, content: String): Int {
         val note = Note(title = title, content = content)
-        val id = dao.insertNote(note).toInt()
+        val id = dao.insertNote(encryptNote(note)).toInt()
         currentNoteId = id
         currentNoteUuid = note.uuid
         NoteWidgetProvider.notifyChanged(getApplication())
@@ -156,7 +191,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                         if (uuid == null) {
                             // First save of a new note: insert once and remember its identity.
                             val note = Note(title = title, content = content, timestamp = timestamp, indents = indents)
-                            val newId = dao.insertNote(note)
+                            val newId = dao.insertNote(encryptNote(note))
                             currentNoteId = newId.toInt()
                             currentNoteUuid = note.uuid
                             _savedNoteEvents.tryEmit(newId.toInt())
@@ -166,20 +201,23 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                                 // Snapshot the state *before* this save so the
                                 // history shows what the note looked like.
                                 snapshotBeforeSave(
-                                    existing.id, existing.title, existing.content, existing.indents
+                                    existing.id,
+                                    E2eeManager.decryptText(existing.title),
+                                    E2eeManager.decryptText(existing.content),
+                                    existing.indents
                                 )
                                 // Update the same note instead of creating a duplicate.
-                                dao.updateNote(existing.copy(
+                                dao.updateNote(encryptNote(existing.copy(
                                     title = title,
                                     content = content,
                                     timestamp = timestamp,
                                     updatedAt = timestamp,
                                     indents = indents
-                                ))
+                                )))
                             } else {
                                 // The note was deleted while editing: start a fresh one.
                                 val note = Note(title = title, content = content, timestamp = timestamp, indents = indents)
-                                val newId = dao.insertNote(note)
+                                val newId = dao.insertNote(encryptNote(note))
                                 currentNoteId = newId.toInt()
                                 currentNoteUuid = note.uuid
                                 _savedNoteEvents.tryEmit(newId.toInt())
@@ -197,13 +235,13 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             val existing = notes.value.find { it.id == id }
             if (existing != null) {
                 val now = System.currentTimeMillis()
-                dao.updateNote(existing.copy(
+                dao.updateNote(encryptNote(existing.copy(
                     title = title,
                     content = content,
                     timestamp = now,
                     updatedAt = now,
                     indents = indents
-                ))
+                )))
                 NoteWidgetProvider.notifyChanged(getApplication())
             }
         }
@@ -348,14 +386,54 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // ─── E2EE migration ────────────────────────────────────────────────
+    // Enabling E2EE re-encrypts every existing plaintext row (notes +
+    // version snapshots) in place; disabling decrypts them back. Both only
+    // touch fields that are not already encrypted.
+
+    suspend fun migrateToEncrypted() {
+        dao.getAllNotesRaw().forEach { n ->
+            val t = if (E2eeManager.isEncrypted(n.title)) n.title else E2eeManager.encryptText(n.title)
+            val c = if (E2eeManager.isEncrypted(n.content)) n.content else E2eeManager.encryptText(n.content)
+            if (t != n.title || c != n.content) {
+                dao.updateNote(n.copy(title = t, content = c))
+            }
+        }
+        dao.getAllVersionsRaw().forEach { v ->
+            val t = if (E2eeManager.isEncrypted(v.title)) v.title else E2eeManager.encryptText(v.title)
+            val c = if (E2eeManager.isEncrypted(v.content)) v.content else E2eeManager.encryptText(v.content)
+            if (t != v.title || c != v.content) {
+                dao.insertVersion(v.copy(title = t, content = c))
+            }
+        }
+    }
+
+    suspend fun decryptAll() {
+        dao.getAllNotesRaw().forEach { n ->
+            val t = E2eeManager.decryptText(n.title)
+            val c = E2eeManager.decryptText(n.content)
+            if (t != n.title || c != n.content) {
+                dao.updateNote(n.copy(title = t, content = c))
+            }
+        }
+        dao.getAllVersionsRaw().forEach { v ->
+            val t = E2eeManager.decryptText(v.title)
+            val c = E2eeManager.decryptText(v.content)
+            if (t != v.title || c != v.content) {
+                dao.insertVersion(v.copy(title = t, content = c))
+            }
+        }
+    }
+
     private suspend fun upsertSyncedNote(syncedNote: Note) {
         val existing = dao.getActiveNoteByUuid(syncedNote.uuid)
+        val enc = encryptNote(syncedNote)
         if (existing != null) {
             if (syncedNote.timestamp > existing.timestamp) {
-                dao.updateNote(syncedNote.copy(id = existing.id))
+                dao.updateNote(enc.copy(id = existing.id))
             }
         } else {
-            dao.insertNote(syncedNote.copy(id = 0))
+            dao.insertNote(enc.copy(id = 0))
         }
     }
 
@@ -368,23 +446,29 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
      */
     private suspend fun snapshotBeforeSave(noteId: Int, title: String, content: String, indents: String) {
         val latest = dao.getVersions(noteId).firstOrNull()
-        if (latest != null && latest.title == title && latest.content == content) return
+        if (latest != null &&
+            E2eeManager.decryptText(latest.title) == title &&
+            E2eeManager.decryptText(latest.content) == content
+        ) return
         val now = System.currentTimeMillis()
+        val encTitle = E2eeManager.encryptText(title)
+        val encContent = E2eeManager.encryptText(content)
         if (latest != null && now - latest.createdAt < VERSION_MERGE_MS) {
             // Merge into the newest snapshot (same id → replace).
             dao.insertVersion(latest.copy(
-                title = title, content = content, indents = indents, createdAt = now
+                title = encTitle, content = encContent, indents = indents, createdAt = now
             ))
         } else {
             dao.insertVersion(NoteVersion(
-                noteId = noteId, title = title, content = content, indents = indents
+                noteId = noteId, title = encTitle, content = encContent, indents = indents
             ))
         }
         dao.trimVersions(noteId, NoteVersion.MAX_PER_NOTE)
     }
 
     /** Newest-first snapshot list for the history sheet. */
-    suspend fun getVersions(noteId: Int): List<NoteVersion> = dao.getVersions(noteId)
+    suspend fun getVersions(noteId: Int): List<NoteVersion> =
+        dao.getVersions(noteId).map { decryptVersion(it) }
 
     /**
      * Restores a snapshot into the note (title/content/indents). Returns the
@@ -399,9 +483,9 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             timestamp = System.currentTimeMillis(),
             updatedAt = System.currentTimeMillis()
         )
-        dao.updateNote(restored)
+        dao.updateNote(encryptNote(restored))
         NoteWidgetProvider.notifyChanged(getApplication())
-        return restored
+        return decryptNote(restored)
     }
 
     /**
@@ -413,9 +497,15 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             if (noteId <= 0) return@launch
             val latest = dao.getVersions(noteId).firstOrNull()
-            if (latest != null && latest.title == title && latest.content == content) return@launch
+            if (latest != null &&
+                E2eeManager.decryptText(latest.title) == title &&
+                E2eeManager.decryptText(latest.content) == content
+            ) return@launch
             dao.insertVersion(NoteVersion(
-                noteId = noteId, title = title, content = content, indents = indents
+                noteId = noteId,
+                title = E2eeManager.encryptText(title),
+                content = E2eeManager.encryptText(content),
+                indents = indents
             ))
             dao.trimVersions(noteId, NoteVersion.MAX_PER_NOTE)
         }

@@ -2,5 +2,6 @@
 <resources>
     <string name="app_name">你的笔记</string>
     <string name="widget_open">打开你的笔记</string>
+    <string name="widget_locked">已锁定</string>
     <string name="widget_untitled">无标题</string>
 </resources>

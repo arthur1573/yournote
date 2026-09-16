@@ -16,6 +16,12 @@ interface NoteDao {
     @Query("SELECT * FROM notes WHERE deletedAt IS NOT NULL ORDER BY deletedAt DESC")
     fun getTrashNotes(): Flow<List<Note>>
 
+    @Query("SELECT * FROM notes")
+    suspend fun getAllNotesRaw(): List<Note>
+
+    @Query("SELECT * FROM note_versions")
+    suspend fun getAllVersionsRaw(): List<NoteVersion>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertNote(note: Note): Long
 
