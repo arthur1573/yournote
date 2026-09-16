@@ -96,3 +96,9 @@ test_images/
 # llama.cpp third-party source (clone locally for native builds)
 third_party/
 cf-deploy/
+
+# local model download cache & test temp files
+models/
+dl_*.txt
+seg_pids.txt
+
