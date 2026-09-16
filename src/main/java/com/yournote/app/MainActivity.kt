@@ -268,6 +268,25 @@ class SettingsManager(context: Context) {
         get() = prefs.getBoolean("app_lock_enabled", false)
         set(value) = prefs.edit().putBoolean("app_lock_enabled", value).apply()
 
+    // Session snapshot (Obsidian Workspace-style): last opened note and the
+    // scroll positions of the note list and the editor, so a cold start can
+    // restore exactly where the user left off.
+    var lastNoteId: Long
+        get() = prefs.getLong("last_note_id", 0)
+        set(value) = prefs.edit().putLong("last_note_id", value).apply()
+
+    var listScrollIndex: Int
+        get() = prefs.getInt("list_scroll_index", 0)
+        set(value) = prefs.edit().putInt("list_scroll_index", value).apply()
+
+    var listScrollOffset: Int
+        get() = prefs.getInt("list_scroll_offset", 0)
+        set(value) = prefs.edit().putInt("list_scroll_offset", value).apply()
+
+    var editScroll: Int
+        get() = prefs.getInt("edit_scroll", 0)
+        set(value) = prefs.edit().putInt("edit_scroll", value).apply()
+
 }
 
 // ─── App Theme State ─────────────────────────────────────────
@@ -395,7 +414,10 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         NoteEntryScreen(
-                            onNavigateUp = { navController.navigateUp() },
+                            onNavigateUp = {
+                                settingsManager.lastNoteId = 0
+                                navController.navigateUp()
+                            },
                             onContentChange = { title, content, indents ->
                                 viewModel.autoSaveNote(title, content, indents)
                             },
@@ -419,6 +441,9 @@ class MainActivity : ComponentActivity() {
                             note = loaded
                             if (loaded != null) viewModel.setCurrentNote(loaded)
                             else viewModel.setCurrentNoteId(0)
+                            // Session snapshot: remember the last opened note so a
+                            // cold start can restore it.
+                            if (loaded != null) settingsManager.lastNoteId = noteId.toLong()
                         }
                         // Re-bind the save identity whenever this page becomes the
                         // current destination again (first entry, or returning from a
@@ -444,10 +469,16 @@ class MainActivity : ComponentActivity() {
                                 initialPinned = n.pinned,
                                 initialIndents = n.indents,
                                 initialReminderAt = n.reminderAt,
-                                onNavigateUp = { navController.navigateUp() },
+                                onNavigateUp = {
+                                    // Leaving the editor ends the session snapshot.
+                                    settingsManager.lastNoteId = 0
+                                    navController.navigateUp()
+                                },
                                 onContentChange = { title, content, indents ->
                                     viewModel.autoSaveNote(title, content, indents)
                                 },
+                                initialScroll = settingsManager.editScroll,
+                                onScrollChange = { v -> settingsManager.editScroll = v },
                                 onTogglePin = {
                                     val current = note
                                     if (current != null) {
@@ -525,7 +556,18 @@ class MainActivity : ComponentActivity() {
                 // biometric unlock so the NavHost is actually composed; later
                 // taps arrive via onNewIntent.
                 LaunchedEffect(appUnlocked) {
-                    if (appUnlocked) handleWidgetIntent(intent)
+                    if (appUnlocked) {
+                        val widgetNote = intent?.getIntExtra(NoteWidgetProvider.EXTRA_NOTE_ID, -1) ?: -1
+                        if (widgetNote <= 0) handleWidgetIntent(intent)
+                        // Session snapshot: cold start restores the last opened
+                        // note (unless a widget tap already opened one).
+                        if (widgetNote <= 0) {
+                            val snapshotNote = settingsManager.lastNoteId
+                            if (snapshotNote > 0) {
+                                navController.navigate("edit/$snapshotNote")
+                            }
+                        }
+                    }
                 }
                 LaunchedEffect(pendingUnlock) {
                     if (pendingUnlock) {
@@ -648,6 +690,20 @@ fun NotesScreen(
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var isSearching by rememberSaveable { mutableStateOf(false) }
     var searchAutoFocusPending by rememberSaveable { mutableStateOf(false) }
+    // Session snapshot: restore the list scroll position and persist it while
+    // the user scrolls (Obsidian Workspace-style).
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = settingsManager.listScrollIndex,
+        initialFirstVisibleItemScrollOffset = settingsManager.listScrollOffset
+    )
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+        }.collect { (index, offset) ->
+            settingsManager.listScrollIndex = index
+            settingsManager.listScrollOffset = offset
+        }
+    }
     BackHandler(enabled = isSearching || searchQuery.isNotBlank()) {
         isSearching = false
         searchQuery = ""
@@ -975,6 +1031,7 @@ fun NotesScreen(
             }
         } else {
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -1829,7 +1886,9 @@ fun NoteEntryScreen(
     onOpenNoteById: (Int) -> Unit = {},
     viewModel: NotesViewModel,
     themeState: AppThemeState,
-    autoFocusKeyboard: Boolean = false
+    autoFocusKeyboard: Boolean = false,
+    initialScroll: Int = 0,
+    onScrollChange: (Int) -> Unit = {}
 ) {
     var title by remember { mutableStateOf(initialTitle) }
     var blocks by remember { mutableStateOf(parseBlocks(initialContent)) }
@@ -1946,7 +2005,13 @@ fun NoteEntryScreen(
                 v < 20 -> false
                 else -> titleHidden
             }
+            onScrollChange(v)
         }
+    }
+    // Session snapshot: restore the editor scroll position (Obsidian
+    // Workspace-style) once the note body is laid out.
+    LaunchedEffect(scrollState) {
+        if (initialScroll > 0) scrollState.scrollTo(initialScroll)
     }
 
     // Copy/cut feedback: watch the system clipboard. When a change happens and
