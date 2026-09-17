@@ -79,6 +79,10 @@ android {
         }
         debug {
             minifyEnabled false
+            // Include x86_64 for emulator testing; release keeps arm64 only (smaller APK).
+            ndk {
+                abiFilters += ['arm64-v8a', 'x86_64']
+            }
             // Use the release keystore for debug builds too (when present) so a
             // locally built APK can install over the CI release APK (same signature).
             if (keystorePropertiesFile.exists()) {

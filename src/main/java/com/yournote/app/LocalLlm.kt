@@ -46,10 +46,11 @@ object LocalLlm {
             id = "qwen-0.5b",
             label = "Qwen2.5 0.5B",
             tagline = "轻量 · 中文够用 · 流畅",
-            fileName = "qwen2-0_5b-instruct-q4_k_m.gguf",
-            approxBytes = 346L * 1024 * 1024,
-            r2Parts = 3,
-            baseUrl = "https://pub-a307354ef46d491a977537361a335951.r2.dev/models/qwen2-0_5b-instruct-q4_k_m.gguf"
+            fileName = "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+            approxBytes = 491400032L,
+            r2Parts = 0,
+            baseUrl = "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf",
+            fallbackUrl = "https://hf-mirror.com/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf"
         ),
         ModelDef(
             id = "qwen3-0.6b",
