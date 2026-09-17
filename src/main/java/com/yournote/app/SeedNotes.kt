@@ -1,6 +1,7 @@
 package com.yournote.app
 
 import android.content.Context
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -81,7 +82,7 @@ License: MIT
 • 主屏小组件：长按桌面添加，随尺寸自适应显示 1–N 条笔记
 • 加密：设置 → 笔记加密（E2EE），启用后全量加密，锁屏即不可读
 • 备份：设置 → 加密备份，导出 / 导入 .yournote 文件
-• 反馈：设置 → 反馈（公开到反馈区，或仅开发者可见）；反馈列表可看大家的反馈
+• 反馈：设置 → 反馈——提交的报告仅开发者可见
 
 更多：详细功能说明见第一条笔记（README）。
 """.trimIndent()
@@ -106,7 +107,7 @@ Getting started:
 • Home widget: long-press the desktop to add; shows 1–N notes depending on size
 • Encryption: Settings → Encrypt notes (E2EE) — full migration, unreadable while locked
 • Backup: Settings → Encrypted backup, export / import .yournote files
-• Feedback: Settings → Feedback (public board or developer-only); the board shows everyone's feedback
+• Feedback: Settings → Feedback — submitted reports are visible only to the developer
 
 More details: see the first note (README).
 """.trimIndent()
@@ -124,12 +125,14 @@ More details: see the first note (README).
             )
             dao.insertNote(
                 base.copy(
+                    uuid = UUID.randomUUID().toString(),
                     title = E2eeManager.encryptText(readmeTitle(zh)),
                     content = E2eeManager.encryptText(if (zh) README_ZH else README_EN)
                 )
             )
             dao.insertNote(
                 base.copy(
+                    uuid = UUID.randomUUID().toString(),
                     title = E2eeManager.encryptText(usageTitle(zh)),
                     content = E2eeManager.encryptText(if (zh) USAGE_ZH else USAGE_EN)
                 )
