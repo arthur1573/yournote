@@ -6139,10 +6139,21 @@ private fun AskSheet(
                                 },
                                 onClick = {
                                     when {
+                                        llmState is LocalLlm.State.Downloading -> {
+                                            // Already downloading — ignore repeat taps.
+                                        }
                                         !isSelected -> {
-                                            // 只选中，不自动下载，避免误触下载大模型
-                                            scope.launch { LocalLlm.selectModel(context, def.id) }
-                                            pickerSelectedId = def.id
+                                            // Select the tier; if it is not
+                                            // downloaded yet, start downloading
+                                            // right away (one tap to get going).
+                                            scope.launch {
+                                                LocalLlm.selectModel(context, def.id)
+                                                pickerSelectedId = def.id
+                                                if (!isDownloaded) {
+                                                    LocalLlm.downloadModel(def)
+                                                    if (LocalLlm.state.value is LocalLlm.State.Ready) showModelMenu = false
+                                                }
+                                            }
                                         }
                                         !isDownloaded -> {
                                             // Selected but not downloaded yet: tapping the
@@ -6162,6 +6173,14 @@ private fun AskSheet(
                                         }
                                         llmReady -> {
                                             showModelMenu = false
+                                        }
+                                        else -> {
+                                            // Selected, not downloaded, not
+                                            // downloading — start the download.
+                                            scope.launch {
+                                                LocalLlm.downloadModel(def)
+                                                if (LocalLlm.state.value is LocalLlm.State.Ready) showModelMenu = false
+                                            }
                                         }
                                     }
                                 }

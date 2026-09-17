@@ -269,6 +269,9 @@ object LocalLlm {
         val def = selectedModel(ctx)
         val dest = localFile(ctx, def)
         modelFile = dest
+        // Guard against duplicate concurrent downloads from repeat taps.
+        if (_state.value is State.Downloading) return false
+        DebugLog.log("llm", "download start: ${def.id} ${def.fileName}")
         // After a previous load failure, or when the existing file fails the
         // GGUF sanity check, start from scratch instead of resuming a bad file.
         if (_state.value is State.Error || !validateModel(dest, def)) {
@@ -290,15 +293,18 @@ object LocalLlm {
                     // (truncated stream, error page served as 200, …).
                     runCatching { dest.delete() }
                     runCatching { File(dest.path + ".done").delete() }
+                    DebugLog.log("llm", "download invalid file: ${def.id}")
                     _state.value = State.Error("模型文件校验失败（下载不完整），请重试")
                     return false
                 }
                 runCatching { File(dest.path + ".done").writeText("ok") }
+                DebugLog.log("llm", "download done: ${def.id} ${dest.length()} bytes")
                 loadFrom(dest, ctx)
             } else {
                 // 取消：清理半成品，回到可重下状态
                 runCatching { dest.delete() }
                 runCatching { File(dest.path + ".done").delete() }
+                DebugLog.log("llm", "download cancelled: ${def.id}")
                 _state.value = State.NeedDownload
             }
             ok && !cancelRequested
@@ -308,6 +314,7 @@ object LocalLlm {
             _state.value = State.NeedDownload
             false
         } catch (t: Throwable) {
+            DebugLog.log("llm", "download failed: ${def.id} ${t.message}")
             _state.value = State.Error(t.message ?: t.javaClass.simpleName)
             false
         }
