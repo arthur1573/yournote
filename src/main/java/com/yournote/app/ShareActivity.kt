@@ -73,7 +73,6 @@ class ShareActivity : ComponentActivity() {
         val options = arrayOf(strings.shareNewNote, strings.shareAppendDaily, strings.shareBookmark)
         AlertDialog.Builder(this)
             .setTitle(strings.shareModeTitle)
-            .setMessage(text.take(80))
             .setItems(options) { _, which ->
                 lifecycleScope.launch {
                     val ok = when (which) {

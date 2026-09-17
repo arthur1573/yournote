@@ -5265,7 +5265,18 @@ fun SettingsScreen(
                     ) { /* granted -> the next save writes to public Downloads */ }
                     val notifPermLauncher = rememberLauncherForActivityResult(
                         ActivityResultContracts.RequestPermission()
-                    ) { /* granted -> the persistent quick-note notification appears */ }
+                    ) { granted ->
+                        if (granted) {
+                            themeState.quickNoteEnabled = true
+                            settingsManager.quickNoteEnabled = true
+                            QuickNoteManager.sync(context, true)
+                            Toast.makeText(context, strings.quickNoteOnToast, Toast.LENGTH_SHORT).show()
+                        } else {
+                            themeState.quickNoteEnabled = false
+                            settingsManager.quickNoteEnabled = false
+                            Toast.makeText(context, strings.quickNotePermDenied, Toast.LENGTH_SHORT).show()
+                        }
+                    }
                     fun needStoragePerm(): Boolean =
                         Build.VERSION.SDK_INT <= 28 &&
                         androidx.core.content.ContextCompat.checkSelfPermission(
@@ -5383,6 +5394,7 @@ fun SettingsScreen(
                                     ) != PackageManager.PERMISSION_GRANTED
                                 ) {
                                     notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    return@Switch
                                 }
                                 themeState.quickNoteEnabled = enable
                                 settingsManager.quickNoteEnabled = enable

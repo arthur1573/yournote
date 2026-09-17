@@ -60,7 +60,10 @@ object QuickNoteManager {
         }
         val savePi = PendingIntent.getBroadcast(
             context, 1, saveIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            // RemoteInput actions REQUIRE a mutable PendingIntent (Android 15
+            // enforces this); the intent is explicit to QuickNoteReceiver, so
+            // mutation is limited to our own component.
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
         )
         val remoteInput = RemoteInput.Builder(REMOTE_INPUT_KEY)
             .setLabel(strings.quickNoteInputHint)
