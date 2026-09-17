@@ -5814,6 +5814,9 @@ private fun AskSheet(
     val cardBg = if (themeState.darkMode) DarkCard else LightCard
     var messages by remember { mutableStateOf(listOf<AskChatMsg>()) }
     var input by remember { mutableStateOf("") }
+    var showModelPicker by remember { mutableStateOf(false) }
+    val pickerCtx = LocalContext.current
+    var pickerSelectedId by remember { mutableStateOf(LocalLlm.selectedModel(pickerCtx).id) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val llmState by LocalLlm.state.collectAsStateWithLifecycle()
@@ -5893,6 +5896,7 @@ private fun AskSheet(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .background(primary.copy(alpha = 0.12f))
+                        .clickable { pickerSelectedId = LocalLlm.selectedModel(pickerCtx).id; showModelPicker = true }
                         .padding(horizontal = 8.dp, vertical = 2.dp)
                 )
             }
@@ -5901,9 +5905,9 @@ private fun AskSheet(
             Spacer(Modifier.height(12.dp))
 
             // On-device model lifecycle: pick a tier, download once, then ready.
-            if (llmState is LocalLlm.State.NeedDownload || llmState is LocalLlm.State.Downloading || llmState is LocalLlm.State.LoadingModel || llmState is LocalLlm.State.Error) {
+            if (llmState is LocalLlm.State.NeedDownload || llmState is LocalLlm.State.Downloading || llmState is LocalLlm.State.LoadingModel || llmState is LocalLlm.State.Error || showModelPicker) {
                 val context = LocalContext.current
-                val selectedDef = LocalLlm.selectedModel(context)
+                val selectedDef = LocalLlm.CATALOG.find { it.id == pickerSelectedId } ?: LocalLlm.CATALOG.first()
                 val downloadedIds = LocalLlm.downloaded(context).map { it.id }.toSet()
                 val downloading = llmState is LocalLlm.State.Downloading
                 val progress by LocalLlm.progressBytes.collectAsStateWithLifecycle()
@@ -5914,11 +5918,20 @@ private fun AskSheet(
                         .background(cardBg)
                         .padding(12.dp)
                 ) {
-                    Text(
-                        if (llmState is LocalLlm.State.LoadingModel) strings.llmLoading else strings.llmPickModel,
-                        color = textColor,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            if (llmState is LocalLlm.State.LoadingModel) strings.llmLoading else strings.llmPickModel,
+                            color = textColor,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (showModelPicker) {
+                            TextButton(onClick = { showModelPicker = false }) { Text(strings.llmClosePicker) }
+                        }
+                    }
                     Spacer(Modifier.height(8.dp))
                     LocalLlm.CATALOG.forEach { def ->
                         val isSelected = def.id == selectedDef.id
@@ -5930,11 +5943,21 @@ private fun AskSheet(
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(if (isSelected) primary.copy(alpha = 0.08f) else Color.Transparent)
                                 .clickable {
-                                    if (!isSelected) {
-                                        // 只选中，不自动下载，避免误触下载大模型
-                                        scope.launch { LocalLlm.selectModel(context, def.id) }
-                                    } else if (isDownloaded && llmState is LocalLlm.State.NeedDownload) {
-                                        scope.launch { LocalLlm.downloadModel(def) }
+                                    when {
+                                        !isSelected -> {
+                                            // 只选中，不自动下载，避免误触下载大模型
+                                            scope.launch { LocalLlm.selectModel(context, def.id) }
+                                            pickerSelectedId = def.id
+                                        }
+                                        isDownloaded && llmState is LocalLlm.State.NeedDownload -> {
+                                            scope.launch {
+                                                LocalLlm.downloadModel(def)
+                                                if (LocalLlm.state.value is LocalLlm.State.Ready) showModelPicker = false
+                                            }
+                                        }
+                                        isDownloaded && llmReady -> {
+                                            showModelPicker = false
+                                        }
                                     }
                                 }
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -5978,23 +6001,33 @@ private fun AskSheet(
                                     color = subtextColor,
                                     style = MaterialTheme.typography.labelSmall
                                 )
-                                isDownloaded && isSelected -> Text(
-                                    strings.llmModelUse,
-                                    color = primary,
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                                isDownloaded -> Text(
-                                    strings.llmModelDownloaded,
-                                    color = primary,
-                                    style = MaterialTheme.typography.labelSmall
-                                )
+                                isDownloaded -> Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        if (isSelected) strings.llmModelUse else strings.llmModelDownloaded,
+                                        color = primary,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        strings.llmModelDelete,
+                                        color = MaterialTheme.colorScheme.error,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .clickable {
+                                                LocalLlm.deleteModel(def)
+                                                Toast.makeText(context, strings.llmModelDeleted, Toast.LENGTH_SHORT).show()
+                                            }
+                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
                                 else -> Text(
                                     strings.llmDownload,
                                     color = primary,
                                     style = MaterialTheme.typography.labelSmall,
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(6.dp))
-                                        .clickable { scope.launch { LocalLlm.downloadModel(def) } }
+                                        .clickable { scope.launch { LocalLlm.downloadModel(def); if (LocalLlm.state.value is LocalLlm.State.Ready) showModelPicker = false } }
                                         .padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
                             }
