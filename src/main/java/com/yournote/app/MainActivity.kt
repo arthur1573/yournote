@@ -1939,6 +1939,10 @@ fun NoteEntryScreen(
     var showAutoTagDialog by remember { mutableStateOf(false) }
     var autoTags by remember { mutableStateOf<List<String>>(emptyList()) }
     var autoTagBusy by remember { mutableStateOf(false) }
+    // Manual tag editor: working copy of this note's #tags.
+    var showEditTagsDialog by remember { mutableStateOf(false) }
+    var editTagsDraft by remember { mutableStateOf<List<String>>(emptyList()) }
+    var newTagInput by remember { mutableStateOf("") }
     val llmState by LocalLlm.state.collectAsStateWithLifecycle()
     // Undo/redo stacks for the editor (title + content blocks).
     var undoStack by remember { mutableStateOf<List<EditorSnapshot>>(emptyList()) }
@@ -3004,6 +3008,16 @@ fun NoteEntryScreen(
                                         showAutoTagDialog = true
                                     }
                                 )
+                                // Manual tag editor: add / remove #tags on this
+                                // note directly (independent of auto-tag).
+                                DropdownMenuItem(
+                                    text = { Text(strings.editTags) },
+                                    onClick = {
+                                        showEditorMenu = false
+                                        editTagsDraft = extractContentTags(buildContent())
+                                        showEditTagsDialog = true
+                                    }
+                                )
                                 DropdownMenuItem(
                                     text = { Text(strings.versionHistory) },
                                     enabled = noteId > 0,
@@ -3269,6 +3283,122 @@ fun NoteEntryScreen(
                 },
                 dismissButton = {
                     TextButton(onClick = { showAutoTagDialog = false }) { Text(strings.cancel) }
+                }
+            )
+        }
+
+        // Manual tag editor: add / remove #tags for this note. Saving rewrites
+        // the content — removed tags are stripped from the text, added ones are
+        // appended as a #tag line (same style as auto-tag).
+        if (showEditTagsDialog) {
+            AlertDialog(
+                onDismissRequest = {
+                    showEditTagsDialog = false
+                    newTagInput = ""
+                },
+                title = { Text(strings.editTags) },
+                text = {
+                    Column {
+                        if (editTagsDraft.isEmpty()) {
+                            Text(strings.noTags, color = subtextColor)
+                            Spacer(Modifier.height(8.dp))
+                        } else {
+                            editTagsDraft.forEach { tag ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Surface(
+                                        color = primary.copy(alpha = 0.14f),
+                                        shape = RoundedCornerShape(50),
+                                        contentColor = primary
+                                    ) {
+                                        Text(
+                                            "#$tag",
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                            style = MaterialTheme.typography.bodyMedium
+                                        )
+                                    }
+                                    Spacer(Modifier.weight(1f))
+                                    IconButton(onClick = {
+                                        editTagsDraft = editTagsDraft - tag
+                                    }) {
+                                        Icon(
+                                            Icons.Filled.Close,
+                                            contentDescription = strings.delete,
+                                            tint = subtextColor,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(4.dp))
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(
+                                value = newTagInput,
+                                onValueChange = { newTagInput = it },
+                                modifier = Modifier.weight(1f),
+                                placeholder = { Text(strings.tagNameHint, color = subtextColor) },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                keyboardActions = KeyboardActions(onDone = {
+                                    val t = newTagInput.trim().trimStart('#')
+                                    if (t.isNotBlank() && !editTagsDraft.contains(t) &&
+                                        !t.contains(Regex("[\\s#]"))
+                                    ) {
+                                        editTagsDraft = editTagsDraft + t
+                                        newTagInput = ""
+                                    }
+                                })
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            IconButton(
+                                onClick = {
+                                    val t = newTagInput.trim().trimStart('#')
+                                    if (t.isNotBlank() && !editTagsDraft.contains(t) &&
+                                        !t.contains(Regex("[\\s#]"))
+                                    ) {
+                                        editTagsDraft = editTagsDraft + t
+                                        newTagInput = ""
+                                    }
+                                }
+                            ) {
+                                Icon(Icons.Filled.Add, contentDescription = strings.addTag, tint = primary)
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val oldTags = extractContentTags(buildContent())
+                        val newTags = editTagsDraft
+                        val removed = oldTags - newTags.toSet()
+                        val added = newTags - oldTags.toSet()
+                        if (removed.isNotEmpty() || added.isNotEmpty()) {
+                            pushHistory()
+                            var content = buildContent()
+                            removed.forEach { content = removeTagFromContent(content, it) }
+                            content = content.trimEnd()
+                            if (added.isNotEmpty()) {
+                                content += "\n\n" + added.joinToString(" ") { "#$it" }
+                            }
+                            blocks = parseBlocks(content)
+                            Toast.makeText(context, strings.autoTagApplied, Toast.LENGTH_SHORT).show()
+                        }
+                        showEditTagsDialog = false
+                        newTagInput = ""
+                    }) {
+                        Text(strings.templateSave)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        showEditTagsDialog = false
+                        newTagInput = ""
+                    }) {
+                        Text(strings.cancel)
+                    }
                 }
             )
         }
@@ -5904,6 +6034,23 @@ private fun UploadLinkRow(
             }
         }
     }
+}
+
+/** Extracts the ordered, de-duplicated #tags from note content. */
+private val CONTENT_TAG_REGEX = Regex("#([\\p{L}\\p{N}_-]+)")
+
+private fun extractContentTags(content: String): List<String> {
+    val out = linkedSetOf<String>()
+    CONTENT_TAG_REGEX.findAll(content).forEach { m -> out.add(m.groupValues[1]) }
+    return out.toList()
+}
+
+/** Strips every occurrence of #tag from the content, keeping surrounding
+ *  line breaks / spaces, then collapses runs of blank lines. */
+private fun removeTagFromContent(content: String, tag: String): String {
+    val re = Regex("(^|\\s)#" + Regex.escape(tag) + "(?![\\p{L}\\p{N}_-])")
+    var out = content.replace(re) { m -> m.value.first().toString() }
+    return out.replace(Regex("\n{3,}"), "\n\n")
 }
 
 private fun queryDisplayName(context: Context, uri: Uri): String? {
