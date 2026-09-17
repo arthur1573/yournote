@@ -3,6 +3,7 @@ package com.yournote.app
 import android.content.Context
 import com.arm.aichat.AiChat
 import com.arm.aichat.InferenceEngine
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -160,6 +161,14 @@ object LocalLlm {
     private var appContext: Context? = null
     private var modelFile: File? = null
 
+    @Volatile
+    private var cancelRequested = false
+
+    /** 请求取消当前下载；下载循环会在下一个分块处中止并清理半成品。 */
+    fun cancelDownload() {
+        cancelRequested = true
+    }
+
     // ---------- 模型目录 ----------
 
     fun defFor(id: String): ModelDef = CATALOG.find { it.id == id } ?: CATALOG.first()
@@ -266,11 +275,12 @@ object LocalLlm {
             loadFrom(dest, ctx)
             return true
         }
+        cancelRequested = false
         _state.value = State.Downloading
         progressBytes.value = 0
         return try {
             val ok = if (def.r2Parts > 0) downloadShards(def, dest) else downloadDirect(def, dest)
-            if (ok) {
+            if (ok && !cancelRequested) {
                 if (!validateModel(dest, def)) {
                     // Downloaded something, but it is not a usable model
                     // (truncated stream, error page served as 200, …).
@@ -281,8 +291,18 @@ object LocalLlm {
                 }
                 runCatching { File(dest.path + ".done").writeText("ok") }
                 loadFrom(dest, ctx)
+            } else {
+                // 取消：清理半成品，回到可重下状态
+                runCatching { dest.delete() }
+                runCatching { File(dest.path + ".done").delete() }
+                _state.value = State.NeedDownload
             }
-            ok
+            ok && !cancelRequested
+        } catch (t: CancellationException) {
+            runCatching { dest.delete() }
+            runCatching { File(dest.path + ".done").delete() }
+            _state.value = State.NeedDownload
+            false
         } catch (t: Throwable) {
             _state.value = State.Error(t.message ?: t.javaClass.simpleName)
             false
@@ -316,6 +336,7 @@ object LocalLlm {
         // Shard 0 creates/overwrites the file; shards 1..N append.
         var mode = false
         for (i in 0 until def.r2Parts) {
+            if (cancelRequested) return@withContext false
             val conn = URL("${def.baseUrl}.part$i").openConnection() as HttpURLConnection
             conn.connectTimeout = 30_000
             conn.readTimeout = 60_000
@@ -330,6 +351,7 @@ object LocalLlm {
                     val buf = ByteArray(128 * 1024)
                     var read: Int
                     while (input.read(buf).also { read = it } != -1) {
+                        if (cancelRequested) throw CancellationException("download cancelled")
                         output.write(buf, 0, read)
                         progressBytes.value = dest.length()
                     }
@@ -347,8 +369,11 @@ object LocalLlm {
         val sources = listOf(def.baseUrl) + if (def.fallbackUrl.isNotBlank()) listOf(def.fallbackUrl) else emptyList()
         var lastError: Throwable? = null
         for (url in sources) {
+            if (cancelRequested) return@withContext false
             try {
                 if (downloadRange(url, dest)) return@withContext true
+            } catch (t: CancellationException) {
+                throw t
             } catch (t: Throwable) {
                 lastError = t
             }
@@ -377,6 +402,7 @@ object LocalLlm {
                     conn.inputStream.use { input ->
                         var read: Int
                         while (input.read(buf).also { read = it } != -1) {
+                            if (cancelRequested) throw CancellationException("download cancelled")
                             raf.write(buf, 0, read)
                             downloaded += read
                             progressBytes.value = downloaded
@@ -396,6 +422,7 @@ object LocalLlm {
                     conn.inputStream.use { input ->
                         var read: Int
                         while (input.read(buf).also { read = it } != -1) {
+                            if (cancelRequested) throw CancellationException("download cancelled")
                             output.write(buf, 0, read)
                             downloaded += read
                             progressBytes.value = downloaded

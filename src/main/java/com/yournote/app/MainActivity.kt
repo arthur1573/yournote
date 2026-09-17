@@ -5873,16 +5873,23 @@ private fun AskSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
+                .background(cardBg)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.askMyNotes, style = MaterialTheme.typography.titleMedium, color = textColor)
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.weight(1f))
                 val badge = when (llmState) {
                     is LocalLlm.State.Ready -> strings.llmReadyBadge
                     is LocalLlm.State.Error -> strings.llmError
@@ -5899,6 +5906,31 @@ private fun AskSheet(
                         .clickable { pickerSelectedId = LocalLlm.selectedModel(pickerCtx).id; showModelPicker = true }
                         .padding(horizontal = 8.dp, vertical = 2.dp)
                 )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "✕",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = subtextColor,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(24.dp))
+                        .clickable(onClick = onDismiss)
+                        .padding(horizontal = 12.dp, vertical = 2.dp)
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = {
+                    if (showModelPicker) {
+                        showModelPicker = false
+                    } else {
+                        pickerSelectedId = LocalLlm.selectedModel(pickerCtx).id
+                        showModelPicker = true
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = primary)
+            ) {
+                Text(if (showModelPicker) strings.llmBackToChat else strings.llmSwitchModel)
             }
             Spacer(Modifier.height(4.dp))
             Text(strings.askHint, style = MaterialTheme.typography.bodySmall, color = subtextColor)
@@ -5995,11 +6027,23 @@ private fun AskSheet(
                                 )
                             }
                             when {
-                                showProgress -> Text(
-                                    "${progress / 1024 / 1024} / ${def.approxBytes / 1024 / 1024} MB",
-                                    color = subtextColor,
-                                    style = MaterialTheme.typography.labelSmall
-                                )
+                                showProgress -> Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        "${progress / 1024 / 1024} / ${def.approxBytes / 1024 / 1024} MB",
+                                        color = subtextColor,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        strings.llmCancel,
+                                        color = MaterialTheme.colorScheme.error,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .clickable { LocalLlm.cancelDownload() }
+                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
                                 llmState is LocalLlm.State.LoadingModel && isSelected -> Text(
                                     strings.llmLoading,
                                     color = subtextColor,
