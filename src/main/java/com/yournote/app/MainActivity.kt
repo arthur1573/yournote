@@ -135,6 +135,7 @@ import androidx.activity.ComponentActivity
 import android.app.Activity
 import android.app.KeyguardManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -5815,6 +5816,7 @@ private fun AskSheet(
     var messages by remember { mutableStateOf(listOf<AskChatMsg>()) }
     var input by remember { mutableStateOf("") }
     var showModelMenu by remember { mutableStateOf(false) }
+    var generateJob by remember { mutableStateOf<Job?>(null) }
     val pickerCtx = LocalContext.current
     var pickerSelectedId by remember { mutableStateOf(LocalLlm.selectedModel(pickerCtx).id) }
     val listState = rememberLazyListState()
@@ -5822,20 +5824,54 @@ private fun AskSheet(
     val llmState by LocalLlm.state.collectAsStateWithLifecycle()
     val llmReady = llmState is LocalLlm.State.Ready
 
+    /**
+     * Collapses consecutive duplicate sentences from the streamed answer.
+     * Small on-device models tend to repeat themselves; we keep the first
+     * occurrence of any run of identical sentences so the reply reads clean.
+     */
+    fun dedupeRepeated(text: String): String {
+        if (text.length < 12) return text
+        val parts = text.split(Regex("(?<=[。！？!?；;\\n])"))
+        if (parts.size < 3) return text
+        val out = mutableListOf<String>()
+        for (p in parts) {
+            val trimmed = p.trim()
+            if (trimmed.isBlank()) {
+                out.add(p)
+                continue
+            }
+            if (trimmed == out.lastOrNull()?.trim()) continue
+            out.add(p)
+        }
+        return out.joinToString("")
+    }
+
     fun updateLastBot(text: String, hits: List<LocalAnswerEngine.Hit> = emptyList(), generating: Boolean = false) {
         val msgs = messages
         if (msgs.isNotEmpty() && !msgs.last().isUser) {
-            messages = msgs.dropLast(1) + AskChatMsg(isUser = false, text = text, hits = hits, generating = generating)
+            val display = dedupeRepeated(text)
+            messages = msgs.dropLast(1) + AskChatMsg(isUser = false, text = display, hits = hits, generating = generating)
+            if (generating || display.isNotBlank()) {
+                // Keep the newest tokens in view while the answer streams.
+                scope.launch {
+                    runCatching { listState.scrollToItem(messages.lastIndex) }
+                }
+            }
         }
+    }
+
+    fun stopGeneration() {
+        generateJob?.cancel()
+        updateLastBot(messages.lastOrNull()?.text.orEmpty(), generating = false)
     }
 
     fun send() {
         val q = input.trim()
-        if (q.isEmpty()) return
+        if (q.isEmpty() || generateJob?.isActive == true) return
         input = ""
         messages = messages + AskChatMsg(isUser = true, text = q)
         messages = messages + AskChatMsg(isUser = false, text = "", generating = true)
-        scope.launch {
+        generateJob = scope.launch {
             if (llmReady) {
                 // RAG: retrieve context from the local index, then let the
                 // on-device model generate the answer from it.
@@ -6199,12 +6235,26 @@ private fun AskSheet(
                     keyboardActions = KeyboardActions(onSend = { send() })
                 )
                 Spacer(Modifier.width(8.dp))
-                Button(
-                    onClick = { send() },
-                    enabled = input.isNotBlank(),
-                    colors = ButtonDefaults.buttonColors(containerColor = primary)
-                ) {
-                    Text(strings.askSend)
+                val isGenerating = messages.lastOrNull()?.isUser == false &&
+                    messages.lastOrNull()?.generating == true
+                if (isGenerating) {
+                    // Stop button while the answer is streaming.
+                    Button(
+                        onClick = { stopGeneration() },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error
+                        )
+                    ) {
+                        Text(strings.askStop)
+                    }
+                } else {
+                    Button(
+                        onClick = { send() },
+                        enabled = input.isNotBlank(),
+                        colors = ButtonDefaults.buttonColors(containerColor = primary)
+                    ) {
+                        Text(strings.askSend)
+                    }
                 }
             }
         }
