@@ -180,6 +180,10 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun autoSaveNote(title: String, content: String, indents: String = "") {
+        // Tags are metadata: extract them into the tags column and keep the
+        // body free of #tag lines.
+        val tags = tagsColumnFrom(content)
+        val cleanContent = removeTagLines(content)
         autoSaveJob?.cancel()
         autoSaveJob = viewModelScope.launch {
             delay(500)
@@ -190,7 +194,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                         val uuid = currentNoteUuid
                         if (uuid == null) {
                             // First save of a new note: insert once and remember its identity.
-                            val note = Note(title = title, content = content, timestamp = timestamp, indents = indents)
+                            val note = Note(title = title, content = cleanContent, timestamp = timestamp, indents = indents, tags = tags)
                             val newId = dao.insertNote(encryptNote(note))
                             currentNoteId = newId.toInt()
                             currentNoteUuid = note.uuid
@@ -209,14 +213,15 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                                 // Update the same note instead of creating a duplicate.
                                 dao.updateNote(encryptNote(existing.copy(
                                     title = title,
-                                    content = content,
+                                    content = cleanContent,
                                     timestamp = timestamp,
                                     updatedAt = timestamp,
-                                    indents = indents
+                                    indents = indents,
+                                    tags = tags
                                 )))
                             } else {
                                 // The note was deleted while editing: start a fresh one.
-                                val note = Note(title = title, content = content, timestamp = timestamp, indents = indents)
+                                val note = Note(title = title, content = cleanContent, timestamp = timestamp, indents = indents, tags = tags)
                                 val newId = dao.insertNote(encryptNote(note))
                                 currentNoteId = newId.toInt()
                                 currentNoteUuid = note.uuid

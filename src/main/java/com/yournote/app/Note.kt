@@ -30,5 +30,8 @@ data class Note(
     val deletedAt: Long? = null,
     // Reminder timestamp (epoch millis); null = no reminder. When set, an
     // alarm fires at this time and posts a notification that opens the note.
-    val reminderAt: Long? = null
+    val reminderAt: Long? = null,
+    // Space-separated #tags shown under the title instead of inside the body.
+    // Legacy notes keep #tags in the content until the next save.
+    val tags: String = ""
 )

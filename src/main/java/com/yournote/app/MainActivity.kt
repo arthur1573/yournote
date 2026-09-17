@@ -485,6 +485,7 @@ class MainActivity : ComponentActivity() {
                                 initialPinned = n.pinned,
                                 initialIndents = n.indents,
                                 initialReminderAt = n.reminderAt,
+                                initialTags = n.tags,
                                 onNavigateUp = {
                                     // Leaving the editor ends the session snapshot.
                                     settingsManager.lastNoteId = 0
@@ -768,9 +769,9 @@ fun NotesScreen(
         }
     }
 
-    // All #tags across notes with their note counts, most-used first.
+    // All tags across notes with their note counts, most-used first.
     val allTags = remember(notes) {
-        notes.flatMap { extractTags(it.content) }
+        notes.flatMap { noteTags(it) }
             .groupingBy { it }.eachCount()
             .entries.sortedByDescending { it.value }
             .map { it.key to it.value }
@@ -781,7 +782,7 @@ fun NotesScreen(
     val filteredByTag = if (selectedTag == null) {
         filteredNotes
     } else {
-        filteredNotes.filter { extractTags(it.content).contains(selectedTag) }
+        filteredNotes.filter { noteTags(it).contains(selectedTag) }
     }
 
     // Sort by the user's preference: creation time (default) or modification time.
@@ -1347,8 +1348,12 @@ fun NoteCard(
     val dateFormat = remember(strings.datePattern) { SimpleDateFormat(strings.datePattern, Locale.getDefault()) }
     val dateStr = dateFormat.format(Date(note.timestamp))
     // Parse the snippet once per note content; avoids re-running full markdown
-    // stripping on every list recomposition while scrolling.
-    val snippet = remember(note.content) { AudioStore.cleanContent(ImageStore.cleanContent(note.content)) }
+    // stripping on every list recomposition while scrolling. Tag lines are
+    // metadata now — they live under the title, not in the body preview.
+    val snippet = remember(note.content) {
+        removeTagLines(AudioStore.cleanContent(ImageStore.cleanContent(note.content)))
+    }
+    val cardTags = remember(note.id, note.tags, note.content) { noteTags(note).take(4) }
 
     Card(
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
@@ -1380,6 +1385,26 @@ fun NoteCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(4.dp))
+                if (cardTags.isNotEmpty()) {
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        cardTags.forEach { tag ->
+                            Surface(
+                                color = primary.copy(alpha = 0.12f),
+                                shape = RoundedCornerShape(50),
+                                contentColor = primary
+                            ) {
+                                Text(
+                                    "#$tag",
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(4.dp))
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                }
                 Text(
                     text = snippet.ifBlank { strings.noContent },
                     style = MaterialTheme.typography.bodyMedium.copy(
@@ -1644,11 +1669,10 @@ private fun computeNoteStats(notes: List<Note>): NoteStats {
     var links = 0
     var images = 0
     var audios = 0
-    val tagRegex = Regex("#([\\p{L}\\p{N}_-]+)")
     for (n in notes) {
         chars += n.title.replace(Regex("\\s+"), "").length
         chars += n.content.replace(Regex("\\s+"), "").length
-        tagRegex.findAll(n.content).forEach { m -> tags.add(m.groupValues[1]) }
+        tags.addAll(noteTags(n))
         links += BACKLINK_REGEX.findAll(n.content).count()
         images += Regex("\\[img:").findAll(n.content).count()
         audios += Regex("\\[aud:").findAll(n.content).count()
@@ -1880,6 +1904,7 @@ fun NoteEntryScreen(
     initialPinned: Boolean = false,
     initialIndents: String = "",
     initialReminderAt: Long? = null,
+    initialTags: String = "",
     onNavigateUp: () -> Unit,
     onContentChange: (String, String, String) -> Unit,
     onTogglePin: (() -> Unit)? = null,
@@ -1893,6 +1918,19 @@ fun NoteEntryScreen(
 ) {
     var title by remember { mutableStateOf(initialTitle) }
     var blocks by remember { mutableStateOf(parseBlocks(initialContent)) }
+    // Tags displayed under the title: tags still being edited in the content
+    // win; once saved (content cleaned) the persisted tags column shows.
+    val displayTags = remember(blocks) {
+        val contentText = buildString {
+            blocks.forEach { b -> if (b is Block.Text) append(b.value.text) }
+        }
+        val fromContent = extractContentTags(contentText)
+        if (fromContent.isNotEmpty()) {
+            fromContent
+        } else {
+            initialTags.split(' ').map { it.trim() }.filter { it.isNotBlank() }
+        }
+    }
     // Per-paragraph render indentation ("spaces per paragraph", ';'-separated).
     // Applied as TextIndent at render time, so soft-wrapped continuation lines
     // stay aligned with their paragraph while the stored text keeps its
@@ -3014,7 +3052,8 @@ fun NoteEntryScreen(
                                     text = { Text(strings.editTags) },
                                     onClick = {
                                         showEditorMenu = false
-                                        editTagsDraft = extractContentTags(buildContent())
+                                        editTagsDraft = displayTags
+                                        newTagInput = ""
                                         showEditTagsDialog = true
                                     }
                                 )
@@ -3371,7 +3410,9 @@ fun NoteEntryScreen(
                 },
                 confirmButton = {
                     TextButton(onClick = {
-                        val oldTags = extractContentTags(buildContent())
+                        // Baseline = the tags displayed under the title when the
+                        // dialog opened (content tags win over the saved column).
+                        val oldTags = displayTags
                         val newTags = editTagsDraft
                         val removed = oldTags - newTags.toSet()
                         val added = newTags - oldTags.toSet()
@@ -3497,6 +3538,34 @@ fun NoteEntryScreen(
                             onNext = { firstContentFocusRequester.requestFocus() }
                         )
                     )
+                    // Tags live here, under the title, instead of inside the body.
+                    if (displayTags.isNotEmpty()) {
+                        Spacer(Modifier.height(6.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            displayTags.forEach { tag ->
+                                Surface(
+                                    color = primary.copy(alpha = 0.14f),
+                                    shape = RoundedCornerShape(50),
+                                    contentColor = primary,
+                                    modifier = Modifier.clickable {
+                                        editTagsDraft = displayTags
+                                        newTagInput = ""
+                                        showEditTagsDialog = true
+                                    }
+                                ) {
+                                    Text(
+                                        "#$tag",
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(2.dp))
+                    }
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.3f))
                 }
             }
@@ -3550,13 +3619,16 @@ fun NoteEntryScreen(
                                 // paragraph indent (wrapped lines align). Both
                                 // only affect the displayed copy; the stored
                                 // text keeps literal markers and line breaks.
+                                // Tag-only lines are hidden here — tags are
+                                // metadata shown under the title.
                                 val styledValue = remember(block.value, indents) {
+                                    val decorated = withTags(
+                                        withBacklinks(block.value.annotatedString, primary),
+                                        tagColor
+                                    )
                                     TextFieldValue(
                                         applyParagraphIndents(
-                                            withTags(
-                                                withBacklinks(block.value.annotatedString, primary),
-                                                tagColor
-                                            ),
+                                            removeTagLinesAnnotated(decorated),
                                             indents
                                         ),
                                         selection = block.value.selection
@@ -6034,23 +6106,6 @@ private fun UploadLinkRow(
             }
         }
     }
-}
-
-/** Extracts the ordered, de-duplicated #tags from note content. */
-private val CONTENT_TAG_REGEX = Regex("#([\\p{L}\\p{N}_-]+)")
-
-private fun extractContentTags(content: String): List<String> {
-    val out = linkedSetOf<String>()
-    CONTENT_TAG_REGEX.findAll(content).forEach { m -> out.add(m.groupValues[1]) }
-    return out.toList()
-}
-
-/** Strips every occurrence of #tag from the content, keeping surrounding
- *  line breaks / spaces, then collapses runs of blank lines. */
-private fun removeTagFromContent(content: String, tag: String): String {
-    val re = Regex("(^|\\s)#" + Regex.escape(tag) + "(?![\\p{L}\\p{N}_-])")
-    var out = content.replace(re) { m -> m.value.first().toString() }
-    return out.replace(Regex("\n{3,}"), "\n\n")
 }
 
 private fun queryDisplayName(context: Context, uri: Uri): String? {
