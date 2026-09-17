@@ -8,6 +8,10 @@ interface NoteDao {
     @Query("SELECT * FROM notes WHERE deletedAt IS NULL ORDER BY timestamp DESC")
     fun getActiveNotes(): Flow<List<Note>>
 
+    /** Total number of active (non-deleted) notes; used for first-run seeding. */
+    @Query("SELECT COUNT(*) FROM notes WHERE deletedAt IS NULL")
+    suspend fun countActiveNotes(): Long
+
     /** Synchronous query for the home-screen widget (pinned first, then most
      * recently updated). Runs on a worker thread inside the provider. */
     @Query("SELECT * FROM notes WHERE deletedAt IS NULL ORDER BY pinned DESC, updatedAt DESC LIMIT 6")

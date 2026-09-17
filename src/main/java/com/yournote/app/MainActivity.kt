@@ -123,6 +123,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.NavController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -342,6 +343,10 @@ class MainActivity : ComponentActivity() {
         }
         // Quick note: keep the persistent notification in sync with the toggle.
         QuickNoteManager.sync(this, settingsManager.quickNoteEnabled)
+        // First run: seed the vault with the README note and the usage guide.
+        lifecycleScope.launch {
+            SeedNotes.seedIfEmpty(this@MainActivity)
+        }
         themeState = AppThemeState(settingsManager)
         // Refresh any home-screen widgets on app start: widgets are not
         // re-rendered automatically after an app update, and this makes sure
