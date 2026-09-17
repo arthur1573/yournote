@@ -13,13 +13,12 @@ import android.view.View
 import android.widget.RemoteViews
 
 /**
- * Home-screen widget: the app header plus the most recently updated notes.
- * Tapping anywhere opens the app; tapping a note opens its editor.
+ * Home-screen widget: exactly one note — the most recently updated one.
+ * Tapping anywhere opens the app; tapping the note opens its editor.
  *
- * Responsive rows: the number of note rows (1/2/3) follows the widget height
- * (AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, reported by the launcher in
- * px after the user resizes it), so a small widget shows one big row and a
- * taller one shows more rows.
+ * The note text size scales with the widget height (read from the launcher's
+ * resize options), so a small widget shows one big line and a taller one fills
+ * the space with a single even bigger line. Resize keeps the chosen height.
  *
  * The widget auto-refreshes every 30 minutes (updatePeriodMillis); the app
  * also broadcasts APPWIDGET_UPDATE (via [notifyChanged]) whenever notes are
@@ -48,14 +47,12 @@ class NoteWidgetProvider : AppWidgetProvider() {
         newOptions: Bundle
     ) {
         super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
-        // The launcher only calls this when the user actually resizes the
-        // widget, so this is our one reliable signal for "show more rows".
-        // Compute rows from the fresh options and remember them, so later
-        // refreshes (app start / data change) keep the chosen size.
-        val rows = rowsFromOptions(newOptions, context.resources.displayMetrics.density)
-        prefs(context).edit().putInt("widget_rows_$appWidgetId", rows).apply()
-        Log.d(TAG, "optionsChanged id=$appWidgetId rows=$rows")
-        DebugLog.log("widget", "options id=$appWidgetId rows=$rows")
+        // Remember the widget height (dp) so later refreshes keep the text
+        // size the user resized to.
+        val hDp = heightFromOptions(newOptions, context.resources.displayMetrics.density)
+        prefs(context).edit().putInt("widget_hdp_$appWidgetId", hDp).apply()
+        Log.d(TAG, "optionsChanged id=$appWidgetId hdp=$hDp")
+        DebugLog.log("widget", "options id=$appWidgetId hdp=$hDp")
         refresh(context, appWidgetManager, intArrayOf(appWidgetId))
     }
 
@@ -99,12 +96,12 @@ class NoteWidgetProvider : AppWidgetProvider() {
                 }
                 val sp = prefs(context)
                 for (id in ids) {
-                    // Keep the row count chosen by the last resize; a brand-new
-                    // widget defaults to a single big row (minimum size).
-                    val rows = sp.getInt("widget_rows_$id", 1).coerceIn(1, MAX_ROWS)
-                    val views = buildViews(context, notes, rows, locked)
+                    // Remembered height in dp; brand-new widgets default to a
+                    // single big line at the minimum size.
+                    val hDp = sp.getInt("widget_hdp_$id", 0)
+                    val views = buildViews(context, notes, hDp, locked)
                     mgr.updateAppWidget(id, views)
-                    Log.d(TAG, "updated id=$id rows=$rows")
+                    Log.d(TAG, "updated id=$id hdp=$hDp")
                 }
                 DebugLog.log("widget", "updated ${ids.size} widget(s)")
             } catch (e: Exception) {
@@ -114,8 +111,8 @@ class NoteWidgetProvider : AppWidgetProvider() {
         }.start()
     }
 
-    /** Rows for a resize event, from the options the launcher just delivered. */
-    private fun rowsFromOptions(opts: Bundle, density: Float): Int {
+    /** Widget height in dp from the resize options the launcher just delivered. */
+    private fun heightFromOptions(opts: Bundle, density: Float): Int {
         var maxHeightDp = 0
         // Android 12+: candidate sizes are SizeF values in *dp*.
         @Suppress("DEPRECATION")
@@ -137,81 +134,57 @@ class NoteWidgetProvider : AppWidgetProvider() {
             val minHpx = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
             maxHeightDp = (minHpx / density).toInt()
         }
-        return rowCountFor(maxHeightDp)
+        return maxHeightDp
     }
 
-    private fun rowCountFor(minHeightDp: Int): Int = when {
-        minHeightDp >= 190 -> 6
-        minHeightDp >= 160 -> 5
-        minHeightDp >= 135 -> 4
-        minHeightDp >= 108 -> 3
-        minHeightDp >= 75 -> 2
-        // Unknown or tiny reported size → keep the minimum (one big row).
-        else -> 1
+    /**
+     * One note always. The text size fills the available height: about half
+     * the widget height in sp, clamped so it never overflows or disappears.
+     * With no measured height (fresh widget) fall back to a solid 34sp.
+     */
+    private fun textSizeFor(heightDp: Int): Float {
+        if (heightDp <= 0) return 34f
+        return (heightDp * 0.5f).coerceIn(24f, 110f)
     }
 
-    /** Text size shrinks as more rows are shown so they all fit. */
-    private fun textSizeFor(rows: Int): Float = when (rows) {
-        1 -> 34f
-        2 -> 30f
-        3 -> 26f
-        4 -> 23f
-        5 -> 20f
-        else -> 18f
-    }
-
-    /** Row vertical padding shrinks too, so every row still fills the widget. */
-    private fun rowPaddingFor(rows: Int): Int = when (rows) {
-        6 -> 1
-        5 -> 2
-        4 -> 3
-        else -> 4
-    }
-
-    private fun buildViews(context: Context, notes: List<Note>, rows: Int, locked: Boolean = false): RemoteViews {
+    private fun buildViews(context: Context, notes: List<Note>, heightDp: Int, locked: Boolean = false): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_notes)
+        val sizeSp = textSizeFor(heightDp)
 
         // Tapping anywhere on the widget opens the app.
         views.setOnClickPendingIntent(R.id.widget_root, openApp(context))
 
         if (locked) {
-            val rowIdsL = intArrayOf(
-                R.id.widget_note_0, R.id.widget_note_1, R.id.widget_note_2,
-                R.id.widget_note_3, R.id.widget_note_4, R.id.widget_note_5
+            views.setTextViewText(R.id.widget_note_0, context.getString(R.string.widget_locked))
+            views.setTextViewTextSize(
+                R.id.widget_note_0, android.util.TypedValue.COMPLEX_UNIT_SP, sizeSp
             )
-            views.setTextViewText(rowIdsL[0], context.getString(R.string.widget_locked))
-            views.setTextViewTextSize(rowIdsL[0], android.util.TypedValue.COMPLEX_UNIT_SP, textSizeFor(rows))
-            views.setViewPadding(rowIdsL[0], 0, rowPaddingFor(rows), 0, rowPaddingFor(rows))
-            views.setViewVisibility(rowIdsL[0], View.VISIBLE)
-            views.setOnClickPendingIntent(rowIdsL[0], openApp(context))
-            for (i in 1 until rowIdsL.size) {
-                views.setViewVisibility(rowIdsL[i], View.GONE)
-            }
+            views.setViewVisibility(R.id.widget_note_0, View.VISIBLE)
+            views.setOnClickPendingIntent(R.id.widget_note_0, openApp(context))
             return views
         }
 
-        val rowIds = intArrayOf(
-            R.id.widget_note_0, R.id.widget_note_1, R.id.widget_note_2,
-            R.id.widget_note_3, R.id.widget_note_4, R.id.widget_note_5
-        )
-        val total = notes.size.coerceAtMost(rows)
-        val pad = rowPaddingFor(rows)
-        for (i in rowIds.indices) {
-            if (i < total) {
-                val note = notes[i]
-                views.setTextViewText(
-                    rowIds[i],
-                    note.title.ifBlank { context.getString(R.string.widget_untitled) }
-                )
-                views.setTextViewTextSize(
-                    rowIds[i], android.util.TypedValue.COMPLEX_UNIT_SP, textSizeFor(rows)
-                )
-                views.setViewPadding(rowIds[i], 0, pad, 0, pad)
-                views.setViewVisibility(rowIds[i], View.VISIBLE)
-                views.setOnClickPendingIntent(rowIds[i], openNote(context, note.id))
-            } else {
-                views.setViewVisibility(rowIds[i], View.GONE)
-            }
+        if (notes.isNotEmpty()) {
+            val note = notes[0]
+            views.setTextViewText(
+                R.id.widget_note_0,
+                note.title.ifBlank { context.getString(R.string.widget_untitled) }
+            )
+            views.setTextViewTextSize(
+                R.id.widget_note_0, android.util.TypedValue.COMPLEX_UNIT_SP, sizeSp
+            )
+            views.setViewVisibility(R.id.widget_note_0, View.VISIBLE)
+            views.setOnClickPendingIntent(R.id.widget_note_0, openNote(context, note.id))
+        } else {
+            views.setTextViewText(
+                R.id.widget_note_0,
+                context.getString(R.string.widget_untitled)
+            )
+            views.setTextViewTextSize(
+                R.id.widget_note_0, android.util.TypedValue.COMPLEX_UNIT_SP, sizeSp
+            )
+            views.setViewVisibility(R.id.widget_note_0, View.VISIBLE)
+            views.setOnClickPendingIntent(R.id.widget_note_0, openApp(context))
         }
         return views
     }
@@ -237,14 +210,13 @@ class NoteWidgetProvider : AppWidgetProvider() {
         )
     }
 
-    /** Per-instance prefs: remembers how many rows each widget was resized to. */
+    /** Per-instance prefs: remembers the height (dp) each widget was resized to. */
     private fun prefs(context: Context) =
         context.getSharedPreferences("widget_prefs", Context.MODE_PRIVATE)
 
     companion object {
         private const val TAG = "YourNoteWidget"
         private const val REQ_OPEN = 9998
-        private const val MAX_ROWS = 6
         const val EXTRA_NOTE_ID = "note_id"
 
         /** Ask every widget instance to refresh (data changed). */

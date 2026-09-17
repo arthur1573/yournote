@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Home-screen widget: 1-6 recent notes depending on height. Rows are shown /
-     hidden and the text size adjusted dynamically by NoteWidgetProvider, so a
-     small widget shows one huge row and a tall one lists many notes. -->
+<!-- Home-screen widget: exactly one note, always. The text size scales with
+     the widget height (set by NoteWidgetProvider from the resize options), so
+     a small widget shows one large line and a taller one fills the space. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
@@ -16,64 +16,10 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:ellipsize="end"
+        android:gravity="center_vertical"
         android:maxLines="1"
         android:paddingTop="1dp"
         android:paddingBottom="1dp"
         android:textColor="@color/widget_text"
-        android:textSize="24sp" />
-
-    <TextView
-        android:id="@+id/widget_note_1"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:paddingTop="1dp"
-        android:paddingBottom="1dp"
-        android:textColor="@color/widget_text"
-        android:textSize="24sp" />
-
-    <TextView
-        android:id="@+id/widget_note_2"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:paddingTop="1dp"
-        android:paddingBottom="1dp"
-        android:textColor="@color/widget_text"
-        android:textSize="24sp" />
-
-    <TextView
-        android:id="@+id/widget_note_3"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:paddingTop="1dp"
-        android:paddingBottom="1dp"
-        android:textColor="@color/widget_text"
-        android:textSize="24sp" />
-
-    <TextView
-        android:id="@+id/widget_note_4"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:paddingTop="1dp"
-        android:paddingBottom="1dp"
-        android:textColor="@color/widget_text"
-        android:textSize="24sp" />
-
-    <TextView
-        android:id="@+id/widget_note_5"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:paddingTop="1dp"
-        android:paddingBottom="1dp"
-        android:textColor="@color/widget_text"
-        android:textSize="24sp" />
+        android:textSize="30sp" />
 </LinearLayout>
