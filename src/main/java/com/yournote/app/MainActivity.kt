@@ -5923,7 +5923,9 @@ private fun AskSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            if (llmState is LocalLlm.State.LoadingModel) strings.llmLoading else strings.llmPickModel,
+                            if (llmState is LocalLlm.State.LoadingModel) strings.llmLoading
+                            else if (llmState is LocalLlm.State.Error) (llmState as LocalLlm.State.Error).message
+                            else strings.llmPickModel,
                             color = textColor,
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.weight(1f)
@@ -5949,7 +5951,9 @@ private fun AskSheet(
                                             scope.launch { LocalLlm.selectModel(context, def.id) }
                                             pickerSelectedId = def.id
                                         }
-                                        isDownloaded && llmState is LocalLlm.State.NeedDownload -> {
+                                        isDownloaded && (llmState is LocalLlm.State.NeedDownload || llmState is LocalLlm.State.Error) -> {
+                                            // Download again: on Error the existing
+                                            // file is corrupt and gets replaced.
                                             scope.launch {
                                                 LocalLlm.downloadModel(def)
                                                 if (LocalLlm.state.value is LocalLlm.State.Ready) showModelPicker = false
@@ -5999,6 +6003,11 @@ private fun AskSheet(
                                 llmState is LocalLlm.State.LoadingModel && isSelected -> Text(
                                     strings.llmLoading,
                                     color = subtextColor,
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                                isDownloaded && isSelected && llmState is LocalLlm.State.Error -> Text(
+                                    strings.llmModelRedownload,
+                                    color = primary,
                                     style = MaterialTheme.typography.labelSmall
                                 )
                                 isDownloaded -> Row(verticalAlignment = Alignment.CenterVertically) {

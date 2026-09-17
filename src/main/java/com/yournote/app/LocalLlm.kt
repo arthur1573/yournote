@@ -193,6 +193,26 @@ object LocalLlm {
         else String.format("%.0f MB", mb)
     }
 
+    /**
+     * Cheap sanity check that [file] is a usable model for [def]: starts with
+     * the GGUF magic bytes and its size is close to the expected model size
+     * (a truncated stream or an HTML error page served with HTTP 200 fails).
+     */
+    fun validateModel(file: File, def: ModelDef): Boolean {
+        return try {
+            if (!file.exists() || file.length() < 10_000_000) return false
+            RandomAccessFile(file, "r").use { raf ->
+                val magic = ByteArray(4)
+                raf.readFully(magic)
+                if (!magic.contentEquals("GGUF".toByteArray(Charsets.US_ASCII))) return false
+            }
+            // Tolerate real-world size variance, but flag clearly-truncated files.
+            file.length() >= def.approxBytes * 9 / 10
+        } catch (t: Throwable) {
+            false
+        }
+    }
+
     // ---------- 生命周期 ----------
 
     /** Kick off the async pipeline: check local model → load if present.
@@ -211,9 +231,21 @@ object LocalLlm {
         val def = selectedModel(ctx)
         val dest = localFile(ctx, def)
         modelFile = dest
-        if (dest.exists() && dest.length() >= 100_000_000 && File(dest.path + ".done").exists()) {
-            loadFrom(dest, ctx)
+        if (dest.exists() && File(dest.path + ".done").exists()) {
+            // A completed download: keep it only when it really is a valid
+            // GGUF of the expected size; otherwise clear it so the user gets
+            // a clean "need download" (no resuming of a corrupt file).
+            if (validateModel(dest, def)) {
+                loadFrom(dest, ctx)
+            } else {
+                runCatching { dest.delete() }
+                runCatching { File(dest.path + ".done").delete() }
+                DebugLog.log("llm", "model corrupt, cleared: ${def.id}")
+                _state.value = State.NeedDownload
+            }
         } else {
+            // No .done marker: never finished (or partial resume file) — keep
+            // it so a re-download can resume, and ask the user to download.
             _state.value = State.NeedDownload
         }
     }
@@ -224,15 +256,29 @@ object LocalLlm {
         val def = selectedModel(ctx)
         val dest = localFile(ctx, def)
         modelFile = dest
+        // After a previous load failure, or when the existing file fails the
+        // GGUF sanity check, start from scratch instead of resuming a bad file.
+        if (_state.value is State.Error || !validateModel(dest, def)) {
+            runCatching { dest.delete() }
+            runCatching { File(dest.path + ".done").delete() }
+        }
         if (dest.exists() && dest.length() >= 100_000_000 && File(dest.path + ".done").exists()) {
             loadFrom(dest, ctx)
             return true
         }
         _state.value = State.Downloading
-        progressBytes.value = dest.length()
+        progressBytes.value = 0
         return try {
             val ok = if (def.r2Parts > 0) downloadShards(def, dest) else downloadDirect(def, dest)
             if (ok) {
+                if (!validateModel(dest, def)) {
+                    // Downloaded something, but it is not a usable model
+                    // (truncated stream, error page served as 200, …).
+                    runCatching { dest.delete() }
+                    runCatching { File(dest.path + ".done").delete() }
+                    _state.value = State.Error("模型文件校验失败（下载不完整），请重试")
+                    return false
+                }
                 runCatching { File(dest.path + ".done").writeText("ok") }
                 loadFrom(dest, ctx)
             }
