@@ -1294,7 +1294,8 @@ fun NotesScreen(
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        placeholder = { Text(strings.backupPasswordHint) }
+                        placeholder = { Text(strings.backupPasswordHint) },
+                        modifier = Modifier.fillMaxWidth()
                     )
                 },
                 confirmButton = {
@@ -1847,7 +1848,7 @@ private fun ReadOnlyLogDialog(
         Surface(
             shape = RoundedCornerShape(16.dp),
             color = cardBg,
-            modifier = Modifier.fillMaxWidth(0.95f).fillMaxHeight(0.85f)
+            modifier = Modifier.fillMaxWidth(0.95f).fillMaxHeight(0.85f).widthIn(max = 760.dp)
         ) {
             Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
                 Row(
@@ -3966,7 +3967,7 @@ fun AppLockScreen(
                         }
                     }),
                     placeholder = { Text(strings.e2eePassword, color = subtextColor) },
-                    modifier = Modifier.fillMaxWidth(0.7f)
+                    modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(20.dp))
                 Button(onClick = {
@@ -4107,7 +4108,8 @@ fun E2eeSettingRow(
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        placeholder = { Text(strings.e2eePassword) }
+                        placeholder = { Text(strings.e2eePassword) },
+                        modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
@@ -4116,7 +4118,8 @@ fun E2eeSettingRow(
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        placeholder = { Text(strings.e2eeConfirmPassword) }
+                        placeholder = { Text(strings.e2eeConfirmPassword) },
+                        modifier = Modifier.fillMaxWidth()
                     )
                     err?.let {
                         Spacer(Modifier.height(8.dp))
@@ -4177,7 +4180,8 @@ fun E2eeSettingRow(
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        placeholder = { Text(strings.e2eePassword) }
+                        placeholder = { Text(strings.e2eePassword) },
+                        modifier = Modifier.fillMaxWidth()
                     )
                     if (mode == "change") {
                         Spacer(Modifier.height(8.dp))
@@ -4187,7 +4191,8 @@ fun E2eeSettingRow(
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                            placeholder = { Text(strings.e2eeNewPassword) }
+                            placeholder = { Text(strings.e2eeNewPassword) },
+                            modifier = Modifier.fillMaxWidth()
                         )
                         Spacer(Modifier.height(8.dp))
                         OutlinedTextField(
@@ -4196,7 +4201,8 @@ fun E2eeSettingRow(
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                            placeholder = { Text(strings.e2eeConfirmPassword) }
+                            placeholder = { Text(strings.e2eeConfirmPassword) },
+                            modifier = Modifier.fillMaxWidth()
                         )
                     } else {
                         Spacer(Modifier.height(8.dp))
@@ -5943,7 +5949,9 @@ private fun AskSheet(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxHeight()
+                .fillMaxWidth()
+                .widthIn(max = 760.dp)
                 .background(cardBg)
                 .statusBarsPadding()
                 .navigationBarsPadding()
