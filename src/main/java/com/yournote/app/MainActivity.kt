@@ -6144,6 +6144,14 @@ private fun AskSheet(
                                             scope.launch { LocalLlm.selectModel(context, def.id) }
                                             pickerSelectedId = def.id
                                         }
+                                        !isDownloaded -> {
+                                            // Selected but not downloaded yet: tapping the
+                                            // selected row starts the download.
+                                            scope.launch {
+                                                LocalLlm.downloadModel(def)
+                                                if (LocalLlm.state.value is LocalLlm.State.Ready) showModelMenu = false
+                                            }
+                                        }
                                         isDownloaded && (llmState is LocalLlm.State.NeedDownload || llmState is LocalLlm.State.Error) -> {
                                             // Download again: on Error the existing
                                             // file is corrupt and gets replaced.
