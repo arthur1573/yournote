@@ -5885,7 +5885,35 @@ private fun AskSheet(
                         sb.append(token)
                         updateLastBot(sb.toString(), generating = true)
                     }
-                    updateLastBot(sb.toString().ifBlank { strings.askNoMatch }, hits = answer.notes)
+                    val finalText = sb.toString().ifBlank { strings.askNoMatch }
+                    updateLastBot(finalText, hits = answer.notes)
+                    // In-chat note action: the model can ask to create a note
+                    // by emitting [创建笔记: 标题]…[笔记结束]; parse and insert.
+                    LocalNoteActions.parseCreate(finalText)?.let { (title, body) ->
+                        val created = LocalNoteActions.create(pickerCtx, title, body)
+                        val confirm = if (created != null) {
+                            AskChatMsg(
+                                isUser = false,
+                                text = strings.askNoteCreated(title),
+                                hits = listOf(
+                                    LocalAnswerEngine.Hit(created.id, title, "", 100)
+                                )
+                            )
+                        } else {
+                            AskChatMsg(
+                                isUser = false,
+                                text = if (E2eeManager.isLocked(pickerCtx)) {
+                                    strings.askNoteCreateLocked
+                                } else {
+                                    strings.askNoteCreateFailed
+                                }
+                            )
+                        }
+                        messages = messages + confirm
+                        scope.launch {
+                            runCatching { listState.scrollToItem(messages.lastIndex) }
+                        }
+                    }
                 } else {
                     updateLastBot(strings.askNoMatch, hits = emptyList())
                 }

@@ -155,7 +155,9 @@ object LocalLlm {
     private const val KEY_SELECTED = "selected_model_id"
     private const val SYSTEM_PROMPT =
         "你是一个完全离线的本地笔记助手，使用中文回答。" +
-        "根据用户提供的笔记内容回答问题；笔记中没有的信息，直接说明“笔记中没有找到”，不要编造。"
+        "根据用户提供的笔记内容回答问题；笔记中没有的信息，直接说明“笔记中没有找到”，不要编造。" +
+        "当用户要求创建一篇笔记时（例如“创建一篇关于小狗的介绍”），严格按下面格式输出，不要用其他格式：" +
+        "[创建笔记: 标题]笔记正文内容[笔记结束]"
 
     private var engine: InferenceEngine? = null
     private var appContext: Context? = null
