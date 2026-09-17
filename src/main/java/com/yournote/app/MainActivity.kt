@@ -60,6 +60,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 // Core material icons only. Icons that are not in the core set live in
 // AppIcons.kt, so the ~37 MB material-icons-extended artifact stays out of
 // the R8 input and every build gets faster.
@@ -936,22 +937,6 @@ fun NotesScreen(
                                 onClick = {
                                     showMenu = false
                                     navController.navigate("settings")
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(strings.backupNotes) },
-                                onClick = {
-                                    showMenu = false
-                                    val dateFormat = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault())
-                                    val fileName = "yournote_${dateFormat.format(Date())}.yournote"
-                                    exportLauncher.launch(fileName)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(strings.restoreNotes) },
-                                onClick = {
-                                    showMenu = false
-                                    importLauncher.launch("*/*")
                                 }
                             )
                             DropdownMenuItem(
@@ -4975,11 +4960,55 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     var showClearDialog by remember { mutableStateOf(false) }
+    // Backup / restore state (moved into Settings from the home overflow menu).
+    var pendingExportUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingImportJson by remember { mutableStateOf<String?>(null) }
+    var passwordInput by remember { mutableStateOf("") }
+    var passwordDialogMode by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream"),
+        onResult = { uri ->
+            uri?.let {
+                pendingExportUri = it
+                passwordInput = ""
+                passwordDialogMode = "export"
+            }
+        }
+    )
     val strings = resolveStrings(themeState.language)
     val primary = themeColorOf(themeState.themeColor).primary
     val textColor = if (themeState.darkMode) DarkText else LightText
     val subtextColor = if (themeState.darkMode) DarkSubtext else LightSubtext
     val cardBg = if (themeState.darkMode) DarkSurface else LightSurface
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent(),
+        onResult = { uri ->
+            uri?.let {
+                try {
+                    val displayName = queryDisplayName(context, it)
+                    if (displayName != null && !displayName.endsWith(".yournote", ignoreCase = true)) {
+                        Toast.makeText(context, strings.invalidFileFormat, Toast.LENGTH_SHORT).show()
+                        return@let
+                    }
+                    val json = context.contentResolver.openInputStream(it)?.use { stream ->
+                        BufferedReader(InputStreamReader(stream)).readText()
+                    }
+                    if (json.isNullOrBlank()) {
+                        Toast.makeText(context, strings.importFailedEmpty, Toast.LENGTH_SHORT).show()
+                    } else {
+                        pendingImportJson = json
+                        passwordInput = ""
+                        passwordDialogMode = "import"
+                    }
+                } catch (e: Exception) {
+                    Toast.makeText(context, strings.importFailedInvalid, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    )
 
     Scaffold(
         topBar = {
@@ -5189,6 +5218,40 @@ fun SettingsScreen(
             // Data section
             item {
                 SettingsSectionCard(title = strings.data, cardBg = cardBg, textColor = textColor) {
+                    // Backup: encrypt all notes into a .yournote file.
+                    SettingsRow(
+                        title = strings.backupNotes,
+                        subtitle = strings.backupNotesDesc,
+                        textColor = textColor,
+                        subtextColor = subtextColor,
+                        onClick = {
+                            val dateFormat = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault())
+                            val fileName = "yournote_${dateFormat.format(Date())}.yournote"
+                            exportLauncher.launch(fileName)
+                        }
+                    ) {
+                        Icon(
+                            Icons.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = subtextColor
+                        )
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    // Restore: pick a .yournote backup file and decrypt it back.
+                    SettingsRow(
+                        title = strings.restoreNotes,
+                        subtitle = strings.restoreNotesDesc,
+                        textColor = textColor,
+                        subtextColor = subtextColor,
+                        onClick = { importLauncher.launch("*/*") }
+                    ) {
+                        Icon(
+                            Icons.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = subtextColor
+                        )
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                     SettingsRow(
                         title = strings.clearAllNotes,
                         subtitle = strings.clearAllNotesDesc,
@@ -5667,6 +5730,74 @@ fun SettingsScreen(
                 }
             )
         }
+
+        // Backup / restore password dialog (same flow as the old home menu
+        // entries): export asks for the backup password before writing the
+        // file; import asks for it before decrypting the picked file.
+        if (passwordDialogMode.isNotEmpty()) {
+            val isExport = passwordDialogMode == "export"
+            AlertDialog(
+                onDismissRequest = { passwordDialogMode = "" },
+                title = {
+                    Text(if (isExport) strings.backupPasswordTitle else strings.restorePasswordTitle)
+                },
+                text = {
+                    OutlinedTextField(
+                        value = passwordInput,
+                        onValueChange = { passwordInput = it },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        placeholder = { Text(strings.backupPasswordHint) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val pw = passwordInput
+                        val mode = passwordDialogMode
+                        passwordDialogMode = ""
+                        passwordInput = ""
+                        if (pw.isBlank()) return@TextButton
+                        if (mode == "export") {
+                            val uri = pendingExportUri
+                            pendingExportUri = null
+                            if (uri != null) {
+                                try {
+                                    val json = viewModel.exportNotesToJson(pw)
+                                    context.contentResolver.openOutputStream(uri)?.use { stream ->
+                                        stream.write(json.toByteArray())
+                                    }
+                                    Toast.makeText(context, strings.backupSaved, Toast.LENGTH_SHORT).show()
+                                } catch (e: Exception) {
+                                    Toast.makeText(context, strings.exportFailed, Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        } else {
+                            val json = pendingImportJson
+                            pendingImportJson = null
+                            if (json != null) {
+                                scope.launch {
+                                    val ok = viewModel.importNotesFromJson(json, pw)
+                                    Toast.makeText(
+                                        context,
+                                        if (ok) strings.notesRestored else strings.importFailedInvalid,
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        }
+                    }) {
+                        Text(strings.confirm)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { passwordDialogMode = "" }) {
+                        Text(strings.cancel)
+                    }
+                }
+            )
+        }
     }
 }
 
@@ -5701,11 +5832,13 @@ fun SettingsRow(
     subtitle: String,
     textColor: Color,
     subtextColor: Color,
+    onClick: (() -> Unit)? = null,
     trailing: @Composable () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
