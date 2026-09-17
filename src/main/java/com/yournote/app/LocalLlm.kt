@@ -164,9 +164,13 @@ object LocalLlm {
     @Volatile
     private var cancelRequested = false
 
-    /** 请求取消当前下载；下载循环会在下一个分块处中止并清理半成品。 */
+    @Volatile
+    private var activeConn: HttpURLConnection? = null
+
+    /** 请求取消当前下载；立即断开网络连接并在下一个分块处中止，清理半成品。 */
     fun cancelDownload() {
         cancelRequested = true
+        runCatching { activeConn?.disconnect() }
     }
 
     // ---------- 模型目录 ----------
@@ -338,6 +342,7 @@ object LocalLlm {
         for (i in 0 until def.r2Parts) {
             if (cancelRequested) return@withContext false
             val conn = URL("${def.baseUrl}.part$i").openConnection() as HttpURLConnection
+            activeConn = conn
             conn.connectTimeout = 30_000
             conn.readTimeout = 60_000
             conn.instanceFollowRedirects = true
@@ -357,6 +362,7 @@ object LocalLlm {
                     }
                 }
             }
+            if (activeConn === conn) activeConn = null
             conn.disconnect()
             mode = true
         }
@@ -385,6 +391,7 @@ object LocalLlm {
     private fun downloadRange(url: String, dest: File): Boolean {
         var downloaded = dest.length()
         val conn = URL(url).openConnection() as HttpURLConnection
+        activeConn = conn
         try {
             conn.requestMethod = "GET"
             conn.setRequestProperty("User-Agent", "yournote-model-downloader/0.6")
@@ -434,6 +441,7 @@ object LocalLlm {
                 throw IllegalStateException("HTTP $code")
             }
         } finally {
+            if (activeConn === conn) activeConn = null
             conn.disconnect()
         }
     }
