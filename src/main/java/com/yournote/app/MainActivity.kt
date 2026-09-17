@@ -5814,7 +5814,7 @@ private fun AskSheet(
     val cardBg = if (themeState.darkMode) DarkCard else LightCard
     var messages by remember { mutableStateOf(listOf<AskChatMsg>()) }
     var input by remember { mutableStateOf("") }
-    var showModelPicker by remember { mutableStateOf(false) }
+    var showModelMenu by remember { mutableStateOf(false) }
     val pickerCtx = LocalContext.current
     var pickerSelectedId by remember { mutableStateOf(LocalLlm.selectedModel(pickerCtx).id) }
     val listState = rememberLazyListState()
@@ -5903,7 +5903,6 @@ private fun AskSheet(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .background(primary.copy(alpha = 0.12f))
-                        .clickable { pickerSelectedId = LocalLlm.selectedModel(pickerCtx).id; showModelPicker = true }
                         .padding(horizontal = 8.dp, vertical = 2.dp)
                 )
                 Spacer(Modifier.width(8.dp))
@@ -5918,187 +5917,77 @@ private fun AskSheet(
                 )
             }
             Spacer(Modifier.height(10.dp))
-            Button(
-                onClick = {
-                    if (showModelPicker) {
-                        showModelPicker = false
-                    } else {
-                        pickerSelectedId = LocalLlm.selectedModel(pickerCtx).id
-                        showModelPicker = true
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = primary)
-            ) {
-                Text(if (showModelPicker) strings.llmBackToChat else strings.llmSwitchModel)
-            }
-            Spacer(Modifier.height(4.dp))
-            Text(strings.askHint, style = MaterialTheme.typography.bodySmall, color = subtextColor)
-            Spacer(Modifier.height(12.dp))
 
-            // On-device model lifecycle: pick a tier, download once, then ready.
-            if (llmState is LocalLlm.State.NeedDownload || llmState is LocalLlm.State.Downloading || llmState is LocalLlm.State.LoadingModel || llmState is LocalLlm.State.Error || showModelPicker) {
-                val context = LocalContext.current
-                val selectedDef = LocalLlm.CATALOG.find { it.id == pickerSelectedId } ?: LocalLlm.CATALOG.first()
-                val downloadedIds = LocalLlm.downloaded(context).map { it.id }.toSet()
-                val downloading = llmState is LocalLlm.State.Downloading
-                val progress by LocalLlm.progressBytes.collectAsStateWithLifecycle()
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(cardBg)
-                        .padding(12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
+            // Compact model lifecycle strip: shown while the model is not
+            // ready — download progress + cancel, load status, error detail,
+            // or a hint to pick a model via the button next to the input box.
+            val context = LocalContext.current
+            val selectedDef = LocalLlm.CATALOG.find { it.id == pickerSelectedId } ?: LocalLlm.CATALOG.first()
+            val downloadedIds = LocalLlm.downloaded(context).map { it.id }.toSet()
+            val downloading = llmState is LocalLlm.State.Downloading
+            val progress by LocalLlm.progressBytes.collectAsStateWithLifecycle()
+            when (llmState) {
+                is LocalLlm.State.Error -> {
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            if (llmState is LocalLlm.State.LoadingModel) strings.llmLoading
-                            else if (llmState is LocalLlm.State.Error) (llmState as LocalLlm.State.Error).message
-                            else strings.llmPickModel,
-                            color = textColor,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f)
+                            (llmState as LocalLlm.State.Error).message,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                         )
-                        if (showModelPicker) {
-                            TextButton(onClick = { showModelPicker = false }) { Text(strings.llmClosePicker) }
-                        }
                     }
-                    Spacer(Modifier.height(8.dp))
-                    LocalLlm.CATALOG.forEach { def ->
-                        val isSelected = def.id == selectedDef.id
-                        val isDownloaded = def.id in downloadedIds
-                        val showProgress = downloading && isSelected
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (isSelected) primary.copy(alpha = 0.08f) else Color.Transparent)
-                                .clickable {
-                                    when {
-                                        !isSelected -> {
-                                            // 只选中，不自动下载，避免误触下载大模型
-                                            scope.launch { LocalLlm.selectModel(context, def.id) }
-                                            pickerSelectedId = def.id
-                                        }
-                                        isDownloaded && (llmState is LocalLlm.State.NeedDownload || llmState is LocalLlm.State.Error) -> {
-                                            // Download again: on Error the existing
-                                            // file is corrupt and gets replaced.
-                                            scope.launch {
-                                                LocalLlm.downloadModel(def)
-                                                if (LocalLlm.state.value is LocalLlm.State.Ready) showModelPicker = false
-                                            }
-                                        }
-                                        isDownloaded && llmReady -> {
-                                            showModelPicker = false
-                                        }
-                                    }
-                                }
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        if (isSelected) "● " + def.label else "○ " + def.label,
-                                        color = if (isSelected) primary else textColor,
-                                        style = MaterialTheme.typography.bodyMedium
-                                    )
-                                    if (def.id == "qwen-1.5b") {
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(
-                                            strings.llmModelRecommended,
-                                            color = primary,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(primary.copy(alpha = 0.12f))
-                                                .padding(horizontal = 6.dp, vertical = 1.dp)
-                                        )
-                                    }
-                                }
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    "${def.tagline} · ${LocalLlm.formatSize(def.approxBytes)}",
-                                    color = subtextColor,
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                            }
-                            when {
-                                showProgress -> Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        "${progress / 1024 / 1024} / ${def.approxBytes / 1024 / 1024} MB",
-                                        color = subtextColor,
-                                        style = MaterialTheme.typography.labelSmall
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        strings.llmCancel,
-                                        color = MaterialTheme.colorScheme.error,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .clickable { LocalLlm.cancelDownload() }
-                                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
-                                }
-                                llmState is LocalLlm.State.LoadingModel && isSelected -> Text(
-                                    strings.llmLoading,
-                                    color = subtextColor,
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                                isDownloaded && isSelected && llmState is LocalLlm.State.Error -> Text(
-                                    strings.llmModelRedownload,
-                                    color = primary,
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                                isDownloaded -> Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        if (isSelected) strings.llmModelUse else strings.llmModelDownloaded,
-                                        color = primary,
-                                        style = MaterialTheme.typography.labelSmall
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        strings.llmModelDelete,
-                                        color = MaterialTheme.colorScheme.error,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .clickable {
-                                                LocalLlm.deleteModel(def)
-                                                Toast.makeText(context, strings.llmModelDeleted, Toast.LENGTH_SHORT).show()
-                                            }
-                                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
-                                }
-                                else -> Text(
-                                    strings.llmDownload,
-                                    color = primary,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .clickable { scope.launch { LocalLlm.downloadModel(def); if (LocalLlm.state.value is LocalLlm.State.Ready) showModelPicker = false } }
-                                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
-                        if (showProgress) {
-                            Spacer(Modifier.height(4.dp))
-                            LinearProgressIndicator(
-                                progress = { if (def.approxBytes > 0) (progress.toFloat() / def.approxBytes).coerceIn(0f, 1f) else 0f },
-                                modifier = Modifier.fillMaxWidth()
+                    Spacer(Modifier.height(6.dp))
+                }
+                LocalLlm.State.Downloading -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(primary.copy(alpha = 0.08f))
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "${selectedDef.label} · ${progress / 1024 / 1024} / ${selectedDef.approxBytes / 1024 / 1024} MB",
+                                color = textColor,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                strings.llmCancel,
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { LocalLlm.cancelDownload() }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
                         Spacer(Modifier.height(4.dp))
+                        LinearProgressIndicator(
+                            progress = { if (selectedDef.approxBytes > 0) (progress.toFloat() / selectedDef.approxBytes).coerceIn(0f, 1f) else 0f },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
+                    Spacer(Modifier.height(6.dp))
                 }
-                Spacer(Modifier.height(8.dp))
+                LocalLlm.State.LoadingModel -> {
+                    Text(strings.llmLoading, color = subtextColor, style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(6.dp))
+                }
+                LocalLlm.State.NeedDownload -> {
+                    Text(strings.llmNeedDownloadTip, color = subtextColor, style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(6.dp))
+                }
+                else -> {}
             }
+            Spacer(Modifier.height(4.dp))
 
-            LazyColumn(state = listState, modifier = Modifier.heightIn(max = 440.dp)) {
+            LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
                 if (messages.isEmpty()) {
                     item {
                         Text(
@@ -6168,6 +6057,111 @@ private fun AskSheet(
 
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
+                // Model selector (ChatGPT-style): a compact button next to the
+                // input box; opens a dropdown with every tier + its state.
+                Box {
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = primary.copy(alpha = 0.10f),
+                        contentColor = primary,
+                        onClick = { showModelMenu = true }
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                when (llmState) {
+                                    is LocalLlm.State.Ready -> selectedDef.label
+                                    is LocalLlm.State.Error -> strings.llmModelRedownload
+                                    LocalLlm.State.LoadingModel -> strings.llmLoading
+                                    else -> strings.llmPickModel
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text("▾", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    DropdownMenu(
+                        expanded = showModelMenu,
+                        onDismissRequest = { showModelMenu = false }
+                    ) {
+                        LocalLlm.CATALOG.forEach { def ->
+                            val isSelected = def.id == selectedDef.id
+                            val isDownloaded = def.id in downloadedIds
+                            val isDownloading = downloading && isSelected
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(
+                                            (if (isSelected) "● " else "○ ") + def.label,
+                                            color = if (isSelected) primary else textColor,
+                                            style = MaterialTheme.typography.bodyMedium
+                                        )
+                                        Text(
+                                            "${def.tagline} · ${LocalLlm.formatSize(def.approxBytes)}",
+                                            color = subtextColor,
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    }
+                                },
+                                trailingIcon = {
+                                    when {
+                                        isDownloading -> Text(
+                                            "${progress / 1024 / 1024} MB",
+                                            color = subtextColor,
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                        isDownloaded && isSelected && llmState is LocalLlm.State.Error -> Text(
+                                            strings.llmModelRedownload,
+                                            color = primary,
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                        isDownloaded && isSelected -> Text(
+                                            strings.llmModelUse,
+                                            color = primary,
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                        isDownloaded -> Text(
+                                            strings.llmModelDownloaded,
+                                            color = primary,
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                        else -> Text(
+                                            strings.llmDownload,
+                                            color = primary,
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    }
+                                },
+                                onClick = {
+                                    when {
+                                        !isSelected -> {
+                                            // 只选中，不自动下载，避免误触下载大模型
+                                            scope.launch { LocalLlm.selectModel(context, def.id) }
+                                            pickerSelectedId = def.id
+                                        }
+                                        isDownloaded && (llmState is LocalLlm.State.NeedDownload || llmState is LocalLlm.State.Error) -> {
+                                            // Download again: on Error the existing
+                                            // file is corrupt and gets replaced.
+                                            scope.launch {
+                                                LocalLlm.downloadModel(def)
+                                                if (LocalLlm.state.value is LocalLlm.State.Ready) showModelMenu = false
+                                            }
+                                        }
+                                        llmReady -> {
+                                            showModelMenu = false
+                                        }
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
                 OutlinedTextField(
                     value = input,
                     onValueChange = { input = it },
