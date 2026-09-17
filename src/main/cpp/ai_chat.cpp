@@ -107,6 +107,18 @@ static llama_context *init_context(llama_model *model, const int n_ctx = DEFAULT
 static common_sampler *new_sampler(float temp) {
     common_params_sampling sparams;
     sparams.temp = temp;
+    // Repetition control for small on-device models. Without it, quantized
+    // 0.5-4B models frequently loop on sentences or whole paragraphs, wasting
+    // CPU while generating duplicates.
+    // - classic repeat penalty on recent tokens (1.0 = disabled)
+    sparams.penalty_repeat = 1.20f;
+    sparams.penalty_last_n = 64;
+    // - DRY: penalizes extending an already-generated sequence, which is what
+    //   whole-sentence / whole-paragraph loops look like at the token level.
+    sparams.dry_multiplier = 1.20f;
+    sparams.dry_base = 1.75f;
+    sparams.dry_allowed_length = 2;
+    sparams.dry_penalty_last_n = 64;
     return common_sampler_init(g_model, sparams);
 }
 
