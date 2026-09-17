@@ -376,19 +376,28 @@ object LocalLlm {
         true
     }
 
-    /** 直链单文件下载：断点续传（Range），主源失败自动切备用镜像。 */
+    /** 直链单文件下载：断点续传（Range）。镜像源（国内可达）优先，
+     *  失败自动切回 HuggingFace 原站；连接超时短，卡住时能快速切换。 */
     private suspend fun downloadDirect(def: ModelDef, dest: File): Boolean = withContext(Dispatchers.IO) {
         dest.parentFile?.mkdirs()
-        val sources = listOf(def.baseUrl) + if (def.fallbackUrl.isNotBlank()) listOf(def.fallbackUrl) else emptyList()
+        // Mirror first: huggingface.co is often unreachable from CN networks
+        // and would stall the start of every download for the connect timeout.
+        val sources = if (def.fallbackUrl.isNotBlank()) {
+            listOf(def.fallbackUrl, def.baseUrl)
+        } else {
+            listOf(def.baseUrl)
+        }
         var lastError: Throwable? = null
         for (url in sources) {
             if (cancelRequested) return@withContext false
             try {
+                DebugLog.log("llm", "download source: $url")
                 if (downloadRange(url, dest)) return@withContext true
             } catch (t: CancellationException) {
                 throw t
             } catch (t: Throwable) {
                 lastError = t
+                DebugLog.log("llm", "source failed: $url ${t.message}")
             }
         }
         lastError?.let { throw it }
@@ -403,7 +412,10 @@ object LocalLlm {
             conn.requestMethod = "GET"
             conn.setRequestProperty("User-Agent", "yournote-model-downloader/0.6")
             if (downloaded > 0) conn.setRequestProperty("Range", "bytes=$downloaded-")
-            conn.connectTimeout = 30_000
+            // Short connect timeout: on blocked networks the first source must
+            // fail fast so the download can move to the mirror without a long
+            // frozen "downloading…" state.
+            conn.connectTimeout = 10_000
             conn.readTimeout = 60_000
             conn.instanceFollowRedirects = true
             val code = conn.responseCode
