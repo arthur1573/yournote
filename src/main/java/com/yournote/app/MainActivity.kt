@@ -6024,138 +6024,8 @@ private fun AskSheet(
             Spacer(Modifier.height(4.dp))
 
             Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // Model selector (ChatGPT-style): a compact button next to the
-                // input box; opens a dropdown with every tier + its state.
-                Box {
-                    Surface(
-                        shape = RoundedCornerShape(24.dp),
-                        color = primary.copy(alpha = 0.10f),
-                        contentColor = primary,
-                        onClick = { showModelMenu = true }
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
-                        ) {
-                            Text(
-                                when (llmState) {
-                                    is LocalLlm.State.Ready -> selectedDef.label
-                                    is LocalLlm.State.Error -> strings.llmModelRedownload
-                                    LocalLlm.State.LoadingModel -> strings.llmLoading
-                                    else -> strings.llmPickModel
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text("▾", style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                    DropdownMenu(
-                        expanded = showModelMenu,
-                        onDismissRequest = { showModelMenu = false }
-                    ) {
-                        LocalLlm.CATALOG.forEach { def ->
-                            val isSelected = def.id == selectedDef.id
-                            val isDownloaded = def.id in downloadedIds
-                            val isDownloading = downloading && isSelected
-                            DropdownMenuItem(
-                                text = {
-                                    Column {
-                                        Text(
-                                            (if (isSelected) "● " else "○ ") + def.label,
-                                            color = if (isSelected) primary else textColor,
-                                            style = MaterialTheme.typography.bodyMedium
-                                        )
-                                        Text(
-                                            "${def.tagline} · ${LocalLlm.formatSize(def.approxBytes)}",
-                                            color = subtextColor,
-                                            style = MaterialTheme.typography.labelSmall
-                                        )
-                                    }
-                                },
-                                trailingIcon = {
-                                    when {
-                                        isDownloading -> Text(
-                                            "${progress / 1024 / 1024} MB",
-                                            color = subtextColor,
-                                            style = MaterialTheme.typography.labelSmall
-                                        )
-                                        isDownloaded && isSelected && llmState is LocalLlm.State.Error -> Text(
-                                            strings.llmModelRedownload,
-                                            color = primary,
-                                            style = MaterialTheme.typography.labelSmall
-                                        )
-                                        isDownloaded && isSelected -> Text(
-                                            strings.llmModelUse,
-                                            color = primary,
-                                            style = MaterialTheme.typography.labelSmall
-                                        )
-                                        isDownloaded -> Text(
-                                            strings.llmModelDownloaded,
-                                            color = primary,
-                                            style = MaterialTheme.typography.labelSmall
-                                        )
-                                        else -> Text(
-                                            strings.llmDownload,
-                                            color = primary,
-                                            style = MaterialTheme.typography.labelSmall
-                                        )
-                                    }
-                                },
-                                onClick = {
-                                    when {
-                                        llmState is LocalLlm.State.Downloading -> {
-                                            // Already downloading — ignore repeat taps.
-                                        }
-                                        !isSelected -> {
-                                            // Select the tier; if it is not
-                                            // downloaded yet, start downloading
-                                            // right away (one tap to get going).
-                                            scope.launch {
-                                                LocalLlm.selectModel(context, def.id)
-                                                pickerSelectedId = def.id
-                                                if (!isDownloaded) {
-                                                    LocalLlm.downloadModel(def)
-                                                    if (LocalLlm.state.value is LocalLlm.State.Ready) showModelMenu = false
-                                                }
-                                            }
-                                        }
-                                        !isDownloaded -> {
-                                            // Selected but not downloaded yet: tapping the
-                                            // selected row starts the download.
-                                            scope.launch {
-                                                LocalLlm.downloadModel(def)
-                                                if (LocalLlm.state.value is LocalLlm.State.Ready) showModelMenu = false
-                                            }
-                                        }
-                                        isDownloaded && (llmState is LocalLlm.State.NeedDownload || llmState is LocalLlm.State.Error) -> {
-                                            // Download again: on Error the existing
-                                            // file is corrupt and gets replaced.
-                                            scope.launch {
-                                                LocalLlm.downloadModel(def)
-                                                if (LocalLlm.state.value is LocalLlm.State.Ready) showModelMenu = false
-                                            }
-                                        }
-                                        llmReady -> {
-                                            showModelMenu = false
-                                        }
-                                        else -> {
-                                            // Selected, not downloaded, not
-                                            // downloading — start the download.
-                                            scope.launch {
-                                                LocalLlm.downloadModel(def)
-                                                if (LocalLlm.state.value is LocalLlm.State.Ready) showModelMenu = false
-                                            }
-                                        }
-                                    }
-                                }
-                            )
-                        }
-                    }
-                }
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.width(8.dp))
                 OutlinedTextField(
                     value = input,
@@ -6188,6 +6058,139 @@ private fun AskSheet(
                         Text(strings.askSend)
                     }
                 }
+                }
+                Spacer(Modifier.height(10.dp))
+            // Model selector (ChatGPT-style): a compact button next to the
+            // input box; opens a dropdown with every tier + its state.
+            Box {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = primary.copy(alpha = 0.10f),
+                    contentColor = primary,
+                    onClick = { showModelMenu = true }
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                    ) {
+                        Text(
+                            when (llmState) {
+                                is LocalLlm.State.Ready -> selectedDef.label
+                                is LocalLlm.State.Error -> strings.llmModelRedownload
+                                LocalLlm.State.LoadingModel -> strings.llmLoading
+                                else -> strings.llmPickModel
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("▾", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+                DropdownMenu(
+                    expanded = showModelMenu,
+                    onDismissRequest = { showModelMenu = false }
+                ) {
+                    LocalLlm.CATALOG.forEach { def ->
+                        val isSelected = def.id == selectedDef.id
+                        val isDownloaded = def.id in downloadedIds
+                        val isDownloading = downloading && isSelected
+                        DropdownMenuItem(
+                            text = {
+                                Column {
+                                    Text(
+                                        (if (isSelected) "● " else "○ ") + def.label,
+                                        color = if (isSelected) primary else textColor,
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                    Text(
+                                        "${def.tagline} · ${LocalLlm.formatSize(def.approxBytes)}",
+                                        color = subtextColor,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
+                            },
+                            trailingIcon = {
+                                when {
+                                    isDownloading -> Text(
+                                        "${progress / 1024 / 1024} MB",
+                                        color = subtextColor,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                    isDownloaded && isSelected && llmState is LocalLlm.State.Error -> Text(
+                                        strings.llmModelRedownload,
+                                        color = primary,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                    isDownloaded && isSelected -> Text(
+                                        strings.llmModelUse,
+                                        color = primary,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                    isDownloaded -> Text(
+                                        strings.llmModelDownloaded,
+                                        color = primary,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                    else -> Text(
+                                        strings.llmDownload,
+                                        color = primary,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
+                            },
+                            onClick = {
+                                when {
+                                    llmState is LocalLlm.State.Downloading -> {
+                                        // Already downloading — ignore repeat taps.
+                                    }
+                                    !isSelected -> {
+                                        // Select the tier; if it is not
+                                        // downloaded yet, start downloading
+                                        // right away (one tap to get going).
+                                        scope.launch {
+                                            LocalLlm.selectModel(context, def.id)
+                                            pickerSelectedId = def.id
+                                            if (!isDownloaded) {
+                                                LocalLlm.downloadModel(def)
+                                                if (LocalLlm.state.value is LocalLlm.State.Ready) showModelMenu = false
+                                            }
+                                        }
+                                    }
+                                    !isDownloaded -> {
+                                        // Selected but not downloaded yet: tapping the
+                                        // selected row starts the download.
+                                        scope.launch {
+                                            LocalLlm.downloadModel(def)
+                                            if (LocalLlm.state.value is LocalLlm.State.Ready) showModelMenu = false
+                                        }
+                                    }
+                                    isDownloaded && (llmState is LocalLlm.State.NeedDownload || llmState is LocalLlm.State.Error) -> {
+                                        // Download again: on Error the existing
+                                        // file is corrupt and gets replaced.
+                                        scope.launch {
+                                            LocalLlm.downloadModel(def)
+                                            if (LocalLlm.state.value is LocalLlm.State.Ready) showModelMenu = false
+                                        }
+                                    }
+                                    llmReady -> {
+                                        showModelMenu = false
+                                    }
+                                    else -> {
+                                        // Selected, not downloaded, not
+                                        // downloading — start the download.
+                                        scope.launch {
+                                            LocalLlm.downloadModel(def)
+                                            if (LocalLlm.state.value is LocalLlm.State.Ready) showModelMenu = false
+                                        }
+                                    }
+                                }
+                            }
+                        )
+                    }
+                }
+            }
             }
 
             LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
