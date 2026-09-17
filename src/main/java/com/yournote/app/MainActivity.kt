@@ -6023,74 +6023,6 @@ private fun AskSheet(
             }
             Spacer(Modifier.height(4.dp))
 
-            LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
-                if (messages.isEmpty()) {
-                    item {
-                        Text(
-                            strings.askWelcome,
-                            color = subtextColor,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier
-                                .padding(vertical = 24.dp)
-                                .fillMaxWidth()
-                        )
-                    }
-                }
-                items(messages.size) { i ->
-                    val m = messages[i]
-                    if (m.isUser) {
-                        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                            Text(
-                                m.text,
-                                color = Color.White,
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(primary)
-                                    .padding(horizontal = 14.dp, vertical = 10.dp)
-                            )
-                        }
-                    } else {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(cardBg)
-                                .padding(horizontal = 14.dp, vertical = 12.dp)
-                        ) {
-                            Text(
-                                if (m.generating && m.text.isBlank()) "…" else m.text,
-                                color = textColor,
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                            if (m.hits.isNotEmpty()) {
-                                Spacer(Modifier.height(10.dp))
-                                Text(strings.askSource, color = primary, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                                Spacer(Modifier.height(4.dp))
-                                m.hits.take(4).forEach { hit ->
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(primary.copy(alpha = 0.08f))
-                                            .clickable { onOpenNote(hit.noteId) }
-                                            .padding(horizontal = 10.dp, vertical = 8.dp)
-                                    ) {
-                                        Text(hit.title, color = primary, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        if (hit.snippet.isNotBlank()) {
-                                            Spacer(Modifier.height(2.dp))
-                                            Text(hit.snippet, color = subtextColor, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                        }
-                                    }
-                                    Spacer(Modifier.height(4.dp))
-                                }
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                }
-            }
-
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // Model selector (ChatGPT-style): a compact button next to the
@@ -6255,6 +6187,74 @@ private fun AskSheet(
                     ) {
                         Text(strings.askSend)
                     }
+                }
+            }
+
+            LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
+                if (messages.isEmpty()) {
+                    item {
+                        Text(
+                            strings.askWelcome,
+                            color = subtextColor,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier
+                                .padding(vertical = 24.dp)
+                                .fillMaxWidth()
+                        )
+                    }
+                }
+                items(messages.size) { i ->
+                    val m = messages[i]
+                    if (m.isUser) {
+                        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                            Text(
+                                m.text,
+                                color = Color.White,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(primary)
+                                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                            )
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(cardBg)
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                        ) {
+                            Text(
+                                if (m.generating && m.text.isBlank()) "…" else m.text,
+                                color = textColor,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            if (m.hits.isNotEmpty()) {
+                                Spacer(Modifier.height(10.dp))
+                                Text(strings.askSource, color = primary, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                                Spacer(Modifier.height(4.dp))
+                                m.hits.take(4).forEach { hit ->
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(primary.copy(alpha = 0.08f))
+                                            .clickable { onOpenNote(hit.noteId) }
+                                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                                    ) {
+                                        Text(hit.title, color = primary, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        if (hit.snippet.isNotBlank()) {
+                                            Spacer(Modifier.height(2.dp))
+                                            Text(hit.snippet, color = subtextColor, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                    Spacer(Modifier.height(4.dp))
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
                 }
             }
         }
