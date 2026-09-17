@@ -12,6 +12,10 @@ interface NoteDao {
     @Query("SELECT COUNT(*) FROM notes WHERE deletedAt IS NULL")
     suspend fun countActiveNotes(): Long
 
+    /** One-shot snapshot of all active notes; used by seed-note sync. */
+    @Query("SELECT * FROM notes WHERE deletedAt IS NULL")
+    suspend fun getActiveNotesOnce(): List<Note>
+
     /** Synchronous query for the home-screen widget (pinned first, then most
      * recently updated). Runs on a worker thread inside the provider. */
     @Query("SELECT * FROM notes WHERE deletedAt IS NULL ORDER BY pinned DESC, updatedAt DESC LIMIT 6")

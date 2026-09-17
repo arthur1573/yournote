@@ -117,8 +117,6 @@ More details: see the first note (README).
             val dao = AppDatabase.getDatabase(context).noteDao()
             if (dao.countActiveNotes() > 0) return@withContext false
             val zh = resolveStrings(SettingsManager(context).language) === ChineseStrings
-            val readme = if (zh) README_ZH else README_EN
-            val usage = if (zh) USAGE_ZH else USAGE_EN
             val now = System.currentTimeMillis()
             val base = Note(
                 title = "", content = "",
@@ -126,17 +124,55 @@ More details: see the first note (README).
             )
             dao.insertNote(
                 base.copy(
-                    title = E2eeManager.encryptText(if (zh) "📖 关于 yournote" else "📖 About yournote"),
-                    content = E2eeManager.encryptText(readme)
+                    title = E2eeManager.encryptText(readmeTitle(zh)),
+                    content = E2eeManager.encryptText(if (zh) README_ZH else README_EN)
                 )
             )
             dao.insertNote(
                 base.copy(
-                    title = E2eeManager.encryptText(if (zh) "📝 使用方法" else "📝 Usage guide"),
-                    content = E2eeManager.encryptText(usage)
+                    title = E2eeManager.encryptText(usageTitle(zh)),
+                    content = E2eeManager.encryptText(if (zh) USAGE_ZH else USAGE_EN)
                 )
             )
             true
         }
     }
+
+    /**
+     * Keep the seeded notes in sync with the current in-app content: after an
+     * app update the README / usage-guide notes are refreshed in place (title
+     * and body matched by their current title, E2EE-aware), so existing users
+     * see the latest descriptions without reinstalling. If a user renamed or
+     * deleted a seed note, it is left alone.
+     */
+    suspend fun sync(context: Context): Boolean {
+        return withContext(Dispatchers.IO) {
+            val zh = resolveStrings(SettingsManager(context).language) === ChineseStrings
+            val dao = AppDatabase.getDatabase(context).noteDao()
+            val notes = dao.getActiveNotesOnce()
+            val targets = listOf(
+                readmeTitle(zh) to (if (zh) README_ZH else README_EN),
+                usageTitle(zh) to (if (zh) USAGE_ZH else USAGE_EN)
+            )
+            var changed = false
+            for ((expectedTitle, expectedBody) in targets) {
+                val note = notes.firstOrNull {
+                    E2eeManager.decryptText(it.title) == expectedTitle
+                } ?: continue
+                val currentBody = E2eeManager.decryptText(note.content)
+                if (currentBody == expectedBody) continue
+                dao.updateNote(
+                    note.copy(
+                        content = E2eeManager.encryptText(expectedBody),
+                        updatedAt = System.currentTimeMillis()
+                    )
+                )
+                changed = true
+            }
+            changed
+        }
+    }
+
+    private fun readmeTitle(zh: Boolean) = if (zh) "📖 关于 yournote" else "📖 About yournote"
+    private fun usageTitle(zh: Boolean) = if (zh) "📝 使用方法" else "📝 Usage guide"
 }
