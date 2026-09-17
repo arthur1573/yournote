@@ -21,7 +21,10 @@ object LocalNoteActions {
 
     /** Parsed create request: title + body. Null when the answer has none. */
     fun parseCreate(answer: String): Pair<String, String>? {
-        val openers = listOf("[创建笔记:", "[创建笔记：", "【创建笔记:", "【创建笔记：", "【创建笔记】")
+        val openers = listOf(
+            "[创建笔记:", "[创建笔记：", "【创建笔记:", "【创建笔记：", "【创建笔记】",
+            "[create a note:", "[create note:", "[Create a note:", "[Create note:", "[note:", "[Note:"
+        )
         for (opener in openers) {
             val idx = answer.indexOf(opener)
             if (idx < 0) continue
@@ -46,6 +49,10 @@ object LocalNoteActions {
                 .substringBefore("[笔记结束]")
                 .substringBefore("【笔记结束】")
                 .substringBefore("[结束]")
+                .substringBefore("[note end]")
+                .substringBefore("[Note end]")
+                .substringBefore("[end]")
+                .substringBefore("[End]")
                 .trim()
             return title to (body.ifBlank { title })
         }
