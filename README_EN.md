@@ -100,9 +100,9 @@ Signed release builds are produced automatically by GitHub Actions. The CI uses 
 
 **Version-named links** (auto-updated on every release):
 
-- Pages hash-named: <https://yournote-4v0.pages.dev/yournote-0.7-b643d50.apk>
-- Pages fixed-name: <https://yournote-4v0.pages.dev/yournote-0.7.apk>
-- Cloudflare R2: <https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-0.7.apk>
+- Pages hash-named: <https://yournote-4v0.pages.dev/yournote-0.6-21cef7f.apk>
+- Pages fixed-name: <https://yournote-4v0.pages.dev/yournote-0.6.apk>
+- Cloudflare R2: <https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-0.6.apk>
 - [GitHub Releases](https://github.com/arthur1573/yournote/releases) (private repo; direct links require signing in to GitHub)
 
 > Tip: check the file size after downloading — the complete APK is about 11 MB (release build). Local AI models are **not bundled** in the APK; they are downloaded on demand the first time you use "Ask my notes" / auto-tagging (the 0.3B tier is about 346 MB; larger tiers 0.4–3 GB, selectable). If the size differs, the download was interrupted; delete and download again.
