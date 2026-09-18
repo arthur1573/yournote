@@ -22,8 +22,9 @@ import java.net.URL
  * On-device LLM (llama.cpp + Qwen2.5 系列 GGUF) manager.
  *
  * - 模型不进 APK：装好软件后在"问我的笔记"里按档位选择下载（增量下载）。
- * - 三个档位：0.5B（R2 分片，国内直连）/ 1.5B / 3B（HuggingFace 直链，
- *   失败自动切换 hf-mirror 镜像；直链支持断点续传）。
+ * - 九个档位：Qwen2.5 0.5B / Qwen3 0.6B / Llama3.2 1B / Qwen2.5 1.5B /
+ *   DeepSeek-R1 1.5B / Qwen3 1.7B / Qwen2.5 3B / MiniCPM3 4B / Qwen3 4B
+ *   （HuggingFace 直链 + hf-mirror 自动切换，直链支持断点续传）。
  * - 加载后常驻内存，对话全程离线；RAG 上下文由调用方注入提示词。
  */
 object LocalLlm {
