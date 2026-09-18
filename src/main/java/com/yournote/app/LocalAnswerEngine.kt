@@ -95,6 +95,11 @@ object LocalAnswerEngine {
             val snippets = LinkedHashSet<String>()
             for (kw in keywords) {
                 if (kw.isEmpty()) continue
+                // Pure-digit tokens (e.g. "9", "7" from "9*7", or the digits in
+                // "12月8日") only overlap incidentally and must not count as a
+                // citation signal — otherwise math queries surface a Sources
+                // panel for any note that happens to contain the same digits.
+                if (kw.all { it.isDigit() }) continue
                 if (note.title.contains(kw, ignoreCase = true)) {
                     score += 6
                     totalHits++
