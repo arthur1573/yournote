@@ -62,8 +62,8 @@ RUN wget -q https://github.com/cli/cli/releases/download/v2.63.2/gh_2.63.2_linux
 # 固定 clone 与本地开发一致的 commit，供预热编译使用，构建后一并删除。
 COPY . /src
 WORKDIR /src
-RUN git clone --depth 1 https://github.com/ggml-org/llama.cpp /opt/llama.cpp \
-    && cd /opt/llama.cpp && git fetch --depth 1 origin 0a8b29a && git checkout FETCH_HEAD \
+RUN mkdir -p /opt/llama.cpp \
+    && curl -fsSL https://codeload.github.com/ggml-org/llama.cpp/tar.gz/0a8b29a607604625b4351760a849a96140464abe | tar -xz --strip-components=1 -C /opt/llama.cpp \
     && cd /src \
     && LLAMA_SRC=/opt/llama.cpp ./gradlew --no-daemon assembleDebug --console=plain \
     && rm -rf /src/build /src/.gradle /src/.kotlin /opt/llama.cpp /root/.gradle/daemon /root/.gradle/caches/*.lock
