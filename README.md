@@ -97,9 +97,9 @@
 
 **版本化链接**（文件名含版本，发版后自动更新）：
 
-- Pages 哈希名：<https://yournote-4v0.pages.dev/yournote-0.5-fa6c679.apk>
-- Pages 固定名：<https://yournote-4v0.pages.dev/yournote-0.5.apk>
-- Cloudflare R2：<https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-0.5.apk>
+- Pages 哈希名：<https://yournote-4v0.pages.dev/yournote-0.7-b643d50.apk>
+- Pages 固定名：<https://yournote-4v0.pages.dev/yournote-0.7.apk>
+- Cloudflare R2：<https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-0.7.apk>
 - [GitHub Releases](https://github.com/arthur1573/yournote/releases)（私有仓库，直链需登录 GitHub）
 
 > 下载后建议核对文件大小：完整 APK 约 11 MB（release 版）。本地 AI 模型**不打包进 APK**，首次使用「问我的笔记 / 自动标签」时按清单下载（0.3B 档约 346 MB，更大的模型约 0.4–3 GB，可选档位）。若 APK 大小与描述不符，说明下载中断，请删掉重下。
