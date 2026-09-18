@@ -95,6 +95,14 @@ android {
         compose true
     }
 
+    testOptions {
+        unitTests {
+            // Robolectric: use the merged manifest + real resources so
+            // Activity resolution (com.yournote.app) works on the JVM.
+            includeAndroidResources = true
+        }
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
@@ -145,6 +153,14 @@ dependencies {
 
 
     testImplementation 'junit:junit:4.13.2'
+    // Robolectric: run real Android framework tests on the JVM (no emulator).
+    testImplementation 'org.robolectric:robolectric:4.15.1'
+    testImplementation 'androidx.test:core-ktx:1.6.1'
+    testImplementation 'androidx.test.ext:junit:1.3.0'
+    testImplementation 'androidx.test.espresso:espresso-core:3.7.0'
+    // Explicit version (BOM constraint 1.12.0): testImplementation does not
+    // resolve the platform-managed artifact in AGP 9, so pin it directly.
+    testImplementation 'androidx.compose.ui:ui-test-junit4:1.12.0'
     androidTestImplementation 'androidx.test.ext:junit:1.3.0'
     androidTestImplementation 'androidx.test.espresso:espresso-core:3.7.0'
     androidTestImplementation platform('androidx.compose:compose-bom:2026.08.00')
