@@ -58,11 +58,15 @@ RUN wget -q https://github.com/cli/cli/releases/download/v2.63.2/gh_2.63.2_linux
 
 # 预下载 Gradle wrapper 发行版 + 项目全量依赖并真实编译一次。
 # 构建完成后只保留 ~/.gradle/caches 与 wrapper/dists，删除源码与构建产物。
+# llama.cpp 是 native 推理库的外部源码（项目通过 env LLAMA_SRC 定位）：
+# 固定 clone 与本地开发一致的 commit，供预热编译使用，构建后一并删除。
 COPY . /src
 WORKDIR /src
-RUN ./gradlew --no-daemon assembleDebug --console=plain \
-    && rm -rf /src/build /src/.gradle /src/.kotlin \
-    && rm -rf /root/.gradle/daemon /root/.gradle/caches/*.lock
+RUN git clone --depth 1 --branch master https://github.com/ggml-org/llama.cpp /opt/llama.cpp \
+    && cd /opt/llama.cpp && git checkout 0a8b29a \
+    && cd /src \
+    && LLAMA_SRC=/opt/llama.cpp ./gradlew --no-daemon assembleDebug --console=plain \
+    && rm -rf /src/build /src/.gradle /src/.kotlin /opt/llama.cpp /root/.gradle/daemon /root/.gradle/caches/*.lock
 
 WORKDIR /
 CMD ["bash"]
