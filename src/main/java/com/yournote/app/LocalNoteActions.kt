@@ -78,4 +78,58 @@ object LocalNoteActions {
             note.copy(title = E2eeManager.decryptText(note.title))
         }
     }
+
+    // ─── Autonomous agent actions ──────────────────────────────────
+
+    /** Parsed autonomous action from the model's answer. */
+    sealed class AgentAction {
+        /** [搜索:关键词] — retrieve matching notes and answer from them. */
+        data class Search(val keyword: String) : AgentAction()
+
+        /** [创建笔记: 标题]…[笔记结束] — create a note (existing format). */
+        data class Create(val title: String, val body: String) : AgentAction()
+    }
+
+    /** Parses [搜索:/[search:/[Search:/[查找: keywords (Chinese or English). */
+    fun parseSearch(answer: String): String? {
+        val openers = listOf("[搜索:", "[搜索：", "【搜索:", "【搜索：",
+            "[search:", "[Search:", "[查找:", "[查找：", "[look up:", "[Look up:")
+        for (opener in openers) {
+            val idx = answer.indexOf(opener)
+            if (idx < 0) continue
+            val rest = answer.substring(idx + opener.length).trimStart()
+            val end = listOf("]", "】", "\n").map { rest.indexOf(it) }.filter { it >= 0 }.minOrNull() ?: rest.length
+            val kw = rest.substring(0, end).trim().trimEnd(']', '】')
+            if (kw.isNotBlank() && kw.length <= 60) return kw
+        }
+        return null
+    }
+
+    /** Strip every agent action block so the model's plain prose stays visible. */
+    fun stripActions(answer: String): String {
+        var out = answer
+            .replace(Regex("\\[搜索[:：][^\\]\\n]*[\\]】]"), "")
+            .replace(Regex("\\[search[:：][^\\]\\n]*\\]", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("\\[查找[:：][^\\]\\n]*[\\]】]"), "")
+            .replace(Regex("\\[look up[:：][^\\]\\n]*\\]", RegexOption.IGNORE_CASE), "")
+        out = out.replace(Regex("\\[创建笔记[:：][^\\]\\n]*[\\]】][\\s\\S]*?(\\[笔记结束\\]|【笔记结束】|\\[结束\\]|\\[note end\\]|\\[Note end\\]|\\[end\\]|\\[End\\])"), "")
+            .replace(Regex("\\[(create( a)? note|Create( a)? note|note|Note)[:：][^\\]\\n]*[\\]】][\\s\\S]*?(\\[笔记结束\\]|【笔记结束】|\\[结束\\]|\\[note end\\]|\\[Note end\\]|\\[end\\]|\\[End\\])"), "")
+        return out.trim()
+    }
+
+    /** Builds the context block fed back to the model after a search action. */
+    fun buildSearchContext(keyword: String, hits: List<LocalAnswerEngine.Hit>, notesById: Map<Int, Note>): String {
+        if (hits.isEmpty()) return "没有找到与“$keyword”相关的笔记。"
+        val sb = StringBuilder("根据“$keyword”搜索到以下笔记：\n")
+        hits.take(4).forEach { hit ->
+            val note = notesById[hit.noteId]
+            sb.append("【").append(hit.title).append("】")
+            if (note != null) {
+                val body = note.content.trim().take(400)
+                if (body.isNotBlank()) sb.append("\n").append(body)
+            }
+            sb.append("\n")
+        }
+        return sb.toString()
+    }
 }

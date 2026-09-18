@@ -544,6 +544,7 @@ object LocalLlm {
             sb.append("\n")
         }
         sb.append("\n请根据以上笔记内容回答用户问题：").append(question)
+        sb.append("\n\n（可选能力：若需要查看更多笔记，可先输出[搜索:关键词]；若用户要求创建笔记，可输出[创建笔记:标题]和正文后以[笔记结束]结尾。若不需要直接回答，不要输出任何标记。）")
         return sb.toString()
     }
 

@@ -6341,6 +6341,33 @@ private fun AskSheet(
                     }
                     val finalText = sb.toString().ifBlank { strings.askNoMatch }
                     updateLastBot(finalText, hits = answer.notes)
+
+                    // ── Autonomous agent loop ─────────────────────────────
+                    // The model can emit action blocks ([搜索:…], [创建笔记:…]).
+                    // Create is parsed and executed below (existing behavior).
+                    // A search action triggers retrieval; if the model only
+                    // emitted the action (no prose answer), we run a second
+                    // generation over the retrieved context so the reply is
+                    // actually grounded in the notes.
+                    val searchKw = LocalNoteActions.parseSearch(finalText)
+                    if (searchKw != null) {
+                        val searchAnswer = LocalAnswerEngine.answer(searchKw, notes)
+                        val ctx = LocalNoteActions.buildSearchContext(
+                            searchKw, searchAnswer.notes, notes.associateBy { it.id }
+                        )
+                        val prose = LocalNoteActions.stripActions(finalText)
+                        if (prose.length < 20) {
+                            val followPrompt =
+                                ctx + "\n请根据以上检索到的笔记内容，直接回答用户问题（不要输出任何动作标记）：" + q
+                            val follow = LocalLlm.generateOnce(followPrompt, 384)?.ifBlank { null }
+                            updateLastBot(
+                                follow ?: strings.askNoMatch,
+                                hits = searchAnswer.notes
+                            )
+                        } else {
+                            updateLastBot(prose, hits = searchAnswer.notes)
+                        }
+                    }
                     // In-chat note action: the model can ask to create a note
                     // by emitting [创建笔记: 标题]…[笔记结束]; parse and insert.
                     LocalNoteActions.parseCreate(finalText)?.let { (title, body) ->
