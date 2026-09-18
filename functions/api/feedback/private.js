@@ -1,7 +1,8 @@
-// Pages Function: admin-only list of PRIVATE feedback items (p=1).
+// Pages Function: admin-only list of PRIVATE feedback items.
+// Privacy level lives in the key path (feedback/private/<uuid>).
 // Requires ?token=<FEEDBACK_ADMIN_TOKEN>.
 //   GET /api/feedback/private?token=xxx
-//     -> JSON array: [{ id, t (epoch ms), v (app version) }, ...]
+//     -> JSON array: [{ id, t (epoch ms), v }, ...]  newest first
 export async function onRequestGet(context) {
   const { request, env } = context;
   const adminToken = env.FEEDBACK_ADMIN_TOKEN;
@@ -17,16 +18,14 @@ export async function onRequestGet(context) {
   };
 
   try {
-    const listed = await env.YOURNOTE_LOGS.list({ prefix: "feedback/", limit: 200 });
+    const listed = await env.YOURNOTE_LOGS.list({ prefix: "feedback/private/", limit: 200 });
     const items = [];
     for (const obj of listed.objects) {
-      const m = obj.customMetadata || {};
-      if (m.p !== "1") continue;
-      const id = obj.key.replace(/^feedback\//, "");
+      const id = obj.key.replace(/^feedback\/private\//, "");
       items.push({
         id,
-        t: m.t ? Number(m.t) : null,
-        v: m.v || null,
+        t: obj.uploaded ? new Date(obj.uploaded).getTime() : null,
+        v: null,
       });
     }
     items.sort((a, b) => {

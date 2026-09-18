@@ -31,14 +31,16 @@ export async function onRequestPost(context) {
 
     let key;
     let publicUrl;
-    let meta;
     if (kind === "feedback") {
-      // Public board: random id, timestamp + app version stored as
-      // customMetadata so the list endpoint needs no per-item reads.
+      // NOTE: R2 customMetadata is NOT reliably persisted by the current
+      // Pages Functions runtime, so privacy level lives in the key path:
+      //   feedback/public/<uuid>  (public board, readable by anyone)
+      //   feedback/private/<uuid> (admin token required to read)
+      // Timestamps come from the object's upload time (obj.uploaded).
       const id = crypto.randomUUID();
-      key = `feedback/${id}`;
-      publicUrl = `${new URL(request.url).origin}/api/feedback/${id}`;
-      meta = { t: String(Date.now()), v: version || "unknown", p: isPublic ? "0" : "1" };
+      const vis = isPublic ? "public" : "private";
+      key = `feedback/${vis}/${id}`;
+      publicUrl = `${new URL(request.url).origin}/api/feedback/${vis}/${id}`;
     } else {
       const safe = filename.replace(/[^a-zA-Z0-9._-]/g, "_");
       key = `logs/${safe}`;
@@ -46,7 +48,6 @@ export async function onRequestPost(context) {
     }
     await env.YOURNOTE_LOGS.put(key, body, {
       httpMetadata: { contentType: "text/plain" },
-      customMetadata: meta,
     });
     return new Response(publicUrl, {
       status: 200,
