@@ -7,6 +7,7 @@
 # 镜像内容（对应项目的真实构建链）：
 #   - JDK 21（Temurin/Ubuntu openjdk-21，与 CI 一致）
 #   - Android SDK：cmdline-tools + platform-tools + platforms;android-37 + build-tools 36/37
+#     + NDK 27.2.12479018 + CMake 3.22.1（项目 LLM 推理 native 库需要）
 #     （compileSdk 37 / targetSdk 37 / minSdk 24）
 #   - Gradle 9.7.1 wrapper 发行版（预下载到 /root/.gradle/wrapper/dists）
 #   - 项目全量依赖缓存（镜像构建时真实跑一次 assembleDebug，保留 ~/.gradle/caches）
@@ -43,7 +44,7 @@ RUN mkdir -p "${ANDROID_HOME}/cmdline-tools" \
     && mv "${ANDROID_HOME}/cmdline-tools/cmdline-tools" "${ANDROID_HOME}/cmdline-tools/latest" \
     && rm /tmp/clt.zip \
     && yes | sdkmanager --licenses >/dev/null \
-    && sdkmanager --install "platform-tools" "platforms;android-37.0" "build-tools;36.0.0" "build-tools;37.0.0"
+    && sdkmanager --install "platform-tools" "platforms;android-37.0" "build-tools;36.0.0" "build-tools;37.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
 
 # 全局 wrangler：Pages/R2 部署步骤直接调用
 RUN npm install -g wrangler@4.134.0

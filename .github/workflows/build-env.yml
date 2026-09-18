@@ -74,7 +74,5 @@ jobs:
           tags: |
             ghcr.io/${{ github.repository }}/build-env:0.3
             ghcr.io/${{ github.repository }}/build-env:latest
-            docker.io/arthur1573/yournote-build-env:0.3
-            docker.io/arthur1573/yournote-build-env:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
