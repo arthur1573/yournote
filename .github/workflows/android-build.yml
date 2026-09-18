@@ -34,7 +34,7 @@ jobs:
     # 预构建的依赖环境镜像（JDK 21 + Android SDK + Gradle 依赖缓存 + wrangler），
     # 由 .github/workflows/build-env.yml 构建推送，冷启动即复用全部依赖缓存。
     container:
-      image: ghcr.io/${{ github.repository }}/build-env:0.2
+      image: ghcr.io/${{ github.repository }}/build-env:0.3
 
     steps:
       - name: Checkout

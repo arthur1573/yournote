@@ -2,7 +2,7 @@
 #
 # Trigger:
 #   - workflow_dispatch (manual)
-#   - push touching docker/Dockerfile on the default branch (0.3)
+#   - push touching docker/Dockerfile on the default branch (0.6)
 #     (docker/README.md, docker-compose.yml etc. do NOT trigger a rebuild)
 #
 # The main workflow (android-build.yml) runs inside this image as a container,
@@ -15,7 +15,7 @@ on:
     paths:
       - 'docker/Dockerfile'
     branches:
-      - '0.3'
+      - '0.6'
 
 permissions:
   contents: read
@@ -72,9 +72,9 @@ jobs:
           file: docker/Dockerfile
           push: true
           tags: |
-            ghcr.io/${{ github.repository }}/build-env:0.2
+            ghcr.io/${{ github.repository }}/build-env:0.3
             ghcr.io/${{ github.repository }}/build-env:latest
-            docker.io/arthur1573/yournote-build-env:0.2
+            docker.io/arthur1573/yournote-build-env:0.3
             docker.io/arthur1573/yournote-build-env:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max

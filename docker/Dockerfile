@@ -2,7 +2,7 @@
 # yournote Android CI 构建环境镜像
 #
 # 由 .github/workflows/build-env.yml 自动构建并推送到 GHCR：
-#   ghcr.io/arthur1573/yournote/build-env:0.2
+#   ghcr.io/arthur1573/yournote/build-env:0.3
 #
 # 镜像内容（对应项目的真实构建链）：
 #   - JDK 21（Temurin/Ubuntu openjdk-21，与 CI 一致）
@@ -10,7 +10,7 @@
 #     （compileSdk 37 / targetSdk 37 / minSdk 24）
 #   - Gradle 9.7.1 wrapper 发行版（预下载到 /root/.gradle/wrapper/dists）
 #   - 项目全量依赖缓存（镜像构建时真实跑一次 assembleDebug，保留 ~/.gradle/caches）
-#   - 全局 wrangler@4.131.1（Pages/R2 部署直接用，省去 npx 解析）
+#   - 全局 wrangler@4.134.0（Pages/R2 部署直接用，省去 npx 解析）
 #
 # 主 CI（android-build.yml）直接以 container 方式跑在这个镜像里，
 # 冷启动即可复用全部依赖缓存，无需再装 JDK/SDK/下载依赖。
@@ -29,7 +29,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         python3 \
     && rm -rf /var/lib/apt/lists/*
 
-# Node.js 22 LTS（ubuntu:24.04 自带 node 18 太老，wrangler 4.131 要求 >=22；
+# Node.js 22 LTS（ubuntu:24.04 自带 node 18 太老，wrangler 4.134 要求 >=22；
 # 官方二进制覆盖 apt 的 node/npm，同时供 actions/cache 运行时使用）
 RUN wget -q https://nodejs.org/dist/v22.16.0/node-v22.16.0-linux-x64.tar.gz -O /tmp/node.tgz \
     && tar -xzf /tmp/node.tgz -C /usr/local --strip-components=1 \
@@ -46,7 +46,7 @@ RUN mkdir -p "${ANDROID_HOME}/cmdline-tools" \
     && sdkmanager --install "platform-tools" "platforms;android-37.0" "build-tools;36.0.0" "build-tools;37.0.0"
 
 # 全局 wrangler：Pages/R2 部署步骤直接调用
-RUN npm install -g wrangler@4.131.1
+RUN npm install -g wrangler@4.134.0
 
 # GitHub CLI：release 创建/上传用（apt 源不可靠时用官方二进制）
 RUN wget -q https://github.com/cli/cli/releases/download/v2.63.2/gh_2.63.2_linux_amd64.tar.gz -O /tmp/gh.tgz \
