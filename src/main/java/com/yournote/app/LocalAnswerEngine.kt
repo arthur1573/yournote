@@ -110,7 +110,11 @@ object LocalAnswerEngine {
                 }
                 score += cnt
             }
-            if (score > 0) {
+            // Only treat a note as a real citation when the query hits it
+            // meaningfully (title hit = 6, or >= 2 body matches). A single
+            // incidental bigram overlap (e.g. digits in 12*8) is not a
+            // citation and should not surface a Sources panel.
+            if (score >= 2) {
                 hits.add(
                     Hit(
                         noteId = note.id,
