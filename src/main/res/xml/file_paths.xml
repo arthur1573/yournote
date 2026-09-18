@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- FileProvider paths for the camera capture flow: the photo is written to
-     the app cache first, then imported into app-private files/images. -->
+     the app cache first, then imported into app-private files/images.
+     Recording cache is exposed so SpeechRecognizer (API 33+) can transcribe
+     the just-recorded .m4a from the cache dir. -->
 <paths>
     <cache-path name="camera" path="camera/" />
+    <cache-path name="rec" path="." />
 </paths>

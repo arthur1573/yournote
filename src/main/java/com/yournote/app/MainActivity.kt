@@ -1981,6 +1981,10 @@ fun NoteEntryScreen(
     var showEditTagsDialog by remember { mutableStateOf(false) }
     var editTagsDraft by remember { mutableStateOf<List<String>>(emptyList()) }
     var newTagInput by remember { mutableStateOf("") }
+    // One-tap summary (on-device LLM): condensed bullets of the note content.
+    var showSummaryDialog by remember { mutableStateOf(false) }
+    var summaryText by remember { mutableStateOf("") }
+    var summaryBusy by remember { mutableStateOf(false) }
     val llmState by LocalLlm.state.collectAsStateWithLifecycle()
     // Undo/redo stacks for the editor (title + content blocks).
     var undoStack by remember { mutableStateOf<List<EditorSnapshot>>(emptyList()) }
@@ -2806,7 +2810,31 @@ fun NoteEntryScreen(
                 return@launch
             }
             insertAudioBlock(name, secs)
-            Toast.makeText(context, strings.recordingSaved, Toast.LENGTH_SHORT).show()
+            // Transcribe the fresh recording (Android 13+): on success append the
+            // transcript as a text block right after the audio block; on failure
+            // keep the voice note alone (recording itself stays safe).
+            if (Transcriber.supported(context)) {
+                val audioFile = AudioStore.audioFile(context, name)
+                Transcriber.transcribe(context, audioFile) { text ->
+                    scope.launch {
+                        if (!text.isNullOrBlank()) {
+                            pushHistory()
+                            val t = text.trim()
+                            val newBlocks = blocks.toMutableList()
+                            val audioIdx = newBlocks.indexOfFirst { b -> b is Block.Audio && b.fileName == name }
+                            if (audioIdx >= 0) {
+                                newBlocks.add(audioIdx + 1, Block.Text(TextFieldValue(t)))
+                                blocks = newBlocks
+                            } else {
+                                blocks = parseBlocks(buildContent().trimEnd() + "\n\n" + t)
+                            }
+                        }
+                        Toast.makeText(context, strings.recordingSaved, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            } else {
+                Toast.makeText(context, strings.recordingSaved, Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -3033,6 +3061,17 @@ fun NoteEntryScreen(
                                                 readingNote = true
                                             }
                                         }
+                                    }
+                                )
+                                // One-tap summary (on-device LLM): condense the
+                                // note into a few bullets, insert or copy.
+                                DropdownMenuItem(
+                                    text = { Text(strings.summarizeNote) },
+                                    onClick = {
+                                        showEditorMenu = false
+                                        summaryText = ""
+                                        summaryBusy = false
+                                        showSummaryDialog = true
                                     }
                                 )
                                 // Auto-tag (on-device LLM): suggests #tags from the
@@ -3322,6 +3361,84 @@ fun NoteEntryScreen(
                 },
                 dismissButton = {
                     TextButton(onClick = { showAutoTagDialog = false }) { Text(strings.cancel) }
+                }
+            )
+        }
+
+        // One-tap summary: condense the note with the on-device LLM.
+        if (showSummaryDialog) {
+            LaunchedEffect(llmState) {
+                if (showSummaryDialog &&
+                    llmState is LocalLlm.State.Ready &&
+                    !summaryBusy && summaryText.isEmpty()
+                ) {
+                    summaryBusy = true
+                    val body = buildPlainContent()
+                        .replace(Regex("\\[img:[^]]+\\]"), "")
+                        .replace(Regex("\\[录音:[^]]+\\]"), "（录音）")
+                        .replace(Regex("\\s+"), " ").trim().take(3000)
+                    summaryText = if (body.isBlank()) {
+                        strings.summaryFailed
+                    } else {
+                        val prompt =
+                            "你是笔记摘要助手。阅读下面笔记内容，用中文输出一段简洁摘要：" +
+                            "3 到 6 句话，不超过 150 字，概括核心要点、待办与结论。" +
+                            "只输出摘要正文，不要任何前缀或解释。\n\n笔记内容：\n$body\n\n摘要："
+                        LocalLlm.generateOnce(prompt, 256) ?: strings.summaryFailed
+                    }
+                    summaryBusy = false
+                }
+            }
+            AlertDialog(
+                onDismissRequest = { showSummaryDialog = false },
+                title = { Text(strings.summarizeNote) },
+                text = {
+                    Column {
+                        when {
+                            llmState !is LocalLlm.State.Ready ->
+                                Text(strings.summaryNeedLlm, color = textColor)
+                            summaryBusy -> Text(strings.summaryGenerating, color = textColor)
+                            summaryText.isEmpty() -> Text(strings.summaryGenerating, color = textColor)
+                            else -> Text(
+                                summaryText,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = textColor
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    if (llmState is LocalLlm.State.Ready && !summaryBusy && summaryText.isNotEmpty()) {
+                        TextButton(
+                            onClick = {
+                                pushHistory()
+                                blocks = parseBlocks(buildContent().trimEnd() + "\n\n" + summaryText)
+                                showSummaryDialog = false
+                                Toast.makeText(context, strings.summaryInserted, Toast.LENGTH_SHORT).show()
+                            }
+                        ) {
+                            Text(strings.summaryInsert)
+                        }
+                    }
+                },
+                dismissButton = {
+                    Row {
+                        if (llmState is LocalLlm.State.Ready && !summaryBusy && summaryText.isNotEmpty()) {
+                            TextButton(
+                                onClick = {
+                                    runCatching {
+                                        val cb = context.getSystemService(Context.CLIPBOARD_SERVICE)
+                                                as android.content.ClipboardManager
+                                        cb.setPrimaryClip(android.content.ClipData.newPlainText("summary", summaryText))
+                                    }
+                                    Toast.makeText(context, strings.summaryCopied, Toast.LENGTH_SHORT).show()
+                                }
+                            ) {
+                                Text(strings.summaryCopy)
+                            }
+                        }
+                        TextButton(onClick = { showSummaryDialog = false }) { Text(strings.cancel) }
+                    }
                 }
             )
         }
