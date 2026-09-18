@@ -517,6 +517,19 @@ object LocalLlm {
             .take(5)
     }
 
+    /**
+     * Builds the one-tap summary prompt from the note's plain text.
+     * Blank input yields an empty string (caller shows the failure message);
+     * long bodies are trimmed to 3000 chars so the prompt stays in context.
+     */
+    fun buildSummaryPrompt(body: String): String {
+        val clean = body.replace(Regex("\\s+"), " ").trim().take(3000)
+        if (clean.isBlank()) return ""
+        return "你是笔记摘要助手。阅读下面笔记内容，用中文输出一段简洁摘要：" +
+            "3 到 6 句话，不超过 150 字，概括核心要点、待办与结论。" +
+            "只输出摘要正文，不要任何前缀或解释。\n\n笔记内容：\n$clean\n\n摘要："
+    }
+
     /** RAG: build the model prompt from the user question + retrieved notes. */
     fun buildRagPrompt(question: String, hits: List<LocalAnswerEngine.Hit>, notesById: Map<Int, Note>): String {
         if (hits.isEmpty()) return question

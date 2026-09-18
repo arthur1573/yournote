@@ -101,6 +101,11 @@ jobs:
             echo "llama.cpp already present, skipped"
           fi
 
+      - name: Run unit tests
+        run: |
+          chmod +x ./gradlew
+          ./gradlew testDebugUnitTest --build-cache
+
       - name: Build signed release APK
         if: github.event_name != 'pull_request'
         run: |
