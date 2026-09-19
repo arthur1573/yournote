@@ -752,6 +752,7 @@ fun NotesScreen(
     var showMenu by remember { mutableStateOf(false) }
     var tasksOpen by remember { mutableStateOf(false) }
     var paletteOpen by remember { mutableStateOf(false) }
+    var graphOpen by remember { mutableStateOf(false) }
     var statsOpen by remember { mutableStateOf(false) }
     var askOpen by remember { mutableStateOf(false) }
     var templateOpen by remember { mutableStateOf(false) }
@@ -973,6 +974,13 @@ fun NotesScreen(
                                 }
                             )
                             DropdownMenuItem(
+                                text = { Text("笔记关系图 / Graph") },
+                                onClick = {
+                                    showMenu = false
+                                    graphOpen = true
+                                }
+                            )
+                            DropdownMenuItem(
                                 text = { Text(strings.stats) },
                                 onClick = {
                                     showMenu = false
@@ -1134,6 +1142,35 @@ fun NotesScreen(
                 strings = strings,
                 themeState = themeState
             )
+        }
+
+        // Knowledge graph: nodes = notes, edges = [[links]]. Tap a node to open.
+        if (graphOpen) {
+            androidx.compose.ui.window.Dialog(
+                onDismissRequest = { graphOpen = false },
+                properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+            ) {
+                androidx.compose.foundation.layout.Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                ) {
+                    androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
+                        androidx.compose.material3.TextButton(onClick = { graphOpen = false }) {
+                            Text("✕ 关闭", color = textColor)
+                        }
+                        GraphView(
+                            notes = notes,
+                            accent = primary,
+                            onNodeTap = { id ->
+                                graphOpen = false
+                                viewModel.setCurrentNoteId(id)
+                                navController.navigate("edit/$id")
+                            }
+                        )
+                    }
+                }
+            }
         }
 
         // Obsidian-style command palette + quick switcher.
