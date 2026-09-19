@@ -1481,7 +1481,9 @@ private sealed interface Block {
         val value: TextFieldValue,
         val todoDone: Boolean? = null,
         val heading: Int = 0,
-        val bullet: Boolean = false
+        val bullet: Boolean = false,
+        val quote: Boolean = false,
+        val divider: Boolean = false
     ) : Block
     data class Image(val fileName: String) : Block
     data class Audio(val fileName: String, val durationSec: Int) : Block
@@ -1549,6 +1551,8 @@ private fun parseRichChunks(text: String): List<Block> {
         // the literal markers.
         val headingLevel = Regex("^(#{1,3})\\s").find(line)?.groupValues?.get(1)?.length ?: 0
         val isBullet = headingLevel == 0 && Regex("^(?:[-*]\\s|\\d+\\.\\s)").containsMatchIn(line)
+        val isQuote = headingLevel == 0 && line.startsWith("> ")
+        val isDivider = headingLevel == 0 && line.matches(Regex("^(?:---|\\*\\*\\*|___)\\s*$"))
         if (done != null) {
             flush()
             out.add(
@@ -1557,13 +1561,17 @@ private fun parseRichChunks(text: String): List<Block> {
                     todoDone = done
                 )
             )
-        } else if (headingLevel > 0 || isBullet) {
+        } else if (isDivider) {
+            flush()
+            out.add(Block.Text(TextFieldValue(""), divider = true))
+        } else if (headingLevel > 0 || isBullet || isQuote) {
             flush()
             out.add(
                 Block.Text(
                     TextFieldValue(parseRichText(line)),
                     heading = headingLevel,
-                    bullet = isBullet
+                    bullet = isBullet,
+                    quote = isQuote
                 )
             )
         } else {
@@ -3749,9 +3757,14 @@ fun NoteEntryScreen(
                                 // enter edit mode.
                                 if (readMode) {
                                     val raw = block.value.text
+                                    if (block.divider) {
+                                        HorizontalDivider(color = subtextColor.copy(alpha = 0.4f), modifier = Modifier.padding(vertical = 8.dp))
+                                    } else {
                                     val cleanText = when {
                                         block.heading > 0 ->
                                             raw.replace(Regex("^#{1,3}\\s+"), "")
+                                        block.quote ->
+                                            raw.replace(Regex("^>\\s?"), "")
                                         block.bullet ->
                                             Regex("^(?:[-*]\\s|\\d+\\.\\s)")
                                                 .replaceFirst(raw, "• ")
@@ -3764,7 +3777,13 @@ fun NoteEntryScreen(
                                         )
                                     )
                                     Row(
-                                        modifier = Modifier.fillMaxWidth(),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .then(when {
+                                                block.heading > 0 -> Modifier.padding(top = 12.dp, bottom = 6.dp)
+                                                block.quote -> Modifier.padding(start = 8.dp, top = 4.dp, bottom = 4.dp).background(subtextColor.copy(alpha = 0.08f), RoundedCornerShape(4.dp))
+                                                else -> Modifier.padding(vertical = 2.dp)
+                                            }),
                                         verticalAlignment = Alignment.Top
                                     ) {
                                         if (block.todoDone != null) {
@@ -3781,7 +3800,7 @@ fun NoteEntryScreen(
                                                 2 -> MaterialTheme.typography.titleLarge
                                                 3 -> MaterialTheme.typography.titleMedium
                                                 else -> MaterialTheme.typography.bodyLarge
-                                            }.copy(color = textColor),
+                                            }.copy(color = textColor, lineHeight = (26 * fontScale).sp),
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .combinedClickable(
@@ -3789,6 +3808,7 @@ fun NoteEntryScreen(
                                                     onLongClick = {}
                                                 )
                                         )
+                                    }
                                     }
                                 } else {
                                 // To-do blocks: the ☐/☑ prefix is lifted out of
@@ -3839,9 +3859,12 @@ fun NoteEntryScreen(
                                 // Tag-only lines are hidden here — tags are
                                 // metadata shown under the title.
                                 val styledValue = remember(block.value, indents) {
-                                    val decorated = withTags(
-                                        withBacklinks(block.value.annotatedString, primary),
-                                        tagColor
+                                    val decorated = withMarkdownDisplay(
+                                        withTags(
+                                            withBacklinks(block.value.annotatedString, primary),
+                                            tagColor
+                                        ),
+                                        primary
                                     )
                                     TextFieldValue(
                                         applyParagraphIndents(
@@ -4003,7 +4026,7 @@ fun NoteEntryScreen(
                                     else -> MaterialTheme.typography.bodyLarge.copy(
                                         color = textColor,
                                         fontSize = (16 * fontScale).sp,
-                                        lineHeight = (24 * fontScale).sp
+                                        lineHeight = (28 * fontScale).sp
                                     )
                                 },
                                 cursorBrush = SolidColor(if (themeState.darkMode) Color.White else primary),

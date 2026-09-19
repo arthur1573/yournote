@@ -879,3 +879,36 @@ fun toggleBullet(ann: AnnotatedString, selStart: Int, selEnd: Int) =
 
 fun toggleNumbered(ann: AnnotatedString, selStart: Int, selEnd: Int) =
     toggleLinePrefix(ann, selStart, selEnd, LinePrefix.NUMBER)
+
+
+private val HEADING_PREFIX_REGEX = Regex("(?m)^(#{1,3})(\\s+)")
+
+private val MD_LINK_REGEX = Regex("\\[([^\\[\\]\\n]+)\\]\\(([^\\)\\n]+)\\)")
+
+fun withMarkdownDisplay(
+    text: AnnotatedString,
+    linkColor: Color
+): AnnotatedString {
+    val builder = AnnotatedString.Builder(text.text)
+    for (span in text.spanStyles) builder.addStyle(span.item, span.start, span.end)
+    for (m in HEADING_PREFIX_REGEX.findAll(text.text)) {
+        builder.addStyle(
+            SpanStyle(color = Color.Transparent),
+            m.range.first, m.range.first + m.groupValues[1].length + m.groupValues[2].length
+        )
+    }
+    for (m in MD_LINK_REGEX.findAll(text.text)) {
+        val open = m.range.first
+        val textStart = open + 1
+        val textEnd = open + 1 + m.groupValues[1].length
+        val closeBracket = textEnd
+        val parenEnd = m.range.last
+        builder.addStyle(SpanStyle(color = Color.Transparent), open, textStart)
+        builder.addStyle(
+            SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline),
+            textStart, textEnd
+        )
+        builder.addStyle(SpanStyle(color = Color.Transparent), textEnd, parenEnd + 1)
+    }
+    return builder.toAnnotatedString()
+}
