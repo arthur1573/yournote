@@ -41,6 +41,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -1496,8 +1497,10 @@ private data class EditorSnapshot(val title: String, val blocks: List<Block>, va
 
 private fun parseBlocks(content: String): List<Block> {
     // Guard: a malformed imported note must not crash the editor.
-    if (content.length > 500_000) {
-        return listOf(Block.Text(TextFieldValue(content.take(500_000))))
+    // Raised to 2M chars for long-form imported books (32-chapter guide ~= 480k chars
+    // was already near the old 500k cap).
+    if (content.length > 2_000_000) {
+        return listOf(Block.Text(TextFieldValue(content.take(2_000_000))))
     }
     return runCatching {
     parseBlocksInner(content)
@@ -2061,6 +2064,10 @@ fun NoteEntryScreen(
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val scrollState = rememberScrollState()
+    // Long-form navigation (outline): record the y-offset of each heading block as it
+    // lays out, so the "outline" menu can scroll to it. headingOffsets[blockIndex] = dy.
+    val headingOffsets = remember { mutableStateMapOf<Int, Float>() }
+    var showOutline by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val strings = resolveStrings(themeState.language)
     val primary = themeColorOf(themeState.themeColor).primary
@@ -3105,6 +3112,13 @@ fun NoteEntryScreen(
                                     }
                                 )
                                 DropdownMenuItem(
+                                    text = { Text("长文导航 / Outline") },
+                                    onClick = {
+                                        showEditorMenu = false
+                                        showOutline = true
+                                    }
+                                )
+                                DropdownMenuItem(
                                     text = { Text(strings.saveAsPdf) },
                                     onClick = {
                                         showEditorMenu = false
@@ -3227,6 +3241,59 @@ fun NoteEntryScreen(
         },
         containerColor = bgColor
     ) { padding ->
+        // Long-form outline: list every heading in the note; tap to scroll there.
+        if (showOutline) {
+            val headings = blocks.mapIndexedNotNull { i, b ->
+                if (b is Block.Text && b.heading > 0) {
+                    val txt = b.value.text.replace(Regex("^#{1,3}\\s+"), "").trim()
+                    if (txt.isNotBlank()) Triple(i, b.heading, txt) else null
+                } else null
+            }
+            AlertDialog(
+                onDismissRequest = { showOutline = false },
+                title = { Text("长文导航（${headings.size} 个标题）") },
+                text = {
+                    if (headings.isEmpty()) {
+                        Text("没有标题。用 # 空格 开头可设为标题。", color = subtextColor)
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .heightIn(max = 420.dp)
+                                .verticalScroll(rememberScrollState())
+                        ) {
+                            headings.forEach { (idx, lvl, txt) ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            showOutline = false
+                                            val y = headingOffsets[idx]
+                                            if (y != null) {
+                                                scope.launch { scrollState.scrollTo(y.toInt()) }
+                                            }
+                                        }
+                                        .padding(vertical = 10.dp, horizontal = 4.dp)
+                                ) {
+                                    Text(
+                                        (if (lvl == 1) "■ " else if (lvl == 2) "▸ " else "· ") + txt,
+                                        color = textColor,
+                                        style = when (lvl) {
+                                            1 -> MaterialTheme.typography.titleMedium
+                                            2 -> MaterialTheme.typography.bodyLarge
+                                            else -> MaterialTheme.typography.bodyMedium
+                                        },
+                                        modifier = Modifier.padding(start = ((lvl - 1) * 16).dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showOutline = false }) { Text("关闭") }
+                }
+            )
+        }
         // Reminder date picker (Material 3).
         if (showDatePicker) {
             val dateState = rememberDatePickerState(
@@ -3850,7 +3917,12 @@ fun NoteEntryScreen(
                                                     Modifier.padding(start = 16.dp)
                                                 else -> Modifier
                                             }
-                                        ),
+                                        )
+                                        .onGloballyPositioned { coords ->
+                                            if (block.heading > 0) {
+                                                headingOffsets[index] = coords.positionInParent().y
+                                            }
+                                        },
                                     verticalAlignment = Alignment.Top
                                 ) {
                                     if (block.bullet) {
