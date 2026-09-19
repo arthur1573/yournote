@@ -3,195 +3,195 @@
   "chapters": [
     {
       "num": "01",
-      "file": "01-不要早死.md",
+      "file": "01.md",
       "title": "1. 不要早死",
-      "url": "asset://book/01-不要早死.md"
+      "url": "asset://book/01.md"
     },
     {
       "num": "02",
-      "file": "02-不要慢慢死.md",
+      "file": "02.md",
       "title": "2. 不要慢慢死",
-      "url": "asset://book/02-不要慢慢死.md"
+      "url": "asset://book/02.md"
     },
     {
       "num": "03",
-      "file": "03-不要浪费精力.md",
+      "file": "03.md",
       "title": "3. 不要浪费精力",
-      "url": "asset://book/03-不要浪费精力.md"
+      "url": "asset://book/03.md"
     },
     {
       "num": "04",
-      "file": "04-不要浪费时间.md",
+      "file": "04.md",
       "title": "4. 不要浪费时间",
-      "url": "asset://book/04-不要浪费时间.md"
+      "url": "asset://book/04.md"
     },
     {
       "num": "05",
-      "file": "05-不要浪费钱.md",
+      "file": "05.md",
       "title": "5. 不要浪费钱",
-      "url": "asset://book/05-不要浪费钱.md"
+      "url": "asset://book/05.md"
     },
     {
       "num": "06",
-      "file": "06-反面清单.md",
+      "file": "06.md",
       "title": "6. 反面清单",
-      "url": "asset://book/06-反面清单.md"
+      "url": "asset://book/06.md"
     },
     {
       "num": "07",
-      "file": "07-没钱的时候怎么活.md",
+      "file": "07.md",
       "title": "7. 没钱的时候怎么活",
-      "url": "asset://book/07-没钱的时候怎么活.md"
+      "url": "asset://book/07.md"
     },
     {
       "num": "08",
-      "file": "08-别把自己搭进去.md",
+      "file": "08.md",
       "title": "8. 别把自己搭进去：法律与财产安全",
-      "url": "asset://book/08-别把自己搭进去.md"
+      "url": "asset://book/08.md"
     },
     {
       "num": "09",
-      "file": "09-普通人容易踩的法律红线.md",
+      "file": "09.md",
       "title": "9. 普通人容易踩的法律红线",
-      "url": "asset://book/09-普通人容易踩的法律红线.md"
+      "url": "asset://book/09.md"
     },
     {
       "num": "10",
-      "file": "10-恋爱和结婚划不划算.md",
+      "file": "10.md",
       "title": "10. 恋爱和结婚划不划算",
-      "url": "asset://book/10-恋爱和结婚划不划算.md"
+      "url": "asset://book/10.md"
     },
     {
       "num": "11",
-      "file": "11-程序员和技术人容易踩的红线.md",
+      "file": "11.md",
       "title": "11. 程序员和技术人容易踩的红线",
-      "url": "asset://book/11-程序员和技术人容易踩的红线.md"
+      "url": "asset://book/11.md"
     },
     {
       "num": "12",
-      "file": "12-创业与做生意.md",
+      "file": "12.md",
       "title": "12. 创业与做生意：别把家底赔进去",
-      "url": "asset://book/12-创业与做生意.md"
+      "url": "asset://book/12.md"
     },
     {
       "num": "13",
-      "file": "13-紧急情况.md",
+      "file": "13.md",
       "title": "13. 紧急情况：先做什么",
-      "url": "asset://book/13-紧急情况.md"
+      "url": "asset://book/13.md"
     },
     {
       "num": "14",
-      "file": "14-账号与信息安全.md",
+      "file": "14.md",
       "title": "14. 账号与信息安全",
-      "url": "asset://book/14-账号与信息安全.md"
+      "url": "asset://book/14.md"
     },
     {
       "num": "15",
-      "file": "15-租房与买房.md",
+      "file": "15.md",
       "title": "15. 租房与买房",
-      "url": "asset://book/15-租房与买房.md"
+      "url": "asset://book/15.md"
     },
     {
       "num": "16",
-      "file": "16-得了慢性病之后怎么活.md",
+      "file": "16.md",
       "title": "16. 得了慢性病之后怎么活",
-      "url": "asset://book/16-得了慢性病之后怎么活.md"
+      "url": "asset://book/16.md"
     },
     {
       "num": "17",
-      "file": "17-家里有老人.md",
+      "file": "17.md",
       "title": "17. 家里有老人",
-      "url": "asset://book/17-家里有老人.md"
+      "url": "asset://book/17.md"
     },
     {
       "num": "18",
-      "file": "18-养孩子划不划算.md",
+      "file": "18.md",
       "title": "18. 养孩子划不划算",
-      "url": "asset://book/18-养孩子划不划算.md"
+      "url": "asset://book/18.md"
     },
     {
       "num": "19",
-      "file": "19-在职离职和工伤.md",
+      "file": "19.md",
       "title": "19. 在职、离职和工伤",
-      "url": "asset://book/19-在职离职和工伤.md"
+      "url": "asset://book/19.md"
     },
     {
       "num": "20",
-      "file": "20-刚出生的孩子怎么带.md",
+      "file": "20.md",
       "title": "20. 刚出生的孩子怎么带",
-      "url": "asset://book/20-刚出生的孩子怎么带.md"
+      "url": "asset://book/20.md"
     },
     {
       "num": "21",
-      "file": "21-出国旅行与境外安全.md",
+      "file": "21.md",
       "title": "21. 出国、旅行与境外安全",
-      "url": "asset://book/21-出国旅行与境外安全.md"
+      "url": "asset://book/21.md"
     },
     {
       "num": "22",
-      "file": "22-怎么放松.md",
+      "file": "22.md",
       "title": "22. 怎么放松：娱乐场所和减压",
-      "url": "asset://book/22-怎么放松.md"
+      "url": "asset://book/22.md"
     },
     {
       "num": "23",
-      "file": "23-学什么技能划算.md",
+      "file": "23.md",
       "title": "23. 学什么技能划算",
-      "url": "asset://book/23-学什么技能划算.md"
+      "url": "asset://book/23.md"
     },
     {
       "num": "24",
-      "file": "24-看病.md",
+      "file": "24.md",
       "title": "24. 看病：怎么少花钱少走弯路",
-      "url": "asset://book/24-看病.md"
+      "url": "asset://book/24.md"
     },
     {
       "num": "25",
-      "file": "25-人走了以后要办什么.md",
+      "file": "25.md",
       "title": "25. 人走了以后要办什么",
-      "url": "asset://book/25-人走了以后要办什么.md"
+      "url": "asset://book/25.md"
     },
     {
       "num": "26",
-      "file": "26-做一个网站或平台.md",
+      "file": "26.md",
       "title": "26. 做一个网站或平台：资质、备案和服务器",
-      "url": "asset://book/26-做一个网站或平台.md"
+      "url": "asset://book/26.md"
     },
     {
       "num": "27",
-      "file": "27-怀孕和生产.md",
+      "file": "27.md",
       "title": "27. 怀孕和生产：从发现怀孕到出院办证",
-      "url": "asset://book/27-怀孕和生产.md"
+      "url": "asset://book/27.md"
     },
     {
       "num": "28",
-      "file": "28-别为了外形把身体搞坏.md",
+      "file": "28.md",
       "title": "28. 别为了外形把身体搞坏",
-      "url": "asset://book/28-别为了外形把身体搞坏.md"
+      "url": "asset://book/28.md"
     },
     {
       "num": "29",
-      "file": "29-遭遇重大打击之后.md",
+      "file": "29.md",
       "title": "29. 遭遇重大打击之后",
-      "url": "asset://book/29-遭遇重大打击之后.md"
+      "url": "asset://book/29.md"
     },
     {
       "num": "30",
-      "file": "30-上学以后的孩子.md",
+      "file": "30.md",
       "title": "30. 上学以后的孩子",
-      "url": "asset://book/30-上学以后的孩子.md"
+      "url": "asset://book/30.md"
     },
     {
       "num": "31",
-      "file": "31-十八岁之后有哪几条路.md",
+      "file": "31.md",
       "title": "31. 十八岁之后有哪几条路",
-      "url": "asset://book/31-十八岁之后有哪几条路.md"
+      "url": "asset://book/31.md"
     },
     {
       "num": "32",
-      "file": "32-出国留学.md",
+      "file": "32.md",
       "title": "32. 出国留学：身份、打工、保险和回国认证",
-      "url": "asset://book/32-出国留学.md"
+      "url": "asset://book/32.md"
     }
   ]
 }

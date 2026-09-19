@@ -1005,18 +1005,16 @@ fun NotesScreen(
         containerColor = if (themeState.darkMode) DarkBg else LightBg
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-            if (allTags.isNotEmpty()) {
-                TagChipsRow(
-                    allTags = allTags,
-                    selectedTag = selectedTag,
-                    primary = primary,
-                    cardBg = cardBg,
-                    textColor = textColor,
-                    strings = strings,
-                    onSelect = { tag -> selectedTag = if (selectedTag == tag) null else tag },
-                    onClear = { selectedTag = null }
-                )
-            }
+            TagChipsRow(
+                allTags = allTags,
+                selectedTag = selectedTag,
+                primary = primary,
+                cardBg = cardBg,
+                textColor = textColor,
+                strings = strings,
+                onSelect = { tag -> selectedTag = if (selectedTag == tag) null else tag },
+                onClear = { selectedTag = null }
+            )
         if (sortedNotes.isEmpty()) {
             Box(
                 modifier = Modifier.fillMaxSize(),
@@ -1465,8 +1463,15 @@ fun NoteCard(
 // ─── Note content blocks (text + inline images + audio) ─────────
 private sealed interface Block {
     /** [todoDone] == null → plain paragraph; false → "☐ " open to-do;
-     *  true → "☑ " checked to-do (rendered as a tappable checkbox). */
-    data class Text(val value: TextFieldValue, val todoDone: Boolean? = null) : Block
+     *  true → "☑ " checked to-do (rendered as a tappable checkbox).
+     *  [heading] 0 = body, 1/2/3 = markdown # / ## / ### size.
+     *  [bullet] true → markdown list item ("- " / "1. " shown as •). */
+    data class Text(
+        val value: TextFieldValue,
+        val todoDone: Boolean? = null,
+        val heading: Int = 0,
+        val bullet: Boolean = false
+    ) : Block
     data class Image(val fileName: String) : Block
     data class Audio(val fileName: String, val durationSec: Int) : Block
 }
@@ -1528,12 +1533,26 @@ private fun parseRichChunks(text: String): List<Block> {
             line.startsWith(TODO_OPEN_PREFIX) -> false
             else -> null
         }
+        // Markdown headings (# / ## / ###) and list items (- / * / 1.) are
+        // single-line blocks rendered larger / bulleted; stored text keeps
+        // the literal markers.
+        val headingLevel = Regex("^(#{1,3})\\s").find(line)?.groupValues?.get(1)?.length ?: 0
+        val isBullet = headingLevel == 0 && Regex("^(?:[-*]\\s|\\d+\\.\\s)").containsMatchIn(line)
         if (done != null) {
             flush()
             out.add(
                 Block.Text(
                     TextFieldValue(parseRichText(line.substring(TODO_OPEN_PREFIX.length))),
                     todoDone = done
+                )
+            )
+        } else if (headingLevel > 0 || isBullet) {
+            flush()
+            out.add(
+                Block.Text(
+                    TextFieldValue(parseRichText(line)),
+                    heading = headingLevel,
+                    bullet = isBullet
                 )
             )
         } else {
@@ -3892,11 +3911,25 @@ fun NoteEntryScreen(
                                             }
                                         }
                                     },
-                                textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                    color = textColor,
-                                    fontSize = (16 * fontScale).sp,
-                                    lineHeight = (24 * fontScale).sp
-                                ),
+                                textStyle = when (block.heading) {
+                                    1 -> MaterialTheme.typography.headlineSmall.copy(
+                                        color = textColor,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    2 -> MaterialTheme.typography.titleLarge.copy(
+                                        color = textColor,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    3 -> MaterialTheme.typography.titleMedium.copy(
+                                        color = textColor,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    else -> MaterialTheme.typography.bodyLarge.copy(
+                                        color = textColor,
+                                        fontSize = (16 * fontScale).sp,
+                                        lineHeight = (24 * fontScale).sp
+                                    )
+                                },
                                 cursorBrush = SolidColor(if (themeState.darkMode) Color.White else primary),
                                 decorationBox = { innerTextField ->
                                     Box {
