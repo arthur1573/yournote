@@ -10,6 +10,8 @@ Source types:
   builtin        content shipped inside the APK (assets/<file>), zero network
   github_readme  fetch <owner>/<repo> raw README (needs network, user-triggered)
   markdown_url   fetch an arbitrary Markdown / article URL (needs network)
+  github_multi   fetch many chapters from a repo (assets/<chapters>.json list),
+                 one note per chapter + a TOC note with backlinks
 
 To add a source, add a dict below and re-run this script; the JSON is
 regenerated deterministically (sorted by order field).
@@ -28,6 +30,17 @@ OUT = os.path.join(ASSETS, "import_sources.json")
 # 源配置：在此添加新导入源（可导入其他仓库 / 他人的笔记 / 文章）
 # ---------------------------------------------------------------------------
 SOURCES = [
+    {
+        "source_url": "https://github.com/eternity4719/HowToLiveBetter",
+        "id": "guide-full",
+        "title": "高性价比人生指南（完整版·32 章）",
+        "title_en": "Cost-effective Life Guide (full, 32 chapters)",
+        "desc": "完整版全书 32 章，每章导入为一条笔记，共 32 条 + 1 条目录笔记，可互相跳转。需联网逐章下载。",
+        "desc_en": "All 32 chapters, one note each (32 notes + a TOC note with cross-navigation). Downloaded chapter by chapter.",
+        "type": "github_multi",
+        "chapters": "guide_full.json",
+        "order": 0,
+    },
     {
         "source_url": "https://github.com/eternity4719/HowToLiveBetter",
         "id": "life-guide",

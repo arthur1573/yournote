@@ -70,15 +70,16 @@ class ImportSourcesTest {
     // ── load() parses the bundled JSON ────────────────────────────
 
     @Test
-    fun `load returns the four curated sources`() {
+    fun `load returns the five curated sources`() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         val sources = ImportSources.load(ctx)
-        assertEquals(4, sources.size)
+        assertEquals(5, sources.size)
         val ids = sources.map { it.id }.toSet()
         assertTrue(ids.contains("life-guide"))
         assertTrue(ids.contains("how-to-live-better"))
         assertTrue(ids.contains("yournote-readme"))
         assertTrue(ids.contains("awesome-list"))
+        assertTrue(ids.contains("guide-full"))
     }
 
     @Test
@@ -206,5 +207,52 @@ class SourceRefTest {
     fun `withSourceRef keeps content unchanged without url`() {
         assertEquals("hello", ImportSources.withSourceRef("hello", null))
         assertEquals("hello", ImportSources.withSourceRef("hello", "  "))
+    }
+}
+
+// ── Multi-chapter (full guide) ────────────────────────────────────
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class GuideFullTest {
+    private fun guideFullSource() = ImportSources.load(
+        ApplicationProvider.getApplicationContext<Context>()
+    ).first { it.type == "github_multi" }
+
+    @Test
+    fun `chapter list contains all 32 chapters`() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val chapters = ImportSources.loadChapters(ctx, guideFullSource())!!
+        assertEquals(32, chapters.size)
+        assertEquals("01", chapters.first().num)
+        assertTrue(chapters.first().title.contains("早死"))
+        assertTrue(chapters.first().url.startsWith("https://raw.githubusercontent.com/"))
+    }
+
+    @Test
+    fun `chapter note title embeds num and title`() {
+        val ch = ImportSources.Chapter("05", "05-不要浪费钱.md", "不要浪费钱", "https://x/05.md")
+        assertEquals("📚 高性价比人生指南·05 不要浪费钱", ImportSources.chapterNoteTitle(ch))
+    }
+
+    @Test
+    fun `toc body has a backlink per chapter`() {
+        val chs = listOf(
+            ImportSources.Chapter("01", "01.md", "不要早死", "u1"),
+            ImportSources.Chapter("02", "02.md", "不要慢慢死", "u2")
+        )
+        val body = ImportSources.buildTocBody(chs, "https://github.com/x/y")
+        assertTrue(body.contains("[[📚 高性价比人生指南·01 不要早死]]"))
+        assertTrue(body.contains("[[📚 高性价比人生指南·02 不要慢慢死]]"))
+        assertTrue(body.endsWith("https://github.com/x/y"))
+    }
+
+    @Test
+    fun `chapter body has back-to-toc header and source footer`() {
+        val ch = ImportSources.Chapter("01", "01.md", "不要早死", "u1")
+        val body = ImportSources.buildChapterBody(ch, "正文内容", "https://github.com/x/y")
+        assertTrue(body.startsWith("[[📚 高性价比人生指南（完整版·目录）]] · 返回目录"))
+        assertTrue(body.contains("正文内容"))
+        assertTrue(body.endsWith("https://github.com/x/y"))
     }
 }

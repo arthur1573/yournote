@@ -1,0 +1,197 @@
+{
+  "count": 32,
+  "chapters": [
+    {
+      "num": "01",
+      "file": "01-不要早死.md",
+      "title": "1. 不要早死",
+      "url": "https://raw.githubusercontent.com/eternity4719/HowToLiveBetter/main/book/01-不要早死.md"
+    },
+    {
+      "num": "02",
+      "file": "02-不要慢慢死.md",
+      "title": "2. 不要慢慢死",
+      "url": "https://raw.githubusercontent.com/eternity4719/HowToLiveBetter/main/book/02-不要慢慢死.md"
+    },
+    {
+      "num": "03",
+      "file": "03-不要浪费精力.md",
+      "title": "3. 不要浪费精力",
+      "url": "https://raw.githubusercontent.com/eternity4719/HowToLiveBetter/main/book/03-不要浪费精力.md"
+    },
+    {
+      "num": "04",
+      "file": "04-不要浪费时间.md",
+      "title": "4. 不要浪费时间",
+      "url": "https://raw.githubusercontent.com/eternity4719/HowToLiveBetter/main/book/04-不要浪费时间.md"
+    },
+    {
+      "num": "05",
+      "file": "05-不要浪费钱.md",
+      "title": "5. 不要浪费钱",
+      "url": "https://raw.githubusercontent.com/eternity4719/HowToLiveBetter/main/book/05-不要浪费钱.md"
+    },
+    {
+      "num": "06",
+      "file": "06-反面清单.md",
+      "title": "6. 反面清单",
+      "url": "https://raw.githubusercontent.com/eternity4719/HowToLiveBetter/main/book/06-反面清单.md"
+    },
+    {
+      "num": "07",
+      "file": "07-没钱的时候怎么活.md",
+      "title": "7. 没钱的时候怎么活",
+      "url": "https://raw.githubusercontent.com/eternity4719/HowToLiveBetter/main/book/07-没钱的时候怎么活.md"
+    },
+    {
+      "num": "08",
+      "file": "08-别把自己搭进去.md",
+      "title": "8. 别把自己搭进去：法律与财产安全",
+      "url": "https://raw.githubusercontent.com/eternity4719/HowToLiveBetter/main/book/08-别把自己搭进去.md"
+    },
+    {
+      "num": "09",
+      "file": "09-普通人容易踩的法律红线.md",
+      "title": "9. 普通人容易踩的法律红线",
+      "url": "https://raw.githubusercontent.com/eternity4719/HowToLiveBetter/main/book/09-普通人容易踩的法律红线.md"
+    },
+    {
+      "num": "10",
+      "file": "10-恋爱和结婚划不划算.md",
+      "title": "10. 恋爱和结婚划不划算",
+      "url": "https://raw.githubusercontent.com/eternity4719/HowToLiveBetter/main/book/10-恋爱和结婚划不划算.md"
+    },
+    {
+      "num": "11",
+      "file": "11-程序员和技术人容易踩的红线.md",
+      "title": "11. 程序员和技术人容易踩的红线",
+      "url": "https://raw.githubusercontent.com/eternity4719/HowToLiveBetter/main/book/11-程序员和技术人容易踩的红线.md"
+    },
+    {
+      "num": "12",
+      "file": "12-创业与做生意.md",
+      "title": "12. 创业与做生意：别把家底赔进去",
+      "url": "https://raw.githubusercontent.com/eternity4719/HowToLiveBetter/main/book/12-创业与做生意.md"
+    },
+    {
+      "num": "13",
+      "file": "13-紧急情况.md",
+      "title": "13. 紧急情况：先做什么",
+      "url": "https://raw.githubusercontent.com/eternity4719/HowToLiveBetter/main/book/13-紧急情况.md"
+    },
+    {
+      "num": "14",
+      "file": "14-账号与信息安全.md",
+      "title": "14. 账号与信息安全",
+      "url": "https://raw.githubusercontent.com/eternity4719/HowToLiveBetter/main/book/14-账号与信息安全.md"
+    },
+    {
+      "num": "15",
+      "file": "15-租房与买房.md",
+      "title": "15. 租房与买房",
+      "url": "https://raw.githubusercontent.com/eternity4719/HowToLiveBetter/main/book/15-租房与买房.md"
+    },
+    {
+      "num": "16",
+      "file": "16-得了慢性病之后怎么活.md",
+      "title": "16. 得了慢性病之后怎么活",
+      "url": "https://raw.githubusercontent.com/eternity4719/HowToLiveBetter/main/book/16-得了慢性病之后怎么活.md"
+    },
+    {
+      "num": "17",
+      "file": "17-家里有老人.md",
+      "title": "17. 家里有老人",
+      "url": "https://raw.githubusercontent.com/eternity4719/HowToLiveBetter/main/book/17-家里有老人.md"
+    },
+    {
+      "num": "18",
+      "file": "18-养孩子划不划算.md",
+      "title": "18. 养孩子划不划算",
+      "url": "https://raw.githubusercontent.com/eternity4719/HowToLiveBetter/main/book/18-养孩子划不划算.md"
+    },
+    {
+      "num": "19",
+      "file": "19-在职离职和工伤.md",
+      "title": "19. 在职、离职和工伤",
+      "url": "https://raw.githubusercontent.com/eternity4719/HowToLiveBetter/main/book/19-在职离职和工伤.md"
+    },
+    {
+      "num": "20",
+      "file": "20-刚出生的孩子怎么带.md",
+      "title": "20. 刚出生的孩子怎么带",
+      "url": "https://raw.githubusercontent.com/eternity4719/HowToLiveBetter/main/book/20-刚出生的孩子怎么带.md"
+    },
+    {
+      "num": "21",
+      "file": "21-出国旅行与境外安全.md",
+      "title": "21. 出国、旅行与境外安全",
+      "url": "https://raw.githubusercontent.com/eternity4719/HowToLiveBetter/main/book/21-出国旅行与境外安全.md"
+    },
+    {
+      "num": "22",
+      "file": "22-怎么放松.md",
+      "title": "22. 怎么放松：娱乐场所和减压",
+      "url": "https://raw.githubusercontent.com/eternity4719/HowToLiveBetter/main/book/22-怎么放松.md"
+    },
+    {
+      "num": "23",
+      "file": "23-学什么技能划算.md",
+      "title": "23. 学什么技能划算",
+      "url": "https://raw.githubusercontent.com/eternity4719/HowToLiveBetter/main/book/23-学什么技能划算.md"
+    },
+    {
+      "num": "24",
+      "file": "24-看病.md",
+      "title": "24. 看病：怎么少花钱少走弯路",
+      "url": "https://raw.githubusercontent.com/eternity4719/HowToLiveBetter/main/book/24-看病.md"
+    },
+    {
+      "num": "25",
+      "file": "25-人走了以后要办什么.md",
+      "title": "25. 人走了以后要办什么",
+      "url": "https://raw.githubusercontent.com/eternity4719/HowToLiveBetter/main/book/25-人走了以后要办什么.md"
+    },
+    {
+      "num": "26",
+      "file": "26-做一个网站或平台.md",
+      "title": "26. 做一个网站或平台：资质、备案和服务器",
+      "url": "https://raw.githubusercontent.com/eternity4719/HowToLiveBetter/main/book/26-做一个网站或平台.md"
+    },
+    {
+      "num": "27",
+      "file": "27-怀孕和生产.md",
+      "title": "27. 怀孕和生产：从发现怀孕到出院办证",
+      "url": "https://raw.githubusercontent.com/eternity4719/HowToLiveBetter/main/book/27-怀孕和生产.md"
+    },
+    {
+      "num": "28",
+      "file": "28-别为了外形把身体搞坏.md",
+      "title": "28. 别为了外形把身体搞坏",
+      "url": "https://raw.githubusercontent.com/eternity4719/HowToLiveBetter/main/book/28-别为了外形把身体搞坏.md"
+    },
+    {
+      "num": "29",
+      "file": "29-遭遇重大打击之后.md",
+      "title": "29. 遭遇重大打击之后",
+      "url": "https://raw.githubusercontent.com/eternity4719/HowToLiveBetter/main/book/29-遭遇重大打击之后.md"
+    },
+    {
+      "num": "30",
+      "file": "30-上学以后的孩子.md",
+      "title": "30. 上学以后的孩子",
+      "url": "https://raw.githubusercontent.com/eternity4719/HowToLiveBetter/main/book/30-上学以后的孩子.md"
+    },
+    {
+      "num": "31",
+      "file": "31-十八岁之后有哪几条路.md",
+      "title": "31. 十八岁之后有哪几条路",
+      "url": "https://raw.githubusercontent.com/eternity4719/HowToLiveBetter/main/book/31-十八岁之后有哪几条路.md"
+    },
+    {
+      "num": "32",
+      "file": "32-出国留学.md",
+      "title": "32. 出国留学：身份、打工、保险和回国认证",
+      "url": "https://raw.githubusercontent.com/eternity4719/HowToLiveBetter/main/book/32-出国留学.md"
+    }
+  ]
+}

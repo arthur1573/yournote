@@ -38,7 +38,8 @@ object ImportSources {
         val branch: String? = null,
         val path: String? = null,
         val url: String? = null,
-        val sourceUrl: String? = null
+        val sourceUrl: String? = null,
+        val chapters: String? = null
     ) {
         fun localizedTitle(zh: Boolean) = if (zh) title else titleEn
         fun localizedDesc(zh: Boolean) = if (zh) desc else descEn
@@ -47,14 +48,125 @@ object ImportSources {
                 "builtin" -> "内置"
                 "github_readme" -> "GitHub"
                 "markdown_url" -> "URL"
+                "github_multi" -> "多章"
                 else -> type
             }
     }
+
+    /** One chapter of a github_multi source. */
+    data class Chapter(
+        val num: String,
+        val file: String,
+        val title: String,
+        val url: String
+    )
 
     sealed class ImportResult {
         data class Ok(val title: String) : ImportResult()
         data object Exists : ImportResult()
         data object Failed : ImportResult()
+    }
+
+    /** Fixed TOC note title for the multi-chapter guide import. */
+    const val GUIDE_TOC_TITLE = "📚 高性价比人生指南（完整版·目录）"
+
+    /** Note title for one chapter: "📚 高性价比人生指南·01 不要早死". */
+    fun chapterNoteTitle(ch: Chapter) = "📚 高性价比人生指南·${ch.num} ${ch.title}"
+
+    /** Parses the bundled chapter list (assets/<chapters>.json). */
+    fun loadChapters(context: Context, source: Source): List<Chapter>? {
+        val file = source.chapters ?: return null
+        return try {
+            val text = context.assets.open(file).bufferedReader().use { it.readText() }
+            val arr = JSONObject(text).getJSONArray("chapters")
+            val out = mutableListOf<Chapter>()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                out.add(
+                    Chapter(
+                        num = o.optString("num"),
+                        file = o.optString("file"),
+                        title = o.optString("title"),
+                        url = o.optString("url")
+                    )
+                )
+            }
+            out
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** Builds the TOC note body: a clickable [[link]] per chapter. */
+    fun buildTocBody(chapters: List<Chapter>, sourceUrl: String?): String {
+        val sb = StringBuilder()
+        sb.append("高性价比人生指南 · 完整版（32 章）\n")
+        sb.append("点击章节名跳转到对应笔记。\n")
+        chapters.forEachIndexed { i, ch ->
+            sb.append("\n${i + 1}. [[").append(chapterNoteTitle(ch)).append("]] ").append(ch.title)
+        }
+        if (!sourceUrl.isNullOrBlank()) {
+            sb.append("\n\n---\n来源（Source）：").append(sourceUrl)
+        }
+        return sb.toString()
+    }
+
+    /** One chapter note: back-to-TOC header + raw body + source footer. */
+    fun buildChapterBody(ch: Chapter, rawBody: String, sourceUrl: String?): String {
+        val sb = StringBuilder()
+        sb.append("[[").append(GUIDE_TOC_TITLE).append("]] · 返回目录\n\n")
+        sb.append(rawBody.trim())
+        if (!sourceUrl.isNullOrBlank()) {
+            sb.append("\n\n---\n来源（Source）：").append(sourceUrl)
+        }
+        return sb.toString()
+    }
+
+    /** Imports all chapters of a github_multi source, one note per chapter. */
+    suspend fun importMultiChapters(source: Source, context: Context): ImportResult {
+        return withContext(Dispatchers.IO) {
+            if (E2eeManager.isLocked(context)) return@withContext ImportResult.Failed
+            val dao = AppDatabase.getDatabase(context).noteDao()
+            val existingTitles = dao.getActiveNotesOnce().mapNotNull {
+                runCatching { E2eeManager.decryptText(it.title) }.getOrNull()
+            }.toSet()
+            if (GUIDE_TOC_TITLE in existingTitles) return@withContext ImportResult.Exists
+            val chapters = loadChapters(context, source) ?: return@withContext ImportResult.Failed
+            if (chapters.isEmpty()) return@withContext ImportResult.Failed
+            val now = System.currentTimeMillis()
+            // TOC note first, then each chapter (skip chapters already present).
+            dao.insertNote(
+                Note(
+                    title = E2eeManager.encryptText(GUIDE_TOC_TITLE),
+                    content = E2eeManager.encryptText(buildTocBody(chapters, source.sourceUrl)),
+                    timestamp = now,
+                    createdAt = now,
+                    updatedAt = now,
+                    uuid = UUID.randomUUID().toString()
+                )
+            )
+            var anyInserted = false
+            for (ch in chapters) {
+                val title = chapterNoteTitle(ch)
+                if (title in existingTitles) continue
+                val raw = runCatching { httpGet(ch.url) }.getOrNull()
+                if (raw.isNullOrBlank()) continue
+                dao.insertNote(
+                    Note(
+                        title = E2eeManager.encryptText(title),
+                        content = E2eeManager.encryptText(buildChapterBody(ch, raw, source.sourceUrl)),
+                        timestamp = now,
+                        createdAt = now,
+                        updatedAt = now,
+                        uuid = UUID.randomUUID().toString()
+                    )
+                )
+                anyInserted = true
+            }
+            if (!anyInserted) return@withContext ImportResult.Exists
+            runCatching { NoteWidgetProvider.notifyChanged(context) }
+            ImportResult.Ok(GUIDE_TOC_TITLE)
+        }
     }
 
     /** Parses assets/import_sources.json into an ordered list. */
@@ -79,7 +191,8 @@ object ImportSources {
                         branch = o.optString("branch").ifBlank { null },
                         path = o.optString("path").ifBlank { null },
                         url = o.optString("url").ifBlank { null },
-                        sourceUrl = o.optString("source_url").ifBlank { null }
+                        sourceUrl = o.optString("source_url").ifBlank { null },
+                        chapters = o.optString("chapters").ifBlank { null }
                     )
                 )
             }
@@ -147,6 +260,9 @@ object ImportSources {
         context: Context,
         zh: Boolean
     ): ImportResult {
+        if (source.type == "github_multi") {
+            return importMultiChapters(source, context)
+        }
         return withContext(Dispatchers.IO) {
             if (E2eeManager.isLocked(context)) return@withContext ImportResult.Failed
             val dao = AppDatabase.getDatabase(context).noteDao()
