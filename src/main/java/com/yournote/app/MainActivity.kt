@@ -2504,6 +2504,11 @@ fun NoteEntryScreen(
             }
             if (target != null) {
                 onOpenNoteById(target.id)
+                // Navigating to the new note can let a TextField grab focus
+                // and re-show the keyboard; suppress it on backlink jumps.
+                delay(150)
+                focusManager.clearFocus()
+                keyboardController?.hide()
             } else {
                 Toast.makeText(context, strings.backlinkNotFound + name, Toast.LENGTH_SHORT).show()
             }
@@ -3793,7 +3798,17 @@ fun NoteEntryScreen(
                                     }
                                 } else null
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .then(
+                                            when {
+                                                block.heading > 0 ->
+                                                    Modifier.padding(top = 10.dp, bottom = 4.dp)
+                                                block.bullet ->
+                                                    Modifier.padding(start = 16.dp)
+                                                else -> Modifier
+                                            }
+                                        ),
                                     verticalAlignment = Alignment.Top
                                 ) {
                                     if (todoToggle != null) {
