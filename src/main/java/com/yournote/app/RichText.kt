@@ -882,6 +882,8 @@ fun toggleNumbered(ann: AnnotatedString, selStart: Int, selEnd: Int) =
 
 
 private val HEADING_PREFIX_REGEX = Regex("(?m)^(#{1,3})(\\s+)")
+private val LIST_PREFIX_REGEX = Regex("(?m)^(?:[-*]|\\d+\\.)(\\s+)")
+private val QUOTE_PREFIX_REGEX = Regex("(?m)^(>\\s?)")
 
 private val MD_LINK_REGEX = Regex("\\[([^\\[\\]\\n]+)\\]\\(([^\\)\\n]+)\\)")
 
@@ -889,12 +891,27 @@ fun withMarkdownDisplay(
     text: AnnotatedString,
     linkColor: Color
 ): AnnotatedString {
+    // Guard: very long imported markdown can blow up regex matching.
+    if (text.text.length > 200_000) return text
+    return runCatching {
     val builder = AnnotatedString.Builder(text.text)
     for (span in text.spanStyles) builder.addStyle(span.item, span.start, span.end)
     for (m in HEADING_PREFIX_REGEX.findAll(text.text)) {
         builder.addStyle(
             SpanStyle(color = Color.Transparent),
             m.range.first, m.range.first + m.groupValues[1].length + m.groupValues[2].length
+        )
+    }
+    for (m in LIST_PREFIX_REGEX.findAll(text.text)) {
+        builder.addStyle(
+            SpanStyle(color = Color.Transparent),
+            m.range.first, m.range.first + m.value.length
+        )
+    }
+    for (m in QUOTE_PREFIX_REGEX.findAll(text.text)) {
+        builder.addStyle(
+            SpanStyle(color = Color.Transparent),
+            m.range.first, m.range.first + m.value.length
         )
     }
     for (m in MD_LINK_REGEX.findAll(text.text)) {
@@ -910,5 +927,6 @@ fun withMarkdownDisplay(
         )
         builder.addStyle(SpanStyle(color = Color.Transparent), textEnd, parenEnd + 1)
     }
-    return builder.toAnnotatedString()
+    builder.toAnnotatedString()
+    }.getOrDefault(text)
 }

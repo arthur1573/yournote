@@ -1369,7 +1369,9 @@ fun NoteCard(
     // stripping on every list recomposition while scrolling. Tag lines are
     // metadata now — they live under the title, not in the body preview.
     val snippet = remember(note.content) {
-        removeTagLines(AudioStore.cleanContent(ImageStore.cleanContent(note.content)))
+        runCatching {
+            removeTagLines(AudioStore.cleanContent(ImageStore.cleanContent(note.content)))
+        }.getOrDefault(note.content.take(200))
     }
     val cardTags = remember(note.id, note.tags, note.content) { noteTags(note).take(4) }
 
@@ -1493,6 +1495,16 @@ private sealed interface Block {
 private data class EditorSnapshot(val title: String, val blocks: List<Block>, val indents: String)
 
 private fun parseBlocks(content: String): List<Block> {
+    // Guard: a malformed imported note must not crash the editor.
+    if (content.length > 500_000) {
+        return listOf(Block.Text(TextFieldValue(content.take(500_000))))
+    }
+    return runCatching {
+    parseBlocksInner(content)
+    }.getOrElse { listOf(Block.Text(TextFieldValue(content))) }
+}
+
+private fun parseBlocksInner(content: String): List<Block> {
     val imgRegex = ImageStore.MARK_REGEX
     val audRegex = AudioStore.MARK_REGEX
     // Combined matcher over both mark types, in content order.
@@ -3841,6 +3853,13 @@ fun NoteEntryScreen(
                                         ),
                                     verticalAlignment = Alignment.Top
                                 ) {
+                                    if (block.bullet) {
+                                        Text(
+                                            "•",
+                                            color = subtextColor,
+                                            modifier = Modifier.padding(start = 4.dp, end = 6.dp, top = 4.dp)
+                                        )
+                                    }
                                     if (todoToggle != null) {
                                         Box(
                                             modifier = Modifier.padding(top = 2.dp),
@@ -4013,15 +4032,18 @@ fun NoteEntryScreen(
                                 textStyle = when (block.heading) {
                                     1 -> MaterialTheme.typography.headlineSmall.copy(
                                         color = textColor,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Bold,
+                                        lineHeight = (32 * fontScale).sp
                                     )
                                     2 -> MaterialTheme.typography.titleLarge.copy(
                                         color = textColor,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Bold,
+                                        lineHeight = (30 * fontScale).sp
                                     )
                                     3 -> MaterialTheme.typography.titleMedium.copy(
                                         color = textColor,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Bold,
+                                        lineHeight = (28 * fontScale).sp
                                     )
                                     else -> MaterialTheme.typography.bodyLarge.copy(
                                         color = textColor,
