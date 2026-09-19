@@ -84,14 +84,17 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         // Bootstrap the full life-guide: bundled offline in assets/book/,
-        // one note per chapter + a TOC note. Idempotent — importMultiChapters
-        // skips when the TOC note already exists, so it self-heals on every
-        // launch (no persistent flag that can get stuck at "done").
+        // one note per chapter + a TOC note. Self-heals while the user has
+        // not explicitly removed it; once they delete the import record,
+        // guide_user_removed=true stops re-importing.
         viewModelScope.launch {
             val ctx = getApplication<Application>()
-            val src = ImportSources.load(ctx).firstOrNull { it.id == "guide-full" }
-            if (src != null) {
-                runCatching { ImportSources.importMultiChapters(src, ctx) }
+            val prefs = ctx.getSharedPreferences("yournote_imports", Context.MODE_PRIVATE)
+            if (!prefs.getBoolean("guide_user_removed", false)) {
+                val src = ImportSources.load(ctx).firstOrNull { it.id == "guide-full" }
+                if (src != null) {
+                    runCatching { ImportSources.importMultiChapters(src, ctx) }
+                }
             }
         }
     }
