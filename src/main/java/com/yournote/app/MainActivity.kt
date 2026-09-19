@@ -6248,7 +6248,10 @@ fun SettingsScreen(
                 onDismissRequest = { showImportDialog = false },
                 title = { Text(strings.importContent) },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.verticalScroll(rememberScrollState())
+                    ) {
                         if (sources.isEmpty()) {
                             Text(strings.importContentEmpty, color = subtextColor)
                         } else {
