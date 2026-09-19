@@ -996,7 +996,13 @@ fun NotesScreen(
         },
         floatingActionButton = {
             FloatingActionButton(
-                onClick = { templateOpen = true },
+                onClick = {
+                    scope.launch {
+                        val newId = viewModel.createNoteFromTemplate("", "")
+                        viewModel.setCurrentNoteId(newId)
+                        navController.navigate("edit/$newId")
+                    }
+                },
                 containerColor = if (themeState.darkMode) theme.accent else theme.primary,
                 contentColor = if (themeState.darkMode) Color.Black else Color.White
             ) {
@@ -1136,6 +1142,10 @@ fun NotesScreen(
                     strings.cpNewNote to {
                         viewModel.setCurrentNoteId(0)
                         navController.navigate("add")
+                    },
+                    strings.cpTemplate to {
+                        paletteOpen = false
+                        templateOpen = true
                     },
                     strings.cpDailyNote to {
                         val today = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
