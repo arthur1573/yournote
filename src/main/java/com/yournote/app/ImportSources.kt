@@ -151,7 +151,14 @@ object ImportSources {
             for (ch in chapters) {
                 val title = chapterNoteTitle(ch)
                 if (title in existingTitles) continue
-                val raw = runCatching { httpGet(ch.url) }.getOrNull()
+                val raw = if (ch.url.startsWith("asset://")) {
+                    runCatching {
+                        context.assets.open(ch.url.removePrefix("asset://"))
+                            .bufferedReader().use { it.readText() }
+                    }.getOrNull()
+                } else {
+                    runCatching { httpGet(ch.url) }.getOrNull()
+                }
                 if (raw.isNullOrBlank()) continue
                 dao.insertNote(
                     Note(

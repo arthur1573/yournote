@@ -1,6 +1,7 @@
 ﻿package com.yournote.app
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
@@ -80,6 +81,19 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             if (dao.countTemplates() == 0) {
                 NoteTemplates.builtin().forEach { dao.insertTemplate(it) }
+            }
+        }
+        // Bootstrap the full life-guide on first launch: bundled offline in
+        // assets/book/ (no network), one note per chapter + a TOC note.
+        viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            val prefs = ctx.getSharedPreferences("yournote_imports", Context.MODE_PRIVATE)
+            if (!prefs.getBoolean("guide_bootstrapped", false)) {
+                val src = ImportSources.load(ctx).firstOrNull { it.id == "guide-full" }
+                if (src != null) {
+                    runCatching { ImportSources.importMultiChapters(src, ctx) }
+                }
+                prefs.edit().putBoolean("guide_bootstrapped", true).apply()
             }
         }
     }

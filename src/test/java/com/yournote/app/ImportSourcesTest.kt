@@ -229,7 +229,7 @@ class GuideFullTest {
         assertEquals(32, chapters.size)
         assertEquals("01", chapters.first().num)
         assertTrue(chapters.first().title.contains("早死"))
-        assertTrue(chapters.first().url.startsWith("https://raw.githubusercontent.com/"))
+        assertTrue(chapters.first().url.startsWith("asset://book/"))
     }
 
     @Test
