@@ -83,23 +83,15 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                 NoteTemplates.builtin().forEach { dao.insertTemplate(it) }
             }
         }
-        // Bootstrap the full life-guide on first launch: bundled offline in
-        // assets/book/ (no network), one note per chapter + a TOC note.
+        // Bootstrap the full life-guide: bundled offline in assets/book/,
+        // one note per chapter + a TOC note. Idempotent — importMultiChapters
+        // skips when the TOC note already exists, so it self-heals on every
+        // launch (no persistent flag that can get stuck at "done").
         viewModelScope.launch {
             val ctx = getApplication<Application>()
-            val prefs = ctx.getSharedPreferences("yournote_imports", Context.MODE_PRIVATE)
-            if (!prefs.getBoolean("guide_bootstrapped", false)) {
-                val src = ImportSources.load(ctx).firstOrNull { it.id == "guide-full" }
-                if (src != null) {
-                    val r = runCatching { ImportSources.importMultiChapters(src, ctx) }.getOrNull()
-                    // Only mark done when it actually created (or already had)
-                    // notes; on failure keep the flag false so next launch retries.
-                    if (r is ImportSources.ImportResult.Ok ||
-                        r is ImportSources.ImportResult.Exists
-                    ) {
-                        prefs.edit().putBoolean("guide_bootstrapped", true).apply()
-                    }
-                }
+            val src = ImportSources.load(ctx).firstOrNull { it.id == "guide-full" }
+            if (src != null) {
+                runCatching { ImportSources.importMultiChapters(src, ctx) }
             }
         }
     }
