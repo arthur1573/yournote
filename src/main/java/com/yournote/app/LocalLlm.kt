@@ -524,6 +524,22 @@ object LocalLlm {
         return sb.toString().trim()
     }
 
+    /** Asks the model to suggest a short Chinese title for a draft note. */
+    suspend fun suggestTitle(body: String): String? {
+        val clean = body.replace(Regex("\\s+"), " ").trim().take(1500)
+        if (clean.isBlank()) return null
+        val prompt =
+            "你是笔记助手。阅读下面草稿内容，为它起一个简短、准确的中文标题。\n" +
+            "要求：10-20 个字，概括主题；不要书名号、引号、句号；不要解释，只输出标题本身。\n\n" +
+            "草稿内容：\n$clean\n\n标题："
+        val out = generateOnce(prompt, 64) ?: return null
+        return out
+            .lines().firstOrNull()?.trim()
+            ?.trim('"', '“', '”', '《', '》', '。', '.', '，', ',', '!', '！', '?', '？')
+            ?.take(30)
+            ?.ifBlank { null }
+    }
+
     /** Asks the model to suggest 3-5 short Chinese tags for [content]. */
     suspend fun suggestTags(content: String): List<String> {
         val body = content.replace(Regex("\\s+"), " ").trim().take(1500)

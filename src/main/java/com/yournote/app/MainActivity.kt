@@ -1980,6 +1980,14 @@ fun NoteEntryScreen(
 ) {
     var title by remember { mutableStateOf(initialTitle) }
     var blocks by remember { mutableStateOf(parseBlocks(initialContent)) }
+    // Append raw text lines as new text blocks at the end (used by AI summarize).
+    fun appendText(text: String) {
+        val newBlocks = blocks.toMutableList()
+        text.split("\n").forEach { line ->
+            newBlocks.add(Block.Text(TextFieldValue(line)))
+        }
+        blocks = newBlocks
+    }
     // Read mode disabled by user request: notes always open in editable
     // mode (markdown headings still render larger inside the text).
     val readMode = false
@@ -3109,6 +3117,56 @@ fun NoteEntryScreen(
                                         showEditorMenu = false
                                         pinned = !pinned
                                         onTogglePin?.invoke()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("AI 起标题 / Auto-title") },
+                                    onClick = {
+                                        showEditorMenu = false
+                                        if (title.isNotBlank()) {
+                                            Toast.makeText(context, "已有标题", Toast.LENGTH_SHORT).show()
+                                            return@DropdownMenuItem
+                                        }
+                                        val body = plainTextForTts()
+                                        if (body.isBlank()) {
+                                            Toast.makeText(context, "笔记是空的", Toast.LENGTH_SHORT).show()
+                                            return@DropdownMenuItem
+                                        }
+                                        if (LocalLlm.downloaded(context).isEmpty()) {
+                                            Toast.makeText(context, "请先在设置里下载本地模型", Toast.LENGTH_LONG).show()
+                                            return@DropdownMenuItem
+                                        }
+                                        scope.launch {
+                                            LocalLlm.ensureReady()
+                                            val t = LocalLlm.suggestTitle(body)
+                                            if (t != null) title = t
+                                            else Toast.makeText(context, "模型未就绪，请先打开一次对话", Toast.LENGTH_LONG).show()
+                                        }
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("AI 一键总结 / Summarize") },
+                                    onClick = {
+                                        showEditorMenu = false
+                                        val body = plainTextForTts()
+                                        if (body.isBlank()) {
+                                            Toast.makeText(context, "笔记是空的", Toast.LENGTH_SHORT).show()
+                                            return@DropdownMenuItem
+                                        }
+                                        if (LocalLlm.downloaded(context).isEmpty()) {
+                                            Toast.makeText(context, "请先在设置里下载本地模型", Toast.LENGTH_LONG).show()
+                                            return@DropdownMenuItem
+                                        }
+                                        scope.launch {
+                                            LocalLlm.ensureReady()
+                                            val prompt = LocalLlm.buildSummaryPrompt(body)
+                                            val summary = if (prompt.isNotBlank()) LocalLlm.generateOnce(prompt, 224) else null
+                                            if (!summary.isNullOrBlank()) {
+                                                appendText("\n---\n🤖 AI 总结：\n" + summary)
+                                            } else {
+                                                Toast.makeText(context, "模型未就绪", Toast.LENGTH_LONG).show()
+                                            }
+                                        }
                                     }
                                 )
                                 DropdownMenuItem(
