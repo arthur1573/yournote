@@ -1,0 +1,137 @@
+package com.yournote.app
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import kotlinx.coroutines.runBlocking
+
+/**
+ * Unit tests for the optional import library (ImportSources).
+ *
+ * Runs on the JVM under Robolectric — no emulator or device needed.
+ * Covers:
+ *  - Source localization / type labels (pure logic)
+ *  - load() parsing of the bundled assets/import_sources.json
+ *  - fetchContent() for builtin assets and its null/error paths
+ *
+ * Network-backed sources (github_readme, markdown_url) are NOT exercised
+ * here — unit tests must not depend on the network. Their parsing is
+ * covered indirectly via load().
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class ImportSourcesTest {
+
+    private fun fakeSource(
+        type: String = "builtin",
+        file: String? = "guide.txt",
+        url: String? = null
+    ) = ImportSources.Source(
+        id = "test",
+        title = "中文标题",
+        titleEn = "English Title",
+        desc = "中文描述",
+        descEn = "English Desc",
+        type = type,
+        file = file,
+        url = url
+    )
+
+    // ── Source pure logic ──────────────────────────────────────────
+
+    @Test
+    fun `localizedTitle picks zh or en`() {
+        val s = fakeSource()
+        assertEquals("中文标题", s.localizedTitle(zh = true))
+        assertEquals("English Title", s.localizedTitle(zh = false))
+    }
+
+    @Test
+    fun `localizedDesc picks zh or en`() {
+        val s = fakeSource()
+        assertEquals("中文描述", s.localizedDesc(zh = true))
+        assertEquals("English Desc", s.localizedDesc(zh = false))
+    }
+
+    @Test
+    fun `typeLabel maps known types and passes unknown through`() {
+        assertEquals("内置", fakeSource(type = "builtin").typeLabel)
+        assertEquals("GitHub", fakeSource(type = "github_readme").typeLabel)
+        assertEquals("URL", fakeSource(type = "markdown_url").typeLabel)
+        assertEquals("weird", fakeSource(type = "weird").typeLabel)
+    }
+
+    // ── load() parses the bundled JSON ────────────────────────────
+
+    @Test
+    fun `load returns the three curated sources`() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val sources = ImportSources.load(ctx)
+        assertEquals(3, sources.size)
+        val ids = sources.map { it.id }.toSet()
+        assertTrue(ids.contains("life-guide"))
+        assertTrue(ids.contains("how-to-live-better"))
+        assertTrue(ids.contains("yournote-readme"))
+    }
+
+    @Test
+    fun `load parses github source fields`() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val gh = ImportSources.load(ctx).first { it.id == "yournote-readme" }
+        assertEquals("github_readme", gh.type)
+        assertEquals("arthur1573", gh.owner)
+        assertEquals("yournote", gh.repo)
+        assertEquals("0.6", gh.branch)
+        assertEquals("README.md", gh.path)
+    }
+
+    @Test
+    fun `builtin source carries its asset file name`() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val builtin = ImportSources.load(ctx).first { it.type == "builtin" }
+        assertEquals("guide.txt", builtin.file)
+    }
+
+    // ── fetchContent() ─────────────────────────────────────────────
+
+    @Test
+    fun `fetchContent builtin reads bundled asset text`() = runBlocking {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val content = ImportSources.fetchContent(fakeSource(), ctx)
+        assertTrue(content != null && content.length > 100)
+    }
+
+    @Test
+    fun `fetchContent returns null when builtin has no file`() = runBlocking {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        assertNull(ImportSources.fetchContent(fakeSource(file = null), ctx))
+    }
+
+    @Test
+    fun `fetchContent returns null when markdown url is missing`() = runBlocking {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val s = ImportSources.Source(
+            id = "x", title = "t", titleEn = "t",
+            desc = "d", descEn = "d",
+            type = "markdown_url", url = null
+        )
+        assertNull(ImportSources.fetchContent(s, ctx))
+    }
+
+    @Test
+    fun `fetchContent returns null for unknown type`() = runBlocking {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val s = ImportSources.Source(
+            id = "x", title = "t", titleEn = "t",
+            desc = "d", descEn = "d",
+            type = "does_not_exist"
+        )
+        assertNull(ImportSources.fetchContent(s, ctx))
+    }
+}

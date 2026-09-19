@@ -112,6 +112,8 @@ Getting started:
 More details: see the first note (README).
 """.trimIndent()
 
+
+
     /** Insert the two welcome notes when the vault is empty. Returns true when seeded. */
     suspend fun seedIfEmpty(context: Context): Boolean {
         return withContext(Dispatchers.IO) {
@@ -178,4 +180,5 @@ More details: see the first note (README).
 
     private fun readmeTitle(zh: Boolean) = if (zh) "📖 关于 yournote" else "📖 About yournote"
     private fun usageTitle(zh: Boolean) = if (zh) "📝 使用方法" else "📝 Usage guide"
+
 }

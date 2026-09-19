@@ -5275,6 +5275,11 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     var showClearDialog by remember { mutableStateOf(false) }
+    // Import library (Settings → Import content).
+    var showImportDialog by remember { mutableStateOf(false) }
+    var importingSourceId by remember { mutableStateOf<String?>(null) }
+    var importMsg by remember { mutableStateOf<String?>(null) }
+    var importMsgIsError by remember { mutableStateOf(false) }
     // Backup / restore state (moved into Settings from the home overflow menu).
     var pendingExportUri by remember { mutableStateOf<Uri?>(null) }
     var pendingImportJson by remember { mutableStateOf<String?>(null) }
@@ -5559,6 +5564,26 @@ fun SettingsScreen(
                         textColor = textColor,
                         subtextColor = subtextColor,
                         onClick = { importLauncher.launch("*/*") }
+                    ) {
+                        Icon(
+                            Icons.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = subtextColor
+                        )
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    // Import content library: user picks a curated source
+                    // (life guide, other GitHub repos, articles) to import
+                    // as a note. Nothing is imported automatically.
+                    SettingsRow(
+                        title = strings.importContent,
+                        subtitle = strings.importContentDesc,
+                        textColor = textColor,
+                        subtextColor = subtextColor,
+                        onClick = {
+                            importMsg = null
+                            showImportDialog = true
+                        }
                     ) {
                         Icon(
                             Icons.Filled.KeyboardArrowRight,
@@ -6041,6 +6066,89 @@ fun SettingsScreen(
                 dismissButton = {
                     TextButton(onClick = { showClearDialog = false }) {
                         Text(strings.cancel)
+                    }
+                }
+            )
+        }
+
+        // Import content library: user picks a curated source to import as a
+        // note (built-in guide / GitHub README / Markdown URL).
+        if (showImportDialog) {
+            val sources = ImportSources.load(context)
+            val zh = resolveStrings(themeState.language) === ChineseStrings
+            AlertDialog(
+                onDismissRequest = { showImportDialog = false },
+                title = { Text(strings.importContent) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (sources.isEmpty()) {
+                            Text(strings.importContentEmpty, color = subtextColor)
+                        } else {
+                            sources.forEach { src ->
+                                val busy = importingSourceId == src.id
+                                SettingsRow(
+                                    title = src.localizedTitle(zh) + "  [${src.typeLabel}]",
+                                    subtitle = src.localizedDesc(zh),
+                                    textColor = textColor,
+                                    subtextColor = subtextColor,
+                                    onClick = {
+                                        if (busy) return@SettingsRow
+                                        importingSourceId = src.id
+                                        importMsg = null
+                                        scope.launch {
+                                            val result = ImportSources.import(src, context, zh)
+                                            importingSourceId = null
+                                            when (result) {
+                                                is ImportSources.ImportResult.Ok -> {
+                                                    importMsg = strings.importDone + " " + result.title
+                                                    importMsgIsError = false
+                                                }
+                                                ImportSources.ImportResult.Exists -> {
+                                                    importMsg = strings.importExists
+                                                    importMsgIsError = true
+                                                }
+                                                ImportSources.ImportResult.Failed -> {
+                                                    importMsg = if (E2eeManager.isLocked(context)) {
+                                                        strings.importLocked
+                                                    } else {
+                                                        strings.importSourceFailed
+                                                    }
+                                                    importMsgIsError = true
+                                                }
+                                            }
+                                        }
+                                    }
+                                ) {
+                                    if (busy) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                            color = primary
+                                        )
+                                    } else {
+                                        TextButton(onClick = {}) {
+                                            Text(
+                                                if (busy) strings.importImporting else strings.importContentSource,
+                                                color = primary
+                                            )
+                                        }
+                                    }
+                                }
+                                HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                            }
+                        }
+                        importMsg?.let {
+                            Text(
+                                it,
+                                color = if (importMsgIsError) Color.Red else primary,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showImportDialog = false }) {
+                        Text(strings.close)
                     }
                 }
             )
