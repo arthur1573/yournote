@@ -135,3 +135,47 @@ class ImportSourcesTest {
         assertNull(ImportSources.fetchContent(s, ctx))
     }
 }
+
+// ── Custom import: arbitrary user input ───────────────────────────
+
+class ParseUserInputTest {
+    @Test
+    fun `github repo link maps to raw README`() {
+        val p = ImportSources.parseUserInput("https://github.com/foo/bar")!!
+        assertEquals("https://raw.githubusercontent.com/foo/bar/HEAD/README.md", p.url)
+        assertEquals("bar (GitHub)", p.defaultTitle)
+    }
+
+    @Test
+    fun `github link without scheme works`() {
+        val p = ImportSources.parseUserInput("github.com/foo/bar")!!
+        assertEquals("https://raw.githubusercontent.com/foo/bar/HEAD/README.md", p.url)
+    }
+
+    @Test
+    fun `github link with extra path segments still maps to repo README`() {
+        val p = ImportSources.parseUserInput("https://github.com/foo/bar/blob/main/README.md")!!
+        assertEquals("https://raw.githubusercontent.com/foo/bar/HEAD/README.md", p.url)
+    }
+
+    @Test
+    fun `raw github link is used as-is`() {
+        val p = ImportSources.parseUserInput("https://raw.githubusercontent.com/foo/bar/main/README.md")!!
+        assertEquals("https://raw.githubusercontent.com/foo/bar/main/README.md", p.url)
+    }
+
+    @Test
+    fun `arbitrary article url passes through with host title`() {
+        val p = ImportSources.parseUserInput("https://example.com/blog/post.md")!!
+        assertEquals("https://example.com/blog/post.md", p.url)
+        assertEquals("example.com", p.defaultTitle)
+    }
+
+    @Test
+    fun `invalid input returns null`() {
+        assertNull(ImportSources.parseUserInput(""))
+        assertNull(ImportSources.parseUserInput("not a url"))
+        assertNull(ImportSources.parseUserInput("ftp://example.com/x"))
+        assertNull(ImportSources.parseUserInput("https://github.com/onlyowner"))
+    }
+}

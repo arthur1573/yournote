@@ -163,4 +163,75 @@ object ImportSources {
             ImportResult.Ok(title)
         }
     }
+
+    /** Parsed custom target from arbitrary user input. */
+    data class ParsedTarget(val url: String, val defaultTitle: String)
+
+    /**
+     * Parses arbitrary user input into a fetchable target:
+     *  - "https://github.com/<owner>/<repo>(/...)" → raw README of the repo
+     *  - "https://raw.githubusercontent.com/..." → used as-is
+     *  - any other http(s) URL (article / Markdown / people's notes) → as-is
+     * Returns null for unparseable input.
+     */
+    fun parseUserInput(input: String): ParsedTarget? {
+        val t = input.trim()
+        if (t.isEmpty()) return null
+        val noScheme = t.startsWith("github.com") || t.startsWith("www.github.com")
+        val url = if (noScheme) "https://$t" else t
+        val u = runCatching { URL(url) }.getOrNull() ?: return null
+        val scheme = u.protocol.lowercase()
+        if (scheme != "http" && scheme != "https") return null
+        val host = u.host.lowercase()
+        return when {
+            host == "github.com" || host == "www.github.com" -> {
+                val seg = u.path.trim('/').split('/')
+                if (seg.size < 2 || seg[0].isEmpty() || seg[1].isEmpty()) null
+                else {
+                    ParsedTarget(
+                        "https://raw.githubusercontent.com/${seg[0]}/${seg[1]}/HEAD/README.md",
+                        "${seg[1]} (GitHub)"
+                    )
+                }
+            }
+            host == "raw.githubusercontent.com" -> {
+                val seg = u.path.trim('/').split('/')
+                val title = if (seg.size >= 2) seg[1] else "GitHub raw"
+                ParsedTarget(url, "$title (GitHub)")
+            }
+            else -> ParsedTarget(url, host.removePrefix("www."))
+        }
+    }
+
+    /** Imports arbitrary user-supplied content as a note (dedup + E2EE). */
+    suspend fun importUrl(
+        url: String,
+        title: String,
+        context: Context
+    ): ImportResult {
+        return withContext(Dispatchers.IO) {
+            if (E2eeManager.isLocked(context)) return@withContext ImportResult.Failed
+            val dao = AppDatabase.getDatabase(context).noteDao()
+            val existing = dao.getActiveNotesOnce().firstOrNull {
+                E2eeManager.decryptText(it.title) == title
+            }
+            if (existing != null) return@withContext ImportResult.Exists
+            val content = runCatching { httpGet(url) }.getOrNull()
+                ?: return@withContext ImportResult.Failed
+            if (content.isBlank()) return@withContext ImportResult.Failed
+            val now = System.currentTimeMillis()
+            dao.insertNote(
+                Note(
+                    title = E2eeManager.encryptText(title),
+                    content = E2eeManager.encryptText(content),
+                    timestamp = now,
+                    createdAt = now,
+                    updatedAt = now,
+                    uuid = UUID.randomUUID().toString()
+                )
+            )
+            runCatching { NoteWidgetProvider.notifyChanged(context) }
+            ImportResult.Ok(title)
+        }
+    }
 }

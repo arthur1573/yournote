@@ -5280,6 +5280,11 @@ fun SettingsScreen(
     var importingSourceId by remember { mutableStateOf<String?>(null) }
     var importMsg by remember { mutableStateOf<String?>(null) }
     var importMsgIsError by remember { mutableStateOf(false) }
+    // Custom import (arbitrary GitHub repo / article URL).
+    var showCustomImportDialog by remember { mutableStateOf(false) }
+    var customUrl by remember { mutableStateOf("") }
+    var customTitle by remember { mutableStateOf("") }
+    var customImporting by remember { mutableStateOf(false) }
     // Backup / restore state (moved into Settings from the home overflow menu).
     var pendingExportUri by remember { mutableStateOf<Uri?>(null) }
     var pendingImportJson by remember { mutableStateOf<String?>(null) }
@@ -6137,6 +6142,23 @@ fun SettingsScreen(
                                 HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                             }
                         }
+                        // Custom import: arbitrary GitHub repo / article URL.
+                        SettingsRow(
+                            title = strings.importCustom,
+                            subtitle = strings.importCustomDesc,
+                            textColor = textColor,
+                            subtextColor = subtextColor,
+                            onClick = {
+                                importMsg = null
+                                showCustomImportDialog = true
+                            }
+                        ) {
+                            Icon(
+                                Icons.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = subtextColor
+                            )
+                        }
                         importMsg?.let {
                             Text(
                                 it,
@@ -6149,6 +6171,103 @@ fun SettingsScreen(
                 confirmButton = {
                     TextButton(onClick = { showImportDialog = false }) {
                         Text(strings.close)
+                    }
+                }
+            )
+        }
+
+        // Custom import: paste any GitHub repo link or article URL.
+        if (showCustomImportDialog) {
+            AlertDialog(
+                onDismissRequest = {
+                    if (!customImporting) {
+                        showCustomImportDialog = false
+                        customUrl = ""
+                        customTitle = ""
+                    }
+                },
+                title = { Text(strings.importCustom) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(strings.importCustomDesc, color = subtextColor, style = MaterialTheme.typography.bodySmall)
+                        OutlinedTextField(
+                            value = customUrl,
+                            onValueChange = { customUrl = it },
+                            singleLine = true,
+                            placeholder = { Text(strings.importCustomUrlHint) },
+                            enabled = !customImporting
+                        )
+                        OutlinedTextField(
+                            value = customTitle,
+                            onValueChange = { customTitle = it },
+                            singleLine = true,
+                            placeholder = { Text(strings.importCustomTitleHint) },
+                            enabled = !customImporting
+                        )
+                        importMsg?.let {
+                            Text(
+                                it,
+                                color = if (importMsgIsError) Color.Red else primary,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            if (customImporting) return@TextButton
+                            val parsed = ImportSources.parseUserInput(customUrl)
+                            if (parsed == null) {
+                                importMsg = strings.importCustomInvalid
+                                importMsgIsError = true
+                                return@TextButton
+                            }
+                            importMsg = null
+                            customImporting = true
+                            scope.launch {
+                                val title = customTitle.trim().ifBlank { parsed.defaultTitle }
+                                val result = ImportSources.importUrl(parsed.url, title, context)
+                                customImporting = false
+                                when (result) {
+                                    is ImportSources.ImportResult.Ok -> {
+                                        importMsg = strings.importDone + " " + result.title
+                                        importMsgIsError = false
+                                        customUrl = ""
+                                        customTitle = ""
+                                    }
+                                    ImportSources.ImportResult.Exists -> {
+                                        importMsg = strings.importExists
+                                        importMsgIsError = true
+                                    }
+                                    ImportSources.ImportResult.Failed -> {
+                                        importMsg = if (E2eeManager.isLocked(context)) {
+                                            strings.importLocked
+                                        } else {
+                                            strings.importSourceFailed
+                                        }
+                                        importMsgIsError = true
+                                    }
+                                }
+                            }
+                        },
+                        enabled = !customImporting
+                    ) {
+                        Text(if (customImporting) strings.importImporting else strings.importContentSource)
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            if (!customImporting) {
+                                showCustomImportDialog = false
+                                customUrl = ""
+                                customTitle = ""
+                            }
+                        },
+                        enabled = !customImporting
+                    ) {
+                        Text(strings.cancel)
                     }
                 }
             )
