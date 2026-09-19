@@ -73,27 +73,15 @@ class ImportSourcesTest {
     // ── load() parses the bundled JSON ────────────────────────────
 
     @Test
-    fun `load returns the five curated sources`() {
+    fun `load returns the curated sources`() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         val sources = ImportSources.load(ctx)
-        assertEquals(5, sources.size)
+        assertEquals(4, sources.size)
         val ids = sources.map { it.id }.toSet()
         assertTrue(ids.contains("life-guide"))
         assertTrue(ids.contains("how-to-live-better"))
-        assertTrue(ids.contains("yournote-readme"))
         assertTrue(ids.contains("awesome-list"))
         assertTrue(ids.contains("guide-full"))
-    }
-
-    @Test
-    fun `load parses github source fields`() {
-        val ctx = ApplicationProvider.getApplicationContext<Context>()
-        val gh = ImportSources.load(ctx).first { it.id == "yournote-readme" }
-        assertEquals("github_readme", gh.type)
-        assertEquals("arthur1573", gh.owner)
-        assertEquals("yournote", gh.repo)
-        assertEquals("0.6", gh.branch)
-        assertEquals("README.md", gh.path)
     }
 
     @Test
@@ -196,7 +184,7 @@ class SourceRefTest {
         val byId = ImportSources.load(ctx).associateBy { it.id }
         assertEquals("https://github.com/eternity4719/HowToLiveBetter", byId["life-guide"]!!.sourceUrl)
         assertEquals("https://github.com/sindresorhus/awesome", byId["awesome-list"]!!.sourceUrl)
-        assertEquals("https://github.com/arthur1573/yournote", byId["yournote-readme"]!!.sourceUrl)
+        assertEquals("https://github.com/eternity4719/HowToLiveBetter", byId["how-to-live-better"]!!.sourceUrl)
     }
 
     @Test
