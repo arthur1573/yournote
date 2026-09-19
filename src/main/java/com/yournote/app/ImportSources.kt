@@ -3,6 +3,7 @@ package com.yournote.app
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -165,6 +166,7 @@ object ImportSources {
             }
             if (!anyInserted) return@withContext ImportResult.Exists
             runCatching { NoteWidgetProvider.notifyChanged(context) }
+            recordImport(context, source.id, GUIDE_TOC_TITLE, "📚 高性价比人生指南")
             ImportResult.Ok(GUIDE_TOC_TITLE)
         }
     }
@@ -285,6 +287,7 @@ object ImportSources {
                 )
             )
             runCatching { NoteWidgetProvider.notifyChanged(context) }
+            recordImport(context, source.id, title, title)
             ImportResult.Ok(title)
         }
     }
@@ -356,7 +359,98 @@ object ImportSources {
                 )
             )
             runCatching { NoteWidgetProvider.notifyChanged(context) }
+            recordImport(context, "custom-${title.hashCode()}", title, title)
             ImportResult.Ok(title)
+        }
+    }
+
+    // ─── Import records & cascade delete ────────────────────────────
+
+    /** One imported item: which source created which notes (by title prefix). */
+    data class ImportRecord(
+        val sourceId: String,
+        val displayTitle: String,
+        val titlePrefix: String,
+        val importedAt: Long
+    )
+
+    private const val PREFS = "yournote_imports"
+    private const val KEY_RECORDS = "import_records"
+
+    /** Records that a source was imported, so it can be managed / deleted. */
+    fun recordImport(
+        context: Context,
+        sourceId: String,
+        displayTitle: String,
+        titlePrefix: String
+    ) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val records = getImportRecords(context).filterNot { it.sourceId == sourceId }.toMutableList()
+        records.add(ImportRecord(sourceId, displayTitle, titlePrefix, System.currentTimeMillis()))
+        prefs.edit().putString(KEY_RECORDS, recordsToJson(records)).apply()
+    }
+
+    /** Lists all imports the user has performed. */
+    fun getImportRecords(context: Context): List<ImportRecord> {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val json = prefs.getString(KEY_RECORDS, null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(json)
+            val out = mutableListOf<ImportRecord>()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                out.add(
+                    ImportRecord(
+                        sourceId = o.optString("sourceId"),
+                        displayTitle = o.optString("displayTitle"),
+                        titlePrefix = o.optString("titlePrefix"),
+                        importedAt = o.optLong("importedAt")
+                    )
+                )
+            }
+            out.sortedByDescending { it.importedAt }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun recordsToJson(records: List<ImportRecord>): String {
+        val arr = JSONArray()
+        records.forEach { r ->
+            arr.put(
+                JSONObject()
+                    .put("sourceId", r.sourceId)
+                    .put("displayTitle", r.displayTitle)
+                    .put("titlePrefix", r.titlePrefix)
+                    .put("importedAt", r.importedAt)
+            )
+        }
+        return arr.toString()
+    }
+
+    /**
+     * Deletes an import and every note it created (matched by title prefix,
+     * E2EE-aware: titles are decrypted for matching). Returns the number of
+     * deleted notes, or -1 when the vault is locked.
+     */
+    suspend fun deleteImport(context: Context, record: ImportRecord): Int {
+        return withContext(Dispatchers.IO) {
+            if (E2eeManager.isLocked(context)) return@withContext -1
+            val dao = AppDatabase.getDatabase(context).noteDao()
+            val notes = dao.getActiveNotesOnce()
+            val target = notes.filter {
+                runCatching { E2eeManager.decryptText(it.title) }
+                    .getOrNull()?.startsWith(record.titlePrefix) == true
+            }
+            target.forEach { note ->
+                dao.deleteVersionsForNote(note.id)
+                dao.deleteNote(note)
+            }
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val rest = getImportRecords(context).filterNot { it.sourceId == record.sourceId }
+            prefs.edit().putString(KEY_RECORDS, recordsToJson(rest)).apply()
+            runCatching { NoteWidgetProvider.notifyChanged(context) }
+            target.size
         }
     }
 }

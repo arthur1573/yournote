@@ -5285,6 +5285,10 @@ fun SettingsScreen(
     var customUrl by remember { mutableStateOf("") }
     var customTitle by remember { mutableStateOf("") }
     var customImporting by remember { mutableStateOf(false) }
+    // Import management: list + cascade delete.
+    var importRecords by remember { mutableStateOf(ImportSources.getImportRecords(context)) }
+    var confirmDeleteImportId by remember { mutableStateOf<String?>(null) }
+    var deletingImport by remember { mutableStateOf(false) }
     // Backup / restore state (moved into Settings from the home overflow menu).
     var pendingExportUri by remember { mutableStateOf<Uri?>(null) }
     var pendingImportJson by remember { mutableStateOf<String?>(null) }
@@ -6159,6 +6163,36 @@ fun SettingsScreen(
                                 tint = subtextColor
                             )
                         }
+                        // Imported items: manage / cascade-delete.
+                        if (importRecords.isNotEmpty()) {
+                            HorizontalDivider(color = subtextColor.copy(alpha = 0.3f))
+                            Text(
+                                strings.importsSection,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = primary,
+                                modifier = Modifier.padding(top = 6.dp)
+                            )
+                            importRecords.forEach { rec ->
+                                SettingsRow(
+                                    title = rec.displayTitle,
+                                    subtitle = strings.importDeleteConfirm,
+                                    textColor = textColor,
+                                    subtextColor = subtextColor,
+                                    onClick = { confirmDeleteImportId = rec.sourceId }
+                                ) {
+                                    TextButton(onClick = { confirmDeleteImportId = rec.sourceId }) {
+                                        Text(strings.importDelete, color = Color.Red)
+                                    }
+                                }
+                            }
+                        } else {
+                            Text(
+                                strings.importsEmpty,
+                                color = subtextColor,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(top = 6.dp)
+                            )
+                        }
                         importMsg?.let {
                             Text(
                                 it,
@@ -6174,6 +6208,53 @@ fun SettingsScreen(
                     }
                 }
             )
+        }
+
+        // Cascade-delete confirmation for an imported item.
+        confirmDeleteImportId?.let { targetId ->
+            val rec = importRecords.firstOrNull { it.sourceId == targetId }
+            if (rec != null) {
+                AlertDialog(
+                    onDismissRequest = {
+                        if (!deletingImport) confirmDeleteImportId = null
+                    },
+                    title = { Text(strings.importDeleteTitle) },
+                    text = { Text(strings.importDeleteConfirm) },
+                    confirmButton = {
+                        TextButton(
+                            enabled = !deletingImport,
+                            onClick = {
+                                deletingImport = true
+                                scope.launch {
+                                    val n = ImportSources.deleteImport(context, rec)
+                                    deletingImport = false
+                                    confirmDeleteImportId = null
+                                    if (n >= 0) {
+                                        importRecords = ImportSources.getImportRecords(context)
+                                        importMsg = strings.importDeleted
+                                        importMsgIsError = false
+                                    } else {
+                                        importMsg = strings.importLocked
+                                        importMsgIsError = true
+                                    }
+                                }
+                            }
+                        ) {
+                            Text(strings.importDelete, color = Color.Red)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(
+                            enabled = !deletingImport,
+                            onClick = { confirmDeleteImportId = null }
+                        ) {
+                            Text(strings.cancel)
+                        }
+                    }
+                )
+            } else {
+                confirmDeleteImportId = null
+            }
         }
 
         // Custom import: paste any GitHub repo link or article URL.

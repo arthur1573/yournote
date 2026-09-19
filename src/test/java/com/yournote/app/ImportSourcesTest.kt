@@ -3,6 +3,7 @@ package com.yournote.app
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -10,6 +11,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
+import java.util.UUID
 
 /**
  * Unit tests for the optional import library (ImportSources).
@@ -254,5 +257,49 @@ class GuideFullTest {
         assertTrue(body.startsWith("[[📚 高性价比人生指南（完整版·目录）]] · 返回目录"))
         assertTrue(body.contains("正文内容"))
         assertTrue(body.endsWith("https://github.com/x/y"))
+    }
+}
+
+// ── Import records & cascade delete ───────────────────────────────
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class ImportRecordsTest {
+    @Test
+    fun `record then list returns the import`() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        ImportSources.recordImport(ctx, "guide-full", "目录", "📚 高性价比人生指南")
+        ImportSources.recordImport(ctx, "life-guide", "精选", "高性价比人生指南（精选）")
+        val records = ImportSources.getImportRecords(ctx)
+        assertEquals(2, records.size)
+        val gf = records.first { it.sourceId == "guide-full" }
+        assertEquals("📚 高性价比人生指南", gf.titlePrefix)
+        runBlocking { ImportSources.deleteImport(ctx, records[0]) }
+        assertEquals(1, ImportSources.getImportRecords(ctx).size)
+    }
+
+    @Test
+    fun `deleteImport removes only matching notes`() = runTest {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val dao = AppDatabase.getDatabase(ctx).noteDao()
+        val now = System.currentTimeMillis()
+        fun mk(title: String) = Note(
+            title = title, content = "c", timestamp = now,
+            createdAt = now, updatedAt = now, uuid = UUID.randomUUID().toString()
+        )
+        dao.insertNote(mk("📚 高性价比人生指南（完整版·目录）"))
+        dao.insertNote(mk("📚 高性价比人生指南·01 不要早死"))
+        dao.insertNote(mk("高性价比人生指南（精选）"))
+        dao.insertNote(mk("我的私人笔记"))
+
+        ImportSources.recordImport(ctx, "guide-full", "目录", "📚 高性价比人生指南")
+        val rec = ImportSources.getImportRecords(ctx).first { it.sourceId == "guide-full" }
+        val deleted = ImportSources.deleteImport(ctx, rec)
+        assertEquals(2, deleted)
+        val titles = dao.getActiveNotesOnce().map { it.title }
+        assertTrue(titles.contains("高性价比人生指南（精选）"))
+        assertTrue(titles.contains("我的私人笔记"))
+        assertFalse(titles.any { it.startsWith("📚 高性价比人生指南") })
+        assertTrue(ImportSources.getImportRecords(ctx).none { it.sourceId == "guide-full" })
     }
 }
