@@ -49,6 +49,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
@@ -1946,6 +1947,12 @@ fun NoteEntryScreen(
 ) {
     var title by remember { mutableStateOf(initialTitle) }
     var blocks by remember { mutableStateOf(parseBlocks(initialContent)) }
+    // Read-first UX: a note opens in clean "read mode" (markdown rendered,
+    // raw markers hidden, no caret). Long-press the body to flip to edit
+    // mode (raw markers, editable). Empty new notes open straight in edit.
+    var readMode by rememberSaveable {
+        mutableStateOf(initialContent.isNotBlank())
+    }
     // Tags displayed under the title: tags still being edited in the content
     // win; once saved (content cleaned) the persisted tags column shows.
     val displayTags = remember(blocks) {
@@ -3725,6 +3732,53 @@ fun NoteEntryScreen(
                     key(index) {
                         when (block) {
                             is Block.Text -> {
+                                // READ MODE: clean rendered view, raw markdown
+                                // markers stripped, read-only. Long-press to
+                                // enter edit mode.
+                                if (readMode) {
+                                    val raw = block.value.text
+                                    val cleanText = when {
+                                        block.heading > 0 ->
+                                            raw.replace(Regex("^#{1,3}\\s+"), "")
+                                        block.bullet ->
+                                            Regex("^(?:[-*]\\s|\\d+\\.\\s)")
+                                                .replaceFirst(raw, "• ")
+                                        else -> raw
+                                    }
+                                    val rendered = removeTagLinesAnnotated(
+                                        withTags(
+                                            withBacklinks(parseRichText(cleanText), primary),
+                                            tagColor
+                                        )
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.Top
+                                    ) {
+                                        if (block.todoDone != null) {
+                                            Text(
+                                                if (block.todoDone) "☑" else "☐",
+                                                color = subtextColor,
+                                                modifier = Modifier.padding(top = 2.dp, end = 4.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = rendered,
+                                            style = when (block.heading) {
+                                                1 -> MaterialTheme.typography.headlineSmall
+                                                2 -> MaterialTheme.typography.titleLarge
+                                                3 -> MaterialTheme.typography.titleMedium
+                                                else -> MaterialTheme.typography.bodyLarge
+                                            }.copy(color = textColor),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .combinedClickable(
+                                                    onClick = {},
+                                                    onLongClick = { readMode = false }
+                                                )
+                                        )
+                                    }
+                                } else {
                                 // To-do blocks: the ☐/☑ prefix is lifted out of
                                 // the editable text into a tappable checkbox on
                                 // the leading edge (OneNote-style checklist).
@@ -3946,6 +4000,7 @@ fun NoteEntryScreen(
                                     }
                                 }
                             )
+                                }
                                 }
                                 }
                             }
