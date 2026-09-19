@@ -468,6 +468,11 @@ object ImportSources {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val rest = getImportRecords(context).filterNot { it.sourceId == record.sourceId }
             prefs.edit().putString(KEY_RECORDS, recordsToJson(rest)).apply()
+            // If the user removed the bundled guide, remember it so the
+            // auto-bootstrap on next launch does not re-import it.
+            if (record.sourceId == "guide-full") {
+                prefs.edit().putBoolean("guide_user_removed", true).apply()
+            }
             runCatching { NoteWidgetProvider.notifyChanged(context) }
             target.size
         }
