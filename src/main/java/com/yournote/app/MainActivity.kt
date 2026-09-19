@@ -1947,12 +1947,9 @@ fun NoteEntryScreen(
 ) {
     var title by remember { mutableStateOf(initialTitle) }
     var blocks by remember { mutableStateOf(parseBlocks(initialContent)) }
-    // Read-first UX: a note opens in clean "read mode" (markdown rendered,
-    // raw markers hidden, no caret). Long-press the body to flip to edit
-    // mode (raw markers, editable). Empty new notes open straight in edit.
-    var readMode by rememberSaveable {
-        mutableStateOf(initialContent.isNotBlank())
-    }
+    // Read mode disabled by user request: notes always open in editable
+    // mode (markdown headings still render larger inside the text).
+    val readMode = false
     // Tags displayed under the title: tags still being edited in the content
     // win; once saved (content cleaned) the persisted tags column shows.
     val displayTags = remember(blocks) {
@@ -3774,7 +3771,7 @@ fun NoteEntryScreen(
                                                 .weight(1f)
                                                 .combinedClickable(
                                                     onClick = {},
-                                                    onLongClick = { readMode = false }
+                                                    onLongClick = {}
                                                 )
                                         )
                                     }
