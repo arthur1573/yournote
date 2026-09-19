@@ -70,14 +70,15 @@ class ImportSourcesTest {
     // ── load() parses the bundled JSON ────────────────────────────
 
     @Test
-    fun `load returns the three curated sources`() {
+    fun `load returns the four curated sources`() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         val sources = ImportSources.load(ctx)
-        assertEquals(3, sources.size)
+        assertEquals(4, sources.size)
         val ids = sources.map { it.id }.toSet()
         assertTrue(ids.contains("life-guide"))
         assertTrue(ids.contains("how-to-live-better"))
         assertTrue(ids.contains("yournote-readme"))
+        assertTrue(ids.contains("awesome-list"))
     }
 
     @Test
@@ -177,5 +178,33 @@ class ParseUserInputTest {
         assertNull(ImportSources.parseUserInput("not a url"))
         assertNull(ImportSources.parseUserInput("ftp://example.com/x"))
         assertNull(ImportSources.parseUserInput("https://github.com/onlyowner"))
+    }
+}
+
+// ── Source reference ─────────────────────────────────────────────
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class SourceRefTest {
+    @Test
+    fun `sourceUrl parsed from json for each source`() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val byId = ImportSources.load(ctx).associateBy { it.id }
+        assertEquals("https://github.com/eternity4719/HowToLiveBetter", byId["life-guide"]!!.sourceUrl)
+        assertEquals("https://github.com/sindresorhus/awesome", byId["awesome-list"]!!.sourceUrl)
+        assertEquals("https://github.com/arthur1573/yournote", byId["yournote-readme"]!!.sourceUrl)
+    }
+
+    @Test
+    fun `withSourceRef appends footer when url present`() {
+        val out = ImportSources.withSourceRef("hello", "https://github.com/x/y")
+        assertTrue(out.endsWith("来源（Source）：https://github.com/x/y"))
+        assertTrue(out.contains("\n\n---\n"))
+    }
+
+    @Test
+    fun `withSourceRef keeps content unchanged without url`() {
+        assertEquals("hello", ImportSources.withSourceRef("hello", null))
+        assertEquals("hello", ImportSources.withSourceRef("hello", "  "))
     }
 }

@@ -29,6 +29,7 @@ OUT = os.path.join(ASSETS, "import_sources.json")
 # ---------------------------------------------------------------------------
 SOURCES = [
     {
+        "source_url": "https://github.com/eternity4719/HowToLiveBetter",
         "id": "life-guide",
         "title": "高性价比人生指南（精选）",
         "title_en": "Cost-effective Life Guide (curated)",
@@ -40,6 +41,7 @@ SOURCES = [
         "order": 1,
     },
     {
+        "source_url": "https://github.com/eternity4719/HowToLiveBetter",
         "id": "how-to-live-better",
         "title": "高性价比人生指南（完整版 README）",
         "title_en": "HowToLiveBetter (full README)",
@@ -54,11 +56,12 @@ SOURCES = [
         "order": 2,
     },
     {
+        "source_url": "https://github.com/arthur1573/yournote",
         "id": "yournote-readme",
-        "title": "yournote README（示例：导入其他仓库）",
-        "title_en": "yournote README (example: other repo)",
-        "desc": "导入本仓库自己的 README 作示例，验证任意 GitHub 仓库导入。",
-        "desc_en": "Imports this repo's own README as an example of importing any GitHub repo.",
+        "title": "yournote README（私有仓库示例）",
+        "title_en": "yournote README (private repo example)",
+        "desc": "本仓库 README 示例。注意：yournote 是私有仓库，未公开前在 App 内无法直接拉取（需公开或走自定义 URL 导入）。",
+        "desc_en": "This repo's README. Note: yournote is a private repo — not fetchable from the app until it is public.",
         "type": "github_readme",
         "owner": "arthur1573",
         "repo": "yournote",
@@ -66,6 +69,21 @@ SOURCES = [
         "path": "README.md",
         "size_est": 10,
         "order": 3,
+    },
+    {
+        "source_url": "https://github.com/sindresorhus/awesome",
+        "id": "awesome-list",
+        "title": "awesome（公开仓库示例）",
+        "title_en": "awesome (public repo example)",
+        "desc": "著名开源清单仓库 sindresorhus/awesome 的 README，验证任意公开 GitHub 仓库导入。",
+        "desc_en": "README of the famous open-source list repo sindresorhus/awesome — shows importing any public GitHub repo.",
+        "type": "github_readme",
+        "owner": "sindresorhus",
+        "repo": "awesome",
+        "branch": "main",
+        "path": "readme.md",
+        "size_est": 90,
+        "order": 4,
     },
 ]
 

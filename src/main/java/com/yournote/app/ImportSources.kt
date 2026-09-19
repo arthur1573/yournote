@@ -37,7 +37,8 @@ object ImportSources {
         val repo: String? = null,
         val branch: String? = null,
         val path: String? = null,
-        val url: String? = null
+        val url: String? = null,
+        val sourceUrl: String? = null
     ) {
         fun localizedTitle(zh: Boolean) = if (zh) title else titleEn
         fun localizedDesc(zh: Boolean) = if (zh) desc else descEn
@@ -77,7 +78,8 @@ object ImportSources {
                         repo = o.optString("repo").ifBlank { null },
                         branch = o.optString("branch").ifBlank { null },
                         path = o.optString("path").ifBlank { null },
-                        url = o.optString("url").ifBlank { null }
+                        url = o.optString("url").ifBlank { null },
+                        sourceUrl = o.optString("source_url").ifBlank { null }
                     )
                 )
             }
@@ -109,6 +111,12 @@ object ImportSources {
                 null
             }
         }
+    }
+
+    /** Appends a source-reference footer so the user can always find the origin. */
+    fun withSourceRef(content: String, sourceUrl: String?): String {
+        if (sourceUrl.isNullOrBlank()) return content
+        return content.trimEnd() + "\n\n---\n来源（Source）：$sourceUrl"
     }
 
     private fun httpGet(urlStr: String): String {
@@ -148,11 +156,12 @@ object ImportSources {
             }
             if (existing != null) return@withContext ImportResult.Exists
             val content = fetchContent(source, context) ?: return@withContext ImportResult.Failed
+            val body = withSourceRef(content, source.sourceUrl)
             val now = System.currentTimeMillis()
             dao.insertNote(
                 Note(
                     title = E2eeManager.encryptText(title),
-                    content = E2eeManager.encryptText(content),
+                    content = E2eeManager.encryptText(body),
                     timestamp = now,
                     createdAt = now,
                     updatedAt = now,
@@ -223,7 +232,7 @@ object ImportSources {
             dao.insertNote(
                 Note(
                     title = E2eeManager.encryptText(title),
-                    content = E2eeManager.encryptText(content),
+                    content = E2eeManager.encryptText(withSourceRef(content, url)),
                     timestamp = now,
                     createdAt = now,
                     updatedAt = now,
