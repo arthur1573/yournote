@@ -6172,22 +6172,80 @@ fun SettingsScreen(
                                 HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                             }
                         }
-                        // Custom import: arbitrary GitHub repo / article URL.
-                        SettingsRow(
-                            title = strings.importCustom,
-                            subtitle = strings.importCustomDesc,
-                            textColor = textColor,
-                            subtextColor = subtextColor,
-                            onClick = {
-                                importMsg = null
-                                showCustomImportDialog = true
+                        // Custom import: paste any GitHub repo / article URL right here.
+                        HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                        Text(
+                            strings.importCustom,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = primary,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                        Text(
+                            strings.importCustomDesc,
+                            color = subtextColor,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        OutlinedTextField(
+                            value = customUrl,
+                            onValueChange = { customUrl = it },
+                            singleLine = true,
+                            placeholder = { Text(strings.importCustomUrlHint) },
+                            enabled = !customImporting,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = customTitle,
+                            onValueChange = { customTitle = it },
+                            singleLine = true,
+                            placeholder = { Text(strings.importCustomTitleHint) },
+                            enabled = !customImporting,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                            TextButton(
+                                onClick = {
+                                    if (customImporting) return@TextButton
+                                    val parsed = ImportSources.parseUserInput(customUrl)
+                                    if (parsed == null) {
+                                        importMsg = strings.importCustomInvalid
+                                        importMsgIsError = true
+                                        return@TextButton
+                                    }
+                                    importMsg = null
+                                    customImporting = true
+                                    scope.launch {
+                                        val title = customTitle.trim().ifBlank { parsed.defaultTitle }
+                                        val result = ImportSources.importUrl(parsed.url, title, context)
+                                        customImporting = false
+                                        when (result) {
+                                            is ImportSources.ImportResult.Ok -> {
+                                                importMsg = strings.importDone + " " + result.title
+                                                importMsgIsError = false
+                                                customUrl = ""
+                                                customTitle = ""
+                                            }
+                                            ImportSources.ImportResult.Exists -> {
+                                                importMsg = strings.importExists
+                                                importMsgIsError = true
+                                            }
+                                            ImportSources.ImportResult.Failed -> {
+                                                importMsg = if (E2eeManager.isLocked(context)) {
+                                                    strings.importLocked
+                                                } else {
+                                                    strings.importSourceFailed
+                                                }
+                                                importMsgIsError = true
+                                            }
+                                        }
+                                    }
+                                },
+                                enabled = !customImporting
+                            ) {
+                                Text(
+                                    if (customImporting) strings.importImporting else strings.importContentSource,
+                                    color = primary
+                                )
                             }
-                        ) {
-                            Icon(
-                                Icons.Filled.KeyboardArrowRight,
-                                contentDescription = null,
-                                tint = subtextColor
-                            )
                         }
                         // Imported items: manage / cascade-delete.
                         if (importRecords.isNotEmpty()) {
