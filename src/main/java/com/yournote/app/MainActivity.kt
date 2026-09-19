@@ -7163,7 +7163,7 @@ private fun AskSheet(
                                         // downloaded yet, start downloading
                                         // right away (one tap to get going).
                                         scope.launch {
-                                            LocalLlm.selectModel(context, def.id)
+                                            LocalLlm.switchToDownloaded(context, def.id)
                                             pickerSelectedId = def.id
                                             if (!isDownloaded) {
                                                 LocalLlm.downloadModel(def)

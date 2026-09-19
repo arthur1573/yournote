@@ -192,6 +192,30 @@ object LocalLlm {
             .edit().putString(KEY_SELECTED, id).apply()
     }
 
+    /**
+     * Switch selection to [id] and, if that model is already downloaded,
+     * tear down any old engine and load it immediately. Without this,
+     * switching from a not-downloaded tier back to a downloaded one leaves
+     * the UI stuck on "Local model unavailable" until app restart.
+     */
+    fun switchToDownloaded(context: Context, id: String) {
+        if (CATALOG.none { it.id == id }) return
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(KEY_SELECTED, id).apply()
+        val ctx = appContext ?: return
+        val def = defFor(id)
+        val dest = localFile(ctx, def)
+        if (dest.exists() && File(dest.path + ".done").exists() && validateModel(dest, def)) {
+            scope.launch {
+                if (engine != null) {
+                    runCatching { engine?.cleanUp() }
+                    engine = null
+                }
+                loadFrom(dest, ctx)
+            }
+        }
+    }
+
     /** 各档位本地文件（可能不存在）。 */
     fun localFile(context: Context, def: ModelDef): File = File(context.filesDir, def.fileName)
 
