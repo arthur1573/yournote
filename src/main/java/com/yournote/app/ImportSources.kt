@@ -1,6 +1,7 @@
 package com.yournote.app
 
 import android.content.Context
+import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -164,7 +165,11 @@ object ImportSources {
                 )
                 anyInserted = true
             }
-            if (!anyInserted) return@withContext ImportResult.Exists
+            if (!anyInserted) {
+                // TOC was inserted but all chapter downloads failed (network).
+                // Still report success so the user sees the TOC; chapters can be
+                // backfilled by re-importing later (existing chapters are skipped).
+            }
             runCatching { NoteWidgetProvider.notifyChanged(context) }
             recordImport(context, source.id, GUIDE_TOC_TITLE, "📚 高性价比人生指南")
             ImportResult.Ok(GUIDE_TOC_TITLE)
@@ -235,7 +240,14 @@ object ImportSources {
     }
 
     private fun httpGet(urlStr: String): String {
-        val conn = URL(urlStr).openConnection() as HttpURLConnection
+        // Percent-encode non-ASCII path segments (中文文件名 GitHub 400 问题).
+        val encoded = runCatching {
+            val u = URL(urlStr)
+            if (u.path.any { it.code > 127 }) {
+                URL(u.protocol, u.host, u.port, Uri.encode(u.path, "/"))
+            } else u
+        }.getOrNull() ?: URL(urlStr)
+        val conn = encoded.openConnection() as HttpURLConnection
         conn.connectTimeout = 20000
         conn.readTimeout = 30000
         conn.setRequestProperty("Accept", "text/plain,text/markdown,*/*")

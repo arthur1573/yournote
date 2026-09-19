@@ -262,6 +262,12 @@ class SettingsManager(context: Context) {
         get() = prefs.getBoolean("quick_note_enabled", false)
         set(value) = prefs.edit().putBoolean("quick_note_enabled", value).apply()
 
+    // Daily note (Obsidian-style dated note entry in the home menu). Off by
+    // default — opt in from Settings; hidden from the home menu when off.
+    var dailyNoteEnabled: Boolean
+        get() = prefs.getBoolean("daily_note_enabled", false)
+        set(value) = prefs.edit().putBoolean("daily_note_enabled", value).apply()
+
     // Last upload links, persisted so the Settings page keeps showing them.
     var lastLogLink: String?
         get() = prefs.getString("last_log_link", null)
@@ -307,6 +313,7 @@ class AppThemeState(settings: SettingsManager) {
     var sortOrder by mutableStateOf(settings.sortOrder)
     var debugMode by mutableStateOf(settings.debugMode)
     var quickNoteEnabled by mutableStateOf(settings.quickNoteEnabled)
+    var dailyNoteEnabled by mutableStateOf(settings.dailyNoteEnabled)
     var appLockEnabled by mutableStateOf(settings.appLockEnabled)
 }
 
@@ -910,21 +917,23 @@ fun NotesScreen(
                             onDismissRequest = { showMenu = false }
                         ) {
                             // Daily note (Obsidian-style): open today's dated note,
-                            // creating it on first use.
-                            DropdownMenuItem(
-                                text = { Text(strings.dailyNote) },
-                                onClick = {
-                                    showMenu = false
-                                    val today = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-                                    scope.launch {
-                                        val id = viewModel.openOrCreateByTitle(today)
-                                        if (id != null) {
-                                            viewModel.setCurrentNoteId(id)
-                                            navController.navigate("edit/$id")
+                            // creating it on first use. Hidden unless enabled in Settings.
+                            if (themeState.dailyNoteEnabled) {
+                                DropdownMenuItem(
+                                    text = { Text(strings.dailyNote) },
+                                    onClick = {
+                                        showMenu = false
+                                        val today = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+                                        scope.launch {
+                                            val id = viewModel.openOrCreateByTitle(today)
+                                            if (id != null) {
+                                                viewModel.setCurrentNoteId(id)
+                                                navController.navigate("edit/$id")
+                                            }
                                         }
                                     }
-                                }
-                            )
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text(strings.searchNotes) },
                                 onClick = {
@@ -5823,6 +5832,23 @@ fun SettingsScreen(
                                     if (enable) strings.quickNoteOnToast else strings.quickNoteOffToast,
                                     Toast.LENGTH_SHORT
                                 ).show()
+                            }
+                        )
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    // Daily note: dated note entry in the home menu. Off by
+                    // default; hidden from the menu when disabled.
+                    SettingsRow(
+                        title = strings.dailyNote,
+                        subtitle = strings.dailyNoteDesc,
+                        textColor = textColor,
+                        subtextColor = subtextColor
+                    ) {
+                        Switch(
+                            checked = themeState.dailyNoteEnabled,
+                            onCheckedChange = {
+                                themeState.dailyNoteEnabled = it
+                                settingsManager.dailyNoteEnabled = it
                             }
                         )
                     }
