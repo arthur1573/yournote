@@ -3047,6 +3047,10 @@ fun NoteEntryScreen(
 
     // Leaving the editor finalizes a version-history checkpoint (if the note
     // changed), then navigates back. Covers the top-bar back button and the
+    // Related-notes recommender (offline lexical overlap).
+    var relatedOpen by remember { mutableStateOf(false) }
+    var relatedList by remember { mutableStateOf<List<Pair<Note, Double>>>(emptyList()) }
+
     // system back gesture/button. Defined after buildContent() (local funs are
     // order-sensitive in Kotlin).
     val leaveEditor: () -> Unit = {
@@ -3233,6 +3237,17 @@ fun NoteEntryScreen(
                                     }
                                 )
                                 DropdownMenuItem(
+                                    text = { Text("相关笔记 / Related notes") },
+                                    onClick = {
+                                        showEditorMenu = false
+                                        val cur = allNotes.firstOrNull { it.id == noteId }
+                                        if (cur != null) {
+                                            relatedList = RelatedNotes.suggest(cur, allNotes, 5)
+                                            relatedOpen = true
+                                        }
+                                    }
+                                )
+                                DropdownMenuItem(
                                     text = { Text("长文导航 / Outline") },
                                     onClick = {
                                         showEditorMenu = false
@@ -3362,6 +3377,43 @@ fun NoteEntryScreen(
         },
         containerColor = bgColor
     ) { padding ->
+        // Related notes: offline lexical-overlap suggestions; tap to open.
+        if (relatedOpen) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { relatedOpen = false },
+                title = { Text("相关笔记") },
+                text = {
+                    if (relatedList.isEmpty()) {
+                        Text("没有找到内容相近的笔记。多写一些 #标签 和正文后再试试。")
+                    } else {
+                        androidx.compose.foundation.lazy.LazyColumn {
+                            items(relatedList.size) { i ->
+                                val (n, score) = relatedList[i]
+                                val t = runCatching { E2eeManager.decryptText(n.title) }.getOrDefault(n.title)
+                        androidx.compose.foundation.layout.Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    relatedOpen = false
+                                    onOpenNoteById(n.id)
+                                }
+                                .padding(vertical = 8.dp)
+                        ) {
+                            Text(t.ifBlank { "(无标题)" }, color = textColor)
+                            Text("相关度 " + "%.0f".format(score * 100) + "%", fontSize = 12.sp, color = subtextColor)
+                        }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = { relatedOpen = false }) {
+                        Text("关闭")
+                    }
+                }
+            )
+        }
+
         // Long-form outline: list every heading in the note; tap to scroll there.
         if (showOutline) {
             val headings = blocks.mapIndexedNotNull { i, b ->
