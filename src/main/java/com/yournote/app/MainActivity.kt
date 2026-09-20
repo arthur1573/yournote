@@ -3207,6 +3207,32 @@ fun NoteEntryScreen(
                                     }
                                 )
                                 DropdownMenuItem(
+                                    text = { Text("AI 提取待办 / Action items") },
+                                    onClick = {
+                                        showEditorMenu = false
+                                        val body = plainTextForTts()
+                                        if (body.isBlank()) {
+                                            Toast.makeText(context, "笔记是空的", Toast.LENGTH_SHORT).show()
+                                            return@DropdownMenuItem
+                                        }
+                                        if (LocalLlm.downloaded(context).isEmpty()) {
+                                            Toast.makeText(context, "请先在设置里下载本地模型", Toast.LENGTH_LONG).show()
+                                            return@DropdownMenuItem
+                                        }
+                                        scope.launch {
+                                            LocalLlm.ensureReady()
+                                            val prompt = LocalLlm.buildActionItemsPrompt(body)
+                                            val items = if (prompt.isNotBlank()) LocalLlm.generateOnce(prompt, 224) else null
+                                            if (!items.isNullOrBlank() && items.contains("- ")) {
+                                                // Append the list as todo-style lines.
+                                                appendText("\n---\n✅ AI 提取的待办：\n" + items.trim())
+                                            } else {
+                                                Toast.makeText(context, "没有提取到待办", Toast.LENGTH_LONG).show()
+                                            }
+                                        }
+                                    }
+                                )
+                                DropdownMenuItem(
                                     text = { Text("长文导航 / Outline") },
                                     onClick = {
                                         showEditorMenu = false

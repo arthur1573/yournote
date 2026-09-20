@@ -570,6 +570,20 @@ object LocalLlm {
             "只输出摘要正文，不要任何前缀或解释。\n\n笔记内容：\n$clean\n\n摘要："
     }
 
+    /**
+     * Builds a prompt to extract action items / todos from a note.
+     * Each item is returned on its own line, prefixed with "- " (so the caller
+     * can append them as todo blocks). Returns "" for blank input.
+     */
+    fun buildActionItemsPrompt(body: String): String {
+        val clean = body.replace(Regex("\\s+"), " ").trim().take(3000)
+        if (clean.isBlank()) return ""
+        return "你是笔记行动项助手。阅读下面笔记内容，提取出明确的待办、行动项、要做的事" +
+            "（不要提取观点、定义、背景）。每条一行，以“- ”开头，每条不超过 30 字。" +
+            "如果没有明确待办，输出一行“- （无）”。只输出列表，不要解释。\n\n" +
+            "笔记内容：\n$clean\n\n行动项："
+    }
+
     /** RAG: build the model prompt from the user question + retrieved notes. */
     fun buildRagPrompt(question: String, hits: List<LocalAnswerEngine.Hit>, notesById: Map<Int, Note>): String {
         if (hits.isEmpty()) return question
