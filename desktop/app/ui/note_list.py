@@ -17,6 +17,9 @@ class NoteListPanel(QWidget):
     note_selected = Signal(int)  # note_id
     new_note_requested = Signal()
     rename_requested = Signal(int)  # note_id
+    delete_requested = Signal(int)
+    pin_requested = Signal(int)
+    lock_requested = Signal(int)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -50,6 +53,8 @@ class NoteListPanel(QWidget):
         self._list.setDefaultDropAction(Qt.MoveAction)
         self._list.setSelectionMode(QAbstractItemView.SingleSelection)
         self._list.model().rowsMoved.connect(self._on_rows_moved)
+        self._list.setContextMenuPolicy(Qt.CustomContextMenu)
+        self._list.customContextMenuRequested.connect(self._show_context_menu)
 
         self._results = QListWidget()
         self._results.setMaximumHeight(140)
@@ -143,6 +148,10 @@ class NoteListPanel(QWidget):
             lock_icon = "🔒 " if n.locked else ""
             item = QListWidgetItem(f"{prefix}{lock_icon}{color_dot}{title}\n  <span style='color:#8b949e;font-size:11px'>{ts}{tags}</span>")
             item.setData(Qt.UserRole, n.id)
+            import time as _t
+            c_str = _t.strftime("%Y-%m-%d %H:%M", _t.localtime(n.created_at))
+            u_str = _t.strftime("%Y-%m-%d %H:%M", _t.localtime(n.updated_at))
+            item.setToolTip(f"Created: {c_str}\nModified: {u_str}\nTags: {', '.join(n.tags) or '(none)'}")
             if n.color:
                 item.setForeground(QColor(n.color))
             self._list.addItem(item)
@@ -188,6 +197,20 @@ class NoteListPanel(QWidget):
     def _on_double(self, item):
         if item:
             self.rename_requested.emit(item.data(Qt.UserRole))
+
+    def _show_context_menu(self, pos) -> None:
+        from PySide6.QtWidgets import QMenu
+        item = self._list.itemAt(pos)
+        if not item:
+            return
+        nid = item.data(Qt.UserRole)
+        menu = QMenu(self)
+        menu.addAction("Rename", lambda: self.rename_requested.emit(nid))
+        menu.addAction("Pin / unpin", lambda: self.pin_requested.emit(nid))
+        menu.addAction("Lock / unlock", lambda: self.lock_requested.emit(nid))
+        menu.addSeparator()
+        menu.addAction("Delete", lambda: self.delete_requested.emit(nid))
+        menu.exec(self._list.viewport().mapToGlobal(pos))
 
     def _on_rows_moved(self, *_) -> None:
         """After internal drag-drop, persist new order to DB."""

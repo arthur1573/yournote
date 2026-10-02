@@ -229,8 +229,8 @@ object LocalLlm {
     fun formatSize(bytes: Long): String {
         if (bytes <= 0) return "0 B"
         val mb = bytes / 1024.0 / 1024.0
-        return if (mb >= 1024) String.format("%.2f GB", mb / 1024.0)
-        else String.format("%.0f MB", mb)
+        return if (mb >= 1024) String.format(java.util.Locale.US, "%.2f GB", mb / 1024.0)
+        else String.format(java.util.Locale.US, "%.0f MB", mb)
     }
 
     /**

@@ -285,6 +285,10 @@ class EditorPanel(QWidget):
         md = f"![]({rel_path})"
         self._body.insertPlainText(md)
 
+    def set_font_size(self, pt: int) -> None:
+        from PySide6.QtGui import QFont
+        self._body.setFont(QFont("Consolas", pt))
+
     def _wrap_selection(self, open_: str, close_: str) -> None:
         cursor = self._body.textCursor()
         selected = cursor.selectedText()

@@ -82,6 +82,8 @@ class MainWindow(QMainWindow):
         self.list_panel.note_selected.connect(self._on_note_selected)
         self.list_panel.new_note_requested.connect(self._new_note)
         self.list_panel.rename_requested.connect(self._rename_note)
+        self.list_panel.delete_requested.connect(self._delete_note)
+        self.list_panel.pin_requested.connect(self._toggle_pin)
         self.list_panel._search.editTextChanged.connect(self._on_search_changed)
         self.editor.note_changed.connect(self._on_data_changed)
         self.editor.dirty.connect(lambda d: self.statusBar().showMessage("● unsaved…" if d else "", 1500))
@@ -153,6 +155,8 @@ class MainWindow(QMainWindow):
         act_undo = QAction("&Undo", self, shortcut=QKeySequence.Undo, triggered=lambda: self.editor._body.undo())
         act_redo = QAction("&Redo", self, shortcut=QKeySequence.Redo, triggered=lambda: self.editor._body.redo())
         m_edit.addAction(act_undo); m_edit.addAction(act_redo)
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Set reminder (minutes)…", self, shortcut="Ctrl+M", triggered=self._set_reminder))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
@@ -185,6 +189,10 @@ class MainWindow(QMainWindow):
         for pct in (100, 90, 80, 70):
             a = QAction(f"{pct}%", self, triggered=lambda checked=False, p=pct: self.setWindowOpacity(p / 100.0))
             m_opacity.addAction(a)
+        m_font = m_view.addMenu("Editor font size")
+        for sz in (12, 13, 14, 16, 18):
+            a = QAction(f"{sz} pt", self, triggered=lambda checked=False, s=sz: self.editor.set_font_size(s))
+            m_font.addAction(a)
 
         m_help = mb.addMenu("&Help")
         m_help.addAction(QAction("&About", self, triggered=self._about))
@@ -308,6 +316,43 @@ class MainWindow(QMainWindow):
         db.set_locked(nid, new_locked)
         self.list_panel.refresh()
         self.statusBar().showMessage(("Note locked" if new_locked else "Note unlocked"), 3000)
+
+    def _delete_note(self, nid: int) -> None:
+        note = db.get_note(nid)
+        if not note:
+            return
+        if self.list_panel.is_showing_trashed():
+            db.delete_note_permanent(nid)
+            self.statusBar().showMessage("Permanently deleted", 3000)
+        else:
+            db.trash_note(nid)
+            self.statusBar().showMessage("Moved to trash", 3000)
+        self.editor.load_note(None)
+        self.list_panel.refresh()
+
+    def _toggle_pin(self, nid: int) -> None:
+        note = db.get_note(nid)
+        if not note:
+            return
+        db.update_note(nid, note.title, note.body, pinned=not note.pinned)
+        self.list_panel.refresh()
+        self.statusBar().showMessage(("Pinned" if not note.pinned else "Unpinned"), 3000)
+
+    def _set_reminder(self) -> None:
+        from PySide6.QtWidgets import QInputDialog
+        from PySide6.QtCore import QTimer
+        nid = self.editor.current_note_id()
+        note = db.get_note(nid) if nid else None
+        if not note:
+            return
+        minutes, ok = QInputDialog.getInt(self, "Set reminder", "Remind me in (minutes):", 15, 1, 1440)
+        if not ok:
+            return
+        t = QTimer(self)
+        t.setSingleShot(True)
+        t.timeout.connect(lambda: QMessageBox.information(self, "Reminder", f"Note: {note.title}"))
+        t.start(minutes * 60 * 1000)
+        self.statusBar().showMessage(f"Reminder set for {minutes} min", 3000)
 
     def _toggle_focus(self, on: bool) -> None:
         self.list_panel.setVisible(not on)

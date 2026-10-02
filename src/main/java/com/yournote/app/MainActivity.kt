@@ -168,12 +168,14 @@ val AppAccent = Color(0xFFFFC107)
 
 // ─── Reminder helpers ────────────────────────────────────────
 /** "2026-09-15 09:30" style display for a reminder timestamp. */
+@android.annotation.SuppressLint("NewApi")
 fun formatReminderTime(millis: Long): String =
     DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
         .format(ZonedDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneId.systemDefault()))
 
 /** Local-time epoch millis → UTC midnight millis of the same calendar day
  *  (what Material 3's DatePicker returns for a chosen date). */
+@android.annotation.SuppressLint("NewApi")
 fun localMillisToUtcDay(millis: Long): Long {
     val localDate = ZonedDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneId.systemDefault()).toLocalDate()
     return localDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
@@ -1995,6 +1997,7 @@ private fun ReadOnlyLogDialog(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
+@android.annotation.SuppressLint("NewApi")
 fun NoteEntryScreen(
     noteId: Int = 0,
     initialTitle: String = "",
