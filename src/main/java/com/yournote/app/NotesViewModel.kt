@@ -2,6 +2,7 @@
 
 import android.app.Application
 import android.content.Context
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
@@ -401,7 +402,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             }
             true
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.e("NotesViewModel", "Import note failed", e)
             false
         }
     }
