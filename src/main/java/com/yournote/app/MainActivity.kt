@@ -974,7 +974,7 @@ fun NotesScreen(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("笔记关系图 / Graph") },
+                                text = { Text(strings.graphMenu) },
                                 onClick = {
                                     showMenu = false
                                     graphOpen = true
@@ -1157,7 +1157,7 @@ fun NotesScreen(
                 ) {
                     androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
                         androidx.compose.material3.TextButton(onClick = { graphOpen = false }) {
-                            Text("✕ 关闭", color = textColor)
+                            Text(strings.close, color = textColor)
                         }
                         GraphView(
                             notes = notes,
@@ -2353,13 +2353,13 @@ fun NoteEntryScreen(
     }
     /** Spoken variant for text-to-speech: strips rich-text markers and turns
      *  image / audio blocks into short spoken placeholders. */
-    fun plainTextForTts(): String {
+    fun plainTextForTts(strings: Strings): String {
         val raw = buildPlainContent()
         return raw
-            .replace(Regex("\\[img:[^]]+\\]"), "（图片）")
-            .replace(Regex("\\[录音:[^]]+\\]"), "（录音）")
-            .replace("☐", "未完成")
-            .replace("☑", "已完成")
+            .replace(Regex("\\[img:[^]]+\\]"), strings.ttsImage)
+            .replace(Regex("\\[录音:[^]]+\\]"), strings.ttsAudio)
+            .replace("☐", strings.ttsTodoOpen)
+            .replace("☑", strings.ttsTodoDone)
             .replace(Regex("[#*`_|>~]"), "")
             .replace(Regex("\n{3,}"), "\n\n")
             .trim()
@@ -3161,27 +3161,27 @@ fun NoteEntryScreen(
                                     }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("AI 起标题 / Auto-title") },
+                                    text = { Text(strings.autoTitle) },
                                     onClick = {
                                         showEditorMenu = false
                                         if (title.isNotBlank()) {
-                                            Toast.makeText(context, "已有标题", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, strings.toastTitleExists, Toast.LENGTH_SHORT).show()
                                             return@DropdownMenuItem
                                         }
-                                        val body = plainTextForTts()
+                                        val body = plainTextForTts(strings)
                                         if (body.isBlank()) {
-                                            Toast.makeText(context, "笔记是空的", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, strings.toastNoteEmpty, Toast.LENGTH_SHORT).show()
                                             return@DropdownMenuItem
                                         }
                                         if (LocalLlm.downloaded(context).isEmpty()) {
-                                            Toast.makeText(context, "请先在设置里下载本地模型", Toast.LENGTH_LONG).show()
+                                            Toast.makeText(context, strings.toastModelNeeded, Toast.LENGTH_LONG).show()
                                             return@DropdownMenuItem
                                         }
                                         scope.launch {
                                             LocalLlm.ensureReady()
                                             val t = LocalLlm.suggestTitle(body)
                                             if (t != null) title = t
-                                            else Toast.makeText(context, "模型未就绪，请先打开一次对话", Toast.LENGTH_LONG).show()
+                                            else Toast.makeText(context, strings.toastModelNotReady, Toast.LENGTH_LONG).show()
                                         }
                                     }
                                 )
@@ -3189,7 +3189,7 @@ fun NoteEntryScreen(
                                     text = { Text("AI 一键总结 / Summarize") },
                                     onClick = {
                                         showEditorMenu = false
-                                        val body = plainTextForTts()
+                                        val body = plainTextForTts(strings)
                                         if (body.isBlank()) {
                                             Toast.makeText(context, "笔记是空的", Toast.LENGTH_SHORT).show()
                                             return@DropdownMenuItem
@@ -3214,7 +3214,7 @@ fun NoteEntryScreen(
                                     text = { Text("AI 提取待办 / Action items") },
                                     onClick = {
                                         showEditorMenu = false
-                                        val body = plainTextForTts()
+                                        val body = plainTextForTts(strings)
                                         if (body.isBlank()) {
                                             Toast.makeText(context, "笔记是空的", Toast.LENGTH_SHORT).show()
                                             return@DropdownMenuItem
@@ -3272,7 +3272,7 @@ fun NoteEntryScreen(
                                             tts.stop()
                                             readingNote = false
                                         } else {
-                                            val text = plainTextForTts()
+                                            val text = plainTextForTts(strings)
                                             if (text.isNotBlank()) {
                                                 tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "yournote-read")
                                                 readingNote = true

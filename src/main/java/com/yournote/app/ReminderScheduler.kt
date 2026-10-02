@@ -62,15 +62,23 @@ object ReminderScheduler {
     fun ensureChannel(context: Context) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val s = stringsFor(context)
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "笔记提醒",
+                s.reminderChannelName,
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "笔记到点提醒"
+                description = s.reminderChannelDesc
             }
             nm.createNotificationChannel(channel)
         }
+    }
+
+    /** Resolve the active Strings set from the saved language preference. */
+    internal fun stringsFor(context: Context): Strings {
+        val lang = context.getSharedPreferences("yournote_settings", Context.MODE_PRIVATE)
+            .getString("language", "system") ?: "system"
+        return resolveStrings(lang)
     }
 }
 
@@ -78,9 +86,10 @@ object ReminderScheduler {
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ReminderScheduler.ACTION_REMIND) return
+        val s = ReminderScheduler.stringsFor(context)
         val noteId = intent.getIntExtra(ReminderScheduler.EXTRA_NOTE_ID, -1)
         val title = intent.getStringExtra(ReminderScheduler.EXTRA_NOTE_TITLE)
-            ?.takeIf { it.isNotBlank() } ?: "笔记提醒"
+            ?.takeIf { it.isNotBlank() } ?: s.reminderFallbackTitle
         ReminderScheduler.ensureChannel(context)
 
         val openIntent = Intent(context, MainActivity::class.java).apply {
@@ -97,7 +106,7 @@ class ReminderReceiver : BroadcastReceiver() {
         val notification = NotificationCompat.Builder(context, ReminderScheduler.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
-            .setContentText("点击打开笔记")
+            .setContentText(s.reminderContentTap)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(contentPi)
@@ -106,7 +115,7 @@ class ReminderReceiver : BroadcastReceiver() {
             NotificationManagerCompat.from(context).notify(noteId, notification)
         } catch (e: SecurityException) {
             // POST_NOTIFICATIONS denied on Android 13+; inform the user once.
-            Toast.makeText(context, "通知权限被关闭，无法提醒", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, s.toastNotificationPermDenied, Toast.LENGTH_LONG).show()
         }
     }
 }

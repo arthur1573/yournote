@@ -436,6 +436,23 @@ class Strings {
     var uploadTimeout: String = ""
     var uploadNetError: (String) -> String = { _ -> "" }
     var uploadUnknownError: (String) -> String = { _ -> "" }
+
+    // Hardcoded-Chinese leftovers being migrated out of MainActivity / ReminderScheduler.
+    var graphMenu: String = ""
+    var autoTitle: String = ""
+    var toastTitleExists: String = ""
+    var toastNoteEmpty: String = ""
+    var toastModelNeeded: String = ""
+    var ttsImage: String = ""
+    var ttsAudio: String = ""
+    var ttsTodoOpen: String = ""
+    var ttsTodoDone: String = ""
+    var reminderChannelName: String = ""
+    var reminderChannelDesc: String = ""
+    var reminderFallbackTitle: String = ""
+    var reminderContentTap: String = ""
+    var toastNotificationPermDenied: String = ""
+    var toastModelNotReady: String = ""
 }
 
 val EnglishStrings = Strings().apply {
@@ -866,6 +883,22 @@ val EnglishStrings = Strings().apply {
     uploadTimeout = "Upload failed: network timeout"
     uploadNetError = { e -> "Upload failed: network error $e" }
     uploadUnknownError = { e -> "Upload failed: $e" }
+
+    graphMenu = "Note graph"
+    autoTitle = "AI Auto-title"
+    toastTitleExists = "Title already set"
+    toastNoteEmpty = "Note is empty"
+    toastModelNeeded = "Please download a local model in Settings first"
+    ttsImage = "(image)"
+    ttsAudio = "(audio recording)"
+    ttsTodoOpen = "to-do"
+    ttsTodoDone = "done"
+    reminderChannelName = "Note reminders"
+    reminderChannelDesc = "Due-time reminders for your notes"
+    reminderFallbackTitle = "Note reminder"
+    reminderContentTap = "Tap to open note"
+    toastNotificationPermDenied = "Notification permission denied; reminders won't work"
+    toastModelNotReady = "Model not ready; open a chat once first"
 }
 
 val ChineseStrings = Strings().apply {
@@ -1297,6 +1330,22 @@ val ChineseStrings = Strings().apply {
     uploadTimeout = "上传失败：网络超时"
     uploadNetError = { e -> "上传失败：网络错误 $e" }
     uploadUnknownError = { e -> "上传失败：$e" }
+
+    graphMenu = "笔记关系图"
+    autoTitle = "AI 起标题"
+    toastTitleExists = "已有标题"
+    toastNoteEmpty = "笔记是空的"
+    toastModelNeeded = "请先在设置里下载本地模型"
+    ttsImage = "（图片）"
+    ttsAudio = "（录音）"
+    ttsTodoOpen = "未完成"
+    ttsTodoDone = "已完成"
+    reminderChannelName = "笔记提醒"
+    reminderChannelDesc = "笔记到点提醒"
+    reminderFallbackTitle = "笔记提醒"
+    reminderContentTap = "点击打开笔记"
+    toastNotificationPermDenied = "通知权限被关闭，无法提醒"
+    toastModelNotReady = "模型未就绪，请先打开一次对话"
 }
 
 /** Resolves the active strings from the stored setting; "system" follows the device locale. */

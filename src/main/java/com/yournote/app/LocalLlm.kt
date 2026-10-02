@@ -47,7 +47,7 @@ object LocalLlm {
         ModelDef(
             id = "qwen-0.5b",
             label = "Qwen2.5 0.5B",
-            tagline = "轻量 · 中文够用 · 流畅",
+            tagline = "Lightweight · solid Chinese · fast",
             fileName = "qwen2.5-0.5b-instruct-q4_k_m.gguf",
             approxBytes = 491400032L,
             r2Parts = 0,
@@ -57,7 +57,7 @@ object LocalLlm {
         ModelDef(
             id = "qwen3-0.6b",
             label = "Qwen3 0.6B",
-            tagline = "轻量增强 · 新版推理更强",
+            tagline = "Slightly bigger · newer reasoning",
             fileName = "Qwen3-0.6B-Q4_K_M.gguf",
             approxBytes = 396705472L,
             r2Parts = 0,
@@ -67,7 +67,7 @@ object LocalLlm {
         ModelDef(
             id = "llama-3.2-1b",
             label = "Llama 3.2 1B",
-            tagline = "英文通用 · 轻量",
+            tagline = "English all-rounder · light",
             fileName = "Llama-3.2-1B-Instruct-Q4_K_M.gguf",
             approxBytes = 807694368L,
             r2Parts = 0,
@@ -77,7 +77,7 @@ object LocalLlm {
         ModelDef(
             id = "qwen-1.5b",
             label = "Qwen2.5 1.5B",
-            tagline = "推荐 · 质量与速度均衡",
+            tagline = "Recommended · balanced quality/speed",
             fileName = "qwen2.5-1.5b-instruct-q4_k_m.gguf",
             approxBytes = 986L * 1024 * 1024,
             r2Parts = 0,
@@ -87,7 +87,7 @@ object LocalLlm {
         ModelDef(
             id = "deepseek-r1-1.5b",
             label = "DeepSeek-R1 1.5B",
-            tagline = "推理型 · 会思考再回答",
+            tagline = "Reasoning · thinks before answering",
             fileName = "DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M.gguf",
             approxBytes = 1117321312L,
             r2Parts = 0,
@@ -97,7 +97,7 @@ object LocalLlm {
         ModelDef(
             id = "qwen3-1.7b",
             label = "Qwen3 1.7B",
-            tagline = "均衡增强 · 中文质量好",
+            tagline = "Balanced upgrade · strong Chinese",
             fileName = "Qwen3-1.7B-Q4_K_M.gguf",
             approxBytes = 1107409472L,
             r2Parts = 0,
@@ -107,7 +107,7 @@ object LocalLlm {
         ModelDef(
             id = "qwen-3b",
             label = "Qwen2.5 3B",
-            tagline = "质量最好 · 需要较强设备",
+            tagline = "Best quality · needs a stronger device",
             fileName = "qwen2.5-3b-instruct-q4_k_m.gguf",
             approxBytes = 1990L * 1024 * 1024,
             r2Parts = 0,
@@ -117,7 +117,7 @@ object LocalLlm {
         ModelDef(
             id = "minicpm3-4b",
             label = "MiniCPM3 4B",
-            tagline = "中文强 · 面壁智能",
+            tagline = "Best Chinese · by ModelBest",
             fileName = "minicpm3-4b-q4_k_m.gguf",
             approxBytes = 2469791584L,
             r2Parts = 0,
@@ -127,7 +127,7 @@ object LocalLlm {
         ModelDef(
             id = "qwen3-4b",
             label = "Qwen3 4B",
-            tagline = "高质量增强 · 需较强设备",
+            tagline = "High-quality upgrade · needs a stronger device",
             fileName = "Qwen3-4B-Q4_K_M.gguf",
             approxBytes = 2497281312L,
             r2Parts = 0,
@@ -321,7 +321,7 @@ object LocalLlm {
                     runCatching { dest.delete() }
                     runCatching { File(dest.path + ".done").delete() }
                     DebugLog.log("llm", "download invalid file: ${def.id}")
-                    _state.value = State.Error("模型文件校验失败（下载不完整），请重试")
+                    _state.value = State.Error("Model file check failed (incomplete download); please retry")
                     return false
                 }
                 runCatching { File(dest.path + ".done").writeText("ok") }
