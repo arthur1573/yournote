@@ -3,6 +3,10 @@
 > **中文** | [English](README_EN.md)  
 ![CI 状态](https://img.shields.io/endpoint?url=https%3A%2F%2Fpub-a307354ef46d491a977537361a335951.r2.dev%2Fci-status.json&style=flat&logo=github)
 
+**Download**:
+- Android: [yournote-0.6.apk](https://github.com/arthur1573/yournote/releases/download/v0.6/yournote-0.6.apk)
+- Windows: [yournote.exe](https://github.com/arthur1573/yournote/releases/download/v0.6/yournote.exe) (45 MB, portable, no install)
+
 A **local-first** Android notes app built with Kotlin + Jetpack Compose + Room.
 All data stays on your device; no cloud service is required. Optional
 **end-to-end encryption** (master password + AES-256-GCM) and **on-device LLM**

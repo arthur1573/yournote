@@ -3,6 +3,10 @@
 > **中文** | [English](README_EN.md)  
 ![CI 状态](https://img.shields.io/endpoint?url=https%3A%2F%2Fpub-a307354ef46d491a977537361a335951.r2.dev%2Fci-status.json&style=flat&logo=github)
 
+**下载**：
+- Android：[yournote-0.6.apk](https://github.com/arthur1573/yournote/releases/download/v0.6/yournote-0.6.apk)
+- Windows：[yournote.exe](https://github.com/arthur1573/yournote/releases/download/v0.6/yournote.exe)（45 MB，免安装，双击即用）
+
 一款**本地优先**的 Android 笔记应用，使用 Kotlin + Jetpack Compose + Room 构建。
 数据只保存在设备本地，不依赖任何云端服务；可选**端到端加密**（主密码 + AES-256-GCM）与**端侧大模型**（离线对话、自动标签）。唯一联网能力是**手动**上传调试日志/反馈，以及按需下载本地 AI 模型。
 
