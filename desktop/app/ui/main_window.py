@@ -1,0 +1,475 @@
+"""Main window: left list + right editor + menu bar."""
+from __future__ import annotations
+
+import shutil
+import time
+from pathlib import Path
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QAction, QKeySequence, QTextDocument, QTextCursor, QActionGroup, QShortcut
+from PySide6.QtPrintSupport import QPrinter
+from PySide6.QtWidgets import (
+    QMainWindow, QSplitter, QFileDialog, QMessageBox, QApplication,
+)
+
+from .. import db, settings
+from ..db import _db_dir
+from .editor import EditorPanel
+from .note_list import NoteListPanel
+from .preview import md_to_html
+from .settings_dialog import SettingsDialog
+from . import styles
+
+
+def auto_backup() -> None:
+    """Copy notes.db to backup/ with timestamp, keep newest 10."""
+    try:
+        src = db.DB_PATH
+        if not src.exists():
+            return
+        bdir = _db_dir() / "backup"
+        bdir.mkdir(exist_ok=True)
+        ts = time.strftime("%Y%m%d-%H%M%S", time.localtime())
+        dst = bdir / f"notes-{ts}.db"
+        shutil.copy2(src, dst)
+        backups = sorted(bdir.glob("notes-*.db"))
+        for old in backups[:-10]:
+            try:
+                old.unlink()
+            except OSError:
+                pass
+    except Exception:
+        pass
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, app: QApplication):
+        super().__init__()
+        self.app = self._app = app
+        self.prefs = settings.load()
+
+        auto_backup()
+
+        self.setWindowTitle("yournote")
+        self.resize(1200, 800)
+
+        self.list_panel = NoteListPanel()
+        self.editor = EditorPanel()
+
+        self._split = QSplitter(Qt.Horizontal)
+        self._split.addWidget(self.list_panel)
+        self._split.addWidget(self.editor)
+        self._split.setStretchFactor(0, 0)
+        self._split.setStretchFactor(1, 1)
+        self._split.setSizes([320, 880])
+        self.setCentralWidget(self._split)
+
+        self.list_panel.note_selected.connect(self._on_note_selected)
+        self.list_panel.new_note_requested.connect(self._new_note)
+        self.list_panel.rename_requested.connect(self._rename_note)
+        self.list_panel._search.textChanged.connect(self._on_search_changed)
+        self.editor.note_changed.connect(self._on_data_changed)
+        self.editor.dirty.connect(lambda d: self.statusBar().showMessage("● unsaved…" if d else "", 1500))
+        self.editor._body.textChanged.connect(self._update_statusbar)
+        self.editor.wiki_link_clicked.connect(self._on_wiki_link)
+        self.editor.backlink_clicked.connect(self._on_backlink)
+
+        self._build_menu()
+        self._apply_theme(self.prefs.get("dark_mode", False))
+        self._apply_font_size(self.prefs.get("editor_font_size", 14))
+
+        if geom := self.prefs.get("window_geometry"):
+            try:
+                self.setGeometry(*geom)
+            except Exception:
+                pass
+
+        # restore last open note
+        last_id = self.prefs.get("last_note_id")
+        notes = db.list_notes()
+        opened = False
+        if last_id:
+            n = db.get_note(last_id)
+            if n and not n.trashed:
+                self.list_panel.select_note(n.id)
+                opened = True
+        if not opened:
+            if notes:
+                self.list_panel.select_note(notes[0].id)
+            else:
+                self._new_note()
+        self._update_statusbar()
+
+    def _build_menu(self) -> None:
+        mb = self.menuBar()
+
+        m_file = mb.addMenu("&File")
+        act_new = QAction("&New note", self, shortcut=QKeySequence.New, triggered=self._new_note)
+        m_tpl = m_file.addMenu("New from template")
+        for name, tpl in [
+            ("📅 Meeting", "# Meeting - {date}\n\n## Attendees\n\n## Agenda\n\n## Notes\n\n## Action items\n- [ ] \n"),
+            ("📖 Diary", "# Diary - {date}\n\n\n## Mood\n\n\n## Today\n\n\n## Grateful for\n"),
+            ("✅ Todo", "# Todo - {date}\n\n\n## Today\n- [ ] \n\n## This week\n- [ ] \n"),
+            ("📝 Journal", "# {date}\n\n\n\n"),
+        ]:
+            a = QAction(name, self, checked=False)
+            a.triggered.connect(lambda checked=False, t=tpl: self._new_from_template(t))
+            m_tpl.addAction(a)
+        act_import = QAction("&Import .md/.txt…", self, triggered=self._import_files)
+        act_md = QAction("Export as &Markdown…", self, shortcut="Ctrl+E", triggered=self._export_md)
+        act_txt = QAction("Export as &Text…", self, triggered=self._export_txt)
+        act_html = QAction("Export as &HTML…", self, triggered=self._export_html)
+        act_all = QAction("Export &all notes (.zip)…", self, triggered=self._export_all_zip)
+        act_pdf = QAction("Export as &PDF…", self, triggered=self._export_pdf)
+        act_print = QAction("&Print…", self, shortcut=QKeySequence.Print, triggered=self._print_note)
+        act_settings = QAction("&Settings…", self, shortcut="Ctrl+,", triggered=self._open_settings)
+        act_quit = QAction("&Quit", self, shortcut=QKeySequence.Quit, triggered=self.close)
+        m_file.addAction(act_new)
+        m_file.addAction(act_import)
+        m_file.addSeparator()
+        m_file.addAction(act_md); m_file.addAction(act_txt); m_file.addAction(act_html); m_file.addAction(act_pdf)
+        m_file.addAction(act_all)
+        m_file.addAction(act_print)
+        m_file.addSeparator(); m_file.addAction(act_settings); m_file.addAction(act_quit)
+
+        m_edit = mb.addMenu("&Edit")
+        act_undo = QAction("&Undo", self, shortcut=QKeySequence.Undo, triggered=lambda: self.editor._body.undo())
+        act_redo = QAction("&Redo", self, shortcut=QKeySequence.Redo, triggered=lambda: self.editor._body.redo())
+        m_edit.addAction(act_undo); m_edit.addAction(act_redo)
+
+        m_view = mb.addMenu("&View")
+        self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
+        self.act_dark.setChecked(self.prefs.get("dark_mode", False))
+        self.act_trash = QAction("Show trash", self, checkable=True, triggered=self._toggle_trash)
+        act_search = QAction("Focus search", self, shortcut="Ctrl+F", triggered=self._focus_search)
+        act_focus = QAction("Focus mode (hide sidebar)", self, shortcut="Ctrl+J", checkable=True,
+                           triggered=self._toggle_focus)
+        m_view.addAction(self.act_dark)
+        m_view.addSeparator()
+
+        m_sort = m_view.addMenu("&Sort notes by")
+        self._sort_group = QActionGroup(self)
+        for label, key in [("Updated time", "updated"), ("Created time", "created"), ("Title A–Z", "title")]:
+            a = QAction(label, self, checkable=True)
+            a.setData(key)
+            if key == self.prefs.get("sort_mode", "updated"):
+                a.setChecked(True)
+            a.triggered.connect(lambda checked, k=key: self._set_sort(k))
+            self._sort_group.addAction(a)
+            m_sort.addAction(a)
+
+        m_view.addSeparator()
+        m_view.addAction(self.act_trash)
+        m_view.addAction(act_search)
+        m_view.addAction(act_focus)
+
+        m_help = mb.addMenu("&Help")
+        m_help.addAction(QAction("&About", self, triggered=self._about))
+
+        QShortcut(QKeySequence("Ctrl+K"), self, self._open_command_palette)
+
+    def _rename_note(self, note_id: int) -> None:
+        from PySide6.QtWidgets import QInputDialog
+        note = db.get_note(note_id)
+        if not note or note.trashed:
+            return
+        text, ok = QInputDialog.getText(self, "Rename note", "New title:", text=note.title)
+        if not ok:
+            return
+        text = text.strip()
+        if not text:
+            return
+        db.update_note(note.id, text, note.body)
+        self.list_panel.refresh()
+        if self.editor._note and self.editor._note.id == note_id:
+            self.editor._note.title = text
+            self.editor._title.setText(text)
+        self.statusBar().showMessage(f"Renamed to '{text}'", 2000)
+
+    def _open_command_palette(self) -> None:
+        from PySide6.QtWidgets import QDialog, QVBoxLayout, QLineEdit, QListWidget, QListWidgetItem
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Quick switcher")
+        dlg.setMinimumWidth(500)
+        lay = QVBoxLayout(dlg)
+        box = QLineEdit(); box.setPlaceholderText("Type to filter notes…   (Enter = open, Esc = close)")
+        lst = QListWidget()
+        lay.addWidget(box); lay.addWidget(lst)
+
+        all_notes = db.list_notes()
+        actions = [
+            ("📄 New note", "__new__"),
+            ("🌙 Toggle dark mode", "__dark__"),
+            ("🗑 Show trash", "__trash__"),
+        ]
+
+        def refresh(text: str = "") -> None:
+            lst.clear()
+            t = text.lower().strip()
+            for label, cmd in actions:
+                if not t or t in label.lower():
+                    lst.addItem(QListWidgetItem(label))
+            for n in all_notes:
+                if not t or t in n.title.lower():
+                    lst.addItem(QListWidgetItem(f"📝 {n.title or '(untitled)'}"))
+                    lst.item(lst.count() - 1).setData(Qt.UserRole, n.id)
+
+        def pick():
+            item = lst.currentItem()
+            if not item:
+                return
+            dlg.accept()
+            data = item.data(Qt.UserRole)
+            label = item.text()
+            if data is None:
+                if "__new__" in label:
+                    self._new_note()
+                elif "__dark__" in label:
+                    self.act_dark.toggle()
+                elif "__trash__" in label:
+                    self.act_trash.toggle()
+            else:
+                self.list_panel.select_note(data)
+                self.editor.load_note(db.get_note(data))
+
+        box.textChanged.connect(refresh)
+        box.returnPressed.connect(lambda: (lst.item(0) and (lst.setCurrentRow(0), pick())))
+        lst.itemActivated.connect(lambda _: pick())
+        box.setFocus()
+        refresh()
+        dlg.exec()
+
+    def _set_sort(self, key: str) -> None:
+        self.prefs["sort_mode"] = key
+        self.list_panel.set_sort(key)
+
+    def _on_note_selected(self, note_id: int) -> None:
+        note = db.get_note(note_id)
+        self.editor.load_note(note)
+        self._update_statusbar()
+
+    def _new_note(self) -> None:
+        if self.list_panel.is_showing_trashed():
+            return
+        self.editor.flush()
+        note = db.create_note()
+        self.list_panel.refresh()
+        self.list_panel.select_note(note.id)
+        self.editor.load_note(db.get_note(note.id))
+        self.editor._title.setFocus()
+
+    def _on_data_changed(self) -> None:
+        self.list_panel.refresh()
+        self.list_panel.refresh_tags()
+
+    def _toggle_theme(self) -> None:
+        self._apply_theme(self.act_dark.isChecked())
+
+    def _apply_theme(self, dark: bool) -> None:
+        styles.apply(self._app, dark)
+        self.prefs["dark_mode"] = dark
+
+    def _toggle_trash(self, on: bool) -> None:
+        self.list_panel.set_show_trashed(on)
+        self.editor.load_note(None)
+        self.statusBar().showMessage("Trash view — notes are read-only here" if on else "", 4000)
+
+    def _toggle_focus(self, on: bool) -> None:
+        self.list_panel.setVisible(not on)
+
+    def _focus_search(self) -> None:
+        self.list_panel._search.setFocus()
+        self.list_panel._search.selectAll()
+
+    def _apply_font_size(self, size: int) -> None:
+        f = self.editor._body.font()
+        f.setPointSize(size)
+        self.editor._body.setFont(f)
+
+    def _update_statusbar(self) -> None:
+        body = self.editor._body.toPlainText() if self.editor._note else ""
+        chars = len(body)
+        words = len(body.split()) if body.strip() else 0
+        total = len(db.list_notes())
+        goal = int(self.prefs.get("word_goal", 0))
+        if goal > 0:
+            pct = min(100, int(words * 100 / goal))
+            bar = "█" * (pct // 10) + "░" * (10 - pct // 10)
+            self.statusBar().showMessage(f"{words}/{goal} w [{bar}] · {chars} chars · {total} notes")
+        else:
+            self.statusBar().showMessage(f"{chars} chars · {words} words · {total} notes")
+
+    def _open_settings(self) -> None:
+        dlg = SettingsDialog(self.prefs, self)
+        if dlg.exec() == dlg.Accepted:
+            vals = dlg.values()
+            self.prefs["editor_font_size"] = vals["editor_font_size"]
+            self._apply_font_size(vals["editor_font_size"])
+            if vals["dark_mode"] != self.act_dark.isChecked():
+                self.act_dark.setChecked(vals["dark_mode"])
+                self._apply_theme(vals["dark_mode"])
+            settings.save(self.prefs)
+
+    def _export_md(self) -> None:
+        nid = self.editor.current_note_id()
+        if not nid:
+            return
+        note = db.get_note(nid)
+        path, _ = QFileDialog.getSaveFileName(self, "Export Markdown", f"{note.title or 'note'}.md", "Markdown (*.md)")
+        if not path:
+            return
+        header = f"# {note.title}\n\n" if note.title else ""
+        Path(path).write_text(header + note.body, encoding="utf-8")
+        self.statusBar().showMessage(f"Saved {path}", 3000)
+
+    def _export_all_zip(self) -> None:
+        import zipfile, re
+        notes = db.list_notes()
+        if not notes:
+            self.statusBar().showMessage("No notes to export", 2000)
+            return
+        path, _ = QFileDialog.getSaveFileName(self, "Export all notes as zip", "yournote-export.zip", "Zip (*.zip)")
+        if not path:
+            return
+        used: dict[str, int] = {}
+        def safe(name: str) -> str:
+            base = re.sub(r'[\\/:*?"<>|]', "_", (name or "untitled")).strip() or "untitled"
+            n = used.get(base, 0)
+            used[base] = n + 1
+            return f"{base}.md" if n == 0 else f"{base}-{n}.md"
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+            for n in notes:
+                fname = safe(n.title)
+                body = f"# {n.title}\n\nTags: {', '.join(n.tags)}\n\n" + n.body
+                z.writestr(fname, body)
+        self.statusBar().showMessage(f"Exported {len(notes)} notes to {path}", 4000)
+
+    def _export_txt(self) -> None:
+        nid = self.editor.current_note_id()
+        if not nid:
+            return
+        note = db.get_note(nid)
+        path, _ = QFileDialog.getSaveFileName(self, "Export Plain Text", f"{note.title or 'note'}.txt", "Text (*.txt)")
+        if not path:
+            return
+        Path(path).write_text(note.body, encoding="utf-8")
+        self.statusBar().showMessage(f"Saved {path}", 3000)
+
+    def _export_html(self) -> None:
+        nid = self.editor.current_note_id()
+        if not nid:
+            return
+        note = db.get_note(nid)
+        path, _ = QFileDialog.getSaveFileName(self, "Export HTML", f"{note.title or 'note'}.html", "HTML (*.html)")
+        if not path:
+            return
+        body_html = md_to_html(note.body)
+        html = f"""<!doctype html>
+<html><head><meta charset="utf-8"><title>{note.title or 'note'}</title>
+<style>body{{max-width:760px;margin:40px auto;padding:0 20px;font-family:Segoe UI,sans-serif;line-height:1.6;color:#24292f}}
+code{{background:#f0f0f0;padding:2px 6px;border-radius:3px}}h1,h2,h3{{line-height:1.2}}</style>
+</head><body><h1>{note.title or '(untitled)'}</h1>{body_html}</body></html>"""
+        Path(path).write_text(html, encoding="utf-8")
+        self.statusBar().showMessage(f"Saved {path}", 3000)
+
+    def _export_pdf(self) -> None:
+        nid = self.editor.current_note_id()
+        if not nid:
+            return
+        note = db.get_note(nid)
+        path, _ = QFileDialog.getSaveFileName(self, "Export PDF", f"{note.title or 'note'}.pdf", "PDF (*.pdf)")
+        if not path:
+            return
+        doc = QTextDocument()
+        doc.setHtml(md_to_html(note.body))
+        printer = QPrinter(QPrinter.HighResolution)
+        printer.setOutputFormat(QPrinter.PdfFormat)
+        printer.setOutputFileName(path)
+        doc.print_(printer)
+        self.statusBar().showMessage(f"Saved {path}", 3000)
+
+    def _on_backlink(self, title: str) -> None:
+        self._on_wiki_link(title)
+
+    def _new_from_template(self, template: str) -> None:
+        import time as _t
+        body = template.replace("{date}", _t.strftime("%Y-%m-%d"))
+        first = body.lstrip().splitlines()[0].lstrip("# ").strip() if body.strip() else "New note"
+        note = db.create_note_with_body(first, body)
+        self.list_panel.refresh()
+        self.list_panel.select_note(note.id)
+        self.editor.load_note(db.get_note(note.id))
+
+    def _on_search_changed(self, text: str) -> None:
+        self.editor.highlight_search(text.strip())
+
+    def _on_wiki_link(self, title: str) -> None:
+        n = db.find_by_title(title)
+        if n:
+            self.list_panel.refresh()
+            self.list_panel.select_note(n.id)
+            self.editor.load_note(n)
+            self.statusBar().showMessage(f"→ {n.title}", 2000)
+        else:
+            if QMessageBox.question(
+                self, "Create note?",
+                f"No note titled '{title}'. Create it?",
+                QMessageBox.Yes | QMessageBox.No,
+            ) == QMessageBox.Yes:
+                note = db.create_note_with_body(title, "")
+                self.list_panel.refresh()
+                self.list_panel.select_note(note.id)
+                self.editor.load_note(db.get_note(note.id))
+
+    def _import_files(self) -> None:
+        paths, _ = QFileDialog.getOpenFileNames(
+            self, "Import notes", "", "Notes (*.md *.txt *.markdown);;All files (*)"
+        )
+        if not paths:
+            return
+        imported = 0
+        for p in paths:
+            try:
+                txt = Path(p).read_text(encoding="utf-8", errors="replace")
+            except Exception as e:
+                self.statusBar().showMessage(f"Failed to read {p}: {e}", 4000)
+                continue
+            title = Path(p).stem
+            # strip leading "# Title" if present
+            body = txt
+            lines = txt.split("\n", 1)
+            if lines and lines[0].startswith("# "):
+                title = lines[0][2:].strip()
+                body = lines[1] if len(lines) > 1 else ""
+            db.create_note_with_body(title, body)
+            imported += 1
+        self.list_panel.refresh()
+        self.statusBar().showMessage(f"Imported {imported} note(s)", 3000)
+
+    def _print_note(self) -> None:
+        from PySide6.QtPrintSupport import QPrintDialog
+        nid = self.editor.current_note_id()
+        if not nid:
+            return
+        note = db.get_note(nid)
+        doc = QTextDocument()
+        doc.setHtml(md_to_html(note.body))
+        printer = QPrinter(QPrinter.HighResolution)
+        dlg = QPrintDialog(printer, self)
+        if dlg.exec() == QPrintDialog.Accepted:
+            doc.print_(printer)
+
+    def _about(self) -> None:
+        QMessageBox.information(
+            self, "yournote",
+            "yournote desktop\nPython + PySide6\n\n"
+            f"DB: {db.DB_PATH}",
+        )
+
+    def closeEvent(self, e) -> None:
+        self.editor.flush()
+        self.prefs["window_geometry"] = list(self.geometry().getRect())
+        if self.editor._note and self.editor._note.id is not None:
+            self.prefs["last_note_id"] = self.editor._note.id
+        settings.save(self.prefs)
+        super().closeEvent(e)

@@ -1,0 +1,238 @@
+r"""SQLite data layer for yournote desktop.
+
+DB file lives at %APPDATA%\yournote\notes.db on Windows.
+Schema: notes / tags / note_tags (many-to-many).
+"""
+from __future__ import annotations
+
+import os
+import sqlite3
+import time
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Iterator
+
+
+def _db_dir() -> Path:
+    base = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
+    p = Path(base) / "yournote"
+    p.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+DB_PATH = _db_dir() / "notes.db"
+
+
+@dataclass
+class Note:
+    id: int | None
+    title: str
+    body: str
+    created_at: int
+    updated_at: int
+    pinned: bool = False
+    trashed: bool = False
+    tags: list[str] = field(default_factory=list)
+    color: str = ""
+
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS notes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL DEFAULT '',
+    body TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    pinned INTEGER NOT NULL DEFAULT 0,
+    trashed INTEGER NOT NULL DEFAULT 0,
+    color TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS tags (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE
+);
+CREATE TABLE IF NOT EXISTS note_tags (
+    note_id INTEGER NOT NULL,
+    tag_id INTEGER NOT NULL,
+    PRIMARY KEY (note_id, tag_id),
+    FOREIGN KEY (note_id) REFERENCES notes(id) ON DELETE CASCADE,
+    FOREIGN KEY (tag_id) REFERENCES tags(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_notes_updated ON notes(updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_notes_trash ON notes(trashed);
+"""
+
+
+@contextmanager
+def connect() -> Iterator[sqlite3.Connection]:
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _migrate(c: sqlite3.Connection) -> None:
+    cols = {r["name"] for r in c.execute("PRAGMA table_info(notes)")}
+    if "color" not in cols:
+        c.execute("ALTER TABLE notes ADD COLUMN color TEXT NOT NULL DEFAULT ''")
+
+
+def init_db() -> None:
+    with connect() as c:
+        c.executescript(SCHEMA)
+        _migrate(c)
+
+
+def _row_to_note(row: sqlite3.Row, c: sqlite3.Connection) -> Note:
+    tags = [
+        r["name"]
+        for r in c.execute(
+            "SELECT t.name FROM tags t JOIN note_tags nt ON nt.tag_id=t.id WHERE nt.note_id=?",
+            (row["id"],),
+        )
+    ]
+    return Note(
+        id=row["id"],
+        title=row["title"],
+        body=row["body"],
+        created_at=row["created_at"],
+        updated_at=row["updated_at"],
+        pinned=bool(row["pinned"]),
+        trashed=bool(row["trashed"]),
+        tags=tags,
+        color=row["color"] if "color" in row.keys() else "",
+    )
+
+
+def list_notes(include_trashed: bool = False, search: str = "", tag: str | None = None,
+               sort: str = "updated") -> list[Note]:
+    where: list[str] = []
+    params: list = []
+    if not include_trashed:
+        where.append("trashed = 0")
+    if search:
+        where.append("(title LIKE ? OR body LIKE ?)")
+        like = f"%{search}%"
+        params.extend([like, like])
+    sql = "SELECT DISTINCT n.* FROM notes n"
+    if tag:
+        sql += " JOIN note_tags nt ON nt.note_id=n.id JOIN tags t ON t.id=nt.tag_id"
+        where.append("t.name = ?")
+        params.append(tag)
+    if where:
+        sql += " WHERE " + " AND ".join(where)
+    order_map = {
+        "updated": "pinned DESC, updated_at DESC",
+        "created": "pinned DESC, created_at DESC",
+        "title": "pinned DESC, title COLLATE NOCASE ASC",
+    }
+    sql += " ORDER BY " + order_map.get(sort, order_map["updated"])
+    with connect() as c:
+        return [_row_to_note(r, c) for r in c.execute(sql, params)]
+
+
+def get_note(note_id: int) -> Note | None:
+    with connect() as c:
+        r = c.execute("SELECT * FROM notes WHERE id=?", (note_id,)).fetchone()
+        return _row_to_note(r, c) if r else None
+
+
+def create_note(title: str = "", body: str = "") -> Note:
+    now = int(time.time())
+    with connect() as c:
+        cur = c.execute(
+            "INSERT INTO notes (title, body, created_at, updated_at, pinned, trashed) VALUES (?,?,?,?,0,0)",
+            (title, body, now, now),
+        )
+        return Note(id=cur.lastrowid, title=title, body=body, created_at=now, updated_at=now)
+
+
+def update_note(note_id: int, title: str, body: str, pinned: bool | None = None) -> None:
+    now = int(time.time())
+    with connect() as c:
+        if pinned is not None:
+            c.execute(
+                "UPDATE notes SET title=?, body=?, updated_at=?, pinned=? WHERE id=?",
+                (title, body, now, 1 if pinned else 0, note_id),
+            )
+        else:
+            c.execute(
+                "UPDATE notes SET title=?, body=?, updated_at=? WHERE id=?",
+                (title, body, now, note_id),
+            )
+
+
+def trash_note(note_id: int) -> None:
+    with connect() as c:
+        c.execute("UPDATE notes SET trashed=1, updated_at=? WHERE id=?", (int(time.time()), note_id))
+
+
+def restore_note(note_id: int) -> None:
+    with connect() as c:
+        c.execute("UPDATE notes SET trashed=0, updated_at=? WHERE id=?", (int(time.time()), note_id))
+
+
+def delete_note_permanent(note_id: int) -> None:
+    with connect() as c:
+        c.execute("DELETE FROM notes WHERE id=?", (note_id,))
+
+
+def set_color(note_id: int, color: str) -> None:
+    with connect() as c:
+        c.execute("UPDATE notes SET color=? WHERE id=?", (color, note_id))
+
+
+def set_tags(note_id: int, tag_names: list[str]) -> None:
+    names = sorted({t.strip().lower() for t in tag_names if t.strip()})
+    with connect() as c:
+        c.execute("DELETE FROM note_tags WHERE note_id=?", (note_id,))
+        for name in names:
+            c.execute("INSERT OR IGNORE INTO tags (name) VALUES (?)", (name,))
+            tag_id = c.execute("SELECT id FROM tags WHERE name=?", (name,)).fetchone()["id"]
+            c.execute("INSERT OR IGNORE INTO note_tags (note_id, tag_id) VALUES (?,?)", (note_id, tag_id))
+
+
+def all_tags() -> list[str]:
+    with connect() as c:
+        return [r["name"] for r in c.execute("SELECT name FROM tags ORDER BY name")]
+
+
+def find_by_title(title: str) -> Note | None:
+    """Find a non-trashed note by exact (case-insensitive) title."""
+    with connect() as c:
+        r = c.execute(
+            "SELECT * FROM notes WHERE trashed=0 AND title=? COLLATE NOCASE LIMIT 1",
+            (title.strip(),),
+        ).fetchone()
+        return _row_to_note(r, c) if r else None
+
+
+def create_note_with_body(title: str, body: str) -> Note:
+    now = int(time.time())
+    with connect() as c:
+        cur = c.execute(
+            "INSERT INTO notes (title, body, created_at, updated_at, pinned, trashed) VALUES (?,?,?,?,0,0)",
+            (title, body, now, now),
+        )
+        return Note(id=cur.lastrowid, title=title, body=body, created_at=now, updated_at=now)
+
+
+def backlinks_to(title: str) -> list[Note]:
+    """Find non-trashed notes whose body links to [[title]]."""
+    if not title:
+        return []
+    needle = f"[[{title}]]"
+    with connect() as c:
+        rows = c.execute(
+            "SELECT * FROM notes WHERE trashed=0 AND id != (SELECT id FROM notes WHERE title=? COLLATE NOCASE LIMIT 1) AND body LIKE ? ORDER BY updated_at DESC",
+            (title, f"%{needle}%"),
+        ).fetchall()
+        return [_row_to_note(r, c) for r in rows]

@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+build/
+dist/
+*.spec
+gui_err.log
+gui_out.log
+exe_err.log
+exe_out.log
+.venv/
+venv/
+*.zip

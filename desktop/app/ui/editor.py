@@ -1,0 +1,387 @@
+"""Right panel: title + markdown body (split editor/preview) + tag editor."""
+from __future__ import annotations
+
+import time
+from pathlib import Path
+
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtGui import QTextCharFormat, QColor, QTextCursor, QKeySequence, QShortcut, QKeyEvent
+from PySide6.QtWidgets import (
+    QWidget, QVBoxLayout, QHBoxLayout, QLineEdit, QPlainTextEdit,
+    QLabel, QPushButton, QInputDialog, QMessageBox, QSplitter,
+)
+from .. import db
+from ..db import Note, _db_dir
+from .preview import PreviewPanel
+
+
+class _BodyEdit(QPlainTextEdit):
+    """QPlainTextEdit with image-paste support and custom shortcut wrapping."""
+    image_pasted = Signal(str)  # emitted with relative markdown image path
+
+    def keyPressEvent(self, e: QKeyEvent) -> None:
+        if e.matches(QKeySequence.Paste):
+            img = self._image_from_clipboard()
+            if img is not None:
+                self.image_pasted.emit(img)
+                return
+        if e.key() == Qt.Key_Tab:
+            self.insertPlainText("    ")
+            return
+        super().keyPressEvent(e)
+
+    def _image_from_clipboard(self) -> str | None:
+        from PySide6.QtWidgets import QApplication
+        cb = QApplication.clipboard()
+        pix = cb.pixmap()
+        if pix.isNull():
+            return None
+        img_dir = _db_dir() / "images"
+        img_dir.mkdir(parents=True, exist_ok=True)
+        ts = time.strftime("%Y%m%d-%H%M%S")
+        p = img_dir / f"image-{ts}.png"
+        pix.save(str(p), "PNG")
+        return f"images/{p.name}"
+
+
+class EditorPanel(QWidget):
+    note_changed = Signal()
+    dirty = Signal(bool)
+    wiki_link_clicked = Signal(str)
+    backlink_clicked = Signal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._note: Note | None = None
+        self._save_timer = QTimer(self)
+        self._save_timer.setSingleShot(True)
+        self._save_timer.setInterval(500)
+        self._save_timer.timeout.connect(self._save)
+
+        self._title = QLineEdit()
+        self._title.setPlaceholderText("Title")
+        f = self._title.font(); f.setPointSize(16); f.setBold(True)
+        self._title.setFont(f)
+        self._title.textChanged.connect(self._mark_dirty)
+
+        self._body = _BodyEdit()
+        self._body.setPlaceholderText("Start writing in Markdown…  try [[Note Title]] for a link")
+        self._body.textChanged.connect(self._on_body_changed)
+        self._body.image_pasted.connect(self._insert_image)
+
+        self._preview = PreviewPanel()
+        self._preview.wiki_link_clicked.connect(self.wiki_link_clicked.emit)
+
+        from PySide6.QtWidgets import QListWidget, QListWidgetItem
+        self._outline = QListWidget()
+        self._outline.setMaximumWidth(180)
+        self._outline.itemClicked.connect(self._jump_to_heading)
+
+        self._split = QSplitter(Qt.Horizontal)
+        self._split.addWidget(self._body)
+        self._split.addWidget(self._preview)
+        self._split.addWidget(self._outline)
+        self._split.setStretchFactor(0, 1)
+        self._split.setStretchFactor(1, 1)
+        self._split.setStretchFactor(2, 0)
+
+        self._tags_label = QLabel("")
+        self._tags_label.setObjectName("tag")
+        self._tags_btn = QPushButton("Edit tags")
+        self._tags_btn.clicked.connect(self._edit_tags)
+
+        self._info = QLabel("")
+        self._info.setStyleSheet("color:#8b949e;font-size:11px;")
+
+        self._backlinks = QLabel("")
+        self._backlinks.setStyleSheet("color:#58a6ff;font-size:11px;")
+        self._backlinks.setOpenExternalLinks(False)
+        self._backlinks.linkActivated.connect(self.backlink_clicked.emit)
+
+        self._pin_btn = QPushButton("📌 Pin")
+        self._pin_btn.clicked.connect(self._toggle_pin)
+        self._trash_btn = QPushButton("🗑 Trash")
+        self._trash_btn.clicked.connect(self._trash)
+        self._restore_btn = QPushButton("♻ Restore")
+        self._restore_btn.clicked.connect(self._restore)
+        self._restore_btn.hide()
+        self._delete_perm_btn = QPushButton("🗑 Delete forever")
+        self._delete_perm_btn.clicked.connect(self._delete_permanent)
+        self._delete_perm_btn.hide()
+        self._preview_btn = QPushButton("👁 Preview")
+        self._preview_btn.setCheckable(True)
+        self._preview_btn.setChecked(True)
+        self._preview_btn.toggled.connect(self._toggle_preview)
+        self._color_btn = QPushButton("🎨 Color")
+        self._color_btn.clicked.connect(self._pick_color)
+
+        bar = QHBoxLayout()
+        bar.addWidget(self._tags_label, 1)
+        bar.addWidget(self._tags_btn)
+        bar.addWidget(self._preview_btn)
+        bar.addWidget(self._color_btn)
+        bar.addWidget(self._pin_btn)
+        bar.addWidget(self._restore_btn)
+        bar.addWidget(self._delete_perm_btn)
+        bar.addWidget(self._trash_btn)
+
+        from PySide6.QtWidgets import QLineEdit as _QLineEdit
+        self._find = _QLineEdit()
+        self._find.setPlaceholderText("Find in note…  (Enter = next, Shift+Enter = prev, Esc = close)")
+        self._find.setMaximumHeight(28)
+        self._find.hide()
+        self._find.textChanged.connect(self._do_find)
+        self._find.returnPressed.connect(lambda: self._do_find(None, forward=True))
+        from PySide6.QtGui import QShortcut as _QSC
+        _QSC(QKeySequence.Find, self._body, self._open_find)
+        _QSC(QKeySequence("Escape"), self._find, self._close_find)
+        _QSC(QKeySequence("Ctrl+Shift+D"), self._body, self._insert_timestamp)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(8)
+        layout.addWidget(self._title)
+        layout.addWidget(self._info)
+        layout.addLayout(bar)
+        layout.addWidget(self._find)
+        layout.addWidget(self._split, 1)
+        layout.addWidget(self._backlinks)
+
+        # text wrapping shortcuts
+        for seq, open_, close_ in [
+            ("Ctrl+B", "**", "**"),
+            ("Ctrl+I", "*", "*"),
+            ("Ctrl+`", "`", "`"),
+        ]:
+            QShortcut(QKeySequence(seq), self._body, lambda o=open_, c=close_: self._wrap_selection(o, c))
+
+        self._set_note(None)
+
+    def _insert_image(self, rel_path: str) -> None:
+        md = f"![]({rel_path})"
+        self._body.insertPlainText(md)
+
+    def _wrap_selection(self, open_: str, close_: str) -> None:
+        cursor = self._body.textCursor()
+        selected = cursor.selectedText()
+        cursor.insertText(f"{open_}{selected}{close_}")
+        self._body.setTextCursor(cursor)
+
+    def load_note(self, note: Note | None) -> None:
+        self._save_timer.stop()
+        self._set_note(note)
+
+    def _set_note(self, note: Note | None) -> None:
+        self._note = note
+        self._title.blockSignals(True)
+        self._body.blockSignals(True)
+        if note is None:
+            self._title.setText("")
+            self._body.setPlainText("")
+            self._preview.set_markdown("")
+            self._tags_label.setText("")
+            self._info.setText("")
+            self._backlinks.setText("")
+            self.setEnabled(False)
+        else:
+            self._title.setText(note.title)
+            self._body.setPlainText(note.body)
+            self._preview.set_markdown(note.body)
+            self._render_tags(note.tags)
+            self._pin_btn.setText("📌 Unpin" if note.pinned else "📌 Pin")
+            ctime = time.strftime("%Y-%m-%d %H:%M", time.localtime(note.created_at))
+            utime = time.strftime("%Y-%m-%d %H:%M", time.localtime(note.updated_at))
+            self._info.setText(f"Created {ctime}   ·   Modified {utime}")
+            self._refresh_backlinks(note.title)
+            in_trash = note.trashed
+            self._trash_btn.setVisible(not in_trash)
+            self._restore_btn.setVisible(in_trash)
+            self._delete_perm_btn.setVisible(in_trash)
+            self._pin_btn.setEnabled(not in_trash)
+            self._tags_btn.setEnabled(not in_trash)
+            self._body.setReadOnly(in_trash)
+            self._title.setReadOnly(in_trash)
+            self.setEnabled(True)
+        self._title.blockSignals(False)
+        self._body.blockSignals(False)
+
+    def _refresh_backlinks(self, title: str) -> None:
+        links = db.backlinks_to(title)
+        if not links:
+            self._backlinks.setText("")
+            return
+        items = " · ".join(f'<a href="{n.title}">{n.title or "(untitled)"}</a>' for n in links)
+        self._backlinks.setText(f"Linked from: {items}")
+
+    def highlight_search(self, text: str) -> None:
+        doc = self._body.document()
+        extra = []
+        if text:
+            fmt = QTextCharFormat()
+            fmt.setBackground(QColor("#fff3bf"))
+            cursor = QTextCursor(doc)
+            cursor.movePosition(QTextCursor.Start)
+            while True:
+                cursor = doc.find(text, cursor)
+                if cursor.isNull():
+                    break
+                sel = QPlainTextEdit.ExtraSelection()
+                sel.cursor = cursor
+                sel.format = fmt
+                extra.append(sel)
+        self._body.setExtraSelections(extra)
+
+    def _render_tags(self, tags: list[str]) -> None:
+        self._tags_label.setText("  ".join(f"#{t}" for t in tags) if tags else "no tags")
+
+    def _on_body_changed(self) -> None:
+        md = self._body.toPlainText()
+        self._preview.set_markdown(md)
+        self._refresh_outline(md)
+        self._mark_dirty()
+
+    def _refresh_outline(self, md: str) -> None:
+        import re as _re
+        self._outline.clear()
+        for line in md.split("\n"):
+            m = _re.match(r"^(#{1,3})\s+(.+)$", line)
+            if m:
+                level = len(m.group(1))
+                item = QListWidgetItem(("    " * (level - 1)) + m.group(2).strip())
+                self._outline.addItem(item)
+
+    def _jump_to_heading(self, item) -> None:
+        title = item.text().lstrip()
+        doc = self._body.document()
+        from PySide6.QtGui import QTextDocument
+        found = doc.find(title)
+        if not found.isNull():
+            self._body.setTextCursor(found)
+            self._body.ensureCursorVisible()
+
+    def _toggle_preview(self, on: bool) -> None:
+        self._preview.setVisible(on)
+
+    def _mark_dirty(self) -> None:
+        self.dirty.emit(True)
+        if self._note and not self._note.trashed:
+            self._save_timer.start()
+
+    def _save(self) -> None:
+        if not self._note or self._note.id is None:
+            return
+        title = self._title.text().strip()
+        body = self._body.toPlainText()
+        db.update_note(self._note.id, title, body)
+        self._note.title = title
+        self._note.body = body
+        self.note_changed.emit()
+        self.dirty.emit(False)
+
+    def _edit_tags(self) -> None:
+        if not self._note or self._note.id is None:
+            return
+        current = ", ".join(self._note.tags)
+        text, ok = QInputDialog.getText(self, "Edit tags", "Tags (comma separated):", text=current)
+        if not ok:
+            return
+        tags = [t.strip() for t in text.split(",") if t.strip()]
+        db.set_tags(self._note.id, tags)
+        self._note.tags = sorted(set(t.lower() for t in tags))
+        self._render_tags(self._note.tags)
+        self.note_changed.emit()
+
+    def _toggle_pin(self) -> None:
+        if not self._note or self._note.id is None:
+            return
+        new_pinned = not self._note.pinned
+        db.update_note(self._note.id, self._title.text().strip(), self._body.toPlainText(), pinned=new_pinned)
+        self._note.pinned = new_pinned
+        self._pin_btn.setText("📌 Unpin" if new_pinned else "📌 Pin")
+        self.note_changed.emit()
+
+    def _trash(self) -> None:
+        if not self._note or self._note.id is None:
+            return
+        if QMessageBox.question(self, "Move to trash?", "Move this note to trash?",
+                               QMessageBox.Yes | QMessageBox.No) != QMessageBox.Yes:
+            return
+        db.trash_note(self._note.id)
+        self._set_note(None)
+        self.note_changed.emit()
+
+    def _restore(self) -> None:
+        if not self._note or self._note.id is None:
+            return
+        db.restore_note(self._note.id)
+        self._note.trashed = False
+        self._set_note(self._note)
+        self.note_changed.emit()
+
+    def _open_find(self) -> None:
+        self._find.show()
+        self._find.setFocus()
+        self._find.selectAll()
+
+    def _close_find(self) -> None:
+        self._find.hide()
+        self._find.clear()
+        self._body.setExtraSelections([])
+
+    def _do_find(self, _=None, forward: bool = True) -> None:
+        text = self._find.text()
+        if not text:
+            self._body.setExtraSelections([])
+            return
+        from PySide6.QtGui import QTextDocument
+        flag = QTextDocument.FindFlags()
+        if not forward:
+            flag |= QTextDocument.FindBackward
+        if not self._body.find(text, flag):
+            # wrap around
+            cur = self._body.textCursor()
+            cur.movePosition(QTextCursor.Start)
+            self._body.setTextCursor(cur)
+            self._body.find(text, flag)
+
+    def _insert_timestamp(self) -> None:
+        ts = time.strftime("%Y-%m-%d %H:%M")
+        self._body.insertPlainText(f"\n\n**{ts}**\n\n")
+
+    def _pick_color(self) -> None:
+        if not self._note or self._note.id is None:
+            return
+        from PySide6.QtWidgets import QColorDialog
+        from PySide6.QtGui import QColor
+        cur = QColor(self._note.color) if self._note.color else QColor("#4a9eff")
+        col = QColorDialog.getColor(cur, self, "Pick note color (Cancel = clear)")
+        if not col.isValid():
+            return
+        if col == cur and self._note.color:
+            chosen = ""
+        else:
+            chosen = col.name()
+        db.set_color(self._note.id, chosen)
+        self._note.color = chosen
+        self.note_changed.emit()
+
+    def _delete_permanent(self) -> None:
+        if not self._note or self._note.id is None:
+            return
+        if QMessageBox.question(
+            self, "Delete forever?",
+            f"Permanently delete '{self._note.title}'? This cannot be undone.",
+            QMessageBox.Yes | QMessageBox.No,
+        ) != QMessageBox.Yes:
+            return
+        db.delete_note_permanent(self._note.id)
+        self._set_note(None)
+        self.note_changed.emit()
+
+    def flush(self) -> None:
+        if self._save_timer.isActive():
+            self._save_timer.stop()
+            self._save()
+
+    def current_note_id(self) -> int | None:
+        return self._note.id if self._note else None
