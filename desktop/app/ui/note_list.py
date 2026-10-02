@@ -24,9 +24,14 @@ class NoteListPanel(QWidget):
         self._sort = "updated"
         self._selected_tags: set[str] = set()
 
-        self._search = QLineEdit()
+        from PySide6.QtWidgets import QComboBox
+        self._search = QComboBox()
+        self._search.setEditable(True)
         self._search.setPlaceholderText("Search notes…")
-        self._search.textChanged.connect(self.refresh)
+        self._search.setInsertPolicy(QComboBox.NoInsert)
+        self._search.editTextChanged.connect(self.refresh)
+        self._search.lineEdit().returnPressed.connect(self._save_search_history)
+        self._search_history: list[str] = []
 
         # tag chips row (scrollable horizontal)
         self._chips_row = QWidget()
@@ -86,6 +91,18 @@ class NoteListPanel(QWidget):
             self._chips_layout.addWidget(btn)
         self._chips_layout.addStretch(1)
 
+    def _save_search_history(self) -> None:
+        text = self._search.currentText().strip()
+        if not text:
+            return
+        if text in self._search_history:
+            self._search_history.remove(text)
+        self._search_history.insert(0, text)
+        self._search_history = self._search_history[:20]
+        self._search.clear()
+        self._search.addItems(self._search_history)
+        self._search.setEditText(text)
+
     def _on_chip_toggled(self, button: QPushButton, checked: bool) -> None:
         tag = button.text().lstrip("#")
         if checked:
@@ -107,7 +124,7 @@ class NoteListPanel(QWidget):
         self.refresh()
 
     def refresh(self) -> None:
-        search = self._search.text().strip()
+        search = self._search.currentText().strip()
         tags = list(self._selected_tags) if not self._show_trashed else []
         current_id = self.current_note_id()
         self._list.blockSignals(True)
@@ -123,7 +140,8 @@ class NoteListPanel(QWidget):
                 prefix = "📌 "
             tags = ("  " + " ".join(f"#{t}" for t in n.tags)) if n.tags else ""
             color_dot = f"<span style='color:{n.color or 'transparent'}'>●</span> " if n.color else ""
-            item = QListWidgetItem(f"{prefix}{color_dot}{title}\n  <span style='color:#8b949e;font-size:11px'>{ts}{tags}</span>")
+            lock_icon = "🔒 " if n.locked else ""
+            item = QListWidgetItem(f"{prefix}{lock_icon}{color_dot}{title}\n  <span style='color:#8b949e;font-size:11px'>{ts}{tags}</span>")
             item.setData(Qt.UserRole, n.id)
             if n.color:
                 item.setForeground(QColor(n.color))

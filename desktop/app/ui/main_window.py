@@ -82,7 +82,7 @@ class MainWindow(QMainWindow):
         self.list_panel.note_selected.connect(self._on_note_selected)
         self.list_panel.new_note_requested.connect(self._new_note)
         self.list_panel.rename_requested.connect(self._rename_note)
-        self.list_panel._search.textChanged.connect(self._on_search_changed)
+        self.list_panel._search.editTextChanged.connect(self._on_search_changed)
         self.editor.note_changed.connect(self._on_data_changed)
         self.editor.dirty.connect(lambda d: self.statusBar().showMessage("● unsaved…" if d else "", 1500))
         self.editor.saved.connect(lambda ts: self.statusBar().showMessage(f"✓ saved {ts}", 2000))
@@ -158,6 +158,7 @@ class MainWindow(QMainWindow):
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
         self.act_dark.setChecked(self.prefs.get("dark_mode", False))
         self.act_trash = QAction("Show trash", self, checkable=True, triggered=self._toggle_trash)
+        self.act_lock = QAction("Lock / unlock note", self, shortcut="Ctrl+L", triggered=self._toggle_lock)
         act_search = QAction("Focus search", self, shortcut="Ctrl+F", triggered=self._focus_search)
         act_focus = QAction("Focus mode (hide sidebar)", self, shortcut="Ctrl+J", checkable=True,
                            triggered=self._toggle_focus)
@@ -177,8 +178,13 @@ class MainWindow(QMainWindow):
 
         m_view.addSeparator()
         m_view.addAction(self.act_trash)
+        m_view.addAction(self.act_lock)
         m_view.addAction(act_search)
         m_view.addAction(act_focus)
+        m_opacity = m_view.addMenu("Window opacity")
+        for pct in (100, 90, 80, 70):
+            a = QAction(f"{pct}%", self, triggered=lambda checked=False, p=pct: self.setWindowOpacity(p / 100.0))
+            m_opacity.addAction(a)
 
         m_help = mb.addMenu("&Help")
         m_help.addAction(QAction("&About", self, triggered=self._about))
@@ -291,12 +297,24 @@ class MainWindow(QMainWindow):
         self.editor.load_note(None)
         self.statusBar().showMessage("Trash view — notes are read-only here" if on else "", 4000)
 
+    def _toggle_lock(self) -> None:
+        nid = self.editor.current_note_id()
+        if not nid:
+            return
+        note = db.get_note(nid)
+        if not note:
+            return
+        new_locked = not note.locked
+        db.set_locked(nid, new_locked)
+        self.list_panel.refresh()
+        self.statusBar().showMessage(("Note locked" if new_locked else "Note unlocked"), 3000)
+
     def _toggle_focus(self, on: bool) -> None:
         self.list_panel.setVisible(not on)
 
     def _focus_search(self) -> None:
-        self.list_panel._search.setFocus()
-        self.list_panel._search.selectAll()
+        self.list_panel._search.lineEdit().setFocus()
+        self.list_panel._search.lineEdit().selectAll()
 
     def _apply_font_size(self, size: int) -> None:
         f = self.editor._body.font()

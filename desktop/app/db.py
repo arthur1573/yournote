@@ -35,6 +35,7 @@ class Note:
     trashed: bool = False
     tags: list[str] = field(default_factory=list)
     color: str = ""
+    locked: bool = False
 
 
 SCHEMA = """
@@ -85,6 +86,8 @@ def _migrate(c: sqlite3.Connection) -> None:
         c.execute("ALTER TABLE notes ADD COLUMN color TEXT NOT NULL DEFAULT ''")
     if "sort_order" not in cols:
         c.execute("ALTER TABLE notes ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0")
+    if "locked" not in cols:
+        c.execute("ALTER TABLE notes ADD COLUMN locked INTEGER NOT NULL DEFAULT 0")
 
 
 def init_db() -> None:
@@ -111,6 +114,7 @@ def _row_to_note(row: sqlite3.Row, c: sqlite3.Connection) -> Note:
         trashed=bool(row["trashed"]),
         tags=tags,
         color=row["color"] if "color" in row.keys() else "",
+        locked=bool(row["locked"]) if "locked" in row.keys() else False,
     )
 
 
@@ -199,6 +203,11 @@ def update_note(note_id: int, title: str, body: str, pinned: bool | None = None)
                 "UPDATE notes SET title=?, body=?, updated_at=? WHERE id=?",
                 (title, body, now, note_id),
             )
+
+
+def set_locked(note_id: int, locked: bool) -> None:
+    with connect() as c:
+        c.execute("UPDATE notes SET locked=? WHERE id=?", (1 if locked else 0, note_id))
 
 
 def trash_note(note_id: int) -> None:
