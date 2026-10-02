@@ -146,6 +146,7 @@ class MainWindow(QMainWindow):
         act_settings = QAction("&Settings…", self, shortcut="Ctrl+,", triggered=self._open_settings)
         act_quit = QAction("&Quit", self, shortcut=QKeySequence.Quit, triggered=self.close)
         m_file.addAction(act_new)
+        m_file.addAction(QAction("New note from clipboard", self, triggered=self._new_from_clipboard))
         m_file.addAction(act_import)
         m_file.addSeparator()
         m_file.addAction(act_md); m_file.addAction(act_txt); m_file.addAction(act_html); m_file.addAction(act_pdf)
@@ -174,6 +175,7 @@ class MainWindow(QMainWindow):
         act_search = QAction("Focus search", self, shortcut="Ctrl+F", triggered=self._focus_search)
         act_focus = QAction("Focus mode (hide sidebar)", self, shortcut="Ctrl+J", checkable=True,
                            triggered=self._toggle_focus)
+        self.act_preview = QAction("Show preview panel", self, checkable=True, checked=True, triggered=self._toggle_preview)
         m_view.addAction(self.act_dark)
         m_view.addSeparator()
 
@@ -193,6 +195,7 @@ class MainWindow(QMainWindow):
         m_view.addAction(self.act_lock)
         m_view.addAction(act_search)
         m_view.addAction(act_focus)
+        m_view.addAction(self.act_preview)
         m_opacity = m_view.addMenu("Window opacity")
         for pct in (100, 90, 80, 70):
             a = QAction(f"{pct}%", self, triggered=lambda checked=False, p=pct: self.setWindowOpacity(p / 100.0))
@@ -608,9 +611,10 @@ img{{max-width:100%}}
     def _about(self) -> None:
         QMessageBox.information(
             self, "yournote",
-            "yournote desktop v21\nPython {}\nPySide6 {}\n\n".format(
+            "yournote desktop v22\nPython {}\nPySide6 {}\nOS: {}\n\n".format(
                 __import__("sys").version.split()[0],
                 __import__("PySide6.QtCore").QtCore.__version__,
+                __import__("platform").system() + " " + __import__("platform").release(),
             ) +
             f"DB: {db.DB_PATH}\nSize: {__import__('os').path.getsize(db.DB_PATH) // 1024} KB",
         )
@@ -649,9 +653,24 @@ img{{max-width:100%}}
         self.list_panel.refresh()
         self.statusBar().showMessage("Database reloaded", 3000)
 
+    def _new_from_clipboard(self) -> None:
+        from PySide6.QtWidgets import QApplication
+        text = QApplication.clipboard().text().strip()
+        if not text:
+            self.statusBar().showMessage("Clipboard is empty", 3000)
+            return
+        title = text.split("\n")[0][:50] or "Untitled"
+        note = db.create_note_with_body(title, text)
+        self.list_panel.refresh()
+        self.list_panel.note_selected.emit(note.id)
+        self.statusBar().showMessage("Note created from clipboard", 3000)
+
     def _toggle_line_numbers(self, on: bool) -> None:
         self.editor._line_area.setVisible(on)
         self.editor.setViewportMargins(self.editor.line_number_area_width() if on else 0, 0, 0, 0)
+
+    def _toggle_preview(self, on: bool) -> None:
+        self.preview.setVisible(on)
 
     def _show_shortcuts(self) -> None:
         QMessageBox.information(self, "Keyboard shortcuts",

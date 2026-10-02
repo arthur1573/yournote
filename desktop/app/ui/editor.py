@@ -285,6 +285,8 @@ class EditorPanel(QWidget):
         _QSC(QKeySequence.Find, self._body, self._open_find)
         _QSC(QKeySequence("Escape"), self._find, self._close_find)
         _QSC(QKeySequence("Ctrl+Shift+D"), self._body, self._insert_timestamp)
+        _QSC(QKeySequence("F3"), self._body, lambda: self._do_find(None, forward=True))
+        _QSC(QKeySequence("Shift+F3"), self._body, lambda: self._do_find(None, forward=False))
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 12, 12, 12)
