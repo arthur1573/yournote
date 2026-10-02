@@ -20,6 +20,7 @@ class NoteListPanel(QWidget):
     delete_requested = Signal(int)
     pin_requested = Signal(int)
     lock_requested = Signal(int)
+    duplicate_requested = Signal(int)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -214,6 +215,7 @@ class NoteListPanel(QWidget):
         menu.addAction("Rename", lambda: self.rename_requested.emit(nid))
         menu.addAction("Pin / unpin", lambda: self.pin_requested.emit(nid))
         menu.addAction("Lock / unlock", lambda: self.lock_requested.emit(nid))
+        menu.addAction("Duplicate", lambda: self.duplicate_requested.emit(nid))
         menu.addSeparator()
         menu.addAction("Delete", lambda: self.delete_requested.emit(nid))
         menu.exec(self._list.viewport().mapToGlobal(pos))

@@ -98,6 +98,16 @@ class _BodyEdit(QPlainTextEdit):
                 return
             self.insertPlainText("    ")
             return
+        if e.key() == Qt.Key_U and e.modifiers() & Qt.ControlModifier and e.modifiers() & Qt.ShiftModifier:
+            cur = self.textCursor()
+            if cur.hasSelection():
+                cur.insertText(cur.selectedText().upper())
+            return
+        if e.key() == Qt.Key_L and e.modifiers() & Qt.ControlModifier and e.modifiers() & Qt.ShiftModifier:
+            cur = self.textCursor()
+            if cur.hasSelection():
+                cur.insertText(cur.selectedText().lower())
+            return
         if e.key() in (Qt.Key_Return, Qt.Key_Enter) and self._completer.popup().isVisible():
             self._completer.applyCompletion()
             return

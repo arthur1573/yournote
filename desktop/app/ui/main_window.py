@@ -84,6 +84,7 @@ class MainWindow(QMainWindow):
         self.list_panel.rename_requested.connect(self._rename_note)
         self.list_panel.delete_requested.connect(self._delete_note)
         self.list_panel.pin_requested.connect(self._toggle_pin)
+        self.list_panel.duplicate_requested.connect(self._duplicate_note_by_id)
         self.list_panel._search.editTextChanged.connect(self._on_search_changed)
         self.editor.note_changed.connect(self._on_data_changed)
         self.editor.dirty.connect(lambda d: self.statusBar().showMessage("● unsaved…" if d else "", 1500))
@@ -149,7 +150,9 @@ class MainWindow(QMainWindow):
         m_file.addAction(act_md); m_file.addAction(act_txt); m_file.addAction(act_html); m_file.addAction(act_pdf)
         m_file.addAction(act_all)
         m_file.addAction(act_print)
-        m_file.addSeparator(); m_file.addAction(act_settings); m_file.addAction(act_quit)
+        m_file.addSeparator(); m_file.addAction(act_settings)
+        m_file.addAction(QAction("Open data folder", self, triggered=self._open_data_folder))
+        m_file.addAction(act_quit)
 
         m_edit = mb.addMenu("&Edit")
         act_undo = QAction("&Undo", self, shortcut=QKeySequence.Undo, triggered=lambda: self.editor._body.undo())
@@ -368,6 +371,16 @@ class MainWindow(QMainWindow):
         self.list_panel.note_selected.emit(new.id)
         self.statusBar().showMessage("Note duplicated", 3000)
 
+    def _duplicate_note_by_id(self, nid: int) -> None:
+        note = db.get_note(nid)
+        if not note:
+            return
+        new = db.create_note_with_body(f"{note.title} (copy)", note.body)
+        db.set_tags(new.id, note.tags)
+        self.list_panel.refresh()
+        self.list_panel.note_selected.emit(new.id)
+        self.statusBar().showMessage("Note duplicated", 3000)
+
     def _toggle_focus(self, on: bool) -> None:
         self.list_panel.setVisible(not on)
 
@@ -570,9 +583,22 @@ img{{max-width:100%}}
     def _about(self) -> None:
         QMessageBox.information(
             self, "yournote",
-            "yournote desktop\nPython + PySide6\n\n"
+            "yournote desktop v19\nPython + PySide6\n\n"
             f"DB: {db.DB_PATH}",
         )
+
+    def _open_data_folder(self) -> None:
+        import os, subprocess
+        folder = os.path.dirname(db.DB_PATH)
+        try:
+            if sys.platform == "win32":
+                os.startfile(folder)  # type: ignore[attr-defined]
+            elif sys.platform == "darwin":
+                subprocess.Popen(["open", folder])
+            else:
+                subprocess.Popen(["xdg-open", folder])
+        except Exception as e:
+            QMessageBox.warning(self, "Error", f"Cannot open folder: {e}")
 
     def _show_shortcuts(self) -> None:
         QMessageBox.information(self, "Keyboard shortcuts",
