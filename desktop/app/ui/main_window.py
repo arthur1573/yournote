@@ -154,6 +154,7 @@ class MainWindow(QMainWindow):
         m_file.addSeparator(); m_file.addAction(act_settings)
         m_file.addAction(QAction("Open data folder", self, triggered=self._open_data_folder))
         m_file.addAction(QAction("Open backup folder", self, triggered=self._open_backup_folder))
+        m_file.addAction(QAction("Reload from disk", self, triggered=self._reload_db))
         m_file.addAction(act_quit)
 
         m_edit = mb.addMenu("&Edit")
@@ -162,6 +163,7 @@ class MainWindow(QMainWindow):
         m_edit.addAction(act_undo); m_edit.addAction(act_redo)
         m_edit.addSeparator()
         m_edit.addAction(QAction("Duplicate note", self, shortcut="Ctrl+D", triggered=self._duplicate_note))
+        m_edit.addAction(QAction("Clear all tags", self, triggered=self._clear_tags))
         m_edit.addAction(QAction("Set reminder (minutes)…", self, shortcut="Ctrl+M", triggered=self._set_reminder))
 
         m_view = mb.addMenu("&View")
@@ -199,6 +201,8 @@ class MainWindow(QMainWindow):
         for sz in (12, 13, 14, 16, 18):
             a = QAction(f"{sz} pt", self, triggered=lambda checked=False, s=sz: self.editor.set_font_size(s))
             m_font.addAction(a)
+        self.act_line_numbers = QAction("Show line numbers", self, checkable=True, checked=True, triggered=self._toggle_line_numbers)
+        m_view.addAction(self.act_line_numbers)
 
         m_help = mb.addMenu("&Help")
         m_help.addAction(QAction("&About", self, triggered=self._about))
@@ -373,6 +377,14 @@ class MainWindow(QMainWindow):
         self.list_panel.refresh()
         self.list_panel.note_selected.emit(new.id)
         self.statusBar().showMessage("Note duplicated", 3000)
+
+    def _clear_tags(self) -> None:
+        nid = self.editor.current_note_id()
+        if not nid:
+            return
+        db.set_tags(nid, [])
+        self.list_panel.refresh()
+        self.statusBar().showMessage("Tags cleared", 3000)
 
     def _duplicate_note_by_id(self, nid: int) -> None:
         note = db.get_note(nid)
@@ -596,11 +608,11 @@ img{{max-width:100%}}
     def _about(self) -> None:
         QMessageBox.information(
             self, "yournote",
-            "yournote desktop v20\nPython {}\nPySide6 {}\n\n".format(
+            "yournote desktop v21\nPython {}\nPySide6 {}\n\n".format(
                 __import__("sys").version.split()[0],
                 __import__("PySide6.QtCore").QtCore.__version__,
             ) +
-            f"DB: {db.DB_PATH}",
+            f"DB: {db.DB_PATH}\nSize: {__import__('os').path.getsize(db.DB_PATH) // 1024} KB",
         )
 
     def _open_data_folder(self) -> None:
@@ -629,6 +641,17 @@ img{{max-width:100%}}
                 subprocess.Popen(["xdg-open", folder])
         except Exception as e:
             QMessageBox.warning(self, "Error", f"Cannot open folder: {e}")
+
+    def _reload_db(self) -> None:
+        self.editor.flush()
+        db.close()
+        db.init_db()
+        self.list_panel.refresh()
+        self.statusBar().showMessage("Database reloaded", 3000)
+
+    def _toggle_line_numbers(self, on: bool) -> None:
+        self.editor._line_area.setVisible(on)
+        self.editor.setViewportMargins(self.editor.line_number_area_width() if on else 0, 0, 0, 0)
 
     def _show_shortcuts(self) -> None:
         QMessageBox.information(self, "Keyboard shortcuts",
