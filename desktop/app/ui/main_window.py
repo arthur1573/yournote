@@ -196,6 +196,7 @@ class MainWindow(QMainWindow):
 
         m_help = mb.addMenu("&Help")
         m_help.addAction(QAction("&About", self, triggered=self._about))
+        m_help.addAction(QAction("&Keyboard shortcuts", self, triggered=self._show_shortcuts))
 
         QShortcut(QKeySequence("Ctrl+K"), self, self._open_command_palette)
 
@@ -277,6 +278,7 @@ class MainWindow(QMainWindow):
     def _on_note_selected(self, note_id: int) -> None:
         note = db.get_note(note_id)
         self.editor.load_note(note)
+        self.setWindowTitle(f"yournote — {note.title or 'Untitled'}" if note else "yournote")
         self._update_statusbar()
 
     def _new_note(self) -> None:
@@ -373,13 +375,15 @@ class MainWindow(QMainWindow):
         mins = max(1, round(words / 200)) if words else 0
         read = f" · ~{mins} min read" if mins else ""
         total = len(db.list_notes())
+        nid = self.editor._note.id if self.editor._note else None
+        id_str = f" · #{nid}" if nid else ""
         goal = int(self.prefs.get("word_goal", 0))
         if goal > 0:
             pct = min(100, int(words * 100 / goal))
             bar = "█" * (pct // 10) + "░" * (10 - pct // 10)
-            self.statusBar().showMessage(f"{words}/{goal} w [{bar}] · {chars} chars{read} · {total} notes")
+            self.statusBar().showMessage(f"{words}/{goal} w [{bar}]{id_str} · {chars} chars{read} · {total} notes")
         else:
-            self.statusBar().showMessage(f"{chars} chars · {words} words{read} · {total} notes")
+            self.statusBar().showMessage(f"{chars} chars{id_str} · {words} words{read} · {total} notes")
 
     def _open_settings(self) -> None:
         dlg = SettingsDialog(self.prefs, self)
@@ -555,6 +559,20 @@ img{{max-width:100%}}
             "yournote desktop\nPython + PySide6\n\n"
             f"DB: {db.DB_PATH}",
         )
+
+    def _show_shortcuts(self) -> None:
+        QMessageBox.information(self, "Keyboard shortcuts",
+            "Ctrl+N       New note\n"
+            "Ctrl+E       Export as Markdown\n"
+            "Ctrl+F       Find in editor\n"
+            "Ctrl+K       Command palette\n"
+            "Ctrl+J       Focus mode\n"
+            "Ctrl+H       Version history\n"
+            "Ctrl+M       Set reminder\n"
+            "Ctrl+B/I/`   Bold / Italic / Code\n"
+            "Ctrl+P       Print\n"
+            "Ctrl+Shift+D Insert timestamp\n"
+            "Ctrl+L       Lock / unlock note")
 
     def closeEvent(self, e) -> None:
         self.editor.flush()
