@@ -83,6 +83,8 @@ def _migrate(c: sqlite3.Connection) -> None:
     cols = {r["name"] for r in c.execute("PRAGMA table_info(notes)")}
     if "color" not in cols:
         c.execute("ALTER TABLE notes ADD COLUMN color TEXT NOT NULL DEFAULT ''")
+    if "sort_order" not in cols:
+        c.execute("ALTER TABLE notes ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0")
 
 
 def init_db() -> None:
@@ -112,7 +114,7 @@ def _row_to_note(row: sqlite3.Row, c: sqlite3.Connection) -> Note:
     )
 
 
-def list_notes(include_trashed: bool = False, search: str = "", tag: str | None = None,
+def list_notes(include_trashed: bool = False, search: str = "", tag: str | list[str] | None = None,
                sort: str = "updated") -> list[Note]:
     where: list[str] = []
     params: list = []
@@ -123,10 +125,16 @@ def list_notes(include_trashed: bool = False, search: str = "", tag: str | None 
         like = f"%{search}%"
         params.extend([like, like])
     sql = "SELECT DISTINCT n.* FROM notes n"
-    if tag:
-        sql += " JOIN note_tags nt ON nt.note_id=n.id JOIN tags t ON t.id=nt.tag_id"
-        where.append("t.name = ?")
-        params.append(tag)
+    # tag can be a single string or a list of tags (AND logic)
+    tags_filter: list[str] = []
+    if isinstance(tag, str) and tag:
+        tags_filter = [tag]
+    elif isinstance(tag, list) and tag:
+        tags_filter = tag
+    for i, t in enumerate(tags_filter):
+        sql += f" JOIN note_tags nt{i} ON nt{i}.note_id=n.id JOIN tags t{i} ON t{i}.id=nt{i}.tag_id"
+        where.append(f"t{i}.name = ?")
+        params.append(t)
     if where:
         sql += " WHERE " + " AND ".join(where)
     order_map = {
@@ -137,6 +145,29 @@ def list_notes(include_trashed: bool = False, search: str = "", tag: str | None 
     sql += " ORDER BY " + order_map.get(sort, order_map["updated"])
     with connect() as c:
         return [_row_to_note(r, c) for r in c.execute(sql, params)]
+
+
+def search_snippets(query: str, limit: int = 20, ctx: int = 40) -> list[dict]:
+    """Return up to `limit` notes matching query, with a short body snippet around first hit."""
+    like = f"%{query}%"
+    out: list[dict] = []
+    with connect() as c:
+        rows = c.execute(
+            "SELECT id, title, body FROM notes WHERE trashed=0 AND (title LIKE ? OR body LIKE ?) "
+            "ORDER BY updated_at DESC LIMIT ?",
+            (like, like, limit),
+        ).fetchall()
+    for r in rows:
+        body = r["body"] or ""
+        idx = body.lower().find(query.lower())
+        if idx < 0:
+            snippet = body[:ctx].replace("\n", " ").strip()
+        else:
+            start = max(0, idx - ctx // 2)
+            end = min(len(body), idx + len(query) + ctx // 2)
+            snippet = ("…" if start > 0 else "") + body[start:end].replace("\n", " ").strip() + ("…" if end < len(body) else "")
+        out.append({"note_id": r["id"], "title": r["title"], "snippet": snippet})
+    return out
 
 
 def get_note(note_id: int) -> Note | None:
@@ -188,6 +219,13 @@ def delete_note_permanent(note_id: int) -> None:
 def set_color(note_id: int, color: str) -> None:
     with connect() as c:
         c.execute("UPDATE notes SET color=? WHERE id=?", (color, note_id))
+
+
+def reorder_notes(ordered_ids: list[int]) -> None:
+    """Persist manual drag-drop order: lower index = higher priority."""
+    with connect() as c:
+        for i, nid in enumerate(ordered_ids):
+            c.execute("UPDATE notes SET sort_order=? WHERE id=?", (i, nid))
 
 
 def set_tags(note_id: int, tag_names: list[str]) -> None:

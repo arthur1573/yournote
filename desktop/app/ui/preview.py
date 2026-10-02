@@ -19,6 +19,29 @@ def _img_tag(src: str) -> str:
     return f'<span style="color:#888;font-style:italic">[image missing: {src}]</span>'
 
 
+def _highlight_code(code: str, lang: str = "") -> str:
+    """Very lightweight syntax highlight: comments, strings, numbers, keywords."""
+    import html as _html
+    out = []
+    for line in code.split("\n"):
+        # comments (Python #, //, --)
+        if re.match(r"^\s*(#|//|--)", line):
+            out.append(f"<span style='color:#6a9955;font-style:italic;'>{_html.escape(line)}</span>")
+            continue
+        # strings
+        line = _html.escape(line)
+        line = re.sub(r"(&quot;.*?&quot;|'.*?'|\".*?\")", r"<span style='color:#ce9178;'>\1</span>", line)
+        # numbers
+        line = re.sub(r"\b(\d+)\b", r"<span style='color:#b5cea8;'>\1</span>", line)
+        # keywords
+        for kw in ("def", "class", "import", "from", "return", "if", "else", "elif", "for", "while",
+                   "in", "not", "and", "or", "True", "False", "None", "self", "public", "private",
+                   "void", "int", "string", "new", "if", "else", "function", "var", "let", "const"):
+            line = re.sub(rf"\b({kw})\b", r"<span style='color:#569cd6;'>\1</span>", line)
+        out.append(line)
+    return "<br>".join(out)
+
+
 def md_to_html(md: str) -> str:
     """Very small markdown -> html converter (headings, bold, italic, code,
     inline code, bullet lists, line breaks). Good enough for live preview."""
@@ -39,11 +62,10 @@ def md_to_html(md: str) -> str:
                 code_lines.append(lines[i])
                 i += 1
             i += 1  # skip closing ```
-            import html as _html
             out.append(
                 "<pre style='background:#1e1e1e;color:#d4d4d4;padding:10px;border-radius:6px;"
-                "overflow-x:auto;font-family:Consolas,monospace;font-size:13px;'>"
-                f"{_html.escape(chr(10).join(code_lines))}</pre>"
+                "overflow-x:auto;font-family:Consolas,monospace;font-size:13px;border-left:3px solid #0969da;'>"
+                f"{_highlight_code(chr(10).join(code_lines))}</pre>"
             )
             continue
         # table detection: a | b | c row followed by |---|---|

@@ -4,8 +4,8 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QTextCharFormat, QColor, QTextCursor, QKeySequence, QShortcut, QKeyEvent
+from PySide6.QtCore import Qt, QTimer, Signal, QRect, QSize
+from PySide6.QtGui import QTextCharFormat, QColor, QTextCursor, QKeySequence, QShortcut, QKeyEvent, QPainter, QFontMetrics
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLineEdit, QPlainTextEdit,
     QLabel, QPushButton, QInputDialog, QMessageBox, QSplitter,
@@ -15,9 +15,76 @@ from ..db import Note, _db_dir
 from .preview import PreviewPanel
 
 
+class _LineNumberArea(QWidget):
+    def __init__(self, editor: "_BodyEdit"):
+        super().__init__(editor)
+        self._editor = editor
+
+    def sizeHint(self) -> QSize:
+        return QSize(self._editor.line_number_area_width(), 0)
+
+    def paintEvent(self, e) -> None:
+        self._editor.line_number_area_paint(e)
+
+
 class _BodyEdit(QPlainTextEdit):
-    """QPlainTextEdit with image-paste support and custom shortcut wrapping."""
+    """QPlainTextEdit with image-paste support, line numbers, custom shortcuts."""
     image_pasted = Signal(str)  # emitted with relative markdown image path
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._line_area = _LineNumberArea(self)
+        self.blockCountChanged.connect(self._update_line_area_width)
+        self.updateRequest.connect(self._update_line_area)
+        self._update_line_area_width(0)
+        self.setAcceptDrops(True)
+        from PySide6.QtWidgets import QCompleter
+        self._completer = QCompleter([], self)
+        self._completer.setWidget(self)
+        self._completer.setCompletionMode(QCompleter.PopupCompletion)
+        self._completer.activated.connect(self._insert_completion)
+
+    def set_completion_words(self, words: list[str]) -> None:
+        self._completer.model().setStringList(words)
+
+    def line_number_area_width(self) -> int:
+        digits = max(3, len(str(max(1, self.blockCount()))))
+        return 12 + self.fontMetrics().horizontalAdvance("9") * digits
+
+    def _update_line_area_width(self, _) -> None:
+        self.setViewportMargins(self.line_number_area_width(), 0, 0, 0)
+
+    def _update_line_area(self, rect, dy) -> None:
+        if dy:
+            self._line_area.scroll(0, dy)
+        else:
+            self._line_area.update(0, rect.y(), self._line_area.width(), rect.height())
+        if rect.contains(self.viewport().rect()):
+            self._update_line_area_width(0)
+
+    def resizeEvent(self, e) -> None:
+        super().resizeEvent(e)
+        cr = self.viewport().geometry()
+        self._line_area.setGeometry(QRect(cr.left() - self.line_number_area_width(), cr.top(),
+                                          self.line_number_area_width(), cr.height()))
+
+    def line_number_area_paint(self, event) -> None:
+        painter = QPainter(self._line_area)
+        painter.fillRect(event.rect(), QColor("#1f2428"))
+        block = self.firstVisibleBlock()
+        block_no = block.blockNumber()
+        top = int(self.blockBoundingGeometry(block).translated(self.contentOffset()).top())
+        bottom = top + int(self.blockBoundingRect(block).height())
+        while block.isValid() and top <= event.rect().bottom():
+            if block.isVisible() and bottom >= event.rect().top():
+                painter.setPen(QColor("#8b949e"))
+                painter.drawText(0, top, self._line_area.width() - 6,
+                                 self.fontMetrics().height(),
+                                 Qt.AlignRight, str(block_no + 1))
+            block = block.next()
+            top = bottom
+            bottom = top + int(self.blockBoundingRect(block).height())
+            block_no += 1
 
     def keyPressEvent(self, e: QKeyEvent) -> None:
         if e.matches(QKeySequence.Paste):
@@ -26,9 +93,63 @@ class _BodyEdit(QPlainTextEdit):
                 self.image_pasted.emit(img)
                 return
         if e.key() == Qt.Key_Tab:
+            if self._completer.popup().isVisible():
+                self._completer.applyCompletion()
+                return
             self.insertPlainText("    ")
             return
+        if e.key() in (Qt.Key_Return, Qt.Key_Enter) and self._completer.popup().isVisible():
+            self._completer.applyCompletion()
+            return
         super().keyPressEvent(e)
+        # trigger [[ completion
+        text = self.textCursor().block().text()
+        cursor_pos = self.textCursor().positionInBlock()
+        prefix = text[:cursor_pos]
+        idx = prefix.rfind("[[")
+        if idx >= 0:
+            fragment = prefix[idx + 2:]
+            if "]]" not in fragment:
+                self._completer.setCompletionPrefix(fragment)
+                cr = self.cursorRect()
+                cr.setWidth(self._completer.popup().sizeHintForColumn(0) + 20)
+                self._completer.complete(cr)
+                return
+        self._completer.popup().hide()
+
+    def _insert_completion(self, completion: str) -> None:
+        cursor = self.textCursor()
+        text = cursor.block().text()
+        cursor_pos = cursor.positionInBlock()
+        prefix = text[:cursor_pos]
+        idx = prefix.rfind("[[")
+        if idx >= 0:
+            cursor.movePosition(QTextCursor.Left, QTextCursor.KeepAnchor, len(prefix) - idx - 2)
+            cursor.insertText(completion + "]]")
+
+    def dragEnterEvent(self, e):
+        if e.mimeData().hasUrls():
+            e.acceptProposedAction()
+        else:
+            super().dragEnterEvent(e)
+
+    def dropEvent(self, e):
+        urls = e.mimeData().urls()
+        if urls:
+            import shutil
+            for url in urls:
+                f = url.toLocalFile()
+                if f.lower().endswith((".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp")):
+                    img_dir = _db_dir() / "images"
+                    img_dir.mkdir(parents=True, exist_ok=True)
+                    ts = time.strftime("%Y%m%d-%H%M%S")
+                    ext = Path(f).suffix.lower()
+                    dest = img_dir / f"image-{ts}{ext}"
+                    shutil.copy(f, str(dest))
+                    self.insertPlainText(f"![](images/{dest.name})")
+            e.acceptProposedAction()
+            return
+        super().dropEvent(e)
 
     def _image_from_clipboard(self) -> str | None:
         from PySide6.QtWidgets import QApplication
@@ -49,6 +170,7 @@ class EditorPanel(QWidget):
     dirty = Signal(bool)
     wiki_link_clicked = Signal(str)
     backlink_clicked = Signal(str)
+    saved = Signal(str)  # emits timestamp string
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -72,10 +194,12 @@ class EditorPanel(QWidget):
         self._preview = PreviewPanel()
         self._preview.wiki_link_clicked.connect(self.wiki_link_clicked.emit)
 
-        from PySide6.QtWidgets import QListWidget, QListWidgetItem
-        self._outline = QListWidget()
-        self._outline.setMaximumWidth(180)
+        from PySide6.QtWidgets import QTreeWidget, QTreeWidgetItem
+        self._outline = QTreeWidget()
+        self._outline.setMaximumWidth(220)
+        self._outline.setHeaderHidden(True)
         self._outline.itemClicked.connect(self._jump_to_heading)
+        self._outline.setIndentation(12)
 
         self._split = QSplitter(Qt.Horizontal)
         self._split.addWidget(self._body)
@@ -243,15 +367,28 @@ class EditorPanel(QWidget):
     def _refresh_outline(self, md: str) -> None:
         import re as _re
         self._outline.clear()
+        stack: list[tuple[int, QTreeWidgetItem]] = []  # (level, item)
         for line in md.split("\n"):
             m = _re.match(r"^(#{1,3})\s+(.+)$", line)
-            if m:
-                level = len(m.group(1))
-                item = QListWidgetItem(("    " * (level - 1)) + m.group(2).strip())
-                self._outline.addItem(item)
+            if not m:
+                continue
+            level = len(m.group(1))
+            title = m.group(2).strip()
+            item = QTreeWidgetItem([title])
+            item.setData(0, Qt.UserRole, title)
+            while stack and stack[-1][0] >= level:
+                stack.pop()
+            if not stack:
+                self._outline.addTopLevelItem(item)
+            else:
+                stack[-1][1].addChild(item)
+            stack.append((level, item))
+        # expand top-level by default
+        for i in range(self._outline.topLevelItemCount()):
+            self._outline.topLevelItem(i).setExpanded(True)
 
     def _jump_to_heading(self, item) -> None:
-        title = item.text().lstrip()
+        title = item.data(0, Qt.UserRole) or item.text(0)
         doc = self._body.document()
         from PySide6.QtGui import QTextDocument
         found = doc.find(title)
@@ -277,6 +414,8 @@ class EditorPanel(QWidget):
         self._note.body = body
         self.note_changed.emit()
         self.dirty.emit(False)
+        import time as _t
+        self.saved.emit(_t.strftime("%H:%M:%S"))
 
     def _edit_tags(self) -> None:
         if not self._note or self._note.id is None:
@@ -382,6 +521,10 @@ class EditorPanel(QWidget):
         if self._save_timer.isActive():
             self._save_timer.stop()
             self._save()
+
+    def refresh_completions(self) -> None:
+        titles = [n.title.strip() for n in db.list_notes() if n.title.strip()]
+        self._body.set_completion_words(titles)
 
     def current_note_id(self) -> int | None:
         return self._note.id if self._note else None

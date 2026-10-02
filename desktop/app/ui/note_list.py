@@ -1,12 +1,13 @@
-"""Left panel: search box + note list + tag filter."""
+"""Left panel: search box + note list + tag chips multi-filter."""
 from __future__ import annotations
 
 import time
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QColor
+from PySide6.QtCore import Qt, Signal, QMimeData
+from PySide6.QtGui import QColor, QDrag
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLineEdit, QListWidget,
-    QListWidgetItem, QPushButton, QComboBox, QLabel,
+    QListWidgetItem, QPushButton, QComboBox, QLabel, QAbstractItemView,
+    QScrollArea, QButtonGroup,
 )
 from .. import db
 from ..db import Note
@@ -21,36 +22,76 @@ class NoteListPanel(QWidget):
         super().__init__(parent)
         self._show_trashed = False
         self._sort = "updated"
+        self._selected_tags: set[str] = set()
 
         self._search = QLineEdit()
         self._search.setPlaceholderText("Search notes…")
         self._search.textChanged.connect(self.refresh)
 
-        self._tag_filter = QComboBox()
-        self._tag_filter.addItem("All tags", None)
-        for t in db.all_tags():
-            self._tag_filter.addItem(t, t)
-        self._tag_filter.currentIndexChanged.connect(self.refresh)
+        # tag chips row (scrollable horizontal)
+        self._chips_row = QWidget()
+        self._chips_layout = QHBoxLayout(self._chips_row)
+        self._chips_layout.setContentsMargins(0, 0, 0, 0)
+        self._chips_layout.setSpacing(4)
+        self._chips_group = QButtonGroup(self)
+        self._chips_group.setExclusive(False)
+        self._chips_group.buttonToggled.connect(self._on_chip_toggled)
+        self._refresh_chips()
 
         self._list = QListWidget()
         self._list.currentItemChanged.connect(self._on_current)
         self._list.itemDoubleClicked.connect(self._on_double)
+        self._list.setDragDropMode(QAbstractItemView.InternalMove)
+        self._list.setDefaultDropAction(Qt.MoveAction)
+        self._list.setSelectionMode(QAbstractItemView.SingleSelection)
+        self._list.model().rowsMoved.connect(self._on_rows_moved)
+
+        self._results = QListWidget()
+        self._results.setMaximumHeight(140)
+        self._results.itemActivated.connect(self._on_result_activated)
+        self._results_label = QLabel("")
+        self._results_label.setStyleSheet("color:#8b949e;font-size:11px;")
+        self._results.setVisible(False)
+        self._results_label.setVisible(False)
 
         self._new_btn = QPushButton("+ New note")
         self._new_btn.setObjectName("primary")
         self._new_btn.clicked.connect(self.new_note_requested.emit)
 
-        top = QHBoxLayout()
-        top.addWidget(self._search, 1)
-        top.addWidget(self._tag_filter, 1)
-
         layout = QVBoxLayout(self)
         layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(6)
-        layout.addLayout(top)
+        layout.addWidget(self._search)
+        layout.addWidget(self._chips_row)
         layout.addWidget(self._list, 1)
+        layout.addWidget(self._results_label)
+        layout.addWidget(self._results)
         layout.addWidget(self._new_btn)
 
+        self.refresh()
+
+    def _refresh_chips(self) -> None:
+        # clear old chips
+        for b in self._chips_group.buttons():
+            self._chips_group.removeButton(b)
+            self._chips_layout.removeWidget(b)
+            b.deleteLater()
+        for t in db.all_tags():
+            btn = QPushButton(f"#{t}")
+            btn.setCheckable(True)
+            btn.setMaximumHeight(22)
+            btn.setStyleSheet("QPushButton{padding:2px 8px;font-size:11px;border-radius:9px;border:1px solid #444;}"
+                              "QPushButton:checked{background:#0969da;color:white;border-color:#0969da;}")
+            self._chips_group.addButton(btn)
+            self._chips_layout.addWidget(btn)
+        self._chips_layout.addStretch(1)
+
+    def _on_chip_toggled(self, button: QPushButton, checked: bool) -> None:
+        tag = button.text().lstrip("#")
+        if checked:
+            self._selected_tags.add(tag)
+        else:
+            self._selected_tags.discard(tag)
         self.refresh()
 
     def set_show_trashed(self, on: bool) -> None:
@@ -67,11 +108,11 @@ class NoteListPanel(QWidget):
 
     def refresh(self) -> None:
         search = self._search.text().strip()
-        tag = self._tag_filter.currentData() if not self._show_trashed else None
+        tags = list(self._selected_tags) if not self._show_trashed else []
         current_id = self.current_note_id()
         self._list.blockSignals(True)
         self._list.clear()
-        notes = db.list_notes(include_trashed=self._show_trashed, search=search, tag=tag, sort=self._sort)
+        notes = db.list_notes(include_trashed=self._show_trashed, search=search, tag=tags, sort=self._sort)
         for n in notes:
             title = n.title.strip() or "(untitled)"
             ts = time.strftime("%m-%d %H:%M", time.localtime(n.updated_at))
@@ -90,19 +131,26 @@ class NoteListPanel(QWidget):
             if current_id and n.id == current_id:
                 self._list.setCurrentItem(item)
         self._list.blockSignals(False)
+        # fill global search results snippets
+        self._results.clear()
+        self._results.blockSignals(True)
+        if search:
+            snippets = db.search_snippets(search, limit=20)
+            self._results_label.setText(f"Results in {len(snippets)} note(s):")
+            for snip in snippets:
+                text = f"{snip['title'] or '(untitled)'}  —  {snip['snippet']}"
+                item = QListWidgetItem(text)
+                item.setData(Qt.UserRole, snip["note_id"])
+                self._results.addItem(item)
+            self._results.setVisible(bool(snippets))
+            self._results_label.setVisible(bool(snippets))
+        else:
+            self._results.setVisible(False)
+            self._results_label.setVisible(False)
+        self._results.blockSignals(False)
 
     def refresh_tags(self) -> None:
-        current = self._tag_filter.currentData()
-        self._tag_filter.blockSignals(True)
-        self._tag_filter.clear()
-        self._tag_filter.addItem("All tags", None)
-        for t in db.all_tags():
-            self._tag_filter.addItem(t, t)
-        if current:
-            idx = self._tag_filter.findData(current)
-            if idx >= 0:
-                self._tag_filter.setCurrentIndex(idx)
-        self._tag_filter.blockSignals(False)
+        self._refresh_chips()
 
     def current_note_id(self) -> int | None:
         item = self._list.currentItem()
@@ -122,3 +170,18 @@ class NoteListPanel(QWidget):
     def _on_double(self, item):
         if item:
             self.rename_requested.emit(item.data(Qt.UserRole))
+
+    def _on_rows_moved(self, *_) -> None:
+        """After internal drag-drop, persist new order to DB."""
+        ids = []
+        for i in range(self._list.count()):
+            nid = self._list.item(i).data(Qt.UserRole)
+            if nid:
+                ids.append(nid)
+        if ids:
+            db.reorder_notes(ids)
+
+    def _on_result_activated(self, item) -> None:
+        nid = item.data(Qt.UserRole)
+        if nid:
+            self.select_note(nid)

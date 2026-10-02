@@ -53,6 +53,21 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("yournote")
         self.resize(1200, 800)
 
+        # system tray
+        from PySide6.QtWidgets import QSystemTrayIcon, QMenu
+        from PySide6.QtGui import QIcon, QAction as _QAction
+        self._tray = QSystemTrayIcon(self)
+        from PySide6.QtWidgets import QStyle
+        self._tray.setIcon(self.style().standardIcon(QStyle.SP_ComputerIcon))
+        tray_menu = QMenu()
+        act_show = _QAction("Show", self, triggered=self.showNormal)
+        act_quit = _QAction("Quit", self, triggered=app.quit)
+        tray_menu.addAction(act_show)
+        tray_menu.addAction(act_quit)
+        self._tray.setContextMenu(tray_menu)
+        self._tray.activated.connect(lambda r: self.showNormal() if r == QSystemTrayIcon.DoubleClick else None)
+        self._tray.show()
+
         self.list_panel = NoteListPanel()
         self.editor = EditorPanel()
 
@@ -70,6 +85,7 @@ class MainWindow(QMainWindow):
         self.list_panel._search.textChanged.connect(self._on_search_changed)
         self.editor.note_changed.connect(self._on_data_changed)
         self.editor.dirty.connect(lambda d: self.statusBar().showMessage("● unsaved…" if d else "", 1500))
+        self.editor.saved.connect(lambda ts: self.statusBar().showMessage(f"✓ saved {ts}", 2000))
         self.editor._body.textChanged.connect(self._update_statusbar)
         self.editor.wiki_link_clicked.connect(self._on_wiki_link)
         self.editor.backlink_clicked.connect(self._on_backlink)
@@ -98,6 +114,7 @@ class MainWindow(QMainWindow):
                 self.list_panel.select_note(notes[0].id)
             else:
                 self._new_note()
+        self.editor.refresh_completions()
         self._update_statusbar()
 
     def _build_menu(self) -> None:
@@ -290,14 +307,16 @@ class MainWindow(QMainWindow):
         body = self.editor._body.toPlainText() if self.editor._note else ""
         chars = len(body)
         words = len(body.split()) if body.strip() else 0
+        mins = max(1, round(words / 200)) if words else 0
+        read = f" · ~{mins} min read" if mins else ""
         total = len(db.list_notes())
         goal = int(self.prefs.get("word_goal", 0))
         if goal > 0:
             pct = min(100, int(words * 100 / goal))
             bar = "█" * (pct // 10) + "░" * (10 - pct // 10)
-            self.statusBar().showMessage(f"{words}/{goal} w [{bar}] · {chars} chars · {total} notes")
+            self.statusBar().showMessage(f"{words}/{goal} w [{bar}] · {chars} chars{read} · {total} notes")
         else:
-            self.statusBar().showMessage(f"{chars} chars · {words} words · {total} notes")
+            self.statusBar().showMessage(f"{chars} chars · {words} words{read} · {total} notes")
 
     def _open_settings(self) -> None:
         dlg = SettingsDialog(self.prefs, self)
@@ -366,8 +385,16 @@ class MainWindow(QMainWindow):
         body_html = md_to_html(note.body)
         html = f"""<!doctype html>
 <html><head><meta charset="utf-8"><title>{note.title or 'note'}</title>
-<style>body{{max-width:760px;margin:40px auto;padding:0 20px;font-family:Segoe UI,sans-serif;line-height:1.6;color:#24292f}}
-code{{background:#f0f0f0;padding:2px 6px;border-radius:3px}}h1,h2,h3{{line-height:1.2}}</style>
+<style>
+body{{max-width:760px;margin:40px auto;padding:0 20px;font-family:Segoe UI,sans-serif;line-height:1.6;color:#24292f}}
+h1,h2,h3{{line-height:1.2;border-bottom:1px solid #eaecef;padding-bottom:.3em}}
+pre{{background:#1e1e1e;color:#d4d4d4;padding:14px;border-radius:6px;overflow-x:auto;font-family:Consolas,monospace;font-size:13px;border-left:3px solid #0969da}}
+code{{background:#f0f0f0;padding:2px 6px;border-radius:3px;font-family:Consolas,monospace}}
+pre code{{background:transparent;padding:0;color:inherit}}
+table{{border-collapse:collapse;margin:12px 0}}th,td{{border:1px solid #d0d7de;padding:6px 12px}}th{{background:#f6f8fa}}
+blockquote{{border-left:3px solid #888;padding-left:12px;color:#666;margin:12px 0}}
+img{{max-width:100%}}
+</style>
 </head><body><h1>{note.title or '(untitled)'}</h1>{body_html}</body></html>"""
         Path(path).write_text(html, encoding="utf-8")
         self.statusBar().showMessage(f"Saved {path}", 3000)
