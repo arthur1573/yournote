@@ -85,6 +85,7 @@ class MainWindow(QMainWindow):
         self.list_panel.delete_requested.connect(self._delete_note)
         self.list_panel.pin_requested.connect(self._toggle_pin)
         self.list_panel.duplicate_requested.connect(self._duplicate_note_by_id)
+        self.list_panel.export_md_requested.connect(self._export_note_by_id_md)
         self.list_panel._search.editTextChanged.connect(self._on_search_changed)
         self.editor.note_changed.connect(self._on_data_changed)
         self.editor.dirty.connect(lambda d: self.statusBar().showMessage("● unsaved…" if d else "", 1500))
@@ -152,6 +153,7 @@ class MainWindow(QMainWindow):
         m_file.addAction(act_print)
         m_file.addSeparator(); m_file.addAction(act_settings)
         m_file.addAction(QAction("Open data folder", self, triggered=self._open_data_folder))
+        m_file.addAction(QAction("Open backup folder", self, triggered=self._open_backup_folder))
         m_file.addAction(act_quit)
 
         m_edit = mb.addMenu("&Edit")
@@ -201,6 +203,7 @@ class MainWindow(QMainWindow):
         m_help = mb.addMenu("&Help")
         m_help.addAction(QAction("&About", self, triggered=self._about))
         m_help.addAction(QAction("&Keyboard shortcuts", self, triggered=self._show_shortcuts))
+        m_help.addAction(QAction("GitHub repo", self, triggered=self._open_github))
 
         QShortcut(QKeySequence("Ctrl+K"), self, self._open_command_palette)
 
@@ -380,6 +383,16 @@ class MainWindow(QMainWindow):
         self.list_panel.refresh()
         self.list_panel.note_selected.emit(new.id)
         self.statusBar().showMessage("Note duplicated", 3000)
+
+    def _export_note_by_id_md(self, nid: int) -> None:
+        note = db.get_note(nid)
+        if not note:
+            return
+        path, _ = QFileDialog.getSaveFileName(self, "Export Markdown", f"{note.title or 'note'}.md", "Markdown (*.md)")
+        if path:
+            from pathlib import Path
+            Path(path).write_text(note.body, encoding="utf-8")
+            self.statusBar().showMessage(f"Exported to {path}", 3000)
 
     def _toggle_focus(self, on: bool) -> None:
         self.list_panel.setVisible(not on)
@@ -583,13 +596,30 @@ img{{max-width:100%}}
     def _about(self) -> None:
         QMessageBox.information(
             self, "yournote",
-            "yournote desktop v19\nPython + PySide6\n\n"
+            "yournote desktop v20\nPython {}\nPySide6 {}\n\n".format(
+                __import__("sys").version.split()[0],
+                __import__("PySide6.QtCore").QtCore.__version__,
+            ) +
             f"DB: {db.DB_PATH}",
         )
 
     def _open_data_folder(self) -> None:
         import os, subprocess
         folder = os.path.dirname(db.DB_PATH)
+        try:
+            if sys.platform == "win32":
+                os.startfile(folder)  # type: ignore[attr-defined]
+            elif sys.platform == "darwin":
+                subprocess.Popen(["open", folder])
+            else:
+                subprocess.Popen(["xdg-open", folder])
+        except Exception as e:
+            QMessageBox.warning(self, "Error", f"Cannot open folder: {e}")
+
+    def _open_backup_folder(self) -> None:
+        import os, subprocess
+        folder = os.path.join(os.path.dirname(db.DB_PATH), "backups")
+        os.makedirs(folder, exist_ok=True)
         try:
             if sys.platform == "win32":
                 os.startfile(folder)  # type: ignore[attr-defined]
@@ -613,6 +643,10 @@ img{{max-width:100%}}
             "Ctrl+P       Print\n"
             "Ctrl+Shift+D Insert timestamp\n"
             "Ctrl+L       Lock / unlock note")
+
+    def _open_github(self) -> None:
+        import webbrowser
+        webbrowser.open("https://github.com/arthur1573/yournote")
 
     def closeEvent(self, e) -> None:
         self.editor.flush()
