@@ -101,6 +101,21 @@ class _BodyEdit(QPlainTextEdit):
         if e.key() in (Qt.Key_Return, Qt.Key_Enter) and self._completer.popup().isVisible():
             self._completer.applyCompletion()
             return
+        if e.key() in (Qt.Key_Return, Qt.Key_Enter) and not e.modifiers():
+            cur = self.textCursor()
+            line = cur.block().text()
+            stripped = line.lstrip()
+            indent = line[:len(line) - len(stripped)]
+            for marker in ("- ", "* ", "+ "):
+                if stripped.startswith(marker):
+                    if stripped == marker:
+                        self.insertPlainText("")
+                        return
+                    self.insertPlainText(f"\n{indent}{marker}")
+                    return
+            if len(stripped) > 2 and stripped[0].isdigit() and stripped[1:3] in (". ", ") "):
+                self.insertPlainText(f"\n{indent}")
+                return
         super().keyPressEvent(e)
         # trigger [[ completion
         text = self.textCursor().block().text()

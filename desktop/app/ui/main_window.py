@@ -156,6 +156,7 @@ class MainWindow(QMainWindow):
         act_redo = QAction("&Redo", self, shortcut=QKeySequence.Redo, triggered=lambda: self.editor._body.redo())
         m_edit.addAction(act_undo); m_edit.addAction(act_redo)
         m_edit.addSeparator()
+        m_edit.addAction(QAction("Duplicate note", self, shortcut="Ctrl+D", triggered=self._duplicate_note))
         m_edit.addAction(QAction("Set reminder (minutes)…", self, shortcut="Ctrl+M", triggered=self._set_reminder))
 
         m_view = mb.addMenu("&View")
@@ -356,6 +357,17 @@ class MainWindow(QMainWindow):
         t.start(minutes * 60 * 1000)
         self.statusBar().showMessage(f"Reminder set for {minutes} min", 3000)
 
+    def _duplicate_note(self) -> None:
+        nid = self.editor.current_note_id()
+        note = db.get_note(nid) if nid else None
+        if not note:
+            return
+        new = db.create_note_with_body(f"{note.title} (copy)", note.body)
+        db.set_tags(new.id, note.tags)
+        self.list_panel.refresh()
+        self.list_panel.note_selected.emit(new.id)
+        self.statusBar().showMessage("Note duplicated", 3000)
+
     def _toggle_focus(self, on: bool) -> None:
         self.list_panel.setVisible(not on)
 
@@ -377,13 +389,15 @@ class MainWindow(QMainWindow):
         total = len(db.list_notes())
         nid = self.editor._note.id if self.editor._note else None
         id_str = f" · #{nid}" if nid else ""
+        tags = len(db.all_tags())
+        tags_str = f" · {tags} tags"
         goal = int(self.prefs.get("word_goal", 0))
         if goal > 0:
             pct = min(100, int(words * 100 / goal))
             bar = "█" * (pct // 10) + "░" * (10 - pct // 10)
-            self.statusBar().showMessage(f"{words}/{goal} w [{bar}]{id_str} · {chars} chars{read} · {total} notes")
+            self.statusBar().showMessage(f"{words}/{goal} w [{bar}]{id_str} · {chars} chars{read} · {total} notes{tags_str}")
         else:
-            self.statusBar().showMessage(f"{chars} chars{id_str} · {words} words{read} · {total} notes")
+            self.statusBar().showMessage(f"{chars} chars{id_str} · {words} words{read} · {total} notes{tags_str}")
 
     def _open_settings(self) -> None:
         dlg = SettingsDialog(self.prefs, self)
