@@ -287,6 +287,7 @@ class EditorPanel(QWidget):
         _QSC(QKeySequence("Ctrl+Shift+D"), self._body, self._insert_timestamp)
         _QSC(QKeySequence("F3"), self._body, lambda: self._do_find(None, forward=True))
         _QSC(QKeySequence("Shift+F3"), self._body, lambda: self._do_find(None, forward=False))
+        _QSC(QKeySequence("Ctrl+G"), self._body, self._goto_line)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 12, 12, 12)
@@ -353,6 +354,25 @@ class EditorPanel(QWidget):
             b_cursor.insertText(new_text)
             b = b.next()
         cursor.endEditBlock()
+
+    def _goto_line(self) -> None:
+        from PySide6.QtWidgets import QInputDialog
+        total = self._body.document().blockCount()
+        line, ok = QInputDialog.getInt(self, "Go to line", f"Line number (1-{total}):", 1, 1, total)
+        if not ok:
+            return
+        block = self._body.document().findBlockByNumber(line - 1)
+        cursor = QTextCursor(block)
+        self._body.setTextCursor(cursor)
+        self._body.centerCursor()
+
+    def contextMenuEvent(self, e) -> None:
+        menu = self._body.createStandardContextMenu(e.pos())
+        menu.addSeparator()
+        from PySide6.QtGui import QAction
+        menu.addAction(QAction("Insert timestamp", self, triggered=self._insert_timestamp))
+        menu.addAction(QAction("Go to line…", self, triggered=self._goto_line))
+        menu.exec(e.globalPos())
 
     def load_note(self, note: Note | None) -> None:
         self._save_timer.stop()

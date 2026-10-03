@@ -161,7 +161,7 @@ def search_snippets(query: str, limit: int = 20, ctx: int = 40) -> list[dict]:
     out: list[dict] = []
     with connect() as c:
         rows = c.execute(
-            "SELECT id, title, body FROM notes WHERE trashed=0 AND (title LIKE ? OR body LIKE ?) "
+            "SELECT id, title, body, updated_at FROM notes WHERE trashed=0 AND (title LIKE ? OR body LIKE ?) "
             "ORDER BY updated_at DESC LIMIT ?",
             (like, like, limit),
         ).fetchall()
@@ -174,7 +174,7 @@ def search_snippets(query: str, limit: int = 20, ctx: int = 40) -> list[dict]:
             start = max(0, idx - ctx // 2)
             end = min(len(body), idx + len(query) + ctx // 2)
             snippet = ("…" if start > 0 else "") + body[start:end].replace("\n", " ").strip() + ("…" if end < len(body) else "")
-        out.append({"note_id": r["id"], "title": r["title"], "snippet": snippet})
+        out.append({"note_id": r["id"], "title": r["title"], "snippet": snippet, "updated_at": r["updated_at"]})
     return out
 
 

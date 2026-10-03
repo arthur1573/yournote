@@ -179,7 +179,8 @@ class NoteListPanel(QWidget):
             for snip in snippets:
                 title = snip['title'] or '(untitled)'
                 snippet = snip['snippet'][:80].replace('\n', ' ')
-                text = f"<b>{title}</b>  <span style='color:#8b949e'>— {snippet}</span>"
+                ts = time.strftime("%m-%d %H:%M", time.localtime(snip.get('updated_at', 0)))
+                text = f"<b>{title}</b>  <span style='color:#8b949e'>— {snippet}  ·  {ts}</span>"
                 item = QListWidgetItem(text)
                 item.setData(Qt.UserRole, snip["note_id"])
                 self._results.addItem(item)
