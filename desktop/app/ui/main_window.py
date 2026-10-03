@@ -1,6 +1,7 @@
 """Main window: left list + right editor + menu bar."""
 from __future__ import annotations
 
+import re
 import shutil
 import sys
 import time
@@ -86,6 +87,7 @@ class MainWindow(QMainWindow):
         self.list_panel.delete_requested.connect(self._delete_note)
         self.list_panel.pin_requested.connect(self._toggle_pin)
         self.list_panel.move_top_requested.connect(self._move_to_top)
+        self.list_panel.move_bottom_requested.connect(self._move_to_bottom)
         self.list_panel.duplicate_requested.connect(self._duplicate_note_by_id)
         self.list_panel.export_md_requested.connect(self._export_note_by_id_md)
         self.list_panel.copy_title_requested.connect(self._copy_title)
@@ -448,6 +450,17 @@ class MainWindow(QMainWindow):
         self.list_panel.refresh()
         self.statusBar().showMessage("Moved to top", 3000)
 
+    def _move_to_bottom(self, nid: int) -> None:
+        notes = db.list_notes()
+        ids = [n.id for n in notes]
+        if nid not in ids:
+            return
+        ids.remove(nid)
+        ids.append(nid)
+        db.reorder_notes(ids)
+        self.list_panel.refresh()
+        self.statusBar().showMessage("Moved to bottom", 3000)
+
     def _set_reminder(self) -> None:
         from PySide6.QtWidgets import QInputDialog
         from PySide6.QtCore import QTimer
@@ -721,6 +734,18 @@ class MainWindow(QMainWindow):
         if not path:
             return
         body_html = md_to_html(note.body)
+        # build TOC from headings
+        toc_items = []
+        for line in note.body.splitlines():
+            m = re.match(r'^(#{1,3})\s+(.*)', line)
+            if m:
+                level = len(m.group(1))
+                title = m.group(2).strip()
+                anchor = re.sub(r'[^a-z0-9]+', '-', title.lower()).strip('-')
+                toc_items.append(f'<li style="margin-left:{(level-1)*18}px"><a href="#{anchor}">{title}</a></li>')
+        toc = ""
+        if toc_items:
+            toc = '<h2>Contents</h2><ul style="list-style:none;padding-left:0">' + "".join(toc_items) + "</ul><hr>"
         html = f"""<!doctype html>
 <html><head><meta charset="utf-8"><title>{note.title or 'note'}</title>
 <style>
@@ -733,7 +758,7 @@ table{{border-collapse:collapse;margin:12px 0}}th,td{{border:1px solid #d0d7de;p
 blockquote{{border-left:3px solid #888;padding-left:12px;color:#666;margin:12px 0}}
 img{{max-width:100%}}
 </style>
-</head><body><h1>{note.title or '(untitled)'}</h1>{body_html}</body></html>"""
+</head><body><h1>{note.title or '(untitled)'}</h1>{toc}{body_html}</body></html>"""
         Path(path).write_text(html, encoding="utf-8")
         self.statusBar().showMessage(f"Saved {path}", 3000)
 

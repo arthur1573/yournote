@@ -601,9 +601,11 @@ class EditorPanel(QWidget):
             heading_menu.addAction(QAction(label, self, triggered=lambda l=level: self._convert_to_heading(l)))
         menu.addAction(QAction("Insert link…", self, triggered=self._insert_link))
         wrap_menu = menu.addMenu("Wrap selection")
-        wrap_menu.addAction(QAction("Italic (*text*)", self, triggered=lambda: self._wrap_selection("*")))
-        wrap_menu.addAction(QAction("Bold (**text**)", self, triggered=lambda: self._wrap_selection("**")))
-        wrap_menu.addAction(QAction("Strikethrough (~~text~~)", self, triggered=lambda: self._wrap_selection("~~")))
+        wrap_menu.addAction(QAction("Italic (*text*)", self, triggered=lambda: self._wrap_with_marker("*")))
+        wrap_menu.addAction(QAction("Bold (**text**)", self, triggered=lambda: self._wrap_with_marker("**")))
+        wrap_menu.addAction(QAction("Strikethrough (~~text~~)", self, triggered=lambda: self._wrap_with_marker("~~")))
+        menu.addSeparator()
+        menu.addAction(QAction("Copy as HTML", self, triggered=self._copy_selection_as_html))
         menu.exec(e.globalPos())
 
     def load_note(self, note: Note | None) -> None:
@@ -802,7 +804,18 @@ class EditorPanel(QWidget):
             self._body.setTextCursor(cur)
             self._body.find(text, flag)
 
-    def _wrap_selection(self, marker: str) -> None:
+    def _copy_selection_as_html(self) -> None:
+        cur = self._body.textCursor()
+        selected = cur.selectedText()
+        if not selected:
+            return
+        from ..ui.preview import md_to_html
+        from PySide6.QtWidgets import QApplication
+        html = md_to_html(selected)
+        QApplication.clipboard().setText(html)
+        self._body.setFocus()
+
+    def _wrap_with_marker(self, marker: str) -> None:
         cur = self._body.textCursor()
         selected = cur.selectedText()
         if not selected:
