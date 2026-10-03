@@ -88,11 +88,12 @@ class MainWindow(QMainWindow):
         self.list_panel.export_md_requested.connect(self._export_note_by_id_md)
         self.list_panel.copy_title_requested.connect(self._copy_title)
         self.list_panel.copy_content_requested.connect(self._copy_content)
+        self.list_panel.copy_wikilink_requested.connect(self._copy_wikilink)
         self.list_panel.export_json_requested.connect(self._export_note_by_id_json)
         self.list_panel.export_html_requested.connect(self._export_note_by_id_html)
         self.list_panel._search.editTextChanged.connect(self._on_search_changed)
         self.editor.note_changed.connect(self._on_data_changed)
-        self.editor.dirty.connect(lambda d: self.statusBar().showMessage("● unsaved…" if d else "", 1500))
+        self.editor.dirty.connect(self._on_dirty_changed)
         self.editor.saved.connect(lambda ts: self.statusBar().showMessage(f"✓ saved {ts}", 2000))
         self.editor._body.textChanged.connect(self._update_statusbar)
         self.editor._body.cursorPositionChanged.connect(self._update_statusbar)
@@ -350,11 +351,22 @@ class MainWindow(QMainWindow):
         if self.list_panel.is_showing_trashed():
             return
         self.editor.flush()
-        note = db.create_note()
+        import time as _t
+        default_title = _t.strftime("%Y-%m-%d")
+        note = db.create_note(title=default_title)
         self.list_panel.refresh()
         self.list_panel.select_note(note.id)
         self.editor.load_note(db.get_note(note.id))
-        self.editor._title.setFocus()
+        self.editor._body.setFocus()
+
+    def _on_dirty_changed(self, dirty: bool) -> None:
+        self.statusBar().showMessage("● unsaved…" if dirty else "", 1500)
+        # update window title prefix
+        note = self.editor._note
+        if note:
+            wc = len(note.body.split())
+            prefix = "● " if dirty else ""
+            self.setWindowTitle(f"{prefix}yournote — {note.title or 'Untitled'}  ({wc}w)")
 
     def _on_data_changed(self) -> None:
         self.list_panel.refresh()
@@ -487,6 +499,15 @@ class MainWindow(QMainWindow):
         from PySide6.QtWidgets import QApplication
         QApplication.clipboard().setText(note.body or "")
         self.statusBar().showMessage("Content copied to clipboard", 3000)
+
+    def _copy_wikilink(self, nid: int) -> None:
+        note = db.get_note(nid)
+        if not note:
+            return
+        from PySide6.QtWidgets import QApplication
+        title = note.title.strip() or f"Untitled-{nid}"
+        QApplication.clipboard().setText(f"[[{title}]]")
+        self.statusBar().showMessage(f"[[{title}]] copied to clipboard", 3000)
 
     def _export_note_by_id_json(self, nid: int) -> None:
         note = db.get_note(nid)
