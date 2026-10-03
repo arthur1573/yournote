@@ -177,6 +177,7 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Duplicate note", self, shortcut="Ctrl+D", triggered=self._duplicate_note))
         m_edit.addAction(QAction("Clear all tags", self, triggered=self._clear_tags))
         m_edit.addAction(QAction("Set reminder (minutes)…", self, shortcut="Ctrl+M", triggered=self._set_reminder))
+        m_edit.addAction(QAction("Copy as HTML", self, shortcut="Ctrl+Shift+C", triggered=self._copy_as_html))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
@@ -209,6 +210,7 @@ class MainWindow(QMainWindow):
         m_view.addAction(self.act_preview)
         m_view.addAction(QAction("Show status bar", self, checkable=True, checked=True, triggered=self._toggle_status_bar))
         m_view.addAction(QAction("Show word count", self, checkable=True, checked=True, triggered=self._toggle_word_count))
+        m_view.addAction(QAction("Distraction free", self, checkable=True, triggered=self._toggle_distraction_free))
         m_view.addAction(QAction("Fullscreen", self, shortcut="F11", triggered=self._toggle_fullscreen))
         m_opacity = m_view.addMenu("Window opacity")
         for pct in (100, 90, 80, 70):
@@ -227,6 +229,7 @@ class MainWindow(QMainWindow):
         m_help.addAction(QAction("GitHub repo", self, triggered=self._open_github))
         m_help.addAction(QAction("Documentation", self, triggered=self._open_docs))
         m_help.addAction(QAction("Check for updates", self, triggered=self._check_updates))
+        m_help.addAction(QAction("Release notes", self, triggered=self._release_notes))
 
         QShortcut(QKeySequence("Ctrl+K"), self, self._open_command_palette)
 
@@ -716,7 +719,7 @@ img{{max-width:100%}}
     def _about(self) -> None:
         QMessageBox.information(
             self, "yournote",
-            "yournote desktop v26\nPython {}\nPySide6 {}\nOS: {}\n\n".format(
+            "yournote desktop v28\nPython {}\nPySide6 {}\nOS: {}\n\n".format(
                 __import__("sys").version.split()[0],
                 __import__("PySide6.QtCore").QtCore.__version__,
                 __import__("platform").system() + " " + __import__("platform").release(),
@@ -789,6 +792,20 @@ img{{max-width:100%}}
     def _toggle_word_count(self, on: bool) -> None:
         self.statusBar().setVisible(on)
 
+    def _copy_as_html(self) -> None:
+        nid = self.editor.current_note_id()
+        note = db.get_note(nid) if nid else None
+        if not note:
+            return
+        from PySide6.QtWidgets import QApplication
+        html = md_to_html(note.body)
+        QApplication.clipboard().setText(html)
+        self.statusBar().showMessage("Copied as HTML to clipboard", 2000)
+
+    def _toggle_distraction_free(self, on: bool) -> None:
+        self.list_panel.setVisible(not on)
+        self.editor._outline.setVisible(not on)
+
     def _show_shortcuts(self) -> None:
         QMessageBox.information(self, "Keyboard shortcuts",
             "Ctrl+N       New note\n"
@@ -814,7 +831,11 @@ img{{max-width:100%}}
     def _check_updates(self) -> None:
         import webbrowser
         webbrowser.open("https://github.com/arthur1573/yournote/releases")
-        QMessageBox.information(self, "Check for updates", "Opening releases page…\nCurrent version: v26")
+        QMessageBox.information(self, "Check for updates", "Opening releases page…\nCurrent version: v28")
+
+    def _release_notes(self) -> None:
+        import webbrowser
+        webbrowser.open("https://github.com/arthur1573/yournote/releases/latest")
 
     def closeEvent(self, e) -> None:
         self.editor.flush()
