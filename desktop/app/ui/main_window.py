@@ -101,6 +101,16 @@ class MainWindow(QMainWindow):
         self._apply_theme(self.prefs.get("dark_mode", False))
         self._apply_font_size(self.prefs.get("editor_font_size", 14))
 
+        # restore sort mode
+        saved_sort = self.prefs.get("sort_mode", "updated")
+        self.list_panel.set_sort(saved_sort)
+
+        # zoom shortcuts
+        QShortcut(QKeySequence("Ctrl+="), self, self._zoom_in)
+        QShortcut(QKeySequence("Ctrl++"), self, self._zoom_in)
+        QShortcut(QKeySequence("Ctrl+-"), self, self._zoom_out)
+        QShortcut(QKeySequence("Ctrl+0"), self, lambda: (self._apply_font_size(14), self.prefs.update({"editor_font_size": 14}), settings.save(self.prefs)))
+
         if geom := self.prefs.get("window_geometry"):
             try:
                 self.setGeometry(*geom)
@@ -178,6 +188,7 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Clear all tags", self, triggered=self._clear_tags))
         m_edit.addAction(QAction("Set reminder (minutes)…", self, shortcut="Ctrl+M", triggered=self._set_reminder))
         m_edit.addAction(QAction("Copy as HTML", self, shortcut="Ctrl+Shift+C", triggered=self._copy_as_html))
+        m_edit.addAction(QAction("Copy as Markdown", self, shortcut="Ctrl+Shift+M", triggered=self._copy_as_markdown))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
@@ -188,6 +199,7 @@ class MainWindow(QMainWindow):
         act_focus = QAction("Focus mode (hide sidebar)", self, shortcut="Ctrl+J", checkable=True,
                            triggered=self._toggle_focus)
         self.act_preview = QAction("Show preview panel", self, checkable=True, checked=True, triggered=self._toggle_preview)
+        self.act_on_top = QAction("Always on top", self, checkable=True, triggered=self._toggle_on_top)
         m_view.addAction(self.act_dark)
         m_view.addSeparator()
 
@@ -310,6 +322,13 @@ class MainWindow(QMainWindow):
 
     def _on_note_selected(self, note_id: int) -> None:
         note = db.get_note(note_id)
+        if note and note.locked:
+            from PySide6.QtWidgets import QInputDialog, QLineEdit
+            pw, ok = QInputDialog.getText(self, "Locked note",
+                                          "Enter password:", QLineEdit.Password)
+            if not ok or pw != getattr(note, "password", ""):
+                self.statusBar().showMessage("Wrong password or cancelled", 3000)
+                return
         self.editor.load_note(note)
         self.setWindowTitle(f"yournote — {note.title or 'Untitled'}" if note else "yournote")
         self._update_statusbar()
@@ -348,6 +367,16 @@ class MainWindow(QMainWindow):
         if not note:
             return
         new_locked = not note.locked
+        if new_locked:
+            from PySide6.QtWidgets import QInputDialog, QLineEdit
+            pw, ok = QInputDialog.getText(self, "Set password",
+                                          "Enter password to lock this note:",
+                                          QLineEdit.Password)
+            if not ok:
+                return
+            db.set_password(nid, pw)
+        else:
+            db.set_password(nid, "")
         db.set_locked(nid, new_locked)
         self.list_panel.refresh()
         self.statusBar().showMessage(("Note locked" if new_locked else "Note unlocked"), 3000)
@@ -385,7 +414,9 @@ class MainWindow(QMainWindow):
             return
         t = QTimer(self)
         t.setSingleShot(True)
-        t.timeout.connect(lambda: QMessageBox.information(self, "Reminder", f"Note: {note.title}"))
+        t.timeout.connect(lambda: self._tray.showMessage(
+            "Reminder", f"Note: {note.title}",
+            QSystemTrayIcon.Information, 5000))
         t.start(minutes * 60 * 1000)
         self.statusBar().showMessage(f"Reminder set for {minutes} min", 3000)
 
@@ -493,6 +524,18 @@ class MainWindow(QMainWindow):
         f = self.editor._body.font()
         f.setPointSize(size)
         self.editor._body.setFont(f)
+
+    def _zoom_in(self) -> None:
+        cur = self.prefs.get("editor_font_size", 14)
+        self._apply_font_size(min(28, cur + 1))
+        self.prefs["editor_font_size"] = min(28, cur + 1)
+        settings.save(self.prefs)
+
+    def _zoom_out(self) -> None:
+        cur = self.prefs.get("editor_font_size", 14)
+        self._apply_font_size(max(8, cur - 1))
+        self.prefs["editor_font_size"] = max(8, cur - 1)
+        settings.save(self.prefs)
 
     def _update_statusbar(self) -> None:
         body = self.editor._body.toPlainText() if self.editor._note else ""
@@ -780,6 +823,16 @@ img{{max-width:100%}}
     def _toggle_preview(self, on: bool) -> None:
         self.preview.setVisible(on)
 
+    def _toggle_on_top(self, on: bool) -> None:
+        from PySide6.QtCore import Qt
+        flags = self.windowFlags()
+        if on:
+            flags |= Qt.WindowStaysOnTopHint
+        else:
+            flags &= ~Qt.WindowStaysOnTopHint
+        self.setWindowFlags(flags)
+        self.show()
+
     def _toggle_fullscreen(self) -> None:
         if self.isFullScreen():
             self.showNormal()
@@ -801,6 +854,15 @@ img{{max-width:100%}}
         html = md_to_html(note.body)
         QApplication.clipboard().setText(html)
         self.statusBar().showMessage("Copied as HTML to clipboard", 2000)
+
+    def _copy_as_markdown(self) -> None:
+        nid = self.editor.current_note_id()
+        note = db.get_note(nid) if nid else None
+        if not note:
+            return
+        from PySide6.QtWidgets import QApplication
+        QApplication.clipboard().setText(note.body)
+        self.statusBar().showMessage("Copied as Markdown to clipboard", 2000)
 
     def _toggle_distraction_free(self, on: bool) -> None:
         self.list_panel.setVisible(not on)
@@ -843,4 +905,8 @@ img{{max-width:100%}}
         if self.editor._note and self.editor._note.id is not None:
             self.prefs["last_note_id"] = self.editor._note.id
         settings.save(self.prefs)
-        super().closeEvent(e)
+        # minimize to tray instead of quitting
+        e.ignore()
+        self.hide()
+        self._tray.showMessage("yournote", "Running in system tray. Right-click tray icon to quit.",
+                               QSystemTrayIcon.Information, 2000)

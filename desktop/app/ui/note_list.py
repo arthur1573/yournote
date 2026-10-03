@@ -156,8 +156,9 @@ class NoteListPanel(QWidget):
             tags = ("  " + " ".join(f"#{t}" for t in n.tags)) if n.tags else ""
             color_dot = f"<span style='color:{n.color or 'transparent'}'>●</span> " if n.color else ""
             lock_icon = "🔒 " if n.locked else ""
+            display_title = "(Locked)" if n.locked else title
             wc = len(n.body.split())
-            item = QListWidgetItem(f"{prefix}{lock_icon}{color_dot}{title}\n  <span style='color:#8b949e;font-size:11px'>{ts} · {wc}w{tags}</span>")
+            item = QListWidgetItem(f"{prefix}{lock_icon}{color_dot}{display_title}\n  <span style='color:#8b949e;font-size:11px'>{ts} · {wc}w{tags}</span>")
             item.setData(Qt.UserRole, n.id)
             import time as _t
             c_str = _t.strftime("%Y-%m-%d %H:%M", _t.localtime(n.created_at))
