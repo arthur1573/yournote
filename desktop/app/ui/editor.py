@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import time
+import re
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer, Signal, QRect, QSize
@@ -100,6 +101,41 @@ class _BodyEdit(QPlainTextEdit):
                     # delete both chars
                     cur.deleteChar()
                     cur.deletePreviousChar()
+                    return
+        if e.key() == Qt.Key_Return or e.key() == Qt.Key_Enter:
+            cur = self.textCursor()
+            if not cur.hasSelection():
+                line = cur.block().text()
+                # auto-continue markdown list
+                m = re.match(r'^(\s*)([-*]|\d+\.)(\s+\[[ xX]\])?\s+', line)
+                if m:
+                    indent = m.group(1)
+                    bullet = m.group(2)
+                    check = m.group(3) or ""
+                    # if line is empty bullet (just "- " or "- [ ] "), remove it instead of continuing
+                    stripped = line.strip()
+                    if stripped in ("-", "*", "- [ ]", "* [ ]", "- [x]", "* [x]") or re.match(r'^\d+\.\s*$', stripped):
+                        # delete the empty bullet line and let default Enter happen
+                        cur.select(QTextCursor.BlockUnderCursor)
+                        cur.removeSelectedText()
+                        cur.deleteChar()
+                        return
+                    if bullet in ("-", "*"):
+                        new_prefix = f"{indent}{bullet} {check} " if check else f"{indent}{bullet} "
+                    else:
+                        # numbered: increment
+                        num = int(bullet.rstrip(".")) + 1
+                        new_prefix = f"{indent}{num}. "
+                    self.insertPlainText("\n" + new_prefix)
+                    return
+                # auto-close ```
+                if line.strip() == "```":
+                    self.insertPlainText("\n```\n\n")
+                    # move cursor between fences
+                    c = self.textCursor()
+                    c.movePosition(QTextCursor.Up)
+                    c.movePosition(QTextCursor.EndOfLine)
+                    self.setTextCursor(c)
                     return
         if e.matches(QKeySequence.Paste):
             img = self._image_from_clipboard()

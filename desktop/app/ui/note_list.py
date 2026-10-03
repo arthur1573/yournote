@@ -55,6 +55,9 @@ class NoteListPanel(QWidget):
         self._search.setInsertPolicy(QComboBox.NoInsert)
         self._search.editTextChanged.connect(self.refresh)
         self._search.lineEdit().returnPressed.connect(self._save_search_history)
+        from PySide6.QtGui import QShortcut, QKeySequence
+        QShortcut(QKeySequence("Escape"), self._search.lineEdit(),
+                  lambda: self._search.lineEdit().setText(""))
         self._search_history: list[str] = []
 
         # tag chips row (scrollable horizontal)

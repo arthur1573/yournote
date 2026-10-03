@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import shutil
+import sys
 import time
 from pathlib import Path
 
@@ -161,6 +162,7 @@ class MainWindow(QMainWindow):
         act_print = QAction("&Print…", self, shortcut=QKeySequence.Print, triggered=self._print_note)
         act_print_preview = QAction("Print preview…", self, triggered=self._print_preview)
         act_reload = QAction("Reload from disk", self, triggered=self._reload_from_disk)
+        act_open_data = QAction("Open data folder", self, triggered=self._open_data_folder)
         act_save_copy = QAction("Save a copy…", self, triggered=self._save_copy)
         act_settings = QAction("&Settings…", self, shortcut="Ctrl+,", triggered=self._open_settings)
         act_quit = QAction("&Quit", self, shortcut=QKeySequence.Quit, triggered=self.close)
@@ -175,6 +177,7 @@ class MainWindow(QMainWindow):
         m_file.addAction(act_print)
         m_file.addAction(act_print_preview)
         m_file.addAction(act_reload)
+        m_file.addAction(act_open_data)
         m_file.addAction(act_save_copy)
         m_file.addSeparator(); m_file.addAction(act_settings)
         m_file.addAction(QAction("Open data folder", self, triggered=self._open_data_folder))
@@ -814,6 +817,21 @@ img{{max-width:100%}}
         dlg = QPrintPreviewDialog(printer, self)
         dlg.paintRequested.connect(doc.print_)
         dlg.exec()
+
+    def _open_data_folder(self) -> None:
+        from ..db import _db_dir
+        import os, subprocess
+        path = str(_db_dir())
+        try:
+            if sys.platform.startswith("win"):
+                os.startfile(path)  # type: ignore[attr-defined]
+            elif sys.platform == "darwin":
+                subprocess.Popen(["open", path])
+            else:
+                subprocess.Popen(["xdg-open", path])
+            self.statusBar().showMessage(f"Opened {path}", 3000)
+        except Exception as e:
+            self.statusBar().showMessage(f"Cannot open folder: {e}", 3000)
 
     def _reload_from_disk(self) -> None:
         nid = self.editor.current_note_id()
