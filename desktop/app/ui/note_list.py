@@ -22,6 +22,7 @@ class NoteListPanel(QWidget):
     lock_requested = Signal(int)
     duplicate_requested = Signal(int)
     export_md_requested = Signal(int)
+    copy_title_requested = Signal(int)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -218,6 +219,7 @@ class NoteListPanel(QWidget):
         menu.addAction("Lock / unlock", lambda: self.lock_requested.emit(nid))
         menu.addAction("Duplicate", lambda: self.duplicate_requested.emit(nid))
         menu.addAction("Export as Markdown", lambda: self.export_md_requested.emit(nid))
+        menu.addAction("Copy title", lambda: self.copy_title_requested.emit(nid))
         menu.addSeparator()
         menu.addAction("Delete", lambda: self.delete_requested.emit(nid))
         menu.exec(self._list.viewport().mapToGlobal(pos))

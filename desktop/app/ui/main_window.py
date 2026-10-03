@@ -86,6 +86,7 @@ class MainWindow(QMainWindow):
         self.list_panel.pin_requested.connect(self._toggle_pin)
         self.list_panel.duplicate_requested.connect(self._duplicate_note_by_id)
         self.list_panel.export_md_requested.connect(self._export_note_by_id_md)
+        self.list_panel.copy_title_requested.connect(self._copy_title)
         self.list_panel._search.editTextChanged.connect(self._on_search_changed)
         self.editor.note_changed.connect(self._on_data_changed)
         self.editor.dirty.connect(lambda d: self.statusBar().showMessage("● unsaved…" if d else "", 1500))
@@ -150,6 +151,7 @@ class MainWindow(QMainWindow):
         m_file.addAction(act_import)
         m_file.addSeparator()
         m_file.addAction(act_md); m_file.addAction(act_txt); m_file.addAction(act_html); m_file.addAction(act_pdf)
+        m_file.addAction(QAction("Export as JSON…", self, triggered=self._export_json))
         m_file.addAction(act_all)
         m_file.addAction(act_print)
         m_file.addSeparator(); m_file.addAction(act_settings)
@@ -196,6 +198,7 @@ class MainWindow(QMainWindow):
         m_view.addAction(act_search)
         m_view.addAction(act_focus)
         m_view.addAction(self.act_preview)
+        m_view.addAction(QAction("Fullscreen", self, shortcut="F11", triggered=self._toggle_fullscreen))
         m_opacity = m_view.addMenu("Window opacity")
         for pct in (100, 90, 80, 70):
             a = QAction(f"{pct}%", self, triggered=lambda checked=False, p=pct: self.setWindowOpacity(p / 100.0))
@@ -407,6 +410,27 @@ class MainWindow(QMainWindow):
         if path:
             from pathlib import Path
             Path(path).write_text(note.body, encoding="utf-8")
+            self.statusBar().showMessage(f"Exported to {path}", 3000)
+
+    def _copy_title(self, nid: int) -> None:
+        note = db.get_note(nid)
+        if not note:
+            return
+        from PySide6.QtWidgets import QApplication
+        QApplication.clipboard().setText(note.title or "")
+        self.statusBar().showMessage("Title copied to clipboard", 3000)
+
+    def _export_json(self) -> None:
+        nid = self.editor.current_note_id()
+        note = db.get_note(nid) if nid else None
+        if not note:
+            return
+        import json
+        path, _ = QFileDialog.getSaveFileName(self, "Export JSON", f"{note.title or 'note'}.json", "JSON (*.json)")
+        if path:
+            data = {"title": note.title, "body": note.body, "tags": note.tags, "created": note.created_at, "modified": note.updated_at}
+            from pathlib import Path
+            Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
             self.statusBar().showMessage(f"Exported to {path}", 3000)
 
     def _toggle_focus(self, on: bool) -> None:
@@ -671,6 +695,12 @@ img{{max-width:100%}}
 
     def _toggle_preview(self, on: bool) -> None:
         self.preview.setVisible(on)
+
+    def _toggle_fullscreen(self) -> None:
+        if self.isFullScreen():
+            self.showNormal()
+        else:
+            self.showFullScreen()
 
     def _show_shortcuts(self) -> None:
         QMessageBox.information(self, "Keyboard shortcuts",

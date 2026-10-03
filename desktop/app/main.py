@@ -13,7 +13,10 @@ def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName("yournote")
     win = MainWindow(app)
-    win.show()
+    if win.prefs.get("maximize_on_start", False):
+        win.showMaximized()
+    else:
+        win.show()
     return app.exec()
 
 
