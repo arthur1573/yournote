@@ -87,6 +87,7 @@ class MainWindow(QMainWindow):
         self.list_panel.duplicate_requested.connect(self._duplicate_note_by_id)
         self.list_panel.export_md_requested.connect(self._export_note_by_id_md)
         self.list_panel.copy_title_requested.connect(self._copy_title)
+        self.list_panel.export_json_requested.connect(self._export_note_by_id_json)
         self.list_panel._search.editTextChanged.connect(self._on_search_changed)
         self.editor.note_changed.connect(self._on_data_changed)
         self.editor.dirty.connect(lambda d: self.statusBar().showMessage("● unsaved…" if d else "", 1500))
@@ -152,6 +153,7 @@ class MainWindow(QMainWindow):
         m_file.addSeparator()
         m_file.addAction(act_md); m_file.addAction(act_txt); m_file.addAction(act_html); m_file.addAction(act_pdf)
         m_file.addAction(QAction("Export as JSON…", self, triggered=self._export_json))
+        m_file.addAction(QAction("Export all notes as JSON…", self, triggered=self._export_all_json))
         m_file.addAction(act_all)
         m_file.addAction(act_print)
         m_file.addSeparator(); m_file.addAction(act_settings)
@@ -198,6 +200,7 @@ class MainWindow(QMainWindow):
         m_view.addAction(act_search)
         m_view.addAction(act_focus)
         m_view.addAction(self.act_preview)
+        m_view.addAction(QAction("Show status bar", self, checkable=True, checked=True, triggered=self._toggle_status_bar))
         m_view.addAction(QAction("Fullscreen", self, shortcut="F11", triggered=self._toggle_fullscreen))
         m_opacity = m_view.addMenu("Window opacity")
         for pct in (100, 90, 80, 70):
@@ -214,6 +217,7 @@ class MainWindow(QMainWindow):
         m_help.addAction(QAction("&About", self, triggered=self._about))
         m_help.addAction(QAction("&Keyboard shortcuts", self, triggered=self._show_shortcuts))
         m_help.addAction(QAction("GitHub repo", self, triggered=self._open_github))
+        m_help.addAction(QAction("Documentation", self, triggered=self._open_docs))
 
         QShortcut(QKeySequence("Ctrl+K"), self, self._open_command_palette)
 
@@ -420,6 +424,18 @@ class MainWindow(QMainWindow):
         QApplication.clipboard().setText(note.title or "")
         self.statusBar().showMessage("Title copied to clipboard", 3000)
 
+    def _export_note_by_id_json(self, nid: int) -> None:
+        note = db.get_note(nid)
+        if not note:
+            return
+        import json
+        path, _ = QFileDialog.getSaveFileName(self, "Export JSON", f"{note.title or 'note'}.json", "JSON (*.json)")
+        if path:
+            data = {"title": note.title, "body": note.body, "tags": note.tags, "created": note.created_at, "modified": note.updated_at}
+            from pathlib import Path
+            Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+            self.statusBar().showMessage(f"Exported to {path}", 3000)
+
     def _export_json(self) -> None:
         nid = self.editor.current_note_id()
         note = db.get_note(nid) if nid else None
@@ -432,6 +448,16 @@ class MainWindow(QMainWindow):
             from pathlib import Path
             Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
             self.statusBar().showMessage(f"Exported to {path}", 3000)
+
+    def _export_all_json(self) -> None:
+        import json
+        path, _ = QFileDialog.getSaveFileName(self, "Export all notes as JSON", "yournote-export.json", "JSON (*.json)")
+        if path:
+            notes = db.list_notes(include_trash=False)
+            data = [{"title": n.title, "body": n.body, "tags": n.tags, "created": n.created_at, "modified": n.updated_at} for n in notes]
+            from pathlib import Path
+            Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+            self.statusBar().showMessage(f"Exported {len(data)} notes to {path}", 3000)
 
     def _toggle_focus(self, on: bool) -> None:
         self.list_panel.setVisible(not on)
@@ -702,6 +728,9 @@ img{{max-width:100%}}
         else:
             self.showFullScreen()
 
+    def _toggle_status_bar(self, on: bool) -> None:
+        self.statusBar().setVisible(on)
+
     def _show_shortcuts(self) -> None:
         QMessageBox.information(self, "Keyboard shortcuts",
             "Ctrl+N       New note\n"
@@ -719,6 +748,10 @@ img{{max-width:100%}}
     def _open_github(self) -> None:
         import webbrowser
         webbrowser.open("https://github.com/arthur1573/yournote")
+
+    def _open_docs(self) -> None:
+        import webbrowser
+        webbrowser.open("https://github.com/arthur1573/yournote/wiki")
 
     def closeEvent(self, e) -> None:
         self.editor.flush()
