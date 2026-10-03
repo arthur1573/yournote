@@ -595,6 +595,11 @@ class EditorPanel(QWidget):
         menu.addAction(QAction("Insert timestamp", self, triggered=self._insert_timestamp))
         menu.addAction(QAction("Go to line…", self, triggered=self._goto_line))
         menu.addAction(QAction("Wrap in code block", self, triggered=self._wrap_code_block))
+        menu.addSeparator()
+        heading_menu = menu.addMenu("Convert to heading")
+        for level, label in [(1, "H1"), (2, "H2"), (3, "H3")]:
+            heading_menu.addAction(QAction(label, self, triggered=lambda l=level: self._convert_to_heading(l)))
+        menu.addAction(QAction("Insert link…", self, triggered=self._insert_link))
         menu.exec(e.globalPos())
 
     def load_note(self, note: Note | None) -> None:
@@ -792,6 +797,45 @@ class EditorPanel(QWidget):
             cur.movePosition(QTextCursor.Start)
             self._body.setTextCursor(cur)
             self._body.find(text, flag)
+
+    def _insert_link(self) -> None:
+        from PySide6.QtWidgets import QInputDialog, QLineEdit
+        url, ok = QInputDialog.getText(self, "Insert link", "URL:", QLineEdit.Normal, "https://")
+        if not ok or not url.strip():
+            return
+        cur = self._body.textCursor()
+        text = cur.selectedText() or "link"
+        cur.insertText(f"[{text}]({url.strip()})")
+
+    def _convert_to_heading(self, level: int) -> None:
+        cur = self._body.textCursor()
+        # operate on current line (or all selected lines)
+        if cur.hasSelection():
+            start = cur.selectionStart()
+            end = cur.selectionEnd()
+            doc = self.document()
+            sb = doc.findBlock(start)
+            eb = doc.findBlock(end)
+            c = QTextCursor(sb)
+            c.beginEditBlock()
+            b = sb
+            while b.isValid() and b.blockNumber() <= eb.blockNumber():
+                bc = QTextCursor(b)
+                bc.select(QTextCursor.BlockUnderCursor)
+                txt = b.text().lstrip()
+                # strip existing heading prefix
+                while txt.startswith("#"):
+                    txt = txt[1:].lstrip()
+                bc.insertText("#" * level + " " + txt)
+                b = b.next()
+            c.endEditBlock()
+            return
+        # single line
+        cur.select(QTextCursor.BlockUnderCursor)
+        txt = cur.selectedText().lstrip()
+        while txt.startswith("#"):
+            txt = txt[1:].lstrip()
+        cur.insertText("#" * level + " " + txt)
 
     def _wrap_code_block(self) -> None:
         cur = self._body.textCursor()

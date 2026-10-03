@@ -90,6 +90,7 @@ class MainWindow(QMainWindow):
         self.list_panel.copy_title_requested.connect(self._copy_title)
         self.list_panel.copy_content_requested.connect(self._copy_content)
         self.list_panel.copy_wikilink_requested.connect(self._copy_wikilink)
+        self.list_panel.open_data_requested.connect(self._open_data_folder)
         self.list_panel.export_json_requested.connect(self._export_note_by_id_json)
         self.list_panel.export_html_requested.connect(self._export_note_by_id_html)
         self.list_panel._search.editTextChanged.connect(self._on_search_changed)
@@ -346,11 +347,12 @@ class MainWindow(QMainWindow):
                 self.statusBar().showMessage("Wrong password or cancelled", 3000)
                 return
         self.editor.load_note(note)
+        total = len(db.list_notes())
         if note:
             wc = len(note.body.split())
-            self.setWindowTitle(f"yournote — {note.title or 'Untitled'}  ({wc}w)")
+            self.setWindowTitle(f"yournote ({total}) — {note.title or 'Untitled'}  ({wc}w)")
         else:
-            self.setWindowTitle("yournote")
+            self.setWindowTitle(f"yournote ({total})")
         self._update_statusbar()
 
     def _new_note(self) -> None:
@@ -369,10 +371,11 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage("● unsaved…" if dirty else "", 1500)
         # update window title prefix
         note = self.editor._note
+        total = len(db.list_notes())
         if note:
             wc = len(note.body.split())
             prefix = "● " if dirty else ""
-            self.setWindowTitle(f"{prefix}yournote — {note.title or 'Untitled'}  ({wc}w)")
+            self.setWindowTitle(f"{prefix}yournote ({total}) — {note.title or 'Untitled'}  ({wc}w)")
 
     def _on_data_changed(self) -> None:
         self.list_panel.refresh()
