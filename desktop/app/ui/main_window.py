@@ -145,6 +145,9 @@ class MainWindow(QMainWindow):
         act_all = QAction("Export &all notes (.zip)…", self, triggered=self._export_all_zip)
         act_pdf = QAction("Export as &PDF…", self, triggered=self._export_pdf)
         act_print = QAction("&Print…", self, shortcut=QKeySequence.Print, triggered=self._print_note)
+        act_print_preview = QAction("Print preview…", self, triggered=self._print_preview)
+        act_reload = QAction("Reload from disk", self, triggered=self._reload_from_disk)
+        act_save_copy = QAction("Save a copy…", self, triggered=self._save_copy)
         act_settings = QAction("&Settings…", self, shortcut="Ctrl+,", triggered=self._open_settings)
         act_quit = QAction("&Quit", self, shortcut=QKeySequence.Quit, triggered=self.close)
         m_file.addAction(act_new)
@@ -156,6 +159,9 @@ class MainWindow(QMainWindow):
         m_file.addAction(QAction("Export all notes as JSON…", self, triggered=self._export_all_json))
         m_file.addAction(act_all)
         m_file.addAction(act_print)
+        m_file.addAction(act_print_preview)
+        m_file.addAction(act_reload)
+        m_file.addAction(act_save_copy)
         m_file.addSeparator(); m_file.addAction(act_settings)
         m_file.addAction(QAction("Open data folder", self, triggered=self._open_data_folder))
         m_file.addAction(QAction("Open backup folder", self, triggered=self._open_backup_folder))
@@ -658,10 +664,45 @@ img{{max-width:100%}}
         if dlg.exec() == QPrintDialog.Accepted:
             doc.print_(printer)
 
+    def _print_preview(self) -> None:
+        from PySide6.QtPrintSupport import QPrintPreviewDialog
+        nid = self.editor.current_note_id()
+        if not nid:
+            return
+        note = db.get_note(nid)
+        doc = QTextDocument()
+        doc.setHtml(md_to_html(note.body))
+        printer = QPrinter(QPrinter.HighResolution)
+        dlg = QPrintPreviewDialog(printer, self)
+        dlg.paintRequested.connect(doc.print_)
+        dlg.exec()
+
+    def _reload_from_disk(self) -> None:
+        nid = self.editor.current_note_id()
+        if not nid:
+            return
+        note = db.get_note(nid)
+        if note:
+            self.editor.set_content(note.body)
+            self.statusBar().showMessage("Reloaded from disk", 3000)
+
+    def _save_copy(self) -> None:
+        nid = self.editor.current_note_id()
+        if not nid:
+            return
+        note = db.get_note(nid)
+        if not note:
+            return
+        new_title = (note.title or "Untitled") + " (copy)"
+        new_note = db.create_note_with_body(new_title, note.body)
+        self.list_panel.refresh()
+        self.list_panel.note_selected.emit(new_note.id)
+        self.statusBar().showMessage("Saved a copy", 3000)
+
     def _about(self) -> None:
         QMessageBox.information(
             self, "yournote",
-            "yournote desktop v22\nPython {}\nPySide6 {}\nOS: {}\n\n".format(
+            "yournote desktop v25\nPython {}\nPySide6 {}\nOS: {}\n\n".format(
                 __import__("sys").version.split()[0],
                 __import__("PySide6.QtCore").QtCore.__version__,
                 __import__("platform").system() + " " + __import__("platform").release(),
