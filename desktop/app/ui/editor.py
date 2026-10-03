@@ -137,6 +137,16 @@ class _BodyEdit(QPlainTextEdit):
                     c.movePosition(QTextCursor.EndOfLine)
                     self.setTextCursor(c)
                     return
+                # auto-continue blockquote
+                qm = re.match(r'^(\s*)>\s?', line)
+                if qm:
+                    # if quote line is just ">", exit quote
+                    if line.strip() == ">":
+                        cur.select(QTextCursor.BlockUnderCursor)
+                        cur.removeSelectedText()
+                        cur.deleteChar()
+                        return
+                    self.insertPlainText("\n> ")
         if e.matches(QKeySequence.Paste):
             img = self._image_from_clipboard()
             if img is not None:
@@ -487,6 +497,22 @@ class EditorPanel(QWidget):
 
     def _delete_line(self) -> None:
         cursor = self._body.textCursor()
+        if cursor.hasSelection():
+            # delete all selected lines
+            start = cursor.selectionStart()
+            end = cursor.selectionEnd()
+            doc = self.document()
+            sb = doc.findBlock(start)
+            eb = doc.findBlock(end)
+            c = QTextCursor(sb)
+            c.beginEditBlock()
+            c.setPosition(sb.position())
+            # move selection end to end of eb
+            c.setPosition(eb.position() + eb.length() - 1, QTextCursor.KeepAnchor)
+            c.removeSelectedText()
+            c.deleteChar()
+            c.endEditBlock()
+            return
         cursor.select(QTextCursor.LineUnderCursor)
         cursor.removeSelectedText()
         cursor.deleteChar()
@@ -568,6 +594,7 @@ class EditorPanel(QWidget):
         from PySide6.QtGui import QAction
         menu.addAction(QAction("Insert timestamp", self, triggered=self._insert_timestamp))
         menu.addAction(QAction("Go to line…", self, triggered=self._goto_line))
+        menu.addAction(QAction("Wrap in code block", self, triggered=self._wrap_code_block))
         menu.exec(e.globalPos())
 
     def load_note(self, note: Note | None) -> None:
@@ -765,6 +792,19 @@ class EditorPanel(QWidget):
             cur.movePosition(QTextCursor.Start)
             self._body.setTextCursor(cur)
             self._body.find(text, flag)
+
+    def _wrap_code_block(self) -> None:
+        cur = self._body.textCursor()
+        selected = cur.selectedText()
+        if selected:
+            cur.insertText(f"\n```\n{selected}\n```\n")
+        else:
+            cur.insertText("\n```\n\n```\n")
+            c = self._body.textCursor()
+            c.movePosition(QTextCursor.Up)
+            c.movePosition(QTextCursor.EndOfLine)
+            self._body.setTextCursor(c)
+        self._body.setTextCursor(cur)
 
     def _insert_timestamp(self) -> None:
         ts = time.strftime("%Y-%m-%d %H:%M")

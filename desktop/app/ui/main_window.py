@@ -291,6 +291,7 @@ class MainWindow(QMainWindow):
             ("📄 New note", "__new__"),
             ("🌙 Toggle dark mode", "__dark__"),
             ("🗑 Show trash", "__trash__"),
+            ("📂 Open data folder", "__data__"),
         ]
 
         def refresh(text: str = "") -> None:
@@ -318,6 +319,8 @@ class MainWindow(QMainWindow):
                     self.act_dark.toggle()
                 elif "__trash__" in label:
                     self.act_trash.toggle()
+                elif "__data__" in label:
+                    self._open_data_folder()
             else:
                 self.list_panel.select_note(data)
                 self.editor.load_note(db.get_note(data))
