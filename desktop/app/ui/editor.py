@@ -306,6 +306,9 @@ class EditorPanel(QWidget):
         ]:
             QShortcut(QKeySequence(seq), self._body, lambda o=open_, c=close_: self._wrap_selection(o, c))
 
+        # Ctrl+/ toggle line comment
+        QShortcut(QKeySequence("Ctrl+/"), self._body, self._toggle_comment)
+
         self._set_note(None)
 
     def _insert_image(self, rel_path: str) -> None:
@@ -321,6 +324,35 @@ class EditorPanel(QWidget):
         selected = cursor.selectedText()
         cursor.insertText(f"{open_}{selected}{close_}")
         self._body.setTextCursor(cursor)
+
+    def _toggle_comment(self) -> None:
+        cursor = self._body.textCursor()
+        cursor.beginEditBlock()
+        # get start and end block
+        block = self._body.document().findBlock(cursor.selectionStart())
+        end_block = self._body.document().findBlock(cursor.selectionEnd())
+        # check if all selected lines start with "> "
+        all_commented = True
+        b = block
+        while b.isValid() and b.blockNumber() <= end_block.blockNumber():
+            if not b.text().lstrip().startswith("> "):
+                all_commented = False
+                break
+            b = b.next()
+        # toggle
+        b = block
+        while b.isValid() and b.blockNumber() <= end_block.blockNumber():
+            text = b.text()
+            if all_commented:
+                new_text = text.replace("> ", "", 1)
+            else:
+                new_text = "> " + text
+            # replace block text
+            b_cursor = QTextCursor(b)
+            b_cursor.select(QTextCursor.BlockUnderCursor)
+            b_cursor.insertText(new_text)
+            b = b.next()
+        cursor.endEditBlock()
 
     def load_note(self, note: Note | None) -> None:
         self._save_timer.stop()

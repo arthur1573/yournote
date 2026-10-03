@@ -330,7 +330,11 @@ class MainWindow(QMainWindow):
                 self.statusBar().showMessage("Wrong password or cancelled", 3000)
                 return
         self.editor.load_note(note)
-        self.setWindowTitle(f"yournote — {note.title or 'Untitled'}" if note else "yournote")
+        if note:
+            wc = len(note.body.split())
+            self.setWindowTitle(f"yournote — {note.title or 'Untitled'}  ({wc}w)")
+        else:
+            self.setWindowTitle("yournote")
         self._update_statusbar()
 
     def _new_note(self) -> None:
@@ -578,6 +582,9 @@ class MainWindow(QMainWindow):
         header = f"# {note.title}\n\n" if note.title else ""
         Path(path).write_text(header + note.body, encoding="utf-8")
         self.statusBar().showMessage(f"Saved {path}", 3000)
+        from PySide6.QtGui import QDesktopServices
+        from PySide6.QtCore import QUrl
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(path).parent)))
 
     def _export_all_zip(self) -> None:
         import zipfile, re

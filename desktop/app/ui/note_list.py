@@ -177,7 +177,9 @@ class NoteListPanel(QWidget):
             snippets = db.search_snippets(search, limit=20)
             self._results_label.setText(f"Results in {len(snippets)} note(s):")
             for snip in snippets:
-                text = f"{snip['title'] or '(untitled)'}  —  {snip['snippet']}"
+                title = snip['title'] or '(untitled)'
+                snippet = snip['snippet'][:80].replace('\n', ' ')
+                text = f"<b>{title}</b>  <span style='color:#8b949e'>— {snippet}</span>"
                 item = QListWidgetItem(text)
                 item.setData(Qt.UserRole, snip["note_id"])
                 self._results.addItem(item)
