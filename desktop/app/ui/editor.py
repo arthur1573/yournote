@@ -288,6 +288,8 @@ class EditorPanel(QWidget):
         _QSC(QKeySequence("F3"), self._body, lambda: self._do_find(None, forward=True))
         _QSC(QKeySequence("Shift+F3"), self._body, lambda: self._do_find(None, forward=False))
         _QSC(QKeySequence("Ctrl+G"), self._body, self._goto_line)
+        _QSC(QKeySequence("Ctrl+D"), self._body, self._delete_line)
+        _QSC(QKeySequence("Ctrl+L"), self._body, self._select_line)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 12, 12, 12)
@@ -365,6 +367,17 @@ class EditorPanel(QWidget):
         cursor = QTextCursor(block)
         self._body.setTextCursor(cursor)
         self._body.centerCursor()
+
+    def _delete_line(self) -> None:
+        cursor = self._body.textCursor()
+        cursor.select(QTextCursor.LineUnderCursor)
+        cursor.removeSelectedText()
+        cursor.deleteChar()
+
+    def _select_line(self) -> None:
+        cursor = self._body.textCursor()
+        cursor.select(QTextCursor.LineUnderCursor)
+        self._body.setTextCursor(cursor)
 
     def contextMenuEvent(self, e) -> None:
         menu = self._body.createStandardContextMenu(e.pos())

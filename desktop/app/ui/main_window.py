@@ -244,6 +244,13 @@ class MainWindow(QMainWindow):
         m_help.addAction(QAction("Release notes", self, triggered=self._release_notes))
 
         QShortcut(QKeySequence("Ctrl+K"), self, self._open_command_palette)
+        QShortcut(QKeySequence("Ctrl+W"), self, self._close_current_note)
+
+    def _close_current_note(self) -> None:
+        self.editor.flush()
+        self.editor._set_note(None)
+        self.setWindowTitle("yournote")
+        self._update_statusbar()
 
     def _rename_note(self, note_id: int) -> None:
         from PySide6.QtWidgets import QInputDialog

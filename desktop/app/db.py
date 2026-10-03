@@ -174,7 +174,10 @@ def search_snippets(query: str, limit: int = 20, ctx: int = 40) -> list[dict]:
             start = max(0, idx - ctx // 2)
             end = min(len(body), idx + len(query) + ctx // 2)
             snippet = ("…" if start > 0 else "") + body[start:end].replace("\n", " ").strip() + ("…" if end < len(body) else "")
-        out.append({"note_id": r["id"], "title": r["title"], "snippet": snippet, "updated_at": r["updated_at"]})
+        out.append({"note_id": r["id"], "title": r["title"], "snippet": snippet, "updated_at": r["updated_at"],
+                    "tags": [t["name"] for t in c.execute(
+                        "SELECT t.name FROM tags t JOIN note_tags nt ON nt.tag_id=t.id WHERE nt.note_id=?",
+                        (r["id"],))]})
     return out
 
 
