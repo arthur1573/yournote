@@ -87,6 +87,20 @@ class _BodyEdit(QPlainTextEdit):
             block_no += 1
 
     def keyPressEvent(self, e: QKeyEvent) -> None:
+        # smart backspace: delete empty pair () [] {} "" ''
+        if e.key() == Qt.Key_Backspace and not e.modifiers():
+            cur = self.textCursor()
+            if not cur.hasSelection():
+                p = cur.position()
+                doc = self.document()
+                ch_before = doc.characterAt(p - 1) if p > 0 else ""
+                ch_after = doc.characterAt(p) if p < doc.characterCount() else ""
+                pairs = {"(": ")", "[": "]", "{": "}", "\"": "\"", "'": "'"}
+                if ch_before in pairs and pairs[ch_before] == ch_after:
+                    # delete both chars
+                    cur.deleteChar()
+                    cur.deletePreviousChar()
+                    return
         if e.matches(QKeySequence.Paste):
             img = self._image_from_clipboard()
             if img is not None:
@@ -314,6 +328,8 @@ class EditorPanel(QWidget):
         _QSC(QKeySequence("Ctrl+Shift+Down"), self._body, lambda: self._move_line(1))
         _QSC(QKeySequence("Ctrl+]"), self._body, self._indent_lines)
         _QSC(QKeySequence("Ctrl+["), self._body, self._outdent_lines)
+        _QSC(QKeySequence("Ctrl+S"), self._body, self._save_now)
+        _QSC(QKeySequence("Ctrl+S"), self._title, self._save_now)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 12, 12, 12)
@@ -602,6 +618,10 @@ class EditorPanel(QWidget):
         self.dirty.emit(False)
         import time as _t
         self.saved.emit(_t.strftime("%H:%M:%S"))
+
+    def _save_now(self) -> None:
+        self._save_timer.stop()
+        self._save()
 
     def _edit_tags(self) -> None:
         if not self._note or self._note.id is None:

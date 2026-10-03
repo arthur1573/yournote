@@ -575,15 +575,18 @@ class MainWindow(QMainWindow):
             line = cur.blockNumber() + 1
             col = cur.positionInBlock() + 1
             caret = f" · L{line}:C{col}"
+            sel_n = len(cur.selectedText())
+            sel = f" · {sel_n} selected" if sel_n else ""
         except Exception:
             caret = ""
+            sel = ""
         goal = int(self.prefs.get("word_goal", 0))
         if goal > 0:
             pct = min(100, int(words * 100 / goal))
             bar = "█" * (pct // 10) + "░" * (10 - pct // 10)
-            self.statusBar().showMessage(f"{words}/{goal} w [{bar}]{caret}{id_str} · {chars} chars{read} · {total} notes{tags_str}")
+            self.statusBar().showMessage(f"{words}/{goal} w [{bar}]{caret}{sel}{id_str} · {chars} chars{read} · {total} notes{tags_str}")
         else:
-            self.statusBar().showMessage(f"{chars} chars{caret}{id_str} · {words} words{read} · {total} notes{tags_str}")
+            self.statusBar().showMessage(f"{chars} chars{caret}{sel}{id_str} · {words} words{read} · {total} notes{tags_str}")
 
     def _open_settings(self) -> None:
         dlg = SettingsDialog(self.prefs, self)

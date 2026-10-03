@@ -13,6 +13,20 @@ from .. import db
 from ..db import Note
 
 
+def _fmt_relative(ts: int) -> str:
+    """Human-friendly relative time: just now / 5m ago / 2h ago / 3d ago, else date."""
+    diff = max(0, int(time.time()) - int(ts))
+    if diff < 60:
+        return "just now"
+    if diff < 3600:
+        return f"{diff // 60}m ago"
+    if diff < 86400:
+        return f"{diff // 3600}h ago"
+    if diff < 86400 * 30:
+        return f"{diff // 86400}d ago"
+    return time.strftime("%Y-%m-%d", time.localtime(ts))
+
+
 class NoteListPanel(QWidget):
     note_selected = Signal(int)  # note_id
     new_note_requested = Signal()
@@ -148,7 +162,7 @@ class NoteListPanel(QWidget):
         notes = db.list_notes(include_trashed=self._show_trashed, search=search, tag=tags, sort=self._sort)
         for n in notes:
             title = n.title.strip() or "(untitled)"
-            ts = time.strftime("%m-%d %H:%M", time.localtime(n.updated_at))
+            ts = _fmt_relative(n.updated_at)
             prefix = ""
             if n.trashed:
                 prefix = "🗑 "
@@ -180,7 +194,7 @@ class NoteListPanel(QWidget):
             for snip in snippets:
                 title = snip['title'] or '(untitled)'
                 snippet = snip['snippet'][:80].replace('\n', ' ')
-                ts = time.strftime("%m-%d %H:%M", time.localtime(snip.get('updated_at', 0)))
+                ts = _fmt_relative(snip.get('updated_at', 0))
                 tags = "  ".join(f"#{t}" for t in snip.get('tags', []))
                 tags_str = f"  <span style='color:#58a6ff'>{tags}</span>" if tags else ""
                 text = f"<b>{title}</b>{tags_str}  <span style='color:#8b949e'>— {snippet}  ·  {ts}</span>"
