@@ -95,6 +95,7 @@ class MainWindow(QMainWindow):
         self.editor.dirty.connect(lambda d: self.statusBar().showMessage("● unsaved…" if d else "", 1500))
         self.editor.saved.connect(lambda ts: self.statusBar().showMessage(f"✓ saved {ts}", 2000))
         self.editor._body.textChanged.connect(self._update_statusbar)
+        self.editor._body.cursorPositionChanged.connect(self._update_statusbar)
         self.editor.wiki_link_clicked.connect(self._on_wiki_link)
         self.editor.backlink_clicked.connect(self._on_backlink)
 
@@ -568,13 +569,21 @@ class MainWindow(QMainWindow):
         id_str = f" · #{nid}" if nid else ""
         tags = len(db.all_tags())
         tags_str = f" · {tags} tags"
+        # cursor position
+        try:
+            cur = self.editor._body.textCursor()
+            line = cur.blockNumber() + 1
+            col = cur.positionInBlock() + 1
+            caret = f" · L{line}:C{col}"
+        except Exception:
+            caret = ""
         goal = int(self.prefs.get("word_goal", 0))
         if goal > 0:
             pct = min(100, int(words * 100 / goal))
             bar = "█" * (pct // 10) + "░" * (10 - pct // 10)
-            self.statusBar().showMessage(f"{words}/{goal} w [{bar}]{id_str} · {chars} chars{read} · {total} notes{tags_str}")
+            self.statusBar().showMessage(f"{words}/{goal} w [{bar}]{caret}{id_str} · {chars} chars{read} · {total} notes{tags_str}")
         else:
-            self.statusBar().showMessage(f"{chars} chars{id_str} · {words} words{read} · {total} notes{tags_str}")
+            self.statusBar().showMessage(f"{chars} chars{caret}{id_str} · {words} words{read} · {total} notes{tags_str}")
 
     def _open_settings(self) -> None:
         dlg = SettingsDialog(self.prefs, self)
@@ -595,8 +604,20 @@ class MainWindow(QMainWindow):
         path, _ = QFileDialog.getSaveFileName(self, "Export Markdown", f"{note.title or 'note'}.md", "Markdown (*.md)")
         if not path:
             return
-        header = f"# {note.title}\n\n" if note.title else ""
-        Path(path).write_text(header + note.body, encoding="utf-8")
+        import time as _t
+        title = (note.title or "").replace('"', "'")
+        created = _t.strftime("%Y-%m-%d %H:%M", _t.localtime(note.created_at))
+        updated = _t.strftime("%Y-%m-%d %H:%M", _t.localtime(note.updated_at))
+        tags_yaml = "[" + ", ".join(t.replace('"', "'") for t in note.tags) + "]" if note.tags else "[]"
+        fm = (
+            "---\n"
+            f'title: "{title}"\n'
+            f"created: {created}\n"
+            f"updated: {updated}\n"
+            f"tags: {tags_yaml}\n"
+            "---\n\n"
+        )
+        Path(path).write_text(fm + note.body, encoding="utf-8")
         self.statusBar().showMessage(f"Saved {path}", 3000)
         from PySide6.QtGui import QDesktopServices
         from PySide6.QtCore import QUrl

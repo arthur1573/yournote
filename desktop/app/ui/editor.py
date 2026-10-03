@@ -126,6 +126,25 @@ class _BodyEdit(QPlainTextEdit):
             if len(stripped) > 2 and stripped[0].isdigit() and stripped[1:3] in (". ", ") "):
                 self.insertPlainText(f"\n{indent}")
                 return
+        # auto-close brackets / quotes
+        if not e.modifiers() and e.text() and not e.hasAcceptedText():
+            ch = e.text()
+            pairs = {"(": ")", "[": "]", "{": "}", "\"": "\"", "'": "'"}
+            if ch in pairs:
+                cur = self.textCursor()
+                # skip closing if next char is the matching close
+                next_ch = ""
+                if not cur.atEnd():
+                    p = QTextCursor(cur); p.movePosition(QTextCursor.Right)
+                    next_ch = p.block().text()[p.positionInBlock():p.positionInBlock()+1] if p.positionInBlock() < len(p.block().text()) else ""
+                if ch == "'" and next_ch.isalnum():
+                    pass  # don't auto-close apostrophe inside words
+                else:
+                    self.insertPlainText(ch + pairs[ch])
+                    cur = self.textCursor()
+                    cur.movePosition(QTextCursor.Left, QTextCursor.MoveAnchor, 1)
+                    self.setTextCursor(cur)
+                    return
         super().keyPressEvent(e)
         # trigger [[ completion
         text = self.textCursor().block().text()
@@ -293,6 +312,8 @@ class EditorPanel(QWidget):
         _QSC(QKeySequence("Ctrl+Shift+V"), self._body, self._paste_plain)
         _QSC(QKeySequence("Ctrl+Shift+Up"), self._body, lambda: self._move_line(-1))
         _QSC(QKeySequence("Ctrl+Shift+Down"), self._body, lambda: self._move_line(1))
+        _QSC(QKeySequence("Ctrl+]"), self._body, self._indent_lines)
+        _QSC(QKeySequence("Ctrl+["), self._body, self._outdent_lines)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 12, 12, 12)
@@ -405,6 +426,48 @@ class EditorPanel(QWidget):
         if delta > 0:
             target_cursor.movePosition(QTextCursor.NextBlock)
         target_cursor.insertText(current_text + "\n")
+
+    def _indent_lines(self) -> None:
+        cur = self._body.textCursor()
+        sel_start = cur.selectionStart()
+        sel_end = cur.selectionEnd()
+        doc = self._body.document()
+        start_block = doc.findBlock(sel_start)
+        end_block = doc.findBlock(sel_end)
+        c = QTextCursor(start_block)
+        c.beginEditBlock()
+        block = start_block
+        while block.isValid():
+            c.setPosition(block.position())
+            c.insertText("    ")
+            if block == end_block:
+                break
+            block = block.next()
+        c.endEditBlock()
+
+    def _outdent_lines(self) -> None:
+        cur = self._body.textCursor()
+        sel_start = cur.selectionStart()
+        sel_end = cur.selectionEnd()
+        doc = self._body.document()
+        start_block = doc.findBlock(sel_start)
+        end_block = doc.findBlock(sel_end)
+        c = QTextCursor(start_block)
+        c.beginEditBlock()
+        block = start_block
+        while block.isValid():
+            c.setPosition(block.position())
+            txt = block.text()
+            if txt.startswith("    "):
+                c.movePosition(QTextCursor.Right, QTextCursor.KeepAnchor, 4)
+                c.removeSelectedText()
+            elif txt.startswith("\t"):
+                c.movePosition(QTextCursor.Right, QTextCursor.KeepAnchor, 1)
+                c.removeSelectedText()
+            if block == end_block:
+                break
+            block = block.next()
+        c.endEditBlock()
 
     def contextMenuEvent(self, e) -> None:
         menu = self._body.createStandardContextMenu(e.pos())
