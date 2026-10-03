@@ -110,6 +110,42 @@ class _BodyEdit(QPlainTextEdit):
             if self._completer.popup().isVisible():
                 self._completer.applyCompletion()
                 return
+            cur = self.textCursor()
+            if cur.hasSelection():
+                # multi-line indent: indent all selected lines
+                start = cur.selectionStart()
+                end = cur.selectionEnd()
+                doc = self.document()
+                sb = doc.findBlock(start)
+                eb = doc.findBlock(end)
+                c = QTextCursor(sb)
+                c.beginEditBlock()
+                blk = sb
+                while blk.isValid():
+                    c.setPosition(blk.position())
+                    if e.modifiers() & Qt.ShiftModifier:
+                        t = blk.text()
+                        if t.startswith("    "):
+                            c.movePosition(QTextCursor.Right, QTextCursor.KeepAnchor, 4)
+                            c.removeSelectedText()
+                    else:
+                        c.insertText("    ")
+                    if blk == eb:
+                        break
+                    blk = blk.next()
+                c.endEditBlock()
+                return
+            if e.modifiers() & Qt.ShiftModifier:
+                # outdent current line
+                cur = self.textCursor()
+                line_start = cur.block().position()
+                c = QTextCursor(cur)
+                c.setPosition(line_start)
+                t = cur.block().text()
+                if t.startswith("    "):
+                    c.movePosition(QTextCursor.Right, QTextCursor.KeepAnchor, 4)
+                    c.removeSelectedText()
+                return
             self.insertPlainText("    ")
             return
         if e.key() == Qt.Key_U and e.modifiers() & Qt.ControlModifier and e.modifiers() & Qt.ShiftModifier:
@@ -364,7 +400,12 @@ class EditorPanel(QWidget):
 
     def _wrap_selection(self, open_: str, close_: str) -> None:
         cursor = self._body.textCursor()
-        selected = cursor.selectedText()
+        if cursor.hasSelection():
+            selected = cursor.selectedText()
+        else:
+            # select word under cursor
+            cursor.select(QTextCursor.WordUnderCursor)
+            selected = cursor.selectedText()
         cursor.insertText(f"{open_}{selected}{close_}")
         self._body.setTextCursor(cursor)
 

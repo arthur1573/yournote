@@ -154,8 +154,17 @@ class NoteListPanel(QWidget):
         self.refresh()
 
     def refresh(self) -> None:
-        search = self._search.currentText().strip()
-        tags = list(self._selected_tags) if not self._show_trashed else []
+        raw = self._search.currentText().strip()
+        # parse "tag:xxx" filters from search box
+        inline_tags = []
+        parts = []
+        for tok in raw.split():
+            if tok.lower().startswith("tag:") and len(tok) > 4:
+                inline_tags.append(tok[4:].lstrip("#"))
+            else:
+                parts.append(tok)
+        search = " ".join(parts).strip()
+        tags = list(self._selected_tags) + inline_tags if not self._show_trashed else []
         current_id = self.current_note_id()
         self._list.blockSignals(True)
         self._list.clear()

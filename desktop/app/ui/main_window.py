@@ -569,6 +569,16 @@ class MainWindow(QMainWindow):
         id_str = f" · #{nid}" if nid else ""
         tags = len(db.all_tags())
         tags_str = f" · {tags} tags"
+        # db size
+        try:
+            import os as _os
+            sz = _os.path.getsize(db.DB_PATH)
+            if sz >= 1024 * 1024:
+                db_size = f" · {sz / 1024 / 1024:.1f} MB db"
+            else:
+                db_size = f" · {sz / 1024:.0f} KB db"
+        except Exception:
+            db_size = ""
         # cursor position
         try:
             cur = self.editor._body.textCursor()
@@ -584,9 +594,9 @@ class MainWindow(QMainWindow):
         if goal > 0:
             pct = min(100, int(words * 100 / goal))
             bar = "█" * (pct // 10) + "░" * (10 - pct // 10)
-            self.statusBar().showMessage(f"{words}/{goal} w [{bar}]{caret}{sel}{id_str} · {chars} chars{read} · {total} notes{tags_str}")
+            self.statusBar().showMessage(f"{words}/{goal} w [{bar}]{caret}{sel}{id_str} · {chars} chars{read} · {total} notes{tags_str}{db_size}")
         else:
-            self.statusBar().showMessage(f"{chars} chars{caret}{sel}{id_str} · {words} words{read} · {total} notes{tags_str}")
+            self.statusBar().showMessage(f"{chars} chars{caret}{sel}{id_str} · {words} words{read} · {total} notes{tags_str}{db_size}")
 
     def _open_settings(self) -> None:
         dlg = SettingsDialog(self.prefs, self)
