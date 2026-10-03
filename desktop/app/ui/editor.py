@@ -290,6 +290,9 @@ class EditorPanel(QWidget):
         _QSC(QKeySequence("Ctrl+G"), self._body, self._goto_line)
         _QSC(QKeySequence("Ctrl+D"), self._body, self._delete_line)
         _QSC(QKeySequence("Ctrl+L"), self._body, self._select_line)
+        _QSC(QKeySequence("Ctrl+Shift+V"), self._body, self._paste_plain)
+        _QSC(QKeySequence("Ctrl+Shift+Up"), self._body, lambda: self._move_line(-1))
+        _QSC(QKeySequence("Ctrl+Shift+Down"), self._body, lambda: self._move_line(1))
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 12, 12, 12)
@@ -378,6 +381,30 @@ class EditorPanel(QWidget):
         cursor = self._body.textCursor()
         cursor.select(QTextCursor.LineUnderCursor)
         self._body.setTextCursor(cursor)
+
+    def _paste_plain(self) -> None:
+        from PySide6.QtWidgets import QApplication
+        clipboard = QApplication.clipboard()
+        self._body.insertPlainText(clipboard.text())
+
+    def _move_line(self, delta: int) -> None:
+        cursor = self._body.textCursor()
+        block = cursor.block()
+        doc = self._body.document()
+        target_block = doc.findBlockByNumber(block.blockNumber() + delta)
+        if not target_block.isValid():
+            return
+        # extract current line text
+        current_text = block.text()
+        # delete current line
+        cursor.select(QTextCursor.LineUnderCursor)
+        cursor.removeSelectedText()
+        cursor.deleteChar()
+        # insert at target position
+        target_cursor = QTextCursor(target_block)
+        if delta > 0:
+            target_cursor.movePosition(QTextCursor.NextBlock)
+        target_cursor.insertText(current_text + "\n")
 
     def contextMenuEvent(self, e) -> None:
         menu = self._body.createStandardContextMenu(e.pos())

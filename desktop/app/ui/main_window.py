@@ -87,6 +87,7 @@ class MainWindow(QMainWindow):
         self.list_panel.duplicate_requested.connect(self._duplicate_note_by_id)
         self.list_panel.export_md_requested.connect(self._export_note_by_id_md)
         self.list_panel.copy_title_requested.connect(self._copy_title)
+        self.list_panel.copy_content_requested.connect(self._copy_content)
         self.list_panel.export_json_requested.connect(self._export_note_by_id_json)
         self.list_panel.export_html_requested.connect(self._export_note_by_id_html)
         self.list_panel._search.editTextChanged.connect(self._on_search_changed)
@@ -477,6 +478,14 @@ class MainWindow(QMainWindow):
         from PySide6.QtWidgets import QApplication
         QApplication.clipboard().setText(note.title or "")
         self.statusBar().showMessage("Title copied to clipboard", 3000)
+
+    def _copy_content(self, nid: int) -> None:
+        note = db.get_note(nid)
+        if not note:
+            return
+        from PySide6.QtWidgets import QApplication
+        QApplication.clipboard().setText(note.body or "")
+        self.statusBar().showMessage("Content copied to clipboard", 3000)
 
     def _export_note_by_id_json(self, nid: int) -> None:
         note = db.get_note(nid)

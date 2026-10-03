@@ -23,6 +23,7 @@ class NoteListPanel(QWidget):
     duplicate_requested = Signal(int)
     export_md_requested = Signal(int)
     copy_title_requested = Signal(int)
+    copy_content_requested = Signal(int)
     export_json_requested = Signal(int)
     export_html_requested = Signal(int)
 
@@ -228,6 +229,7 @@ class NoteListPanel(QWidget):
         menu.addAction("Duplicate", lambda: self.duplicate_requested.emit(nid))
         menu.addAction("Export as Markdown", lambda: self.export_md_requested.emit(nid))
         menu.addAction("Copy title", lambda: self.copy_title_requested.emit(nid))
+        menu.addAction("Copy content", lambda: self.copy_content_requested.emit(nid))
         menu.addAction("Export as JSON", lambda: self.export_json_requested.emit(nid))
         menu.addAction("Export as HTML", lambda: self.export_html_requested.emit(nid))
         menu.addSeparator()
