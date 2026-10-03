@@ -33,6 +33,7 @@ class NoteListPanel(QWidget):
     rename_requested = Signal(int)  # note_id
     delete_requested = Signal(int)
     pin_requested = Signal(int)
+    move_top_requested = Signal(int)
     lock_requested = Signal(int)
     duplicate_requested = Signal(int)
     export_md_requested = Signal(int)
@@ -253,6 +254,7 @@ class NoteListPanel(QWidget):
         menu = QMenu(self)
         menu.addAction("Rename", lambda: self.rename_requested.emit(nid))
         menu.addAction("Pin / unpin", lambda: self.pin_requested.emit(nid))
+        menu.addAction("Move to top", lambda: self.move_top_requested.emit(nid))
         menu.addAction("Lock / unlock", lambda: self.lock_requested.emit(nid))
         menu.addAction("Duplicate", lambda: self.duplicate_requested.emit(nid))
         menu.addAction("Export as Markdown", lambda: self.export_md_requested.emit(nid))

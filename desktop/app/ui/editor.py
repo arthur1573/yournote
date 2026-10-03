@@ -600,6 +600,10 @@ class EditorPanel(QWidget):
         for level, label in [(1, "H1"), (2, "H2"), (3, "H3")]:
             heading_menu.addAction(QAction(label, self, triggered=lambda l=level: self._convert_to_heading(l)))
         menu.addAction(QAction("Insert link…", self, triggered=self._insert_link))
+        wrap_menu = menu.addMenu("Wrap selection")
+        wrap_menu.addAction(QAction("Italic (*text*)", self, triggered=lambda: self._wrap_selection("*")))
+        wrap_menu.addAction(QAction("Bold (**text**)", self, triggered=lambda: self._wrap_selection("**")))
+        wrap_menu.addAction(QAction("Strikethrough (~~text~~)", self, triggered=lambda: self._wrap_selection("~~")))
         menu.exec(e.globalPos())
 
     def load_note(self, note: Note | None) -> None:
@@ -797,6 +801,13 @@ class EditorPanel(QWidget):
             cur.movePosition(QTextCursor.Start)
             self._body.setTextCursor(cur)
             self._body.find(text, flag)
+
+    def _wrap_selection(self, marker: str) -> None:
+        cur = self._body.textCursor()
+        selected = cur.selectedText()
+        if not selected:
+            return
+        cur.insertText(f"{marker}{selected}{marker}")
 
     def _insert_link(self) -> None:
         from PySide6.QtWidgets import QInputDialog, QLineEdit

@@ -85,6 +85,7 @@ class MainWindow(QMainWindow):
         self.list_panel.rename_requested.connect(self._rename_note)
         self.list_panel.delete_requested.connect(self._delete_note)
         self.list_panel.pin_requested.connect(self._toggle_pin)
+        self.list_panel.move_top_requested.connect(self._move_to_top)
         self.list_panel.duplicate_requested.connect(self._duplicate_note_by_id)
         self.list_panel.export_md_requested.connect(self._export_note_by_id_md)
         self.list_panel.copy_title_requested.connect(self._copy_title)
@@ -436,6 +437,17 @@ class MainWindow(QMainWindow):
         self.list_panel.refresh()
         self.statusBar().showMessage(("Pinned" if not note.pinned else "Unpinned"), 3000)
 
+    def _move_to_top(self, nid: int) -> None:
+        notes = db.list_notes()
+        ids = [n.id for n in notes]
+        if nid not in ids:
+            return
+        ids.remove(nid)
+        ids.insert(0, nid)
+        db.reorder_notes(ids)
+        self.list_panel.refresh()
+        self.statusBar().showMessage("Moved to top", 3000)
+
     def _set_reminder(self) -> None:
         from PySide6.QtWidgets import QInputDialog
         from PySide6.QtCore import QTimer
@@ -621,12 +633,13 @@ class MainWindow(QMainWindow):
             caret = ""
             sel = ""
         goal = int(self.prefs.get("word_goal", 0))
+        autosave = " · autosave 0.5s"
         if goal > 0:
             pct = min(100, int(words * 100 / goal))
             bar = "█" * (pct // 10) + "░" * (10 - pct // 10)
-            self.statusBar().showMessage(f"{words}/{goal} w [{bar}]{caret}{sel}{id_str} · {chars} chars{read} · {total} notes{tags_str}{db_size}")
+            self.statusBar().showMessage(f"{words}/{goal} w [{bar}]{caret}{sel}{id_str} · {chars} chars{read} · {total} notes{tags_str}{db_size}{autosave}")
         else:
-            self.statusBar().showMessage(f"{chars} chars{caret}{sel}{id_str} · {words} words{read} · {total} notes{tags_str}{db_size}")
+            self.statusBar().showMessage(f"{chars} chars{caret}{sel}{id_str} · {words} words{read} · {total} notes{tags_str}{db_size}{autosave}")
 
     def _open_settings(self) -> None:
         dlg = SettingsDialog(self.prefs, self)
