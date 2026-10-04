@@ -111,7 +111,7 @@
 
 **版本化链接**（文件名含版本，发版后自动更新）：
 
-- Pages 哈希名：<https://yournote-4v0.pages.dev/yournote-0.7-f6b4ff7.apk>
+- Pages 哈希名：<https://yournote-4v0.pages.dev/yournote-0.7-d7ce0da.apk>
 - Pages 固定名：<https://yournote-4v0.pages.dev/yournote-0.7.apk>
 - Cloudflare R2：<https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-0.7.apk>
 - [GitHub Releases](https://github.com/arthur1573/yournote/releases)（私有仓库，直链需登录 GitHub）
