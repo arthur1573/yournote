@@ -261,6 +261,8 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Insert superscript", self, shortcut="Ctrl+Alt+]", triggered=lambda: self._insert_syntax("x^2^")))
         m_edit.addAction(QAction("Duplicate line", self, shortcut="Ctrl+Alt+Down", triggered=self._duplicate_line))
         m_edit.addAction(QAction("Join lines", self, shortcut="Ctrl+Alt+J", triggered=self._join_lines))
+        m_edit.addAction(QAction("Move line up", self, shortcut="Ctrl+Shift+Up", triggered=lambda: self._move_line(-1)))
+        m_edit.addAction(QAction("Move line down", self, shortcut="Ctrl+Shift+Down", triggered=lambda: self._move_line(1)))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
@@ -1306,6 +1308,17 @@ img{{max-width:100%}}
         cursor = self.editor.textCursor()
         cursor.movePosition(cursor.EndOfBlock)
         cursor.deleteChar()
+
+    def _move_line(self, delta: int) -> None:
+        cursor = self.editor.textCursor()
+        cursor.movePosition(cursor.StartOfBlock)
+        cursor.movePosition(cursor.EndOfBlock, cursor.KeepAnchor)
+        line = cursor.selectedText()
+        cursor.removeSelectedText()
+        cursor.deleteChar()
+        cursor.movePosition(cursor.Up if delta < 0 else cursor.Down)
+        cursor.movePosition(cursor.EndOfBlock)
+        cursor.insertText(("\n" if delta > 0 else "") + line + ("" if delta > 0 else "\n"))
 
     def closeEvent(self, e) -> None:
         self.editor.flush()
