@@ -253,6 +253,9 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Insert task list item", self, shortcut="Ctrl+Shift+X", triggered=lambda: self._insert_syntax("- [ ] task")))
         m_edit.addAction(QAction("Insert math block", self, shortcut="Ctrl+Shift+Y", triggered=lambda: self._insert_syntax("\n$$\nE = mc^2\n$$\n")))
         m_edit.addAction(QAction("Insert mermaid block", self, shortcut="Ctrl+Shift+M", triggered=lambda: self._insert_syntax("\n```mermaid\ngraph TD; A-->B\n```\n")))
+        m_edit.addAction(QAction("Insert YAML front matter", self, shortcut="Ctrl+Shift+P", triggered=lambda: self._insert_syntax("---\ntitle: \ntags: []\n---\n\n")))
+        m_edit.addAction(QAction("Insert definition list", self, shortcut="Ctrl+Alt+D", triggered=lambda: self._insert_syntax("Term\n: Definition\n\n")))
+        m_edit.addAction(QAction("Insert HTML comment", self, shortcut="Ctrl+Shift+V", triggered=lambda: self._insert_syntax("<!-- comment -->")))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
