@@ -227,7 +227,7 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Clear all tags", self, triggered=self._clear_tags))
         m_edit.addAction(QAction("Set reminder (minutes)…", self, shortcut="Ctrl+M", triggered=self._set_reminder))
         m_edit.addAction(QAction("Copy as HTML", self, shortcut="Ctrl+Shift+C", triggered=self._copy_as_html))
-        m_edit.addAction(QAction("Copy as Markdown", self, shortcut="Ctrl+Shift+M", triggered=self._copy_as_markdown))
+        m_edit.addAction(QAction("Copy as Markdown", self, shortcut="Ctrl+Shift+Alt+M", triggered=self._copy_as_markdown))
         m_edit.addAction(QAction("Insert checkbox", self, shortcut="Ctrl+Shift+K", triggered=self._insert_checkbox))
         m_edit.addAction(QAction("Insert divider", self, shortcut="Ctrl+Shift+\\", triggered=self._insert_divider))
         m_edit.addSeparator()
@@ -244,6 +244,9 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Insert code block", self, shortcut="Ctrl+Shift+`", triggered=lambda: self._insert_syntax("```\n\n```")))
         m_edit.addAction(QAction("Insert bullet list", self, shortcut="Ctrl+Shift+8", triggered=lambda: self._insert_syntax("- ")))
         m_edit.addAction(QAction("Insert numbered list", self, shortcut="Ctrl+Shift+7", triggered=lambda: self._insert_syntax("1. ")))
+        m_edit.addAction(QAction("Insert link template", self, shortcut="Ctrl+Shift+L", triggered=lambda: self._insert_syntax("[text](https://)")))
+        m_edit.addAction(QAction("Insert image template", self, shortcut="Ctrl+Shift+I", triggered=lambda: self._insert_syntax("![alt](path/to/image.png)")))
+        m_edit.addAction(QAction("Insert table (2x3)", self, shortcut="Ctrl+Shift+M", triggered=lambda: self._insert_syntax("\n| A | B | C |\n|---|---|---|\n|  |  |  |\n|  |  |  |\n")))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
