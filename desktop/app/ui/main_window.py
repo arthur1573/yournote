@@ -130,6 +130,7 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl++"), self, self._zoom_in)
         QShortcut(QKeySequence("Ctrl+-"), self, self._zoom_out)
         QShortcut(QKeySequence("Ctrl+0"), self, lambda: (self._apply_font_size(14), self.prefs.update({"editor_font_size": 14}), settings.save(self.prefs)))
+        QShortcut(QKeySequence("F2"), self, self._rename_selected)
 
         if geom := self.prefs.get("window_geometry"):
             try:
@@ -189,6 +190,7 @@ class MainWindow(QMainWindow):
         m_file.addAction(act_md); m_file.addAction(act_txt); m_file.addAction(act_html); m_file.addAction(act_pdf)
         m_file.addAction(QAction("Export as JSON…", self, triggered=self._export_json))
         m_file.addAction(QAction("Export all notes as JSON…", self, triggered=self._export_all_json))
+        m_file.addAction(QAction("New note from clipboard", self, shortcut="Ctrl+Shift+N", triggered=self._new_from_clipboard))
         m_file.addAction(QAction("Import from URL…", self, triggered=self._import_from_url))
         m_file.addAction(QAction("Export all notes as single HTML…", self, triggered=self._export_all_html))
         m_file.addAction(act_all)
@@ -263,6 +265,7 @@ class MainWindow(QMainWindow):
         m_view.addAction(QAction("Fullscreen", self, shortcut="F11", triggered=self._toggle_fullscreen))
         m_view.addAction(QAction("Next note", self, shortcut="Alt+Down", triggered=self._goto_next_note))
         m_view.addAction(QAction("Previous note", self, shortcut="Alt+Up", triggered=self._goto_prev_note))
+        m_view.addAction(QAction("Toggle note list", self, shortcut="Ctrl+\\", triggered=self._toggle_list))
         m_opacity = m_view.addMenu("Window opacity")
         for pct in (100, 90, 80, 70):
             a = QAction(f"{pct}%", self, triggered=lambda checked=False, p=pct: self.setWindowOpacity(p / 100.0))
@@ -1385,3 +1388,25 @@ img{{max-width:100%}}
         parts.append("</body></html>")
         Path(path).write_text("\n".join(parts), encoding="utf-8")
         self.statusBar().showMessage(f"Exported {len(notes)} notes to {path}", 4000)
+
+    # ---- v41 new features ----
+
+    def _toggle_list(self) -> None:
+        self.list_panel.setVisible(not self.list_panel.isVisible())
+
+    def _new_from_clipboard(self) -> None:
+        from PySide6.QtWidgets import QApplication
+        text = QApplication.clipboard().text().strip()
+        if not text:
+            self.statusBar().showMessage("Clipboard is empty", 2000)
+            return
+        first_line = text.splitlines()[0][:60] or "Untitled"
+        note = db.create_note_with_body(first_line, text)
+        self.list_panel.refresh()
+        self.list_panel.select_note(note.id)
+        self.statusBar().showMessage(f"Created note '{first_line}' from clipboard", 3000)
+
+    def _rename_selected(self) -> None:
+        nid = self.list_panel.current_note_id()
+        if nid:
+            self._rename_note(nid)
