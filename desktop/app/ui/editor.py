@@ -616,6 +616,7 @@ class EditorPanel(QWidget):
         from PySide6.QtGui import QAction
         menu.addAction(QAction("Insert timestamp", self, triggered=self._insert_timestamp))
         menu.addAction(QAction("Toggle checkbox on current line", self, triggered=self._toggle_checkbox))
+        menu.addAction(QAction("Sort selected lines A-Z", self, triggered=self._sort_selected_lines))
         menu.addAction(QAction("Go to line…", self, triggered=self._goto_line))
         menu.addAction(QAction("Wrap in code block", self, triggered=self._wrap_code_block))
         menu.addSeparator()
@@ -970,6 +971,14 @@ class EditorPanel(QWidget):
         else:
             new = "- ☐ " + line.lstrip()
         cur.insertText(new)
+
+    def _sort_selected_lines(self) -> None:
+        cur = self._body.textCursor()
+        if not cur.hasSelection():
+            return
+        text = cur.selectedText()
+        lines = sorted(text.splitlines())
+        cur.insertText("\n".join(lines))
 
     def _pick_color(self) -> None:
         if not self._note or self._note.id is None:

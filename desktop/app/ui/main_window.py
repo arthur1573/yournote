@@ -198,6 +198,8 @@ class MainWindow(QMainWindow):
         m_file.addSeparator(); m_file.addAction(act_settings)
         m_file.addAction(QAction("Open data folder", self, triggered=self._open_data_folder))
         m_file.addAction(QAction("Open backup folder", self, triggered=self._open_backup_folder))
+        m_file.addAction(QAction("Backup now", self, triggered=self._backup_now))
+        m_file.addAction(QAction("Open images folder", self, triggered=self._open_images_folder))
         m_file.addAction(QAction("Reload from disk", self, triggered=self._reload_db))
         m_file.addAction(act_quit)
 
@@ -1095,6 +1097,24 @@ img{{max-width:100%}}
                 subprocess.Popen(["xdg-open", folder])
         except Exception as e:
             QMessageBox.warning(self, "Error", f"Cannot open folder: {e}")
+
+    def _backup_now(self) -> None:
+        auto_backup()
+        self.statusBar().showMessage("Backup created", 3000)
+
+    def _open_images_folder(self) -> None:
+        import os, subprocess
+        folder = os.path.join(os.path.dirname(db.DB_PATH), "images")
+        os.makedirs(folder, exist_ok=True)
+        try:
+            if sys.platform == "win32":
+                os.startfile(folder)  # type: ignore[attr-defined]
+            elif sys.platform == "darwin":
+                subprocess.Popen(["open", folder])
+            else:
+                subprocess.Popen(["xdg-open", folder])
+        except Exception as e:
+            self.statusBar().showMessage(f"Cannot open folder: {e}", 4000)
 
     def _open_backup_folder(self) -> None:
         import os, subprocess

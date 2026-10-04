@@ -274,7 +274,6 @@ class NoteListPanel(QWidget):
         menu.addAction("Copy created date", lambda: self.copy_created_requested.emit(nid))
         menu.addAction("Copy modified date", lambda: self.copy_modified_requested.emit(nid))
         menu.addAction("Copy word count", lambda: self.copy_wordcount_requested.emit(nid))
-        menu.addAction("Copy [[wikilink]]", lambda: self.copy_wikilink_requested.emit(nid))
         menu.addAction("Export as JSON", lambda: self.export_json_requested.emit(nid))
         menu.addAction("Export as HTML", lambda: self.export_html_requested.emit(nid))
         menu.addAction("Open in browser", lambda: self.open_browser_requested.emit(nid))
