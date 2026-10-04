@@ -160,6 +160,9 @@ import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedTextField
 
 // ─── Theme Colors ───────────────────────────────────────────
 val AppPrimary = Color(0xFF2E7D32)
@@ -757,6 +760,9 @@ fun NotesScreen(
     var graphOpen by remember { mutableStateOf(false) }
     var statsOpen by remember { mutableStateOf(false) }
     var askOpen by remember { mutableStateOf(false) }
+    var feedUrlInput by remember { mutableStateOf("") }
+    var showAddFeedDialog by remember { mutableStateOf(false) }
+    var feedMessage by remember { mutableStateOf<String?>(null) }
     var templateOpen by remember { mutableStateOf(false) }
     var manageTemplatesOpen by remember { mutableStateOf(false) }
     var editingTemplate by remember { mutableStateOf<TemplateEntity?>(null) }
@@ -994,6 +1000,24 @@ fun NotesScreen(
                                 onClick = {
                                     showMenu = false
                                     askOpen = true
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(strings.addRssFeed) },
+                                onClick = {
+                                    showMenu = false
+                                    feedUrlInput = ""
+                                    showAddFeedDialog = true
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(strings.refreshFeeds) },
+                                onClick = {
+                                    showMenu = false
+                                    scope.launch {
+                                        val n = viewModel.refreshAllFeeds()
+                                        feedMessage = "Refreshed feeds: $n new articles"
+                                    }
                                 }
                             )
                         }
@@ -1258,6 +1282,48 @@ fun NotesScreen(
                 },
                 strings = strings,
                 themeState = themeState
+            )
+        }
+
+        // Add RSS feed dialog: input a URL, then fetch + save.
+        if (showAddFeedDialog) {
+            AlertDialog(
+                onDismissRequest = { showAddFeedDialog = false },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val url = feedUrlInput.trim()
+                        showAddFeedDialog = false
+                        if (url.isNotEmpty()) {
+                            scope.launch {
+                                val title = viewModel.addFeed(url)
+                                feedMessage = if (title != null) "Added: $title" else "Failed to fetch feed"
+                            }
+                        }
+                    }) { Text("OK") }
+                    TextButton(onClick = { showAddFeedDialog = false }) { Text("Cancel") }
+                },
+                title = { Text(strings.addRssFeed) },
+                text = {
+                    OutlinedTextField(
+                        value = feedUrlInput,
+                        onValueChange = { feedUrlInput = it },
+                        singleLine = true,
+                        label = { Text(strings.feedUrlHint) }
+                    )
+                }
+            )
+        }
+
+        // Snackbar-like message for feed results.
+        feedMessage?.let { msg ->
+            LaunchedEffect(msg) {
+                kotlinx.coroutines.delay(3000)
+                feedMessage = null
+            }
+            AlertDialog(
+                onDismissRequest = { feedMessage = null },
+                confirmButton = { TextButton(onClick = { feedMessage = null }) { Text("OK") } },
+                text = { Text(msg) }
             )
         }
 

@@ -439,6 +439,9 @@ class Strings {
 
     // Hardcoded-Chinese leftovers being migrated out of MainActivity / ReminderScheduler.
     var graphMenu: String = ""
+    var addRssFeed: String = ""
+    var refreshFeeds: String = ""
+    var feedUrlHint: String = ""
     var autoTitle: String = ""
     var toastTitleExists: String = ""
     var toastNoteEmpty: String = ""
@@ -885,6 +888,9 @@ val EnglishStrings = Strings().apply {
     uploadUnknownError = { e -> "Upload failed: $e" }
 
     graphMenu = "Note graph"
+    addRssFeed = "Add RSS feed…"
+    refreshFeeds = "Refresh RSS feeds"
+    feedUrlHint = "Feed URL (e.g. https://example.com/rss.xml)"
     autoTitle = "AI Auto-title"
     toastTitleExists = "Title already set"
     toastNoteEmpty = "Note is empty"
@@ -1332,6 +1338,9 @@ val ChineseStrings = Strings().apply {
     uploadUnknownError = { e -> "上传失败：$e" }
 
     graphMenu = "笔记关系图"
+    addRssFeed = "添加 RSS 订阅…"
+    refreshFeeds = "刷新 RSS 订阅"
+    feedUrlHint = "订阅地址（如 https://example.com/rss.xml）"
     autoTitle = "AI 起标题"
     toastTitleExists = "已有标题"
     toastNoteEmpty = "笔记是空的"

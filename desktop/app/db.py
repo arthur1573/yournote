@@ -63,6 +63,12 @@ CREATE TABLE IF NOT EXISTS note_tags (
 );
 CREATE INDEX IF NOT EXISTS idx_notes_updated ON notes(updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_notes_trash ON notes(trashed);
+CREATE TABLE IF NOT EXISTS feeds (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    url TEXT NOT NULL UNIQUE,
+    title TEXT NOT NULL,
+    last_fetched REAL DEFAULT 0
+);
 """
 
 
@@ -295,3 +301,28 @@ def backlinks_to(title: str) -> list[Note]:
             (title, f"%{needle}%"),
         ).fetchall()
         return [_row_to_note(r, c) for r in rows]
+
+
+def add_feed(url: str, title: str) -> None:
+    now = time.time()
+    with connect() as c:
+        c.execute(
+            "INSERT OR IGNORE INTO feeds (url, title, last_fetched) VALUES (?,?,?)",
+            (url, title, now),
+        )
+
+
+def list_feeds() -> list[dict]:
+    with connect() as c:
+        rows = c.execute("SELECT * FROM feeds ORDER BY title").fetchall()
+        return [dict(r) for r in rows]
+
+
+def delete_feed(feed_id: int) -> None:
+    with connect() as c:
+        c.execute("DELETE FROM feeds WHERE id=?", (feed_id,))
+
+
+def touch_feed(feed_id: int) -> None:
+    with connect() as c:
+        c.execute("UPDATE feeds SET last_fetched=? WHERE id=?", (time.time(), feed_id))

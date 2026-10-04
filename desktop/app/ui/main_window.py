@@ -190,6 +190,10 @@ class MainWindow(QMainWindow):
         m_file.addAction(act_reload)
         m_file.addAction(act_open_data)
         m_file.addAction(act_save_copy)
+        m_file.addSeparator()
+        m_file.addAction(QAction("Add RSS feed…", self, triggered=self._add_feed))
+        m_file.addAction(QAction("Refresh all feeds", self, triggered=self._refresh_feeds))
+        m_file.addAction(QAction("Manage feeds…", self, triggered=self._manage_feeds))
         m_file.addSeparator(); m_file.addAction(act_settings)
         m_file.addAction(QAction("Open data folder", self, triggered=self._open_data_folder))
         m_file.addAction(QAction("Open backup folder", self, triggered=self._open_backup_folder))
@@ -641,6 +645,75 @@ class MainWindow(QMainWindow):
         from PySide6.QtWidgets import QApplication
         QApplication.clipboard().setText(str(wc))
         self.statusBar().showMessage(f"Copied word count: {wc}", 3000)
+
+    def _add_feed(self) -> None:
+        from PySide6.QtWidgets import QInputDialog
+        url, ok = QInputDialog.getText(self, "Add RSS feed", "Feed URL:")
+        if not ok or not url.strip():
+            return
+        url = url.strip()
+        try:
+            import feedparser
+            d = feedparser.parse(url)
+            title = d.feed.get("title", url) if d.feed else url
+            db.add_feed(url, title)
+            self.statusBar().showMessage(f"Added feed: {title}", 5000)
+            self._refresh_feeds()
+        except Exception as e:
+            self.statusBar().showMessage(f"Failed to add feed: {e}", 5000)
+
+    def _refresh_feeds(self) -> None:
+        import feedparser
+        feeds = db.list_feeds()
+        added = 0
+        for f in feeds:
+            try:
+                d = feedparser.parse(f["url"])
+                for entry in d.entries[:5]:
+                    entry_title = entry.get("title", "(untitled)")
+                    body = entry.get("summary", "") or entry.get("description", "")
+                    # strip HTML tags crudely
+                    import re
+                    body = re.sub(r"<[^>]+>", "", body)
+                    body = body.strip()
+                    link = entry.get("link", "")
+                    md = f"Source: [{f['title']}]({link})\n\n{body}" if link else f"Source: {f['title']}\n\n{body}"
+                    db.create_note(entry_title, md)
+                    added += 1
+                db.touch_feed(f["id"])
+            except Exception:
+                continue
+        self._on_data_changed()
+        self.statusBar().showMessage(f"Fetched {added} new articles from {len(feeds)} feeds", 5000)
+
+    def _manage_feeds(self) -> None:
+        from PySide6.QtWidgets import QDialog, QVBoxLayout, QListWidget, QPushButton, QHBoxLayout, QMessageBox
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Manage feeds")
+        lay = QVBoxLayout(dlg)
+        lst = QListWidget()
+        for f in db.list_feeds():
+            lst.addItem(f"{f['title']}  ({f['url']})")
+        lay.addWidget(lst)
+        row = QHBoxLayout()
+        del_btn = QPushButton("Delete selected")
+        close_btn = QPushButton("Close")
+        row.addWidget(del_btn); row.addWidget(close_btn)
+        lay.addLayout(row)
+
+        def _del():
+            row_items = lst.selectedIndexes()
+            if not row_items:
+                return
+            idx = row_items[0].row()
+            feeds = db.list_feeds()
+            if idx < len(feeds):
+                db.delete_feed(feeds[idx]["id"])
+                lst.takeItem(idx)
+
+        del_btn.clicked.connect(_del)
+        close_btn.clicked.connect(dlg.accept)
+        dlg.exec()
 
     def _export_json(self) -> None:
         nid = self.editor.current_note_id()

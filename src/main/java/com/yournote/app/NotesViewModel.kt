@@ -33,6 +33,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     private val db = AppDatabase.getDatabase(application)
     private val dao = db.noteDao()
+    private val feedDao = db.feedDao()
 
     // One-shot event: id of a newly inserted note (first autosave of a
     // brand-new note). The add route consumes it to switch to edit/{id}, so
@@ -193,6 +194,37 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         currentNoteUuid = note.uuid
         NoteWidgetProvider.notifyChanged(getApplication())
         return id
+    }
+
+    /** Add an RSS feed by URL; returns the feed title on success, null on failure. */
+    suspend fun addFeed(url: String): String? {
+        return try {
+            val parsed = FeedFetcher.fetch(url)
+            feedDao.insert(Feed(url = url, title = parsed.title))
+            parsed.title
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** Fetch every subscribed feed and turn each article into a new note. */
+    suspend fun refreshAllFeeds(): Int {
+        val feeds = feedDao.getAllOnce()
+        var added = 0
+        for (f in feeds) {
+            try {
+                val parsed = FeedFetcher.fetch(f.url)
+                for (a in parsed.articles.take(10)) {
+                    val body = "Source: ${f.title}\n${a.link}\n\n${a.summary}"
+                    val note = Note(title = a.title.ifBlank { "(untitled)" }, content = body)
+                    dao.insertNote(encryptNote(note))
+                    added++
+                }
+                feedDao.touch(f.id, System.currentTimeMillis())
+            } catch (_: Exception) {
+            }
+        }
+        return added
     }
 
     fun autoSaveNote(title: String, content: String, indents: String = "") {
