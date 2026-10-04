@@ -232,6 +232,9 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Find and replace…", self, shortcut="Ctrl+Shift+R", triggered=self._find_replace))
         m_edit.addAction(QAction("Uppercase selection", self, shortcut="Ctrl+U", triggered=lambda: self._transform_selection("upper")))
         m_edit.addAction(QAction("Lowercase selection", self, shortcut="Ctrl+Shift+U", triggered=lambda: self._transform_selection("lower")))
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Select all", self, shortcut="Ctrl+A", triggered=lambda: self.editor._body.selectAll()))
+        m_edit.addAction(QAction("New note from selection", self, shortcut="Ctrl+Shift+J", triggered=self._new_from_selection))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
@@ -1509,3 +1512,17 @@ View
             cur.insertText(t.upper())
         else:
             cur.insertText(t.lower())
+
+    # ---- v44 new features ----
+
+    def _new_from_selection(self) -> None:
+        cur = self.editor._body.textCursor()
+        text = cur.selectedText().strip() if cur.hasSelection() else ""
+        if not text:
+            self.statusBar().showMessage("No selection", 2000)
+            return
+        first = text.splitlines()[0][:60] or "Untitled"
+        note = db.create_note_with_body(first, text)
+        self.list_panel.refresh()
+        self.list_panel.select_note(note.id)
+        self.statusBar().showMessage(f"Created note '{first}' from selection", 3000)
