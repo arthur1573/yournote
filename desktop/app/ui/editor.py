@@ -856,6 +856,12 @@ class EditorPanel(QWidget):
         cur.removeSelectedText()
         cur.deleteChar()
 
+    def trim_trailing_whitespace(self) -> None:
+        text = self._body.toPlainText()
+        trimmed = "\n".join(line.rstrip() for line in text.splitlines())
+        if trimmed != text:
+            self._body.setPlainText(trimmed)
+
     def _copy_selection_as_html(self) -> None:
         cur = self._body.textCursor()
         selected = cur.selectedText()
@@ -881,6 +887,20 @@ class EditorPanel(QWidget):
             return
         quoted = "\n".join("> " + line for line in selected.splitlines())
         cur.insertText(quoted)
+
+    def lowercase_selection(self) -> None:
+        cur = self._body.textCursor()
+        selected = cur.selectedText()
+        if not selected:
+            return
+        cur.insertText(selected.lower())
+
+    def uppercase_selection(self) -> None:
+        cur = self._body.textCursor()
+        selected = cur.selectedText()
+        if not selected:
+            return
+        cur.insertText(selected.upper())
 
     def _insert_link(self) -> None:
         from PySide6.QtWidgets import QInputDialog, QLineEdit

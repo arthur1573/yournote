@@ -102,6 +102,7 @@ class MainWindow(QMainWindow):
         self.list_panel.export_html_requested.connect(self._export_note_by_id_html)
         self.list_panel.copy_created_requested.connect(self._copy_note_created)
         self.list_panel.copy_modified_requested.connect(self._copy_note_modified)
+        self.list_panel.copy_wordcount_requested.connect(self._copy_note_wordcount)
         self.list_panel._search.editTextChanged.connect(self._on_search_changed)
         self.editor.note_changed.connect(self._on_data_changed)
         self.editor.dirty.connect(self._on_dirty_changed)
@@ -264,6 +265,9 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+K"), self, self._open_command_palette)
         QShortcut(QKeySequence("Ctrl+W"), self, self._close_current_note)
         QShortcut(QKeySequence("Ctrl+Shift+L"), self, self.editor.delete_current_line)
+        QShortcut(QKeySequence("Ctrl+Shift+F"), self, self.editor.trim_trailing_whitespace)
+        QShortcut(QKeySequence("Ctrl+Shift+U"), self, self.editor.uppercase_selection)
+        QShortcut(QKeySequence("Ctrl+U"), self, self.editor.lowercase_selection)
 
     def _close_current_note(self) -> None:
         self.editor.flush()
@@ -628,6 +632,15 @@ class MainWindow(QMainWindow):
         from PySide6.QtWidgets import QApplication
         QApplication.clipboard().setText(str(note.updated_at))
         self.statusBar().showMessage("Copied modified date", 3000)
+
+    def _copy_note_wordcount(self, nid: int) -> None:
+        note = db.get_note(nid)
+        if not note:
+            return
+        wc = len((note.body or "").split())
+        from PySide6.QtWidgets import QApplication
+        QApplication.clipboard().setText(str(wc))
+        self.statusBar().showMessage(f"Copied word count: {wc}", 3000)
 
     def _export_json(self) -> None:
         nid = self.editor.current_note_id()
