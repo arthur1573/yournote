@@ -95,6 +95,7 @@ class MainWindow(QMainWindow):
         self.list_panel.copy_wikilink_requested.connect(self._copy_wikilink)
         self.list_panel.open_data_requested.connect(self._open_data_folder)
         self.list_panel.open_browser_requested.connect(self._open_note_in_browser)
+        self.list_panel.sort_by_title_requested.connect(self._sort_by_title)
         self.list_panel.export_json_requested.connect(self._export_note_by_id_json)
         self.list_panel.export_html_requested.connect(self._export_note_by_id_html)
         self.list_panel._search.editTextChanged.connect(self._on_search_changed)
@@ -212,6 +213,7 @@ class MainWindow(QMainWindow):
         self.act_preview = QAction("Show preview panel", self, checkable=True, checked=True, triggered=self._toggle_preview)
         self.act_on_top = QAction("Always on top", self, checkable=True, triggered=self._toggle_on_top)
         m_view.addAction(self.act_dark)
+        m_view.addAction(QAction("Show whitespace", self, checkable=True, triggered=lambda: self.editor.toggle_whitespace()))
         m_view.addSeparator()
 
         m_sort = m_view.addMenu("&Sort notes by")
@@ -577,6 +579,14 @@ class MainWindow(QMainWindow):
         tmp.write_text(html, encoding="utf-8")
         webbrowser.open(tmp.as_uri())
         self.statusBar().showMessage(f"Opened in browser: {tmp}", 3000)
+
+    def _sort_by_title(self) -> None:
+        notes = db.list_notes()
+        notes_sorted = sorted(notes, key=lambda n: (n.title or "").lower())
+        ids = [n.id for n in notes_sorted]
+        db.reorder_notes(ids)
+        self.list_panel.refresh()
+        self.statusBar().showMessage("Sorted by title A-Z", 3000)
 
     def _export_json(self) -> None:
         nid = self.editor.current_note_id()

@@ -43,6 +43,7 @@ class NoteListPanel(QWidget):
     copy_wikilink_requested = Signal(int)
     open_data_requested = Signal()
     open_browser_requested = Signal(int)
+    sort_by_title_requested = Signal()
     export_json_requested = Signal(int)
     export_html_requested = Signal(int)
 
@@ -268,6 +269,7 @@ class NoteListPanel(QWidget):
         menu.addAction("Export as HTML", lambda: self.export_html_requested.emit(nid))
         menu.addAction("Open in browser", lambda: self.open_browser_requested.emit(nid))
         menu.addSeparator()
+        menu.addAction("Sort by title A-Z", lambda: self.sort_by_title_requested.emit())
         menu.addAction("Open data folder", lambda: self.open_data_requested.emit())
         menu.addAction("Delete", lambda: self.delete_requested.emit(nid))
         menu.exec(self._list.viewport().mapToGlobal(pos))

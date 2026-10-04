@@ -444,6 +444,22 @@ class EditorPanel(QWidget):
         from PySide6.QtGui import QFont
         self._body.setFont(QFont("Consolas", pt))
 
+    def toggle_whitespace(self) -> None:
+        from PySide6.QtWidgets import QTextEdit
+        cur = self._body.textInteractionFlags()
+        # QTextEdit setVisibleWhitespace is not a real property; use setTabChangesFocus-like hack via palette? Simpler: toggle whitespace mode on QTextEdit via document default
+        self._body.setLineWrapMode(QTextEdit.WidgetWidth) if self._body.lineWrapMode() == QTextEdit.NoWrap else self._body.setLineWrapMode(QTextEdit.NoWrap)
+        # real whitespace visibility: QTextEdit doesn't expose it directly; use option
+        from PySide6.QtGui import QTextOption
+        opt = self._body.document().defaultTextOption()
+        flags = opt.flags()
+        from PySide6.QtGui import QTextOption as _O
+        if flags & _O.ShowTabsAndSpaces:
+            opt.setFlags(flags & ~_O.ShowTabsAndSpaces)
+        else:
+            opt.setFlags(flags | _O.ShowTabsAndSpaces)
+        self._body.document().setDefaultTextOption(opt)
+
     def _wrap_selection(self, open_: str, close_: str) -> None:
         cursor = self._body.textCursor()
         if cursor.hasSelection():
@@ -604,6 +620,7 @@ class EditorPanel(QWidget):
         wrap_menu.addAction(QAction("Italic (*text*)", self, triggered=lambda: self._wrap_with_marker("*")))
         wrap_menu.addAction(QAction("Bold (**text**)", self, triggered=lambda: self._wrap_with_marker("**")))
         wrap_menu.addAction(QAction("Strikethrough (~~text~~)", self, triggered=lambda: self._wrap_with_marker("~~")))
+        wrap_menu.addAction(QAction("Underline (<u>text</u>)", self, triggered=lambda: self._wrap_selection("<u>", "</u>")))
         menu.addSeparator()
         menu.addAction(QAction("Copy as HTML", self, triggered=self._copy_selection_as_html))
         menu.addAction(QAction("Copy as Markdown", self, triggered=self._copy_selection_as_markdown))
