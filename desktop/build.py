@@ -21,7 +21,7 @@ def main() -> int:
         "--name", "yournote",
         "--windowed",
         "--add-data", f"app{';' if sys.platform=='win32' else ':'}app",
-        "-m", "app.main",
+        "run.py",
     ]
     print(">", " ".join(cmd))
     return subprocess.call(cmd, cwd=ROOT)
