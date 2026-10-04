@@ -193,6 +193,8 @@ class MainWindow(QMainWindow):
         m_file.addAction(QAction("New daily note", self, shortcut="Ctrl+Alt+N", triggered=self._new_daily_note))
         m_file.addAction(QAction("Import from URL…", self, triggered=self._import_from_url))
         m_file.addAction(QAction("Export all notes as single HTML…", self, triggered=self._export_all_html))
+        m_file.addSeparator()
+        m_file.addAction(QAction("Open data folder", self, triggered=self._open_data_folder))
         m_file.addAction(act_all)
         m_file.addAction(act_print)
         m_file.addAction(act_print_preview)
@@ -235,6 +237,8 @@ class MainWindow(QMainWindow):
         m_edit.addSeparator()
         m_edit.addAction(QAction("Select all", self, shortcut="Ctrl+A", triggered=lambda: self.editor._body.selectAll()))
         m_edit.addAction(QAction("New note from selection", self, shortcut="Ctrl+Shift+J", triggered=self._new_from_selection))
+        m_edit.addAction(QAction("Insert date (YYYY-MM-DD)", self, shortcut="Ctrl+Shift+T", triggered=self._insert_date))
+        m_edit.addAction(QAction("Clear note body", self, triggered=self._clear_note))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
@@ -275,7 +279,7 @@ class MainWindow(QMainWindow):
         m_view.addAction(QAction("Next note", self, shortcut="Alt+Down", triggered=self._goto_next_note))
         m_view.addAction(QAction("Previous note", self, shortcut="Alt+Up", triggered=self._goto_prev_note))
         m_view.addAction(QAction("Toggle note list", self, shortcut="Ctrl+\\", triggered=self._toggle_list))
-        m_view.addAction(QAction("Toggle menu bar", self, shortcut="Ctrl+Shift+T", triggered=lambda: self.menuBar().setVisible(not self.menuBar().isVisible())))
+        m_view.addAction(QAction("Toggle menu bar", self, shortcut="Alt+T", triggered=lambda: self.menuBar().setVisible(not self.menuBar().isVisible())))
         m_opacity = m_view.addMenu("Window opacity")
         for pct in (100, 90, 80, 70):
             a = QAction(f"{pct}%", self, triggered=lambda checked=False, p=pct: self.setWindowOpacity(p / 100.0))
@@ -1526,3 +1530,19 @@ View
         self.list_panel.refresh()
         self.list_panel.select_note(note.id)
         self.statusBar().showMessage(f"Created note '{first}' from selection", 3000)
+
+    # ---- v45 new features ----
+
+    def _open_data_folder(self) -> None:
+        from PySide6.QtGui import QDesktopServices
+        from PySide6.QtCore import QUrl
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(db.DB_PATH.parent)))
+
+    def _insert_date(self) -> None:
+        import datetime
+        self.editor._body.textCursor().insertText(datetime.date.today().isoformat())
+
+    def _clear_note(self) -> None:
+        from PySide6.QtWidgets import QMessageBox
+        if QMessageBox.question(self, "Clear note body", "Delete all content in this note?") == QMessageBox.Yes:
+            self.editor._body.clear()
