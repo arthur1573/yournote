@@ -232,8 +232,6 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Insert divider", self, shortcut="Ctrl+Shift+\\", triggered=self._insert_divider))
         m_edit.addSeparator()
         m_edit.addAction(QAction("Find and replace…", self, shortcut="Ctrl+Shift+R", triggered=self._find_replace))
-        m_edit.addAction(QAction("Uppercase selection", self, shortcut="Ctrl+U", triggered=lambda: self._transform_selection("upper")))
-        m_edit.addAction(QAction("Lowercase selection", self, shortcut="Ctrl+Shift+U", triggered=lambda: self._transform_selection("lower")))
         m_edit.addSeparator()
         m_edit.addAction(QAction("Select all", self, shortcut="Ctrl+A", triggered=lambda: self.editor._body.selectAll()))
         m_edit.addAction(QAction("New note from selection", self, shortcut="Ctrl+Shift+J", triggered=self._new_from_selection))
@@ -263,6 +261,8 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Join lines", self, shortcut="Ctrl+Alt+J", triggered=self._join_lines))
         m_edit.addAction(QAction("Move line up", self, shortcut="Ctrl+Shift+Up", triggered=lambda: self._move_line(-1)))
         m_edit.addAction(QAction("Move line down", self, shortcut="Ctrl+Shift+Down", triggered=lambda: self._move_line(1)))
+        m_edit.addAction(QAction("Toggle comment", self, shortcut="Ctrl+/", triggered=self._toggle_comment))
+        m_edit.addAction(QAction("Delete line", self, shortcut="Ctrl+Shift+K", triggered=self._delete_line))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
@@ -1307,6 +1307,25 @@ img{{max-width:100%}}
     def _join_lines(self) -> None:
         cursor = self.editor.textCursor()
         cursor.movePosition(cursor.EndOfBlock)
+        cursor.deleteChar()
+
+    def _toggle_comment(self) -> None:
+        cursor = self.editor.textCursor()
+        cursor.movePosition(cursor.StartOfBlock)
+        cursor.movePosition(cursor.EndOfBlock, cursor.KeepAnchor)
+        line = cursor.selectedText()
+        if line.startswith("# "):
+            cursor.removeSelectedText()
+            cursor.insertText(line[2:])
+        else:
+            cursor.removeSelectedText()
+            cursor.insertText("# " + line)
+
+    def _delete_line(self) -> None:
+        cursor = self.editor.textCursor()
+        cursor.movePosition(cursor.StartOfBlock)
+        cursor.movePosition(cursor.EndOfBlock, cursor.KeepAnchor)
+        cursor.removeSelectedText()
         cursor.deleteChar()
 
     def _move_line(self, delta: int) -> None:
