@@ -96,6 +96,7 @@ class MainWindow(QMainWindow):
         self.list_panel.open_data_requested.connect(self._open_data_folder)
         self.list_panel.open_browser_requested.connect(self._open_note_in_browser)
         self.list_panel.sort_by_title_requested.connect(self._sort_by_title)
+        self.list_panel.sort_by_created_requested.connect(self._sort_by_created)
         self.list_panel.export_json_requested.connect(self._export_note_by_id_json)
         self.list_panel.export_html_requested.connect(self._export_note_by_id_html)
         self.list_panel._search.editTextChanged.connect(self._on_search_changed)
@@ -393,6 +394,7 @@ class MainWindow(QMainWindow):
     def _apply_theme(self, dark: bool) -> None:
         styles.apply(self._app, dark)
         self.prefs["dark_mode"] = dark
+        self.editor.set_dark_mode(dark)
 
     def _toggle_trash(self, on: bool) -> None:
         self.list_panel.set_show_trashed(on)
@@ -587,6 +589,14 @@ class MainWindow(QMainWindow):
         db.reorder_notes(ids)
         self.list_panel.refresh()
         self.statusBar().showMessage("Sorted by title A-Z", 3000)
+
+    def _sort_by_created(self) -> None:
+        notes = db.list_notes()
+        notes_sorted = sorted(notes, key=lambda n: n.created_at, reverse=True)
+        ids = [n.id for n in notes_sorted]
+        db.reorder_notes(ids)
+        self.list_panel.refresh()
+        self.statusBar().showMessage("Sorted by created (newest first)", 3000)
 
     def _export_json(self) -> None:
         nid = self.editor.current_note_id()

@@ -42,9 +42,11 @@ def _highlight_code(code: str, lang: str = "") -> str:
     return "<br>".join(out)
 
 
-def md_to_html(md: str) -> str:
+def md_to_html(md: str, dark: bool = False) -> str:
     """Very small markdown -> html converter (headings, bold, italic, code,
     inline code, bullet lists, line breaks). Good enough for live preview."""
+    code_bg = "#1e1e1e" if dark else "#f0f0f0"
+    code_color = "#d4d4d4" if dark else "inherit"
     lines = md.split("\n")
     out: list[str] = []
     in_list = False
@@ -148,7 +150,7 @@ def _inline(s: str) -> str:
     s = _WIKI_RE.sub(r'<a href="note://\1">\1</a>', s)
     s = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", s)
     s = re.sub(r"(?<!\*)\*([^*]+)\*(?!\*)", r"<i>\1</i>", s)
-    s = re.sub(r"`([^`]+)`", r"<code style='background:#f0f0f0;padding:1px 4px;border-radius:3px;'>\1</code>", s)
+    s = re.sub(r"`([^`]+)`", rf"<code style='background:{code_bg};color:{code_color};padding:1px 4px;border-radius:3px;'>\1</code>", s)
     return s
 
 
@@ -161,8 +163,8 @@ class PreviewPanel(QTextBrowser):
         self.anchorClicked.connect(self._on_anchor)
         self.setStyleSheet("QTextBrowser { border: none; background: transparent; }")
 
-    def set_markdown(self, md: str) -> None:
-        self.setHtml(md_to_html(md))
+    def set_markdown(self, md: str, dark: bool = False) -> None:
+        self.setHtml(md_to_html(md, dark))
 
     def _on_anchor(self, url) -> None:
         q = url.toString()

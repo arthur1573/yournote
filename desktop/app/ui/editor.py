@@ -332,6 +332,7 @@ class EditorPanel(QWidget):
         self._body.image_pasted.connect(self._insert_image)
 
         self._preview = PreviewPanel()
+        self._dark = False
         self._preview.wiki_link_clicked.connect(self.wiki_link_clicked.emit)
 
         from PySide6.QtWidgets import QTreeWidget, QTreeWidgetItem
@@ -443,6 +444,11 @@ class EditorPanel(QWidget):
     def set_font_size(self, pt: int) -> None:
         from PySide6.QtGui import QFont
         self._body.setFont(QFont("Consolas", pt))
+
+    def set_dark_mode(self, dark: bool) -> None:
+        self._dark = dark
+        md = self._body.toPlainText()
+        self._preview.set_markdown(md, dark)
 
     def toggle_whitespace(self) -> None:
         from PySide6.QtWidgets import QTextEdit
@@ -621,6 +627,7 @@ class EditorPanel(QWidget):
         wrap_menu.addAction(QAction("Bold (**text**)", self, triggered=lambda: self._wrap_with_marker("**")))
         wrap_menu.addAction(QAction("Strikethrough (~~text~~)", self, triggered=lambda: self._wrap_with_marker("~~")))
         wrap_menu.addAction(QAction("Underline (<u>text</u>)", self, triggered=lambda: self._wrap_selection("<u>", "</u>")))
+        wrap_menu.addAction(QAction("Highlight (==text==)", self, triggered=lambda: self._wrap_with_marker("==")))
         menu.addSeparator()
         menu.addAction(QAction("Copy as HTML", self, triggered=self._copy_selection_as_html))
         menu.addAction(QAction("Copy as Markdown", self, triggered=self._copy_selection_as_markdown))
@@ -637,7 +644,7 @@ class EditorPanel(QWidget):
         if note is None:
             self._title.setText("")
             self._body.setPlainText("")
-            self._preview.set_markdown("")
+            self._preview.set_markdown("", self._dark)
             self._tags_label.setText("")
             self._info.setText("")
             self._backlinks.setText("")
@@ -645,7 +652,7 @@ class EditorPanel(QWidget):
         else:
             self._title.setText(note.title)
             self._body.setPlainText(note.body)
-            self._preview.set_markdown(note.body)
+            self._preview.set_markdown(note.body, self._dark)
             self._render_tags(note.tags)
             self._pin_btn.setText("📌 Unpin" if note.pinned else "📌 Pin")
             ctime = time.strftime("%Y-%m-%d %H:%M", time.localtime(note.created_at))
@@ -695,7 +702,7 @@ class EditorPanel(QWidget):
 
     def _on_body_changed(self) -> None:
         md = self._body.toPlainText()
-        self._preview.set_markdown(md)
+        self._preview.set_markdown(md, self._dark)
         self._refresh_outline(md)
         self._mark_dirty()
 
