@@ -46,6 +46,8 @@ class NoteListPanel(QWidget):
     sort_by_title_requested = Signal()
     sort_by_created_requested = Signal()
     sort_by_updated_requested = Signal()
+    copy_created_requested = Signal(int)
+    copy_modified_requested = Signal(int)
     export_json_requested = Signal(int)
     export_html_requested = Signal(int)
 
@@ -267,6 +269,8 @@ class NoteListPanel(QWidget):
         menu.addAction("Copy title", lambda: self.copy_title_requested.emit(nid))
         menu.addAction("Copy content", lambda: self.copy_content_requested.emit(nid))
         menu.addAction("Copy as [[wiki link]]", lambda: self.copy_wikilink_requested.emit(nid))
+        menu.addAction("Copy created date", lambda: self.copy_created_requested.emit(nid))
+        menu.addAction("Copy modified date", lambda: self.copy_modified_requested.emit(nid))
         menu.addAction("Export as JSON", lambda: self.export_json_requested.emit(nid))
         menu.addAction("Export as HTML", lambda: self.export_html_requested.emit(nid))
         menu.addAction("Open in browser", lambda: self.open_browser_requested.emit(nid))

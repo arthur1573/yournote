@@ -628,6 +628,7 @@ class EditorPanel(QWidget):
         wrap_menu.addAction(QAction("Strikethrough (~~text~~)", self, triggered=lambda: self._wrap_with_marker("~~")))
         wrap_menu.addAction(QAction("Underline (<u>text</u>)", self, triggered=lambda: self._wrap_selection("<u>", "</u>")))
         wrap_menu.addAction(QAction("Highlight (==text==)", self, triggered=lambda: self._wrap_with_marker("==")))
+        wrap_menu.addAction(QAction("Quote (> text)", self, triggered=self._wrap_as_quote))
         menu.addSeparator()
         menu.addAction(QAction("Copy as HTML", self, triggered=self._copy_selection_as_html))
         menu.addAction(QAction("Copy as Markdown", self, triggered=self._copy_selection_as_markdown))
@@ -849,6 +850,12 @@ class EditorPanel(QWidget):
         from urllib.parse import quote_plus
         QDesktopServices.openUrl(QUrl("https://www.google.com/search?q=" + quote_plus(selected)))
 
+    def delete_current_line(self) -> None:
+        cur = self._body.textCursor()
+        cur.select(QTextCursor.LineUnderCursor)
+        cur.removeSelectedText()
+        cur.deleteChar()
+
     def _copy_selection_as_html(self) -> None:
         cur = self._body.textCursor()
         selected = cur.selectedText()
@@ -866,6 +873,14 @@ class EditorPanel(QWidget):
         if not selected:
             return
         cur.insertText(f"{marker}{selected}{marker}")
+
+    def _wrap_as_quote(self) -> None:
+        cur = self._body.textCursor()
+        selected = cur.selectedText()
+        if not selected:
+            return
+        quoted = "\n".join("> " + line for line in selected.splitlines())
+        cur.insertText(quoted)
 
     def _insert_link(self) -> None:
         from PySide6.QtWidgets import QInputDialog, QLineEdit
