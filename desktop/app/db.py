@@ -326,3 +326,21 @@ def delete_feed(feed_id: int) -> None:
 def touch_feed(feed_id: int) -> None:
     with connect() as c:
         c.execute("UPDATE feeds SET last_fetched=? WHERE id=?", (time.time(), feed_id))
+
+
+def compact_db() -> int:
+    """Run VACUUM; returns db file size in bytes after vacuum."""
+    import os
+    with connect() as c:
+        c.execute("VACUUM")
+    return os.path.getsize(DB_PATH)
+
+
+def set_all_locked(locked: bool, password: str = "") -> int:
+    """Lock/unlock all non-trashed notes. Returns count updated."""
+    with connect() as c:
+        cur = c.execute(
+            "UPDATE notes SET locked=?, password=? WHERE trashed=0",
+            (1 if locked else 0, password if locked else ""),
+        )
+        return cur.rowcount

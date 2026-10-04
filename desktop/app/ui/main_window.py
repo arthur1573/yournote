@@ -201,6 +201,11 @@ class MainWindow(QMainWindow):
         m_file.addAction(QAction("Backup now", self, triggered=self._backup_now))
         m_file.addAction(QAction("Open images folder", self, triggered=self._open_images_folder))
         m_file.addAction(QAction("Reload from disk", self, triggered=self._reload_db))
+        m_file.addSeparator()
+        m_file.addAction(QAction("Export current note as .zip…", self, shortcut="Ctrl+Shift+E", triggered=self._export_note_zip))
+        m_file.addAction(QAction("Compact database (VACUUM)", self, triggered=self._compact_db))
+        m_file.addAction(QAction("Lock all notes…", self, triggered=self._lock_all))
+        m_file.addAction(QAction("Unlock all notes", self, triggered=self._unlock_all))
         m_file.addAction(act_quit)
 
         m_edit = mb.addMenu("&Edit")
@@ -250,6 +255,8 @@ class MainWindow(QMainWindow):
         m_view.addAction(QAction("Show word count", self, checkable=True, checked=True, triggered=self._toggle_word_count))
         m_view.addAction(QAction("Distraction free", self, checkable=True, triggered=self._toggle_distraction_free))
         m_view.addAction(QAction("Fullscreen", self, shortcut="F11", triggered=self._toggle_fullscreen))
+        m_view.addAction(QAction("Next note", self, shortcut="Alt+Down", triggered=self._goto_next_note))
+        m_view.addAction(QAction("Previous note", self, shortcut="Alt+Up", triggered=self._goto_prev_note))
         m_opacity = m_view.addMenu("Window opacity")
         for pct in (100, 90, 80, 70):
             a = QAction(f"{pct}%", self, triggered=lambda checked=False, p=pct: self.setWindowOpacity(p / 100.0))
@@ -1243,3 +1250,81 @@ img{{max-width:100%}}
         self.hide()
         self._tray.showMessage("yournote", "Running in system tray. Right-click tray icon to quit.",
                                QSystemTrayIcon.Information, 2000)
+
+    # ---- v39 new features ----
+
+    def _export_note_zip(self) -> None:
+        import re, zipfile
+        from pathlib import Path
+        nid = self.editor.current_note_id()
+        if not nid:
+            self.statusBar().showMessage("No note selected", 2000)
+            return
+        note = db.get_note(nid)
+        if not note:
+            return
+        from PySide6.QtWidgets import QFileDialog
+        default_name = (note.title or "note").strip().replace("/", "_") + ".zip"
+        path, _ = QFileDialog.getSaveFileName(self, "Export note as .zip", default_name, "ZIP (*.zip)")
+        if not path:
+            return
+        body = note.body or ""
+        images_dir = db._db_dir() / "images"
+        refs = re.findall(r'!\[[^\]]*\]\((images/[^)\s]+)\)', body)
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("note.md", f"# {note.title or ''}\n\n{body}")
+            seen = set()
+            for rel in refs:
+                if rel in seen:
+                    continue
+                seen.add(rel)
+                src = db._db_dir() / rel
+                if src.exists():
+                    z.write(src, arcname=rel)
+        self.statusBar().showMessage(f"Exported {path} ({len(seen)} images)", 4000)
+
+    def _compact_db(self) -> None:
+        try:
+            new_size = db.compact_db()
+            kb = new_size / 1024
+            self.statusBar().showMessage(f"Database compacted: {kb:.0f} KB", 4000)
+        except Exception as e:
+            self.statusBar().showMessage(f"Compact failed: {e}", 4000)
+
+    def _lock_all(self) -> None:
+        from PySide6.QtWidgets import QInputDialog, QLineEdit
+        pw, ok = QInputDialog.getText(self, "Lock all notes",
+                                      "Password to lock ALL notes:",
+                                      QLineEdit.Password)
+        if not ok or not pw:
+            return
+        n = db.set_all_locked(True, pw)
+        self.list_panel.refresh()
+        self.statusBar().showMessage(f"Locked {n} notes", 4000)
+
+    def _unlock_all(self) -> None:
+        n = db.set_all_locked(False, "")
+        self.list_panel.refresh()
+        self.statusBar().showMessage(f"Unlocked {n} notes", 4000)
+
+    def _goto_next_note(self) -> None:
+        self._goto_relative(1)
+
+    def _goto_prev_note(self) -> None:
+        self._goto_relative(-1)
+
+    def _goto_relative(self, delta: int) -> None:
+        cur = self.list_panel.current_note_id()
+        ids = [self.list_panel._list.item(i).data(Qt.UserRole)
+               for i in range(self.list_panel._list.count())]
+        if not ids:
+            return
+        if cur is None:
+            idx = 0 if delta > 0 else len(ids) - 1
+        else:
+            try:
+                idx = ids.index(cur) + delta
+            except ValueError:
+                idx = 0
+            idx = max(0, min(len(ids) - 1, idx))
+        self.list_panel.select_note(ids[idx])
