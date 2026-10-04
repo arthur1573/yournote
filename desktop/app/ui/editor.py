@@ -606,6 +606,7 @@ class EditorPanel(QWidget):
         wrap_menu.addAction(QAction("Strikethrough (~~text~~)", self, triggered=lambda: self._wrap_with_marker("~~")))
         menu.addSeparator()
         menu.addAction(QAction("Copy as HTML", self, triggered=self._copy_selection_as_html))
+        menu.addAction(QAction("Copy as Markdown", self, triggered=self._copy_selection_as_markdown))
         menu.exec(e.globalPos())
 
     def load_note(self, note: Note | None) -> None:
@@ -803,6 +804,15 @@ class EditorPanel(QWidget):
             cur.movePosition(QTextCursor.Start)
             self._body.setTextCursor(cur)
             self._body.find(text, flag)
+
+    def _copy_selection_as_markdown(self) -> None:
+        cur = self._body.textCursor()
+        selected = cur.selectedText()
+        if not selected:
+            return
+        from PySide6.QtWidgets import QApplication
+        QApplication.clipboard().setText(selected)
+        self._body.setFocus()
 
     def _copy_selection_as_html(self) -> None:
         cur = self._body.textCursor()

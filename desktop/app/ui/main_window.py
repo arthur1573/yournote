@@ -94,6 +94,7 @@ class MainWindow(QMainWindow):
         self.list_panel.copy_content_requested.connect(self._copy_content)
         self.list_panel.copy_wikilink_requested.connect(self._copy_wikilink)
         self.list_panel.open_data_requested.connect(self._open_data_folder)
+        self.list_panel.open_browser_requested.connect(self._open_note_in_browser)
         self.list_panel.export_json_requested.connect(self._export_note_by_id_json)
         self.list_panel.export_html_requested.connect(self._export_note_by_id_html)
         self.list_panel._search.editTextChanged.connect(self._on_search_changed)
@@ -566,6 +567,17 @@ class MainWindow(QMainWindow):
             Path(path).write_text(html, encoding="utf-8")
             self.statusBar().showMessage(f"Exported to {path}", 3000)
 
+    def _open_note_in_browser(self, nid: int) -> None:
+        import tempfile, webbrowser
+        note = db.get_note(nid)
+        if not note:
+            return
+        html = f"<html><head><meta charset='utf-8'><title>{note.title}</title></head><body>{md_to_html(note.body)}</body></html>"
+        tmp = Path(tempfile.gettempdir()) / f"yournote-{nid}.html"
+        tmp.write_text(html, encoding="utf-8")
+        webbrowser.open(tmp.as_uri())
+        self.statusBar().showMessage(f"Opened in browser: {tmp}", 3000)
+
     def _export_json(self) -> None:
         nid = self.editor.current_note_id()
         note = db.get_note(nid) if nid else None
@@ -771,7 +783,8 @@ img{{max-width:100%}}
         if not path:
             return
         doc = QTextDocument()
-        doc.setHtml(md_to_html(note.body))
+        footer = f'<div style="text-align:center;color:#888;font-size:10px;margin-top:30px">yournote · exported {time.strftime("%Y-%m-%d %H:%M")}</div>'
+        doc.setHtml(md_to_html(note.body) + footer)
         printer = QPrinter(QPrinter.HighResolution)
         printer.setOutputFormat(QPrinter.PdfFormat)
         printer.setOutputFileName(path)
