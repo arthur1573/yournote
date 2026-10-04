@@ -184,13 +184,13 @@ class MainWindow(QMainWindow):
         act_settings = QAction("&Settings…", self, shortcut="Ctrl+,", triggered=self._open_settings)
         act_quit = QAction("&Quit", self, shortcut=QKeySequence.Quit, triggered=self.close)
         m_file.addAction(act_new)
-        m_file.addAction(QAction("New note from clipboard", self, triggered=self._new_from_clipboard))
         m_file.addAction(act_import)
         m_file.addSeparator()
         m_file.addAction(act_md); m_file.addAction(act_txt); m_file.addAction(act_html); m_file.addAction(act_pdf)
         m_file.addAction(QAction("Export as JSON…", self, triggered=self._export_json))
         m_file.addAction(QAction("Export all notes as JSON…", self, triggered=self._export_all_json))
         m_file.addAction(QAction("New note from clipboard", self, shortcut="Ctrl+Shift+N", triggered=self._new_from_clipboard))
+        m_file.addAction(QAction("New daily note", self, shortcut="Ctrl+Alt+N", triggered=self._new_daily_note))
         m_file.addAction(QAction("Import from URL…", self, triggered=self._import_from_url))
         m_file.addAction(QAction("Export all notes as single HTML…", self, triggered=self._export_all_html))
         m_file.addAction(act_all)
@@ -226,6 +226,8 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Set reminder (minutes)…", self, shortcut="Ctrl+M", triggered=self._set_reminder))
         m_edit.addAction(QAction("Copy as HTML", self, shortcut="Ctrl+Shift+C", triggered=self._copy_as_html))
         m_edit.addAction(QAction("Copy as Markdown", self, shortcut="Ctrl+Shift+M", triggered=self._copy_as_markdown))
+        m_edit.addAction(QAction("Insert checkbox", self, shortcut="Ctrl+Shift+K", triggered=self._insert_checkbox))
+        m_edit.addAction(QAction("Insert divider", self, shortcut="Ctrl+Shift+U", triggered=self._insert_divider))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
@@ -281,6 +283,7 @@ class MainWindow(QMainWindow):
         m_help.addAction(QAction("&About", self, triggered=self._about))
         m_help.addAction(QAction("&Keyboard shortcuts", self, triggered=self._show_shortcuts))
         m_help.addAction(QAction("GitHub repo", self, triggered=self._open_github))
+        m_help.addAction(QAction("Keyboard shortcuts", self, triggered=self._show_shortcuts))
         m_help.addAction(QAction("Documentation", self, triggered=self._open_docs))
         m_help.addAction(QAction("Check for updates", self, triggered=self._check_updates))
         m_help.addAction(QAction("Release notes", self, triggered=self._release_notes))
@@ -1410,3 +1413,68 @@ img{{max-width:100%}}
         nid = self.list_panel.current_note_id()
         if nid:
             self._rename_note(nid)
+
+    # ---- v42 new features ----
+
+    def _insert_checkbox(self) -> None:
+        self.editor._body.textCursor().insertText("- [ ] ")
+
+    def _insert_divider(self) -> None:
+        cur = self.editor._body.textCursor()
+        cur.insertText("\n---\n")
+
+    def _new_daily_note(self) -> None:
+        import datetime
+        today = datetime.date.today().isoformat()
+        existing = db.find_by_title(today)
+        if existing:
+            self.list_panel.select_note(existing.id)
+            self.statusBar().showMessage(f"Daily note {today} already exists", 3000)
+            return
+        body = f"# {today}\n\n## Morning\n\n## Focus\n\n## Evening\n"
+        note = db.create_note_with_body(today, body)
+        self.list_panel.refresh()
+        self.list_panel.select_note(note.id)
+
+    def _show_shortcuts(self) -> None:
+        from PySide6.QtWidgets import QDialog, QVBoxLayout, QTextEdit
+        d = QDialog(self)
+        d.setWindowTitle("Keyboard shortcuts")
+        d.resize(560, 600)
+        te = QTextEdit(readOnly=True)
+        te.setPlainText("""General
+  Ctrl+N            New note
+  Ctrl+Shift+N      New note from clipboard
+  Ctrl+Alt+N        New daily note
+  Ctrl+S / Ctrl+E   Export note
+  Ctrl+P            Print
+  Ctrl+K            Command palette
+  F2                Rename selected note
+  F11               Fullscreen
+  Ctrl+\\            Toggle note list
+
+Editing
+  Ctrl+B / I / `   Bold / italic / inline code
+  Ctrl+Shift+K      Insert checkbox
+  Ctrl+Shift+U      Insert divider
+  Ctrl+Shift+D      Insert timestamp
+  Ctrl+F            Find in note
+  Ctrl+/            Toggle comment
+  Ctrl+D / Del      Delete line
+  Ctrl+Shift+Up/Dn  Move line up/down
+  Ctrl+G            Go to line
+  Ctrl+Z / Y        Undo / redo
+  Tab               Insert 4 spaces
+
+Navigation
+  Alt+Down / Up     Next / previous note
+  Ctrl+J            Focus mode
+  Ctrl+H            Version history
+  Ctrl+L            Lock / unlock note
+
+View
+  Ctrl+= / - / 0    Zoom in / out / reset
+""")
+        lay = QVBoxLayout(d)
+        lay.addWidget(te)
+        d.exec()
