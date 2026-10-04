@@ -4,8 +4,8 @@
 ![CI 状态](https://img.shields.io/endpoint?url=https%3A%2F%2Fpub-a307354ef46d491a977537361a335951.r2.dev%2Fci-status.json&style=flat&logo=github)
 
 **下载**：
-- Android：[yournote-0.6.apk](https://github.com/arthur1573/yournote/releases/download/v0.6/yournote-0.6.apk)
-- Windows：[yournote.exe](https://github.com/arthur1573/yournote/releases/download/v0.6/yournote.exe)（45 MB，免安装，双击即用）
+- Android：[yournote-0.7.apk](https://github.com/arthur1573/yournote/releases/download/v0.7/yournote-0.7.apk)
+- Windows：[yournote.exe](https://github.com/arthur1573/yournote/releases/download/v0.7/yournote.exe)（45 MB，免安装，双击即用）
 
 一款**本地优先**的 Android 笔记应用，使用 Kotlin + Jetpack Compose + Room 构建。
 数据只保存在设备本地，不依赖任何云端服务；可选**端到端加密**（主密码 + AES-256-GCM）与**端侧大模型**（离线对话、自动标签）。唯一联网能力是**手动**上传调试日志/反馈，以及按需下载本地 AI 模型。
@@ -50,6 +50,16 @@
 - 主屏小组件：直接展示最近笔记，随组件尺寸自适应行数与字号
 - 自定义主题色（绿/蓝/紫/橙/红/青/粉/靛）、深色模式、字号调节
 - 中英双语，默认跟随系统；界面文案不会中英混杂（中文界面全中文、英文界面全英文）
+
+### 桌面版（Windows / Linux / macOS）
+- 同一套 Markdown 笔记，PySide6 实现，SQLite 本地存储，与 Android 端不共享数据库
+- 实时预览 + 双向滚动同步、右侧大纲面板（折叠/展开）、标签多选 chips 筛选
+- Markdown 语法高亮（代码块关键字/字符串/数字/注释着色）、导出 HTML 内嵌完整 CSS
+- 笔记版本历史（Ctrl+H）、[[wiki]] 双链自动补全、Backlinks 面板
+- 命令面板（Ctrl+K）、专注模式（Ctrl+J）、行号、状态栏字数 + 阅读时间估算
+- 快捷键：Ctrl+B/I/` 加粗斜体行内代码、Ctrl+Shift+D 插入时间戳、Ctrl+Shift+F 清理行尾空格、Ctrl+Shift+L 删除当前行、Ctrl+U / Ctrl+Shift+U 选中文字大小写转换
+- 右键菜单：Wrap as quote（> text）、Search web for selection、Copy created/modified/word count、Sort by updated
+- 自动备份最近 10 份、portable 模式、布局持久化、启动时恢复上次打开的笔记
 
 ### 调试与反馈（设置页）
 - **调试日志**：默认开启，记录点击 / 键盘 / 焦点 / 光标 / 崩溃；可存本地或上传，生成**公开链接**常驻显示（重启不丢）；文件名带版本号；未捕获崩溃自动写入 `crash-*.log`

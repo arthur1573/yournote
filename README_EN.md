@@ -4,8 +4,8 @@
 ![CI 状态](https://img.shields.io/endpoint?url=https%3A%2F%2Fpub-a307354ef46d491a977537361a335951.r2.dev%2Fci-status.json&style=flat&logo=github)
 
 **Download**:
-- Android: [yournote-0.6.apk](https://github.com/arthur1573/yournote/releases/download/v0.6/yournote-0.6.apk)
-- Windows: [yournote.exe](https://github.com/arthur1573/yournote/releases/download/v0.6/yournote.exe) (45 MB, portable, no install)
+- Android: [yournote-0.7.apk](https://github.com/arthur1573/yournote/releases/download/v0.7/yournote-0.7.apk)
+- Windows: [yournote.exe](https://github.com/arthur1573/yournote/releases/download/v0.7/yournote.exe) (45 MB, portable, no install)
 
 A **local-first** Android notes app built with Kotlin + Jetpack Compose + Room.
 All data stays on your device; no cloud service is required. Optional
@@ -53,6 +53,16 @@ uploading debug logs / feedback, and downloading local AI models on demand.
 - Home-screen widget: recent notes right on the home screen; rows and font size adapt to the widget size
 - Custom theme colors (green/blue/purple/orange/red/cyan/pink/indigo), dark mode, font size adjustment
 - Bilingual UI (Chinese/English), follows the system by default; UI text never mixes languages (Chinese UI is all-Chinese, English UI is all-English)
+
+### Desktop (Windows / Linux / macOS)
+- Same Markdown notes experience, built with PySide6 + SQLite; does not share the database with the Android app
+- Live preview + two-way scroll sync, collapsible outline panel on the right, multi-select tag chips filter (AND)
+- Markdown syntax highlighting (keywords/strings/numbers/comments in code blocks), export HTML with embedded CSS
+- Note version history (Ctrl+H), `[[wiki]]` autocompletion, backlinks panel
+- Command palette (Ctrl+K), focus mode (Ctrl+J), line numbers, status bar word count + reading time estimate
+- Shortcuts: Ctrl+B/I/` bold/italic/inline-code, Ctrl+Shift+D insert timestamp, Ctrl+Shift+F trim trailing whitespace, Ctrl+Shift+L delete current line, Ctrl+U / Ctrl+Shift+U lowercase/uppercase selection
+- Context menu: Wrap as quote (`> text`), Search web for selection, Copy created/modified/word count, Sort by updated
+- Keeps the last 10 automatic backups, portable mode, layout persistence, restores the last open note on launch
 
 ### Debug & Feedback (in Settings)
 - **Debug log**: on by default — records taps, keyboard, focus, caret and crashes; save locally or upload, then a **public link** stays visible forever (survives restarts); file names embed the version; uncaught crashes are written to `crash-*.log`
