@@ -103,6 +103,7 @@ class MainWindow(QMainWindow):
         self.list_panel.copy_created_requested.connect(self._copy_note_created)
         self.list_panel.copy_modified_requested.connect(self._copy_note_modified)
         self.list_panel.copy_wordcount_requested.connect(self._copy_note_wordcount)
+        self.list_panel.copy_wikilink_requested.connect(self._copy_note_wikilink)
         self.list_panel._search.editTextChanged.connect(self._on_search_changed)
         self.editor.note_changed.connect(self._on_data_changed)
         self.editor.dirty.connect(self._on_dirty_changed)
@@ -271,6 +272,7 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+Shift+L"), self, self.editor.delete_current_line)
         QShortcut(QKeySequence("Ctrl+Shift+F"), self, self.editor.trim_trailing_whitespace)
         QShortcut(QKeySequence("Ctrl+Shift+U"), self, self.editor.uppercase_selection)
+        QShortcut(QKeySequence("F11"), self, self._toggle_fullscreen)
         QShortcut(QKeySequence("Ctrl+U"), self, self.editor.lowercase_selection)
 
     def _close_current_note(self) -> None:
@@ -645,6 +647,27 @@ class MainWindow(QMainWindow):
         from PySide6.QtWidgets import QApplication
         QApplication.clipboard().setText(str(wc))
         self.statusBar().showMessage(f"Copied word count: {wc}", 3000)
+
+    def _toggle_fullscreen(self) -> None:
+        if self.isFullScreen():
+            self.showNormal()
+        else:
+            self.showFullScreen()
+
+    def _about(self) -> None:
+        from PySide6.QtWidgets import QMessageBox
+        QMessageBox.about(self, "About yournote",
+                          "yournote v0.7 (desktop)\n\n"
+                          "Local-first Markdown notes.\n"
+                          "Data stays on this machine.")
+
+    def _copy_note_wikilink(self, nid: int) -> None:
+        note = db.get_note(nid)
+        if not note:
+            return
+        from PySide6.QtWidgets import QApplication
+        QApplication.clipboard().setText(f"[[{note.title}]]")
+        self.statusBar().showMessage(f"Copied [[{note.title}]]", 3000)
 
     def _add_feed(self) -> None:
         from PySide6.QtWidgets import QInputDialog

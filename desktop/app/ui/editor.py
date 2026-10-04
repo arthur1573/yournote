@@ -615,6 +615,7 @@ class EditorPanel(QWidget):
         menu.addSeparator()
         from PySide6.QtGui import QAction
         menu.addAction(QAction("Insert timestamp", self, triggered=self._insert_timestamp))
+        menu.addAction(QAction("Toggle checkbox on current line", self, triggered=self._toggle_checkbox))
         menu.addAction(QAction("Go to line…", self, triggered=self._goto_line))
         menu.addAction(QAction("Wrap in code block", self, triggered=self._wrap_code_block))
         menu.addSeparator()
@@ -957,6 +958,18 @@ class EditorPanel(QWidget):
     def _insert_timestamp(self) -> None:
         ts = time.strftime("%Y-%m-%d %H:%M")
         self._body.insertPlainText(f"\n\n**{ts}**\n\n")
+
+    def _toggle_checkbox(self) -> None:
+        cur = self._body.textCursor()
+        cur.select(cur.BlockUnderCursor)
+        line = cur.selectedText()
+        if "☑" in line:
+            new = line.replace("☑", "☐")
+        elif "☐" in line:
+            new = line.replace("☐", "☑")
+        else:
+            new = "- ☐ " + line.lstrip()
+        cur.insertText(new)
 
     def _pick_color(self) -> None:
         if not self._note or self._note.id is None:
