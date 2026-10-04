@@ -256,6 +256,9 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Insert YAML front matter", self, shortcut="Ctrl+Shift+P", triggered=lambda: self._insert_syntax("---\ntitle: \ntags: []\n---\n\n")))
         m_edit.addAction(QAction("Insert definition list", self, shortcut="Ctrl+Alt+D", triggered=lambda: self._insert_syntax("Term\n: Definition\n\n")))
         m_edit.addAction(QAction("Insert HTML comment", self, shortcut="Ctrl+Shift+V", triggered=lambda: self._insert_syntax("<!-- comment -->")))
+        m_edit.addAction(QAction("Insert line break", self, shortcut="Ctrl+Shift+U", triggered=lambda: self._insert_syntax("<br>")))
+        m_edit.addAction(QAction("Insert subscript", self, shortcut="Ctrl+Alt+Backslash", triggered=lambda: self._insert_syntax("H~2~O")))
+        m_edit.addAction(QAction("Insert superscript", self, shortcut="Ctrl+Alt+]", triggered=lambda: self._insert_syntax("x^2^")))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
