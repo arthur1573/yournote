@@ -259,6 +259,8 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Insert line break", self, shortcut="Ctrl+Shift+U", triggered=lambda: self._insert_syntax("<br>")))
         m_edit.addAction(QAction("Insert subscript", self, shortcut="Ctrl+Alt+Backslash", triggered=lambda: self._insert_syntax("H~2~O")))
         m_edit.addAction(QAction("Insert superscript", self, shortcut="Ctrl+Alt+]", triggered=lambda: self._insert_syntax("x^2^")))
+        m_edit.addAction(QAction("Duplicate line", self, shortcut="Ctrl+Alt+Down", triggered=self._duplicate_line))
+        m_edit.addAction(QAction("Join lines", self, shortcut="Ctrl+Alt+J", triggered=self._join_lines))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
@@ -319,6 +321,7 @@ class MainWindow(QMainWindow):
         m_help.addAction(QAction("Documentation", self, triggered=self._open_docs))
         m_help.addAction(QAction("Check for updates", self, triggered=self._check_updates))
         m_help.addAction(QAction("Release notes", self, triggered=self._release_notes))
+        m_help.addAction(QAction("Show welcome note", self, triggered=self._show_welcome_note))
 
         QShortcut(QKeySequence("Ctrl+K"), self, self._open_command_palette)
         QShortcut(QKeySequence("Ctrl+W"), self, self._close_current_note)
@@ -1282,6 +1285,27 @@ img{{max-width:100%}}
     def _release_notes(self) -> None:
         import webbrowser
         webbrowser.open("https://github.com/arthur1573/yournote/releases/latest")
+
+    def _show_welcome_note(self) -> None:
+        from app import db
+        for n in db.all_notes():
+            if "welcome" in (n.title or "").lower():
+                self._load_note(n.id)
+                return
+        self.statusBar().showMessage("No welcome note found", 2000)
+
+    def _duplicate_line(self) -> None:
+        cursor = self.editor.textCursor()
+        cursor.movePosition(cursor.StartOfBlock)
+        cursor.movePosition(cursor.EndOfBlock, cursor.KeepAnchor)
+        line = cursor.selectedText()
+        cursor.movePosition(cursor.EndOfBlock)
+        cursor.insertText("\n" + line)
+
+    def _join_lines(self) -> None:
+        cursor = self.editor.textCursor()
+        cursor.movePosition(cursor.EndOfBlock)
+        cursor.deleteChar()
 
     def closeEvent(self, e) -> None:
         self.editor.flush()
