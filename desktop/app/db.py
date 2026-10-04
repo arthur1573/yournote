@@ -344,3 +344,29 @@ def set_all_locked(locked: bool, password: str = "") -> int:
             (1 if locked else 0, password if locked else ""),
         )
         return cur.rowcount
+
+
+def ensure_welcome_note() -> None:
+    """On first launch (empty db), create a welcome note."""
+    with connect() as c:
+        n = c.execute("SELECT COUNT(*) FROM notes WHERE trashed=0").fetchone()[0]
+        if n > 0:
+            return
+    body = (
+        "# Welcome to yournote\n\n"
+        "yournote is a local-first Markdown note app.\n\n"
+        "## Quick start\n\n"
+        "- Ctrl+N / File → New note\n"
+        "- Ctrl+K: command palette\n"
+        "- Ctrl+F: find in note\n"
+        "- Ctrl+E: export as Markdown\n"
+        "- [[wiki]] links: type [[ and pick a note title\n"
+        "- Type #tag to organize\n"
+        "- Ctrl+D: insert timestamp\n"
+        "- F11: fullscreen\n\n"
+        "## Tips\n\n"
+        "- Paste images directly from clipboard\n"
+        "- Right-click the note list for more actions\n"
+        "- All data lives in your local data folder (File → Open data folder)\n"
+    )
+    create_note_with_body("Welcome to yournote", body)

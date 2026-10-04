@@ -15,6 +15,10 @@ from PySide6.QtWidgets import (
 )
 
 from .. import db, settings
+
+def _esc(t: str) -> str:
+    import html as _h
+    return _h.escape(t or '')
 from ..db import _db_dir
 from .editor import EditorPanel
 from .note_list import NoteListPanel
@@ -185,6 +189,8 @@ class MainWindow(QMainWindow):
         m_file.addAction(act_md); m_file.addAction(act_txt); m_file.addAction(act_html); m_file.addAction(act_pdf)
         m_file.addAction(QAction("Export as JSON…", self, triggered=self._export_json))
         m_file.addAction(QAction("Export all notes as JSON…", self, triggered=self._export_all_json))
+        m_file.addAction(QAction("Import from URL…", self, triggered=self._import_from_url))
+        m_file.addAction(QAction("Export all notes as single HTML…", self, triggered=self._export_all_html))
         m_file.addAction(act_all)
         m_file.addAction(act_print)
         m_file.addAction(act_print_preview)
@@ -1328,3 +1334,54 @@ img{{max-width:100%}}
                 idx = 0
             idx = max(0, min(len(ids) - 1, idx))
         self.list_panel.select_note(ids[idx])
+
+    # ---- v40 new features ----
+
+    def _import_from_url(self) -> None:
+        import urllib.request, re, html as ihtml
+        from PySide6.QtWidgets import QInputDialog
+        url, ok = QInputDialog.getText(self, "Import from URL", "Article URL:")
+        if not ok or not url.strip():
+            return
+        url = url.strip()
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 yournote"})
+            with urllib.request.urlopen(req, timeout=20) as r:
+                raw = r.read(1_000_000).decode("utf-8", errors="ignore")
+        except Exception as e:
+            self.statusBar().showMessage(f"Fetch failed: {e}", 5000)
+            return
+        m = re.search(r"<title[^>]*>(.*?)</title>", raw, re.I | re.S)
+        title = ihtml.unescape(m.group(1).strip()) if m else "Imported"
+        # crude body extract: strip scripts/styles/tags
+        body = re.sub(r"<script.*?</script>", "", raw, flags=re.I | re.S)
+        body = re.sub(r"<style.*?</style>", "", body, flags=re.I | re.S)
+        body = re.sub(r"<[^>]+>", "\n", body)
+        body = ihtml.unescape(body)
+        body = re.sub(r"\n{3,}", "\n\n", body).strip()
+        note = db.create_note_with_body(title, f"Imported from {url}\n\n{body}")
+        self.list_panel.refresh()
+        self.list_panel.select_note(note.id)
+        self.statusBar().showMessage(f"Imported '{title}'", 4000)
+
+    def _export_all_html(self) -> None:
+        from PySide6.QtWidgets import QFileDialog
+        path, _ = QFileDialog.getSaveFileName(self, "Export all notes as single HTML",
+                                              "yournote-all.html", "HTML (*.html)")
+        if not path:
+            return
+        notes = [n for n in db.list_notes(include_trashed=False) if not n.trashed]
+        parts = ["<html><head><meta charset='utf-8'><title>yournote export</title>",
+                 "<style>body{font-family:sans-serif;max-width:800px;margin:2em auto;padding:0 1em;line-height:1.6}"
+                 "h1{border-bottom:1px solid #ccc;padding-bottom:.3em}"
+                 "nav{background:#f5f5f5;padding:1em;border-radius:4px;margin-bottom:2em}</style></head><body>"]
+        parts.append("<nav><h2>All notes</h2><ol>")
+        for n in notes:
+            parts.append(f"<li><a href='#n{n.id}'>{_esc(n.title)}</a></li>")
+        parts.append("</ol></nav>")
+        for n in notes:
+            parts.append(f"<h1 id='n{n.id}'>{_esc(n.title)}</h1>")
+            parts.append(f"<pre style='white-space:pre-wrap'>{_esc(n.body or '')}</pre><hr>")
+        parts.append("</body></html>")
+        Path(path).write_text("\n".join(parts), encoding="utf-8")
+        self.statusBar().showMessage(f"Exported {len(notes)} notes to {path}", 4000)

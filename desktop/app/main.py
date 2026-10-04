@@ -10,6 +10,7 @@ from .ui.main_window import MainWindow
 
 def main() -> int:
     db.init_db()
+    db.ensure_welcome_note()
     app = QApplication(sys.argv)
     app.setApplicationName("yournote")
     win = MainWindow(app)
