@@ -227,7 +227,11 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Copy as HTML", self, shortcut="Ctrl+Shift+C", triggered=self._copy_as_html))
         m_edit.addAction(QAction("Copy as Markdown", self, shortcut="Ctrl+Shift+M", triggered=self._copy_as_markdown))
         m_edit.addAction(QAction("Insert checkbox", self, shortcut="Ctrl+Shift+K", triggered=self._insert_checkbox))
-        m_edit.addAction(QAction("Insert divider", self, shortcut="Ctrl+Shift+U", triggered=self._insert_divider))
+        m_edit.addAction(QAction("Insert divider", self, shortcut="Ctrl+Shift+\\", triggered=self._insert_divider))
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Find and replace…", self, shortcut="Ctrl+Shift+R", triggered=self._find_replace))
+        m_edit.addAction(QAction("Uppercase selection", self, shortcut="Ctrl+U", triggered=lambda: self._transform_selection("upper")))
+        m_edit.addAction(QAction("Lowercase selection", self, shortcut="Ctrl+Shift+U", triggered=lambda: self._transform_selection("lower")))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
@@ -268,6 +272,7 @@ class MainWindow(QMainWindow):
         m_view.addAction(QAction("Next note", self, shortcut="Alt+Down", triggered=self._goto_next_note))
         m_view.addAction(QAction("Previous note", self, shortcut="Alt+Up", triggered=self._goto_prev_note))
         m_view.addAction(QAction("Toggle note list", self, shortcut="Ctrl+\\", triggered=self._toggle_list))
+        m_view.addAction(QAction("Toggle menu bar", self, shortcut="Ctrl+Shift+T", triggered=lambda: self.menuBar().setVisible(not self.menuBar().isVisible())))
         m_opacity = m_view.addMenu("Window opacity")
         for pct in (100, 90, 80, 70):
             a = QAction(f"{pct}%", self, triggered=lambda checked=False, p=pct: self.setWindowOpacity(p / 100.0))
@@ -1478,3 +1483,29 @@ View
         lay = QVBoxLayout(d)
         lay.addWidget(te)
         d.exec()
+
+    # ---- v43 new features ----
+
+    def _find_replace(self) -> None:
+        from PySide6.QtWidgets import QInputDialog
+        find, ok = QInputDialog.getText(self, "Find and replace", "Find:")
+        if not ok or not find:
+            return
+        repl, ok = QInputDialog.getText(self, "Find and replace", f"Replace '{find}' with:")
+        if not ok:
+            return
+        body = self.editor._body.toPlainText()
+        count = body.count(find)
+        new = body.replace(find, repl)
+        self.editor._body.setPlainText(new)
+        self.statusBar().showMessage(f"Replaced {count} occurrence(s)", 4000)
+
+    def _transform_selection(self, mode: str) -> None:
+        cur = self.editor._body.textCursor()
+        if not cur.hasSelection():
+            return
+        t = cur.selectedText()
+        if mode == "upper":
+            cur.insertText(t.upper())
+        else:
+            cur.insertText(t.lower())
