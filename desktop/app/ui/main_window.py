@@ -239,6 +239,11 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("New note from selection", self, shortcut="Ctrl+Shift+J", triggered=self._new_from_selection))
         m_edit.addAction(QAction("Insert date (YYYY-MM-DD)", self, shortcut="Ctrl+Shift+T", triggered=self._insert_date))
         m_edit.addAction(QAction("Clear note body", self, triggered=self._clear_note))
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Insert blockquote", self, shortcut="Ctrl+Shift+B", triggered=lambda: self._insert_syntax("> ")))
+        m_edit.addAction(QAction("Insert code block", self, shortcut="Ctrl+Shift+`", triggered=lambda: self._insert_syntax("```\n\n```")))
+        m_edit.addAction(QAction("Insert bullet list", self, shortcut="Ctrl+Shift+8", triggered=lambda: self._insert_syntax("- ")))
+        m_edit.addAction(QAction("Insert numbered list", self, shortcut="Ctrl+Shift+7", triggered=lambda: self._insert_syntax("1. ")))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
@@ -1546,3 +1551,8 @@ View
         from PySide6.QtWidgets import QMessageBox
         if QMessageBox.question(self, "Clear note body", "Delete all content in this note?") == QMessageBox.Yes:
             self.editor._body.clear()
+
+    # ---- v46 new features ----
+
+    def _insert_syntax(self, text: str) -> None:
+        self.editor._body.textCursor().insertText(text)
