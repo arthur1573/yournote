@@ -97,6 +97,7 @@ class MainWindow(QMainWindow):
         self.list_panel.open_browser_requested.connect(self._open_note_in_browser)
         self.list_panel.sort_by_title_requested.connect(self._sort_by_title)
         self.list_panel.sort_by_created_requested.connect(self._sort_by_created)
+        self.list_panel.sort_by_updated_requested.connect(self._sort_by_updated)
         self.list_panel.export_json_requested.connect(self._export_note_by_id_json)
         self.list_panel.export_html_requested.connect(self._export_note_by_id_html)
         self.list_panel._search.editTextChanged.connect(self._on_search_changed)
@@ -215,6 +216,7 @@ class MainWindow(QMainWindow):
         self.act_on_top = QAction("Always on top", self, checkable=True, triggered=self._toggle_on_top)
         m_view.addAction(self.act_dark)
         m_view.addAction(QAction("Show whitespace", self, checkable=True, triggered=lambda: self.editor.toggle_whitespace()))
+        m_view.addAction(QAction("Show status bar", self, checkable=True, checked=True, triggered=lambda on: self.statusBar().setVisible(on)))
         m_view.addSeparator()
 
         m_sort = m_view.addMenu("&Sort notes by")
@@ -357,7 +359,9 @@ class MainWindow(QMainWindow):
         total = len(db.list_notes())
         if note:
             wc = len(note.body.split())
-            self.setWindowTitle(f"yournote ({total}) — {note.title or 'Untitled'}  ({wc}w)")
+            tags = " ".join(f"#{t}" for t in (note.tags or []))
+            suffix = f"  [{tags}]" if tags else ""
+            self.setWindowTitle(f"yournote ({total}) — {note.title or 'Untitled'}  ({wc}w){suffix}")
         else:
             self.setWindowTitle(f"yournote ({total})")
         self._update_statusbar()
@@ -597,6 +601,14 @@ class MainWindow(QMainWindow):
         db.reorder_notes(ids)
         self.list_panel.refresh()
         self.statusBar().showMessage("Sorted by created (newest first)", 3000)
+
+    def _sort_by_updated(self) -> None:
+        notes = db.list_notes()
+        notes_sorted = sorted(notes, key=lambda n: n.updated_at, reverse=True)
+        ids = [n.id for n in notes_sorted]
+        db.reorder_notes(ids)
+        self.list_panel.refresh()
+        self.statusBar().showMessage("Sorted by updated (newest first)", 3000)
 
     def _export_json(self) -> None:
         nid = self.editor.current_note_id()

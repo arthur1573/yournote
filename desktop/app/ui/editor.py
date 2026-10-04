@@ -631,6 +631,7 @@ class EditorPanel(QWidget):
         menu.addSeparator()
         menu.addAction(QAction("Copy as HTML", self, triggered=self._copy_selection_as_html))
         menu.addAction(QAction("Copy as Markdown", self, triggered=self._copy_selection_as_markdown))
+        menu.addAction(QAction("Search web for selection", self, triggered=self._search_web))
         menu.exec(e.globalPos())
 
     def load_note(self, note: Note | None) -> None:
@@ -837,6 +838,16 @@ class EditorPanel(QWidget):
         from PySide6.QtWidgets import QApplication
         QApplication.clipboard().setText(selected)
         self._body.setFocus()
+
+    def _search_web(self) -> None:
+        cur = self._body.textCursor()
+        selected = cur.selectedText().strip()
+        if not selected:
+            return
+        from PySide6.QtGui import QDesktopServices
+        from PySide6.QtCore import QUrl
+        from urllib.parse import quote_plus
+        QDesktopServices.openUrl(QUrl("https://www.google.com/search?q=" + quote_plus(selected)))
 
     def _copy_selection_as_html(self) -> None:
         cur = self._body.textCursor()
