@@ -247,6 +247,9 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Insert link template", self, shortcut="Ctrl+Shift+L", triggered=lambda: self._insert_syntax("[text](https://)")))
         m_edit.addAction(QAction("Insert image template", self, shortcut="Ctrl+Shift+I", triggered=lambda: self._insert_syntax("![alt](path/to/image.png)")))
         m_edit.addAction(QAction("Insert table (2x3)", self, shortcut="Ctrl+Shift+M", triggered=lambda: self._insert_syntax("\n| A | B | C |\n|---|---|---|\n|  |  |  |\n|  |  |  |\n")))
+        m_edit.addAction(QAction("Insert strikethrough", self, shortcut="Ctrl+Shift+S", triggered=lambda: self._insert_syntax("~~text~~")))
+        m_edit.addAction(QAction("Insert highlight", self, shortcut="Ctrl+Shift+H", triggered=lambda: self._insert_syntax("==text==")))
+        m_edit.addAction(QAction("Insert footnote", self, shortcut="Ctrl+Shift+F", triggered=lambda: self._insert_syntax("[^1]")))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
@@ -311,7 +314,7 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+K"), self, self._open_command_palette)
         QShortcut(QKeySequence("Ctrl+W"), self, self._close_current_note)
         QShortcut(QKeySequence("Ctrl+Shift+L"), self, self.editor.delete_current_line)
-        QShortcut(QKeySequence("Ctrl+Shift+F"), self, self.editor.trim_trailing_whitespace)
+        QShortcut(QKeySequence("Ctrl+Alt+F"), self, self.editor.trim_trailing_whitespace)
         QShortcut(QKeySequence("Ctrl+Shift+U"), self, self.editor.uppercase_selection)
         QShortcut(QKeySequence("F11"), self, self._toggle_fullscreen)
         QShortcut(QKeySequence("Ctrl+U"), self, self.editor.lowercase_selection)
