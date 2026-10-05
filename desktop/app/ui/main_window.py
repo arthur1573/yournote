@@ -351,6 +351,11 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Highlight", self, triggered=self._highlight))
         m_edit.addAction(QAction("Underline", self, triggered=self._underline))
         m_edit.addAction(QAction("Task item", self, triggered=self._task_item))
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Insert divider", self, triggered=self._insert_divider))
+        m_edit.addAction(QAction("Insert footnote", self, triggered=self._insert_footnote))
+        m_edit.addAction(QAction("Superscript", self, triggered=self._insert_superscript))
+        m_edit.addAction(QAction("Subscript", self, triggered=self._insert_subscript))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
@@ -2052,3 +2057,23 @@ View
 
     def _task_item(self) -> None:
         self.editor._body.textCursor().insertText("- [ ] task\n")
+
+    # ---- v79: more inserts ----
+
+    def _insert_divider(self) -> None:
+        self.editor._body.textCursor().insertText("\n---\n")
+
+    def _insert_footnote(self) -> None:
+        cur = self.editor._body.textCursor()
+        cur.insertText("[^1]")
+        cur.insertText("\n\n[^1]: note\n")
+
+    def _insert_superscript(self) -> None:
+        cur = self.editor._body.textCursor()
+        t = cur.selectedText() or "x"
+        cur.insertText(f"<sup>{t}</sup>")
+
+    def _insert_subscript(self) -> None:
+        cur = self.editor._body.textCursor()
+        t = cur.selectedText() or "x"
+        cur.insertText(f"<sub>{t}</sub>")
