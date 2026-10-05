@@ -266,6 +266,8 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Select line", self, shortcut="Ctrl+L", triggered=self._select_line))
         m_edit.addAction(QAction("Transpose characters", self, shortcut="Ctrl+T", triggered=self._transpose_chars))
         m_edit.addAction(QAction("Expand selection to word", self, shortcut="Ctrl+W", triggered=self._expand_to_word))
+        m_edit.addAction(QAction("Select all", self, shortcut="Ctrl+A", triggered=lambda: self.editor.selectAll()))
+        m_edit.addAction(QAction("New note from selection", self, shortcut="Ctrl+Shift+J", triggered=self._new_from_selection))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
@@ -1311,6 +1313,17 @@ img{{max-width:100%}}
         cursor = self.editor.textCursor()
         cursor.movePosition(cursor.EndOfBlock)
         cursor.deleteChar()
+
+    def _new_from_selection(self) -> None:
+        text = self.editor.textCursor().selectedText().replace("\u2029", "\n")
+        if not text.strip():
+            self.statusBar().showMessage("No selection", 2000)
+            return
+        from app import db
+        nid = db.create_note(title=text[:40], body=text)
+        self._refresh_list()
+        self._load_note(nid)
+        self.statusBar().showMessage("Created note from selection", 2000)
 
     def _select_line(self) -> None:
         cursor = self.editor.textCursor()
