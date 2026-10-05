@@ -316,6 +316,10 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Move line down", self, shortcut="Ctrl+Shift+Down", triggered=self._move_line_down))
         m_edit.addAction(QAction("Increase indent", self, shortcut="Ctrl+]", triggered=self._indent_menu))
         m_edit.addAction(QAction("Decrease indent", self, shortcut="Ctrl+[", triggered=self._outdent_menu))
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Go to line…", self, shortcut="Ctrl+G", triggered=self._goto_line_menu))
+        m_edit.addAction(QAction("Select word", self, shortcut="Ctrl+D", triggered=self._select_word))
+        m_edit.addAction(QAction("Delete word", self, shortcut="Ctrl+Delete", triggered=self._delete_word))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
@@ -1839,3 +1843,20 @@ View
 
     def _outdent_menu(self) -> None:
         self.editor._outdent_lines()
+
+    # ---- v70: goto line & word ops ----
+
+    def _goto_line_menu(self) -> None:
+        self.editor._goto_line()
+
+    def _select_word(self) -> None:
+        from PySide6.QtGui import QTextCursor
+        cur = self.editor._body.textCursor()
+        cur.select(QTextCursor.WordUnderCursor)
+        self.editor._body.setTextCursor(cur)
+
+    def _delete_word(self) -> None:
+        from PySide6.QtGui import QTextCursor
+        cur = self.editor._body.textCursor()
+        cur.movePosition(QTextCursor.NextWord, QTextCursor.KeepAnchor)
+        cur.removeSelectedText()
