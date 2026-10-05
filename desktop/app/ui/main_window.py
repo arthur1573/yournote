@@ -311,6 +311,11 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Trim trailing whitespace", self, shortcut="Ctrl+Alt+F", triggered=self._trim_trailing_whitespace_menu))
         m_edit.addAction(QAction("Toggle comment", self, shortcut="Ctrl+/", triggered=self._toggle_comment_menu))
         m_edit.addAction(QAction("Global search across notes…", self, shortcut="Ctrl+Shift+F", triggered=self._global_search))
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Move line up", self, shortcut="Ctrl+Shift+Up", triggered=self._move_line_up))
+        m_edit.addAction(QAction("Move line down", self, shortcut="Ctrl+Shift+Down", triggered=self._move_line_down))
+        m_edit.addAction(QAction("Increase indent", self, shortcut="Ctrl+]", triggered=self._indent_menu))
+        m_edit.addAction(QAction("Decrease indent", self, shortcut="Ctrl+[", triggered=self._outdent_menu))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
@@ -1820,3 +1825,17 @@ View
         results.itemActivated.connect(open_item)
         results.itemDoubleClicked.connect(open_item)
         dlg.exec()
+
+    # ---- v69: line movement & indent menus ----
+
+    def _move_line_up(self) -> None:
+        self.editor._move_line(-1)
+
+    def _move_line_down(self) -> None:
+        self.editor._move_line(1)
+
+    def _indent_menu(self) -> None:
+        self.editor._indent_lines()
+
+    def _outdent_menu(self) -> None:
+        self.editor._outdent_lines()
