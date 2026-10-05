@@ -57,7 +57,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/desktop-v')
         uses: softprops/action-gh-release@v2
         with:
-          files: desktop/dist/*.exe
+          files: dist/*.exe
           generate_release_notes: true
 
       - name: Upload EXE to Cloudflare R2
@@ -69,7 +69,7 @@ jobs:
         run: |
           set -euo pipefail
           VER="${VERSION#desktop-}"
-          EXE=$(ls desktop/dist/*.exe | head -1)
+          EXE=$(ls dist/*.exe | head -1)
           npm install -g wrangler
           wrangler r2 object put "yournote-apk/yournote-windows-x64-${VER}.exe" --file "$EXE" --remote
           wrangler r2 object put "yournote-apk/yournote-windows-x64-latest.exe" --file "$EXE" --remote
