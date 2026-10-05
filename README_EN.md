@@ -4,8 +4,8 @@
 ![CI 状态](https://img.shields.io/endpoint?url=https%3A%2F%2Fpub-a307354ef46d491a977537361a335951.r2.dev%2Fci-status.json&style=flat&logo=github)
 
 **Download**:
-- Android: [yournote-0.7.apk](https://github.com/arthur1573/yournote/releases/download/v0.7/yournote-0.7.apk)
-- Windows: [yournote.exe](https://github.com/arthur1573/yournote/releases/download/v0.7/yournote.exe) (45 MB, portable, no install)
+- Windows: [yournote-windows-x64-v62.exe](https://github.com/arthur1573/yournote/releases/download/desktop-v62/yournote-windows-x64-v62.exe) (48 MB, portable, no install)
+- Android: [yournote-android-0.7.apk](https://github.com/arthur1573/yournote/releases/download/desktop-v62/yournote-android-0.7.apk) (12 MB)
 
 A **local-first** Android notes app built with Kotlin + Jetpack Compose + Room.
 All data stays on your device; no cloud service is required. Optional
