@@ -321,6 +321,10 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Select word", self, shortcut="Ctrl+D", triggered=self._select_word))
         m_edit.addAction(QAction("Delete word", self, shortcut="Ctrl+Delete", triggered=self._delete_word))
         m_edit.addAction(QAction("Join with next line", self, shortcut="Ctrl+J", triggered=self._join_lines))
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Insert time (HH:MM)", self, shortcut="Ctrl+Alt+T", triggered=self._insert_time))
+        m_edit.addAction(QAction("Sort selected lines descending", self, shortcut="Ctrl+Shift+Alt+O", triggered=self._sort_lines_desc))
+        m_edit.addAction(QAction("Remove duplicate lines", self, triggered=self._remove_duplicate_lines))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
@@ -1884,3 +1888,30 @@ View
         cur.movePosition(cur.EndOfBlock)
         cur.deleteChar()
         cur.insertText(" ")
+
+    # ---- v72: time & line utils ----
+
+    def _insert_time(self) -> None:
+        import datetime
+        self.editor._body.textCursor().insertText(datetime.datetime.now().strftime("%H:%M"))
+
+    def _sort_lines_desc(self) -> None:
+        cur = self.editor._body.textCursor()
+        if not cur.hasSelection():
+            return
+        lines = sorted(cur.selectedText().splitlines(), key=str.lower, reverse=True)
+        cur.insertText("\n".join(lines))
+
+    def _remove_duplicate_lines(self) -> None:
+        cur = self.editor._body.textCursor()
+        text = cur.selectedText() if cur.hasSelection() else self.editor._body.toPlainText()
+        seen = set()
+        out = []
+        for line in text.splitlines():
+            if line not in seen:
+                seen.add(line)
+                out.append(line)
+        if cur.hasSelection():
+            cur.insertText("\n".join(out))
+        else:
+            self.editor._body.setPlainText("\n".join(out))
