@@ -34,7 +34,7 @@ jobs:
         shell: bash
         run: |
           pyinstaller --noconfirm --clean --windowed --onefile \
-            --name yournote \
+            --name yournote-windows-x64 \
             --collect-submodules app \
             run.py
 
@@ -42,11 +42,11 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: yournote-windows-exe
-          path: desktop/dist/yournote.exe
+          path: desktop/dist/yournote-windows-x64.exe
 
       - name: Release on tag
         if: startsWith(github.ref, 'refs/tags/desktop-v')
         uses: softprops/action-gh-release@v2
         with:
-          files: desktop/dist/yournote.exe
+          files: desktop/dist/yournote-windows-x64.exe
           generate_release_notes: true
