@@ -305,6 +305,12 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Expand selection to word", self, shortcut="Ctrl+W", triggered=self._expand_to_word))
         m_edit.addAction(QAction("Select all", self, shortcut="Ctrl+A", triggered=lambda: self.editor.selectAll()))
         m_edit.addAction(QAction("New note from selection", self, shortcut="Ctrl+Shift+J", triggered=self._new_from_selection))
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Duplicate line", self, shortcut="Ctrl+Shift+Alt+Down", triggered=self._duplicate_line))
+        m_edit.addAction(QAction("Sort selected lines", self, shortcut="Ctrl+Shift+O", triggered=self._sort_selected_lines))
+        m_edit.addAction(QAction("Trim trailing whitespace", self, shortcut="Ctrl+Alt+F", triggered=self._trim_trailing_whitespace_menu))
+        m_edit.addAction(QAction("Toggle comment", self, shortcut="Ctrl+/", triggered=self._toggle_comment_menu))
+        m_edit.addAction(QAction("Global search across notes…", self, shortcut="Ctrl+Shift+F", triggered=self._global_search))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
@@ -368,6 +374,7 @@ class MainWindow(QMainWindow):
         m_help.addAction(QAction("Check for updates", self, triggered=self._check_updates))
         m_help.addAction(QAction("Release notes", self, triggered=self._release_notes))
         m_help.addAction(QAction("Show welcome note", self, triggered=self._show_welcome_note))
+        m_help.addAction(QAction("Report issue", self, triggered=self._report_issue))
 
         QShortcut(QKeySequence("Ctrl+K"), self, self._open_command_palette)
         QShortcut(QKeySequence("Ctrl+W"), self, self._close_current_note)
@@ -1747,3 +1754,69 @@ View
 
     def _insert_syntax(self, text: str) -> None:
         self.editor._body.textCursor().insertText(text)
+
+    # ---- v67 new features ----
+
+    def _duplicate_line(self) -> None:
+        cur = self.editor._body.textCursor()
+        cur.movePosition(cur.StartOfBlock)
+        cur.movePosition(cur.EndOfBlock, cur.KeepAnchor)
+        line = cur.selectedText()
+        cur.movePosition(cur.EndOfBlock)
+        cur.insertText("\n" + line)
+        self.editor._body.setTextCursor(cur)
+
+    def _sort_selected_lines(self) -> None:
+        cur = self.editor._body.textCursor()
+        if not cur.hasSelection():
+            self.statusBar().showMessage("Select lines to sort", 2000)
+            return
+        text = cur.selectedText()
+        lines = sorted(text.splitlines(), key=str.lower)
+        cur.insertText("\n".join(lines))
+
+    def _trim_trailing_whitespace_menu(self) -> None:
+        self.editor.trim_trailing_whitespace()
+        self.statusBar().showMessage("Trimmed trailing whitespace", 2000)
+
+    def _report_issue(self) -> None:
+        from PySide6.QtGui import QDesktopServices
+        from PySide6.QtCore import QUrl
+        QDesktopServices.openUrl(QUrl("https://github.com/arthur1573/yournote/issues/new"))
+
+    # ---- v68: global search & comment toggle ----
+
+    def _toggle_comment_menu(self) -> None:
+        self.editor._toggle_comment()
+
+    def _global_search(self) -> None:
+        from PySide6.QtWidgets import QDialog, QVBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QLabel
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Global search")
+        dlg.resize(600, 400)
+        lay = QVBoxLayout(dlg)
+        box = QLineEdit(); box.setPlaceholderText("Search in all notes… (Enter = search)")
+        results = QListWidget()
+        lay.addWidget(QLabel("Type a query:"))
+        lay.addWidget(box)
+        lay.addWidget(results)
+
+        def do_search():
+            q = box.text().strip()
+            results.clear()
+            if not q: return
+            for h in db.search_snippets(q):
+                item = QListWidgetItem(f"{h['title']}\n{h['snippet']}")
+                item.setData(32, h["note_id"])
+                results.addItem(item)
+
+        def open_item(item):
+            nid = item.data(32)
+            if nid:
+                self.list_panel.select_note(nid)
+                dlg.accept()
+
+        box.returnPressed.connect(do_search)
+        results.itemActivated.connect(open_item)
+        results.itemDoubleClicked.connect(open_item)
+        dlg.exec()
