@@ -325,6 +325,10 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Insert time (HH:MM)", self, shortcut="Ctrl+Alt+T", triggered=self._insert_time))
         m_edit.addAction(QAction("Sort selected lines descending", self, shortcut="Ctrl+Shift+Alt+O", triggered=self._sort_lines_desc))
         m_edit.addAction(QAction("Remove duplicate lines", self, triggered=self._remove_duplicate_lines))
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Swap case", self, shortcut="Ctrl+Shift+X", triggered=self._swap_case))
+        m_edit.addAction(QAction('Wrap in quotes', self, shortcut='Ctrl+Shift+Q', triggered=self._wrap_quotes))
+        m_edit.addAction(QAction("Wrap in parentheses", self, shortcut="Ctrl+Shift+P", triggered=self._wrap_parens))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
@@ -1915,3 +1919,22 @@ View
             cur.insertText("\n".join(out))
         else:
             self.editor._body.setPlainText("\n".join(out))
+
+    # ---- v73: case & wrap ops ----
+
+    def _swap_case(self) -> None:
+        cur = self.editor._body.textCursor()
+        if cur.hasSelection():
+            cur.insertText(cur.selectedText().swapcase())
+
+    def _wrap_quotes(self) -> None:
+        cur = self.editor._body.textCursor()
+        if cur.hasSelection():
+            t = cur.selectedText()
+            cur.insertText(f'"{t}"')
+
+    def _wrap_parens(self) -> None:
+        cur = self.editor._body.textCursor()
+        if cur.hasSelection():
+            t = cur.selectedText()
+            cur.insertText(f"({t})")
