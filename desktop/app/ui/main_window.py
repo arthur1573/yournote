@@ -341,6 +341,11 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Insert link", self, shortcut="Ctrl+Shift+K", triggered=self._insert_link))
         m_edit.addAction(QAction("Insert image", self, triggered=self._insert_image))
         m_edit.addAction(QAction("Insert table", self, triggered=self._insert_table))
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Insert code block", self, triggered=self._insert_code_block))
+        m_edit.addAction(QAction("Insert blockquote", self, triggered=self._insert_blockquote))
+        m_edit.addAction(QAction("Insert unordered list", self, triggered=self._insert_ul))
+        m_edit.addAction(QAction("Insert ordered list", self, triggered=self._insert_ol))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
@@ -2008,3 +2013,17 @@ View
 
     def _insert_table(self) -> None:
         self.editor._body.textCursor().insertText("\n| Col1 | Col2 | Col3 |\n|---|---|---|\n|  |  |  |\n")
+
+    # ---- v77: markdown blocks ----
+
+    def _insert_code_block(self) -> None:
+        self.editor._body.textCursor().insertText("\n```\ncode\n```\n")
+
+    def _insert_blockquote(self) -> None:
+        self.editor._body.textCursor().insertText("\n> quote\n")
+
+    def _insert_ul(self) -> None:
+        self.editor._body.textCursor().insertText("\n- item 1\n- item 2\n- item 3\n")
+
+    def _insert_ol(self) -> None:
+        self.editor._body.textCursor().insertText("\n1. item 1\n2. item 2\n3. item 3\n")
