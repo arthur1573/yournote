@@ -57,7 +57,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/desktop-v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/*.exe
+          files: desktop/dist/*.exe
           generate_release_notes: true
 
       - name: Upload EXE to Cloudflare R2
