@@ -329,6 +329,10 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Swap case", self, shortcut="Ctrl+Shift+X", triggered=self._swap_case))
         m_edit.addAction(QAction('Wrap in quotes', self, shortcut='Ctrl+Shift+Q', triggered=self._wrap_quotes))
         m_edit.addAction(QAction("Wrap in parentheses", self, shortcut="Ctrl+Shift+P", triggered=self._wrap_parens))
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Convert tabs to spaces", self, triggered=self._tabs_to_spaces))
+        m_edit.addAction(QAction("Sort lines by length", self, triggered=self._sort_lines_by_length))
+        m_edit.addAction(QAction("Reverse selected lines", self, triggered=self._reverse_lines))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
@@ -1938,3 +1942,28 @@ View
         if cur.hasSelection():
             t = cur.selectedText()
             cur.insertText(f"({t})")
+
+    # ---- v74: line transforms ----
+
+    def _tabs_to_spaces(self) -> None:
+        cur = self.editor._body.textCursor()
+        text = cur.selectedText() if cur.hasSelection() else self.editor._body.toPlainText()
+        out = text.replace("\t", "    ")
+        if cur.hasSelection():
+            cur.insertText(out)
+        else:
+            self.editor._body.setPlainText(out)
+
+    def _sort_lines_by_length(self) -> None:
+        cur = self.editor._body.textCursor()
+        if not cur.hasSelection():
+            return
+        lines = sorted(cur.selectedText().splitlines(), key=len)
+        cur.insertText("\n".join(lines))
+
+    def _reverse_lines(self) -> None:
+        cur = self.editor._body.textCursor()
+        if not cur.hasSelection():
+            return
+        lines = cur.selectedText().splitlines()
+        cur.insertText("\n".join(reversed(lines)))
