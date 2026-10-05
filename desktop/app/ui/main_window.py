@@ -208,6 +208,8 @@ class MainWindow(QMainWindow):
         m_file.addSeparator(); m_file.addAction(act_settings)
         m_file.addAction(QAction("Open data folder", self, triggered=self._open_data_folder))
         m_file.addAction(QAction("Open backup folder", self, triggered=self._open_backup_folder))
+        m_recent = m_file.addMenu("Open recent")
+        m_recent.aboutToShow.connect(self._populate_recent)
         m_file.addAction(QAction("Backup now", self, triggered=self._backup_now))
         m_file.addAction(QAction("Open images folder", self, triggered=self._open_images_folder))
         m_file.addAction(QAction("Reload from disk", self, triggered=self._reload_db))
@@ -357,6 +359,8 @@ class MainWindow(QMainWindow):
 
         m_help = mb.addMenu("&Help")
         m_help.addAction(QAction("&About", self, triggered=self._about))
+        m_help.addAction(QAction("Statistics…", self, triggered=self._show_statistics))
+        m_help.addAction(QAction("Open logs folder", self, triggered=self._open_logs_folder))
         m_help.addAction(QAction("&Keyboard shortcuts", self, triggered=self._show_shortcuts))
         m_help.addAction(QAction("GitHub repo", self, triggered=self._open_github))
         m_help.addAction(QAction("Keyboard shortcuts", self, triggered=self._show_shortcuts))
@@ -751,6 +755,45 @@ class MainWindow(QMainWindow):
             self.showNormal()
         else:
             self.showFullScreen()
+
+    def _populate_recent(self) -> None:
+        self.sender().clear()
+        try:
+            from app import db
+            notes = db.list_notes()[:10]
+            if not notes:
+                a = QAction("(no notes)", self); a.setEnabled(False); self.sender().addAction(a); return
+            for n in notes:
+                title = n.title or "(Untitled)"
+                act = QAction(title[:60], self, triggered=lambda checked=False, nid=n.id: self._on_note_selected(nid))
+                self.sender().addAction(act)
+        except Exception as e:
+            a = QAction(f"error: {e}", self); a.setEnabled(False); self.sender().addAction(a)
+
+    def _show_statistics(self) -> None:
+        from app import db
+        notes = db.list_notes()
+        tags = db.all_tags()
+        words = sum((len((n.body or "").split()) for n in notes))
+        todos = sum(( (n.body or "").count("- [ ]") ) for n in notes)
+        dones = sum(( (n.body or "").count("- [x]") ) for n in notes)
+        QMessageBox.information(self, "Statistics",
+            f"Notes: {len(notes)}\n"
+            f"Tags: {len(tags)}\n"
+            f"Words: {words}\n"
+            f"Open todos: {todos}\n"
+            f"Done todos: {dones}")
+
+    def _open_logs_folder(self) -> None:
+        from app.db import _db_dir
+        import os, sys
+        d = _db_dir()
+        try:
+            if sys.platform == "win32": os.startfile(d)  # type: ignore
+            elif sys.platform == "darwin": __import__("subprocess").run(["open", str(d)])
+            else: __import__("subprocess").run(["xdg-open", str(d)])
+        except Exception as e:
+            QMessageBox.warning(self, "Logs", f"Cannot open folder: {e}")
 
     def _about(self) -> None:
         from PySide6.QtWidgets import QMessageBox
