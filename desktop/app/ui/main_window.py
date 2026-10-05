@@ -320,6 +320,7 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Go to line…", self, shortcut="Ctrl+G", triggered=self._goto_line_menu))
         m_edit.addAction(QAction("Select word", self, shortcut="Ctrl+D", triggered=self._select_word))
         m_edit.addAction(QAction("Delete word", self, shortcut="Ctrl+Delete", triggered=self._delete_word))
+        m_edit.addAction(QAction("Join with next line", self, shortcut="Ctrl+J", triggered=self._join_lines))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
@@ -356,6 +357,11 @@ class MainWindow(QMainWindow):
         m_view.addAction(QAction("Show status bar", self, checkable=True, checked=True, triggered=self._toggle_status_bar))
         m_view.addAction(QAction("Show word count", self, checkable=True, checked=True, triggered=self._toggle_word_count))
         m_view.addAction(QAction("Distraction free", self, checkable=True, triggered=self._toggle_distraction_free))
+        m_view.addSeparator()
+        m_view.addAction(QAction("Zoom in", self, shortcut="Ctrl++", triggered=self._zoom_in))
+        m_view.addAction(QAction("Zoom out", self, shortcut="Ctrl+-", triggered=self._zoom_out))
+        m_view.addAction(QAction("Reset zoom", self, shortcut="Ctrl+0", triggered=self._zoom_reset))
+        m_view.addSeparator()
         m_view.addAction(QAction("Fullscreen", self, shortcut="F11", triggered=self._toggle_fullscreen))
         m_view.addAction(QAction("Next note", self, shortcut="Alt+Down", triggered=self._goto_next_note))
         m_view.addAction(QAction("Previous note", self, shortcut="Alt+Up", triggered=self._goto_prev_note))
@@ -1860,3 +1866,21 @@ View
         cur = self.editor._body.textCursor()
         cur.movePosition(QTextCursor.NextWord, QTextCursor.KeepAnchor)
         cur.removeSelectedText()
+
+    # ---- v71: zoom & join lines ----
+
+    def _zoom_in(self) -> None:
+        self.editor.set_font_size(self.editor._body.font().pointSize() + 1)
+
+    def _zoom_out(self) -> None:
+        self.editor.set_font_size(self.editor._body.font().pointSize() - 1)
+
+    def _zoom_reset(self) -> None:
+        self.editor.set_font_size(14)
+
+    def _join_lines(self) -> None:
+        from PySide6.QtGui import QTextCursor
+        cur = self.editor._body.textCursor()
+        cur.movePosition(cur.EndOfBlock)
+        cur.deleteChar()
+        cur.insertText(" ")
