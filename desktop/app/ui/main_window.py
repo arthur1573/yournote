@@ -346,6 +346,11 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Insert blockquote", self, triggered=self._insert_blockquote))
         m_edit.addAction(QAction("Insert unordered list", self, triggered=self._insert_ul))
         m_edit.addAction(QAction("Insert ordered list", self, triggered=self._insert_ol))
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Strikethrough", self, triggered=self._strikethrough))
+        m_edit.addAction(QAction("Highlight", self, triggered=self._highlight))
+        m_edit.addAction(QAction("Underline", self, triggered=self._underline))
+        m_edit.addAction(QAction("Task item", self, triggered=self._task_item))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
@@ -2027,3 +2032,23 @@ View
 
     def _insert_ol(self) -> None:
         self.editor._body.textCursor().insertText("\n1. item 1\n2. item 2\n3. item 3\n")
+
+    # ---- v78: inline styles ----
+
+    def _strikethrough(self) -> None:
+        cur = self.editor._body.textCursor()
+        t = cur.selectedText() or "text"
+        cur.insertText(f"~~{t}~~")
+
+    def _highlight(self) -> None:
+        cur = self.editor._body.textCursor()
+        t = cur.selectedText() or "text"
+        cur.insertText(f"=={t}==")
+
+    def _underline(self) -> None:
+        cur = self.editor._body.textCursor()
+        t = cur.selectedText() or "text"
+        cur.insertText(f"<u>{t}</u>")
+
+    def _task_item(self) -> None:
+        self.editor._body.textCursor().insertText("- [ ] task\n")
