@@ -263,6 +263,9 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Move line down", self, shortcut="Ctrl+Shift+Down", triggered=lambda: self._move_line(1)))
         m_edit.addAction(QAction("Toggle comment", self, shortcut="Ctrl+/", triggered=self._toggle_comment))
         m_edit.addAction(QAction("Delete line", self, shortcut="Ctrl+Shift+K", triggered=self._delete_line))
+        m_edit.addAction(QAction("Select line", self, shortcut="Ctrl+L", triggered=self._select_line))
+        m_edit.addAction(QAction("Transpose characters", self, shortcut="Ctrl+T", triggered=self._transpose_chars))
+        m_edit.addAction(QAction("Expand selection to word", self, shortcut="Ctrl+W", triggered=self._expand_to_word))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
@@ -1308,6 +1311,32 @@ img{{max-width:100%}}
         cursor = self.editor.textCursor()
         cursor.movePosition(cursor.EndOfBlock)
         cursor.deleteChar()
+
+    def _select_line(self) -> None:
+        cursor = self.editor.textCursor()
+        cursor.movePosition(cursor.StartOfBlock)
+        cursor.movePosition(cursor.EndOfBlock, cursor.KeepAnchor)
+        self.editor.setTextCursor(cursor)
+
+    def _transpose_chars(self) -> None:
+        cursor = self.editor.textCursor()
+        pos = cursor.position()
+        if pos <= 0:
+            return
+        cursor.setPosition(pos - 1, cursor.KeepAnchor)
+        left = cursor.selectedText()
+        cursor.setPosition(pos)
+        cursor.setPosition(pos + 1, cursor.KeepAnchor)
+        right = cursor.selectedText()
+        if not right:
+            return
+        cursor.setPosition(pos - 1, cursor.KeepAnchor)
+        cursor.insertText(right + left)
+
+    def _expand_to_word(self) -> None:
+        cursor = self.editor.textCursor()
+        cursor.select(cursor.WordUnderCursor)
+        self.editor.setTextCursor(cursor)
 
     def _toggle_comment(self) -> None:
         cursor = self.editor.textCursor()
