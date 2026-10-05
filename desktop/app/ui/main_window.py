@@ -337,6 +337,10 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Uppercase selection", self, triggered=self._upper))
         m_edit.addAction(QAction("Lowercase selection", self, triggered=self._lower))
         m_edit.addAction(QAction("Capitalize words", self, triggered=self._capitalize))
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Insert link", self, shortcut="Ctrl+Shift+K", triggered=self._insert_link))
+        m_edit.addAction(QAction("Insert image", self, triggered=self._insert_image))
+        m_edit.addAction(QAction("Insert table", self, triggered=self._insert_table))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
@@ -1988,3 +1992,19 @@ View
         cur = self.editor._body.textCursor()
         if cur.hasSelection():
             cur.insertText(cur.selectedText().title())
+
+    # ---- v76: markdown inserts ----
+
+    def _insert_link(self) -> None:
+        cur = self.editor._body.textCursor()
+        if cur.hasSelection():
+            t = cur.selectedText()
+            cur.insertText(f"[{t}](https://)")
+        else:
+            cur.insertText("[text](https://)")
+
+    def _insert_image(self) -> None:
+        self.editor._body.textCursor().insertText("![alt](path/to/image.png)")
+
+    def _insert_table(self) -> None:
+        self.editor._body.textCursor().insertText("\n| Col1 | Col2 | Col3 |\n|---|---|---|\n|  |  |  |\n")
