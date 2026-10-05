@@ -356,6 +356,11 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Insert footnote", self, triggered=self._insert_footnote))
         m_edit.addAction(QAction("Superscript", self, triggered=self._insert_superscript))
         m_edit.addAction(QAction("Subscript", self, triggered=self._insert_subscript))
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Insert date (YYYY-MM-DD)", self, triggered=self._insert_date))
+        m_edit.addAction(QAction("Insert weekday", self, triggered=self._insert_weekday))
+        m_edit.addAction(QAction("Insert year", self, triggered=self._insert_year))
+        m_edit.addAction(QAction("Insert month", self, triggered=self._insert_month))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
@@ -2077,3 +2082,21 @@ View
         cur = self.editor._body.textCursor()
         t = cur.selectedText() or "x"
         cur.insertText(f"<sub>{t}</sub>")
+
+    # ---- v80: date inserts ----
+
+    def _insert_date(self) -> None:
+        import datetime
+        self.editor._body.textCursor().insertText(datetime.date.today().strftime("%Y-%m-%d"))
+
+    def _insert_weekday(self) -> None:
+        import datetime
+        self.editor._body.textCursor().insertText(datetime.date.today().strftime("%A"))
+
+    def _insert_year(self) -> None:
+        import datetime
+        self.editor._body.textCursor().insertText(datetime.date.today().strftime("%Y"))
+
+    def _insert_month(self) -> None:
+        import datetime
+        self.editor._body.textCursor().insertText(datetime.date.today().strftime("%B"))
