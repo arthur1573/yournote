@@ -333,6 +333,10 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Convert tabs to spaces", self, triggered=self._tabs_to_spaces))
         m_edit.addAction(QAction("Sort lines by length", self, triggered=self._sort_lines_by_length))
         m_edit.addAction(QAction("Reverse selected lines", self, triggered=self._reverse_lines))
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Uppercase selection", self, triggered=self._upper))
+        m_edit.addAction(QAction("Lowercase selection", self, triggered=self._lower))
+        m_edit.addAction(QAction("Capitalize words", self, triggered=self._capitalize))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
@@ -1967,3 +1971,20 @@ View
             return
         lines = cur.selectedText().splitlines()
         cur.insertText("\n".join(reversed(lines)))
+
+    # ---- v75: case transforms ----
+
+    def _upper(self) -> None:
+        cur = self.editor._body.textCursor()
+        if cur.hasSelection():
+            cur.insertText(cur.selectedText().upper())
+
+    def _lower(self) -> None:
+        cur = self.editor._body.textCursor()
+        if cur.hasSelection():
+            cur.insertText(cur.selectedText().lower())
+
+    def _capitalize(self) -> None:
+        cur = self.editor._body.textCursor()
+        if cur.hasSelection():
+            cur.insertText(cur.selectedText().title())
