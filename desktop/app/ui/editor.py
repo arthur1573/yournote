@@ -341,6 +341,7 @@ class EditorPanel(QWidget):
         self._outline.setHeaderHidden(True)
         self._outline.itemClicked.connect(self._jump_to_heading)
         self._outline.setIndentation(12)
+        self._outline.setVisible(False)
 
         self._split = QSplitter(Qt.Horizontal)
         self._split.addWidget(self._body)
