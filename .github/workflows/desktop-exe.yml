@@ -59,3 +59,17 @@ jobs:
         with:
           files: desktop/dist/*.exe
           generate_release_notes: true
+
+      - name: Upload EXE to Cloudflare R2
+        if: success()
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          VER="${VERSION#desktop-}"
+          EXE=$(ls desktop/dist/*.exe | head -1)
+          npm install -g wrangler
+          wrangler r2 object put "yournote-apk/yournote-windows-x64-${VER}.exe" --file "$EXE" --remote
+          wrangler r2 object put "yournote-apk/yournote-windows-x64-latest.exe" --file "$EXE" --remote
