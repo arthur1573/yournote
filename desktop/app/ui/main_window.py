@@ -400,6 +400,15 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Insert weekday", self, triggered=self._insert_weekday))
         m_edit.addAction(QAction("Insert year", self, triggered=self._insert_year))
         m_edit.addAction(QAction("Insert month", self, triggered=self._insert_month))
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Insert emoji", self, triggered=self._insert_emoji))
+        m_edit.addAction(QAction("Insert emoji picker", self, triggered=self._insert_emoji_picker))
+        m_edit.addAction(QAction("Insert today (long)", self, triggered=self._insert_today_long))
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Insert callout NOTE", self, triggered=self._insert_callout_note))
+        m_edit.addAction(QAction("Insert callout TIP", self, triggered=self._insert_callout_tip))
+        m_edit.addAction(QAction("Insert callout WARNING", self, triggered=self._insert_callout_warning))
+        m_edit.addAction(QAction("Insert callout CAUTION", self, triggered=self._insert_callout_caution))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
@@ -2275,3 +2284,33 @@ View
     def _insert_month(self) -> None:
         from datetime import datetime
         self.editor._body.textCursor().insertText(datetime.now().strftime("%Y-%m"))
+
+    # ---- v89: emoji ----
+
+    def _insert_emoji(self) -> None:
+        self.editor._body.textCursor().insertText("🎉")
+
+    def _insert_emoji_picker(self) -> None:
+        from PySide6.QtWidgets import QInputDialog
+        emojis = "😀 😃 😄 😁 😆 😅 😂 🤣 😊 😇 🙂 🙃 😉 😌 😍 🥰 😘 😗 😙 😚 😋 😛 😝 😜 🤪 🤨 🧐 🤓 😎 🥳 🤩 😏 😒 😞 😔 😟 😕 🙁 😣 😖 😫 😩 🥺 😢 😭 😤 😠 😡 🤬 🤯 😳 🥵 🥶 😱 😨 😰 😥 😓 🤗 🤔 🤭 🤫 🤥 😶 😐 😑 😬 🙄 😯 😦 😧 😮 😲 🥱 😴 🤤 😪 😵 🤐 🥴 🤢 🤮 🤧 😷 🤒 🤡"
+        e, ok = QInputDialog.getItem(self, "Pick emoji", "Emoji:", emojis.split(), 0, False)
+        if ok and e:
+            self.editor._body.textCursor().insertText(e.strip())
+
+    def _insert_today_long(self) -> None:
+        from datetime import datetime
+        self.editor._body.textCursor().insertText(datetime.now().strftime("%B %d, %Y"))
+
+    # ---- v90: callouts ----
+
+    def _insert_callout_note(self) -> None:
+        self.editor._body.textCursor().insertText('\n> [!NOTE]\n> note text\n')
+
+    def _insert_callout_tip(self) -> None:
+        self.editor._body.textCursor().insertText('\n> [!TIP]\n> tip text\n')
+
+    def _insert_callout_warning(self) -> None:
+        self.editor._body.textCursor().insertText('\n> [!WARNING]\n> warning text\n')
+
+    def _insert_callout_caution(self) -> None:
+        self.editor._body.textCursor().insertText('\n> [!CAUTION]\n> caution text\n')
