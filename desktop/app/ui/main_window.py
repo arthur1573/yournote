@@ -380,6 +380,11 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Insert unordered list", self, triggered=self._insert_ul))
         m_edit.addAction(QAction("Insert ordered list", self, triggered=self._insert_ol))
         m_edit.addAction(QAction("Insert horizontal rule", self, triggered=self._insert_hr))
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Insert footnote", self, triggered=self._insert_footnote_ref))
+        m_edit.addAction(QAction("Insert math inline", self, triggered=self._insert_math_inline))
+        m_edit.addAction(QAction("Insert math block", self, triggered=self._insert_math_block))
+        m_edit.addAction(QAction("Strikethrough", self, triggered=self._insert_strikethrough))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
@@ -2176,3 +2181,24 @@ View
 
     def _insert_hr(self) -> None:
         self.editor._body.textCursor().insertText("\n---\n")
+
+    # ---- v85: math & footnote ----
+
+    def _insert_footnote_ref(self) -> None:
+        cur = self.editor._body.textCursor()
+        cur.insertText("[^1]")
+        cur.movePosition(cur.Right, cur.MoveAnchor, 3)
+        cur.insertText("\n\n[^1]: footnote text\n")
+
+    def _insert_math_inline(self) -> None:
+        cur = self.editor._body.textCursor()
+        t = cur.selectedText() or "E=mc^2"
+        cur.insertText(f"${t}$")
+
+    def _insert_math_block(self) -> None:
+        self.editor._body.textCursor().insertText("\n$$\nE = mc^2\n$$\n")
+
+    def _insert_strikethrough(self) -> None:
+        cur = self.editor._body.textCursor()
+        t = cur.selectedText() or "text"
+        cur.insertText(f"~~{t}~~")
