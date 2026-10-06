@@ -414,8 +414,13 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Insert details/summary", self, triggered=self._insert_details))
         m_edit.addAction(QAction("Insert horizontal rule", self, triggered=self._insert_hr))
         m_edit.addAction(QAction("Insert blockquote", self, triggered=self._insert_blockquote))
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Insert code block", self, triggered=self._insert_code_block))
+        m_edit.addAction(QAction("Insert table", self, triggered=self._insert_table))
+        m_edit.addAction(QAction("Insert link", self, triggered=self._insert_link))
 
         m_view = mb.addMenu("&View")
+        m_view.addAction(QAction("Toggle sidebar", self, shortcut="Ctrl+B", triggered=self._toggle_sidebar))
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
         self.act_dark.setChecked(self.prefs.get("dark_mode", False))
         self.act_trash = QAction("Show trash", self, checkable=True, triggered=self._toggle_trash)
@@ -2333,3 +2338,24 @@ View
 
     def _insert_blockquote(self) -> None:
         self.editor._body.textCursor().insertText("\n> quote\n")
+
+    # ---- v92: more inserts ----
+
+    def _insert_code_block(self) -> None:
+        self.editor._body.textCursor().insertText("\n```python\ndef hello():\n    print('hello')\n```\n")
+
+    def _insert_blockquote(self) -> None:
+        self.editor._body.textCursor().insertText("\n> quote\n")
+
+    def _insert_table(self) -> None:
+        self.editor._body.textCursor().insertText("\n| col1 | col2 |\n| --- | --- |\n| a | b |\n| c | d |\n")
+
+    def _insert_link(self) -> None:
+        cur = self.editor._body.textCursor()
+        t = cur.selectedText() or "link"
+        cur.insertText(f"[{t}](https://example.com)")
+
+    # ---- v93: sidebar toggle ----
+
+    def _toggle_sidebar(self) -> None:
+        self.note_list.setVisible(not self.note_list.isVisible())
