@@ -448,6 +448,11 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Insert ordered list", self, triggered=self._insert_ol))
         m_edit.addAction(QAction("Insert image", self, triggered=self._insert_image))
         m_edit.addAction(QAction("Insert link", self, triggered=self._insert_link))
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Insert footnote", self, triggered=self._insert_footnote))
+        m_edit.addAction(QAction("Insert math inline", self, triggered=self._insert_math_inline))
+        m_edit.addAction(QAction("Insert math block", self, triggered=self._insert_math_block))
+        m_edit.addAction(QAction("Insert strikethrough", self, triggered=self._insert_strikethrough))
 
         m_view = mb.addMenu("&View")
         m_view.addAction(QAction("Toggle sidebar", self, shortcut="Ctrl+B", triggered=self._toggle_sidebar))
@@ -2486,3 +2491,24 @@ View
         cur = self.editor._body.textCursor()
         t = cur.selectedText() or "link"
         cur.insertText(f"[{t}](https://example.com)")
+
+    # ---- v100: more inserts ----
+
+    def _insert_footnote(self) -> None:
+        cur = self.editor._body.textCursor()
+        t = cur.selectedText() or "note"
+        cur.insertText(f"[^{t}]")
+        self.editor._body.textCursor().insertText(f"\n[^{t}]: footnote text\n")
+
+    def _insert_math_inline(self) -> None:
+        cur = self.editor._body.textCursor()
+        t = cur.selectedText() or "E=mc^2"
+        cur.insertText(f"${t}$")
+
+    def _insert_math_block(self) -> None:
+        self.editor._body.textCursor().insertText("\n$$\n\\int_0^\\infty e^{-x^2} dx = \\frac{\\sqrt{\\pi}}{2}\n$$\n")
+
+    def _insert_strikethrough(self) -> None:
+        cur = self.editor._body.textCursor()
+        t = cur.selectedText() or "strike"
+        cur.insertText(f"~~{t}~~")
