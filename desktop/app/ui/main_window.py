@@ -473,6 +473,11 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Insert superscript", self, triggered=self._insert_superscript))
         m_edit.addAction(QAction("Insert emoji", self, triggered=self._insert_emoji))
         m_edit.addAction(QAction("Insert blockquote", self, triggered=self._insert_blockquote))
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Insert horizontal rule", self, triggered=self._insert_hr))
+        m_edit.addAction(QAction("Insert task list", self, triggered=self._insert_task_list))
+        m_edit.addAction(QAction("Insert definition list", self, triggered=self._insert_def_list))
+        m_edit.addAction(QAction("Insert footnote ref", self, triggered=self._insert_footnote_ref))
 
         m_view = mb.addMenu("&View")
         m_view.addAction(QAction("Toggle sidebar", self, shortcut="Ctrl+B", triggered=self._toggle_sidebar))
@@ -2596,3 +2601,19 @@ View
 
     def _insert_blockquote(self) -> None:
         self.editor._body.textCursor().insertText("\n> quote text\n> \n> second line\n")
+
+    # ---- v105: more inserts ----
+
+    def _insert_hr(self) -> None:
+        self.editor._body.textCursor().insertText("\n---\n")
+
+    def _insert_task_list(self) -> None:
+        self.editor._body.textCursor().insertText("\n- [ ] task 1\n- [x] task 2\n- [ ] task 3\n")
+
+    def _insert_def_list(self) -> None:
+        self.editor._body.textCursor().insertText("\nTerm 1\n: definition 1\n\nTerm 2\n: definition 2\n")
+
+    def _insert_footnote_ref(self) -> None:
+        cur = self.editor._body.textCursor()
+        t = cur.selectedText() or "note"
+        cur.insertText(f"[^{t}]")
