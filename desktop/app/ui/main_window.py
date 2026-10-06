@@ -365,6 +365,11 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Insert emoji 😀", self, triggered=self._insert_emoji))
         m_edit.addAction(QAction("Insert emoji picker", self, triggered=self._insert_emoji_picker))
         m_edit.addAction(QAction("Insert today (long format)", self, triggered=self._insert_today))
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Insert checklist", self, triggered=self._insert_checklist))
+        m_edit.addAction(QAction("Insert callout (NOTE)", self, triggered=self._insert_callout))
+        m_edit.addAction(QAction("Insert callout (TIP)", self, triggered=self._insert_tip))
+        m_edit.addAction(QAction("Insert callout (WARNING)", self, triggered=self._insert_warning))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
@@ -2117,3 +2122,17 @@ View
     def _insert_today(self) -> None:
         import datetime
         self.editor._body.textCursor().insertText(datetime.date.today().strftime("%A, %B %d, %Y"))
+
+    # ---- v82: callouts ----
+
+    def _insert_checklist(self) -> None:
+        self.editor._body.textCursor().insertText("\n- [ ] task 1\n- [ ] task 2\n- [x] done\n")
+
+    def _insert_callout(self) -> None:
+        self.editor._body.textCursor().insertText('\n> [!NOTE]\n> note text\n')
+
+    def _insert_tip(self) -> None:
+        self.editor._body.textCursor().insertText('\n> [!TIP]\n> tip text\n')
+
+    def _insert_warning(self) -> None:
+        self.editor._body.textCursor().insertText('\n> [!WARNING]\n> warning text\n')
