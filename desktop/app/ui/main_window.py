@@ -385,6 +385,11 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Insert math inline", self, triggered=self._insert_math_inline))
         m_edit.addAction(QAction("Insert math block", self, triggered=self._insert_math_block))
         m_edit.addAction(QAction("Strikethrough", self, triggered=self._insert_strikethrough))
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Highlight", self, triggered=self._insert_highlight))
+        m_edit.addAction(QAction("Underline", self, triggered=self._insert_underline))
+        m_edit.addAction(QAction("Bold", self, triggered=self._insert_bold))
+        m_edit.addAction(QAction("Italic", self, triggered=self._insert_italic))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
@@ -2202,3 +2207,25 @@ View
         cur = self.editor._body.textCursor()
         t = cur.selectedText() or "text"
         cur.insertText(f"~~{t}~~")
+
+    # ---- v86: inline styles ----
+
+    def _insert_highlight(self) -> None:
+        cur = self.editor._body.textCursor()
+        t = cur.selectedText() or "highlight"
+        cur.insertText(f"=={t}==")
+
+    def _insert_underline(self) -> None:
+        cur = self.editor._body.textCursor()
+        t = cur.selectedText() or "underline"
+        cur.insertText(f"<u>{t}</u>")
+
+    def _insert_bold(self) -> None:
+        cur = self.editor._body.textCursor()
+        t = cur.selectedText() or "bold"
+        cur.insertText(f"**{t}**")
+
+    def _insert_italic(self) -> None:
+        cur = self.editor._body.textCursor()
+        t = cur.selectedText() or "italic"
+        cur.insertText(f"*{t}*")
