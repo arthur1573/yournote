@@ -370,6 +370,11 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Insert callout (NOTE)", self, triggered=self._insert_callout))
         m_edit.addAction(QAction("Insert callout (TIP)", self, triggered=self._insert_tip))
         m_edit.addAction(QAction("Insert callout (WARNING)", self, triggered=self._insert_warning))
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Insert blockquote", self, triggered=self._insert_blockquote))
+        m_edit.addAction(QAction("Insert code block", self, triggered=self._insert_code_block))
+        m_edit.addAction(QAction("Insert table", self, triggered=self._insert_table))
+        m_edit.addAction(QAction("Insert link", self, triggered=self._insert_link))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
@@ -2136,3 +2141,19 @@ View
 
     def _insert_warning(self) -> None:
         self.editor._body.textCursor().insertText('\n> [!WARNING]\n> warning text\n')
+
+    # ---- v83: inserts ----
+
+    def _insert_blockquote(self) -> None:
+        self.editor._body.textCursor().insertText("\n> quote\n")
+
+    def _insert_code_block(self) -> None:
+        self.editor._body.textCursor().insertText("\n```python\ndef hello():\n    print('hello')\n```\n")
+
+    def _insert_table(self) -> None:
+        self.editor._body.textCursor().insertText("\n| col1 | col2 |\n| --- | --- |\n| a | b |\n| c | d |\n")
+
+    def _insert_link(self) -> None:
+        cur = self.editor._body.textCursor()
+        t = cur.selectedText() or "link"
+        cur.insertText(f"[{t}](https://example.com)")
