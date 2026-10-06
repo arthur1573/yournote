@@ -409,6 +409,11 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Insert callout TIP", self, triggered=self._insert_callout_tip))
         m_edit.addAction(QAction("Insert callout WARNING", self, triggered=self._insert_callout_warning))
         m_edit.addAction(QAction("Insert callout CAUTION", self, triggered=self._insert_callout_caution))
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Insert checklist", self, triggered=self._insert_checklist))
+        m_edit.addAction(QAction("Insert details/summary", self, triggered=self._insert_details))
+        m_edit.addAction(QAction("Insert horizontal rule", self, triggered=self._insert_hr))
+        m_edit.addAction(QAction("Insert blockquote", self, triggered=self._insert_blockquote))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
@@ -2314,3 +2319,17 @@ View
 
     def _insert_callout_caution(self) -> None:
         self.editor._body.textCursor().insertText('\n> [!CAUTION]\n> caution text\n')
+
+    # ---- v91: more inserts ----
+
+    def _insert_checklist(self) -> None:
+        self.editor._body.textCursor().insertText("\n- [ ] task 1\n- [ ] task 2\n- [ ] task 3\n")
+
+    def _insert_details(self) -> None:
+        self.editor._body.textCursor().insertText("\n<details>\n<summary>Click to expand</summary>\n\nhidden content\n\n</details>\n")
+
+    def _insert_hr(self) -> None:
+        self.editor._body.textCursor().insertText("\n---\n")
+
+    def _insert_blockquote(self) -> None:
+        self.editor._body.textCursor().insertText("\n> quote\n")
