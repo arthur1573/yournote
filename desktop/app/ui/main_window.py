@@ -433,6 +433,11 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Insert time", self, triggered=self._insert_time))
         m_edit.addAction(QAction("Insert datetime", self, triggered=self._insert_datetime))
         m_edit.addAction(QAction("Insert weekday long", self, triggered=self._insert_weekday_long))
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Insert callout NOTE", self, triggered=self._insert_note))
+        m_edit.addAction(QAction("Insert callout TIP", self, triggered=self._insert_tip))
+        m_edit.addAction(QAction("Insert callout WARNING", self, triggered=self._insert_warning))
+        m_edit.addAction(QAction("Insert callout CAUTION", self, triggered=self._insert_caution))
 
         m_view = mb.addMenu("&View")
         m_view.addAction(QAction("Toggle sidebar", self, shortcut="Ctrl+B", triggered=self._toggle_sidebar))
@@ -2427,3 +2432,17 @@ View
     def _insert_weekday_long(self) -> None:
         from datetime import datetime
         self.editor._body.textCursor().insertText(datetime.now().strftime("%A, %B %d, %Y"))
+
+    # ---- v97: more inserts ----
+
+    def _insert_note(self) -> None:
+        self.editor._body.textCursor().insertText("\n> [!NOTE]\n> note text\n")
+
+    def _insert_tip(self) -> None:
+        self.editor._body.textCursor().insertText("\n> [!TIP]\n> tip text\n")
+
+    def _insert_warning(self) -> None:
+        self.editor._body.textCursor().insertText("\n> [!WARNING]\n> warning text\n")
+
+    def _insert_caution(self) -> None:
+        self.editor._body.textCursor().insertText("\n> [!CAUTION]\n> caution text\n")
