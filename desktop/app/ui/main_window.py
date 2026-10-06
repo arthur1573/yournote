@@ -390,6 +390,11 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Underline", self, triggered=self._insert_underline))
         m_edit.addAction(QAction("Bold", self, triggered=self._insert_bold))
         m_edit.addAction(QAction("Italic", self, triggered=self._insert_italic))
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Insert task item", self, triggered=self._insert_task))
+        m_edit.addAction(QAction("Insert task item (done)", self, triggered=self._insert_task_done))
+        m_edit.addAction(QAction("Superscript", self, triggered=self._insert_superscript))
+        m_edit.addAction(QAction("Subscript", self, triggered=self._insert_subscript))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
@@ -2229,3 +2234,21 @@ View
         cur = self.editor._body.textCursor()
         t = cur.selectedText() or "italic"
         cur.insertText(f"*{t}*")
+
+    # ---- v87: more inserts ----
+
+    def _insert_task(self) -> None:
+        self.editor._body.textCursor().insertText("\n- [ ] task\n")
+
+    def _insert_task_done(self) -> None:
+        self.editor._body.textCursor().insertText("\n- [x] done\n")
+
+    def _insert_superscript(self) -> None:
+        cur = self.editor._body.textCursor()
+        t = cur.selectedText() or "2"
+        cur.insertText(f"^{t}^")
+
+    def _insert_subscript(self) -> None:
+        cur = self.editor._body.textCursor()
+        t = cur.selectedText() or "2"
+        cur.insertText(f"~{t}~")
