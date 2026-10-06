@@ -478,6 +478,11 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Insert task list", self, triggered=self._insert_task_list))
         m_edit.addAction(QAction("Insert definition list", self, triggered=self._insert_def_list))
         m_edit.addAction(QAction("Insert footnote ref", self, triggered=self._insert_footnote_ref))
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Insert done task list", self, triggered=self._insert_task_list_done))
+        m_edit.addAction(QAction("Insert nested list", self, triggered=self._insert_nested_list))
+        m_edit.addAction(QAction("Insert HTML comment", self, triggered=self._insert_html_comment))
+        m_edit.addAction(QAction("Insert image with alt", self, triggered=self._insert_image_alt))
 
         m_view = mb.addMenu("&View")
         m_view.addAction(QAction("Toggle sidebar", self, shortcut="Ctrl+B", triggered=self._toggle_sidebar))
@@ -2617,3 +2622,17 @@ View
         cur = self.editor._body.textCursor()
         t = cur.selectedText() or "note"
         cur.insertText(f"[^{t}]")
+
+    # ---- v106: more inserts ----
+
+    def _insert_task_list_done(self) -> None:
+        self.editor._body.textCursor().insertText("\n- [x] task 1\n- [x] task 2\n- [ ] task 3\n")
+
+    def _insert_nested_list(self) -> None:
+        self.editor._body.textCursor().insertText("\n- item 1\n  - nested 1\n  - nested 2\n- item 2\n")
+
+    def _insert_html_comment(self) -> None:
+        self.editor._body.textCursor().insertText("<!-- comment -->")
+
+    def _insert_image_alt(self) -> None:
+        self.editor._body.textCursor().insertText("![alt text](https://example.com/image.png \"title\")")
