@@ -463,6 +463,11 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Insert callout TIP", self, triggered=self._insert_tip))
         m_edit.addAction(QAction("Insert callout WARNING", self, triggered=self._insert_warning))
         m_edit.addAction(QAction("Insert callout CAUTION", self, triggered=self._insert_caution))
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Insert checklist", self, triggered=self._insert_checklist))
+        m_edit.addAction(QAction("Insert details/summary", self, triggered=self._insert_details))
+        m_edit.addAction(QAction("Insert code block", self, triggered=self._insert_code_block))
+        m_edit.addAction(QAction("Insert table", self, triggered=self._insert_table))
 
         m_view = mb.addMenu("&View")
         m_view.addAction(QAction("Toggle sidebar", self, shortcut="Ctrl+B", triggered=self._toggle_sidebar))
@@ -2554,3 +2559,17 @@ View
 
     def _insert_caution(self) -> None:
         self.editor._body.textCursor().insertText("\n> [!CAUTION]\n> caution text\n")
+
+    # ---- v103: more inserts ----
+
+    def _insert_checklist(self) -> None:
+        self.editor._body.textCursor().insertText("\n- [ ] task 1\n- [ ] task 2\n- [ ] task 3\n")
+
+    def _insert_details(self) -> None:
+        self.editor._body.textCursor().insertText("\n<details>\n<summary>Click to expand</summary>\n\nhidden content\n\n</details>\n")
+
+    def _insert_code_block(self) -> None:
+        self.editor._body.textCursor().insertText('\n```python\ndef hello():\n    print("Hello, world!")\n```\n')
+
+    def _insert_table(self) -> None:
+        self.editor._body.textCursor().insertText("\n| Column 1 | Column 2 |\n|----------|----------|\n| Cell 1   | Cell 2   |\n| Cell 3   | Cell 4   |\n")
