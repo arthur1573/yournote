@@ -468,6 +468,11 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Insert details/summary", self, triggered=self._insert_details))
         m_edit.addAction(QAction("Insert code block", self, triggered=self._insert_code_block))
         m_edit.addAction(QAction("Insert table", self, triggered=self._insert_table))
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Insert subscript", self, triggered=self._insert_subscript))
+        m_edit.addAction(QAction("Insert superscript", self, triggered=self._insert_superscript))
+        m_edit.addAction(QAction("Insert emoji", self, triggered=self._insert_emoji))
+        m_edit.addAction(QAction("Insert blockquote", self, triggered=self._insert_blockquote))
 
         m_view = mb.addMenu("&View")
         m_view.addAction(QAction("Toggle sidebar", self, shortcut="Ctrl+B", triggered=self._toggle_sidebar))
@@ -2573,3 +2578,21 @@ View
 
     def _insert_table(self) -> None:
         self.editor._body.textCursor().insertText("\n| Column 1 | Column 2 |\n|----------|----------|\n| Cell 1   | Cell 2   |\n| Cell 3   | Cell 4   |\n")
+
+    # ---- v104: more inserts ----
+
+    def _insert_subscript(self) -> None:
+        cur = self.editor._body.textCursor()
+        t = cur.selectedText() or "sub"
+        cur.insertText(f"H<sub>{t}</sub>O")
+
+    def _insert_superscript(self) -> None:
+        cur = self.editor._body.textCursor()
+        t = cur.selectedText() or "2"
+        cur.insertText(f"x<sup>{t}</sup>")
+
+    def _insert_emoji(self) -> None:
+        self.editor._body.textCursor().insertText("😀 🎉 ✨ 📝 ✅")
+
+    def _insert_blockquote(self) -> None:
+        self.editor._body.textCursor().insertText("\n> quote text\n> \n> second line\n")
