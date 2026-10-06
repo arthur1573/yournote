@@ -428,6 +428,11 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Insert math inline", self, triggered=self._insert_math_inline))
         m_edit.addAction(QAction("Insert math block", self, triggered=self._insert_math_block))
         m_edit.addAction(QAction("Insert strikethrough", self, triggered=self._insert_strikethrough))
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Insert date (long)", self, triggered=self._insert_date_long))
+        m_edit.addAction(QAction("Insert time", self, triggered=self._insert_time))
+        m_edit.addAction(QAction("Insert datetime", self, triggered=self._insert_datetime))
+        m_edit.addAction(QAction("Insert weekday long", self, triggered=self._insert_weekday_long))
 
         m_view = mb.addMenu("&View")
         m_view.addAction(QAction("Toggle sidebar", self, shortcut="Ctrl+B", triggered=self._toggle_sidebar))
@@ -2404,3 +2409,21 @@ View
         cur = self.editor._body.textCursor()
         t = cur.selectedText() or "strike"
         cur.insertText(f"~~{t}~~")
+
+    # ---- v96: more inserts ----
+
+    def _insert_date_long(self) -> None:
+        from datetime import datetime
+        self.editor._body.textCursor().insertText(datetime.now().strftime("%B %d, %Y"))
+
+    def _insert_time(self) -> None:
+        from datetime import datetime
+        self.editor._body.textCursor().insertText(datetime.now().strftime("%H:%M"))
+
+    def _insert_datetime(self) -> None:
+        from datetime import datetime
+        self.editor._body.textCursor().insertText(datetime.now().strftime("%Y-%m-%d %H:%M"))
+
+    def _insert_weekday_long(self) -> None:
+        from datetime import datetime
+        self.editor._body.textCursor().insertText(datetime.now().strftime("%A, %B %d, %Y"))
