@@ -361,6 +361,10 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Insert weekday", self, triggered=self._insert_weekday))
         m_edit.addAction(QAction("Insert year", self, triggered=self._insert_year))
         m_edit.addAction(QAction("Insert month", self, triggered=self._insert_month))
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Insert emoji 😀", self, triggered=self._insert_emoji))
+        m_edit.addAction(QAction("Insert emoji picker", self, triggered=self._insert_emoji_picker))
+        m_edit.addAction(QAction("Insert today (long format)", self, triggered=self._insert_today))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
@@ -2100,3 +2104,16 @@ View
     def _insert_month(self) -> None:
         import datetime
         self.editor._body.textCursor().insertText(datetime.date.today().strftime("%B"))
+
+    # ---- v81: emoji & misc ----
+
+    def _insert_emoji(self) -> None:
+        self.editor._body.textCursor().insertText("😀")
+
+    def _insert_emoji_picker(self) -> None:
+        emojis = "😀 😁 😂 🤣 😃 😄 😅 😆 😉 😊 😋 😎 🥳 😍 🤩 😘 😗 😙 😚 😇 🤪 🤨 🧐 🤓 😕 😟 🙁 😮 😯 😲 😳 🥺 😦 😧 😨 😰 😥 😢 😭 😱 🤯 😤 😡 😠 🥶 🥵 😳 🥵 🥶"
+        self.editor._body.textCursor().insertText(emojis)
+
+    def _insert_today(self) -> None:
+        import datetime
+        self.editor._body.textCursor().insertText(datetime.date.today().strftime("%A, %B %d, %Y"))
