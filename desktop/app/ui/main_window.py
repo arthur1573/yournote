@@ -375,6 +375,11 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Insert code block", self, triggered=self._insert_code_block))
         m_edit.addAction(QAction("Insert table", self, triggered=self._insert_table))
         m_edit.addAction(QAction("Insert link", self, triggered=self._insert_link))
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Insert image", self, triggered=self._insert_image))
+        m_edit.addAction(QAction("Insert unordered list", self, triggered=self._insert_ul))
+        m_edit.addAction(QAction("Insert ordered list", self, triggered=self._insert_ol))
+        m_edit.addAction(QAction("Insert horizontal rule", self, triggered=self._insert_hr))
 
         m_view = mb.addMenu("&View")
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
@@ -2157,3 +2162,17 @@ View
         cur = self.editor._body.textCursor()
         t = cur.selectedText() or "link"
         cur.insertText(f"[{t}](https://example.com)")
+
+    # ---- v84: more inserts ----
+
+    def _insert_image(self) -> None:
+        self.editor._body.textCursor().insertText("![image](https://example.com/image.png)")
+
+    def _insert_ul(self) -> None:
+        self.editor._body.textCursor().insertText("\n- item 1\n- item 2\n- item 3\n")
+
+    def _insert_ol(self) -> None:
+        self.editor._body.textCursor().insertText("\n1. step 1\n2. step 2\n3. step 3\n")
+
+    def _insert_hr(self) -> None:
+        self.editor._body.textCursor().insertText("\n---\n")
