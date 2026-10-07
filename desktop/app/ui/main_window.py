@@ -488,6 +488,11 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Insert code block JavaScript", self, triggered=self._insert_code_block_js))
         m_edit.addAction(QAction("Insert code block HTML", self, triggered=self._insert_code_block_html))
         m_edit.addAction(QAction("Insert code block CSS", self, triggered=self._insert_code_block_css))
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Insert code block JSON", self, triggered=self._insert_code_block_json))
+        m_edit.addAction(QAction("Insert code block YAML", self, triggered=self._insert_code_block_yaml))
+        m_edit.addAction(QAction("Insert code block Shell", self, triggered=self._insert_code_block_shell))
+        m_edit.addAction(QAction("Insert code block SQL", self, triggered=self._insert_code_block_sql))
 
         m_view = mb.addMenu("&View")
         m_view.addAction(QAction("Toggle sidebar", self, shortcut="Ctrl+B", triggered=self._toggle_sidebar))
@@ -2655,3 +2660,17 @@ View
 
     def _insert_code_block_css(self) -> None:
         self.editor._body.textCursor().insertText('\n```css\nbody { margin: 0; }\n```\n')
+
+    # ---- v108: more inserts ----
+
+    def _insert_code_block_json(self) -> None:
+        self.editor._body.textCursor().insertText('\n```json\n{\n  "key": "value"\n}\n```\n')
+
+    def _insert_code_block_yaml(self) -> None:
+        self.editor._body.textCursor().insertText('\n```yaml\nkey: value\nlist:\n  - item1\n  - item2\n```\n')
+
+    def _insert_code_block_shell(self) -> None:
+        self.editor._body.textCursor().insertText('\n```bash\n#!/bin/bash\necho "Hello"\n```\n')
+
+    def _insert_code_block_sql(self) -> None:
+        self.editor._body.textCursor().insertText('\n```sql\nSELECT * FROM notes WHERE id = 1;\n```\n')
