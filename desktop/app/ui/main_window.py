@@ -493,6 +493,11 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Insert code block YAML", self, triggered=self._insert_code_block_yaml))
         m_edit.addAction(QAction("Insert code block Shell", self, triggered=self._insert_code_block_shell))
         m_edit.addAction(QAction("Insert code block SQL", self, triggered=self._insert_code_block_sql))
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Insert callout NOTE", self, triggered=self._insert_callout_note))
+        m_edit.addAction(QAction("Insert callout TIP", self, triggered=self._insert_callout_tip))
+        m_edit.addAction(QAction("Insert callout WARNING", self, triggered=self._insert_callout_warning))
+        m_edit.addAction(QAction("Insert callout CAUTION", self, triggered=self._insert_callout_caution))
 
         m_view = mb.addMenu("&View")
         m_view.addAction(QAction("Toggle sidebar", self, shortcut="Ctrl+B", triggered=self._toggle_sidebar))
@@ -2674,3 +2679,17 @@ View
 
     def _insert_code_block_sql(self) -> None:
         self.editor._body.textCursor().insertText('\n```sql\nSELECT * FROM notes WHERE id = 1;\n```\n')
+
+    # ---- v109: more inserts ----
+
+    def _insert_callout_note(self) -> None:
+        self.editor._body.textCursor().insertText("\n> [!NOTE]\n> note text\n")
+
+    def _insert_callout_tip(self) -> None:
+        self.editor._body.textCursor().insertText("\n> [!TIP]\n> tip text\n")
+
+    def _insert_callout_warning(self) -> None:
+        self.editor._body.textCursor().insertText("\n> [!WARNING]\n> warning text\n")
+
+    def _insert_callout_caution(self) -> None:
+        self.editor._body.textCursor().insertText("\n> [!CAUTION]\n> caution text\n")
