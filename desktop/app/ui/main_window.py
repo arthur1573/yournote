@@ -498,6 +498,11 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Insert callout TIP", self, triggered=self._insert_callout_tip))
         m_edit.addAction(QAction("Insert callout WARNING", self, triggered=self._insert_callout_warning))
         m_edit.addAction(QAction("Insert callout CAUTION", self, triggered=self._insert_callout_caution))
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Insert date", self, triggered=self._insert_date))
+        m_edit.addAction(QAction("Insert weekday", self, triggered=self._insert_weekday))
+        m_edit.addAction(QAction("Insert year", self, triggered=self._insert_year))
+        m_edit.addAction(QAction("Insert month", self, triggered=self._insert_month))
 
         m_view = mb.addMenu("&View")
         m_view.addAction(QAction("Toggle sidebar", self, shortcut="Ctrl+B", triggered=self._toggle_sidebar))
@@ -2693,3 +2698,22 @@ View
 
     def _insert_callout_caution(self) -> None:
         self.editor._body.textCursor().insertText("\n> [!CAUTION]\n> caution text\n")
+
+    # ---- v110: more inserts ----
+
+    def _insert_date(self) -> None:
+        from datetime import datetime
+        self.editor._body.textCursor().insertText(datetime.now().strftime("%Y-%m-%d"))
+
+    def _insert_weekday(self) -> None:
+        from datetime import datetime
+        days = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"]
+        self.editor._body.textCursor().insertText(days[datetime.now().weekday()])
+
+    def _insert_year(self) -> None:
+        from datetime import datetime
+        self.editor._body.textCursor().insertText(str(datetime.now().year))
+
+    def _insert_month(self) -> None:
+        from datetime import datetime
+        self.editor._body.textCursor().insertText(datetime.now().strftime("%Y-%m"))
