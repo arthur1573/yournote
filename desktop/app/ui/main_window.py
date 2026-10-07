@@ -503,6 +503,11 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Insert weekday", self, triggered=self._insert_weekday))
         m_edit.addAction(QAction("Insert year", self, triggered=self._insert_year))
         m_edit.addAction(QAction("Insert month", self, triggered=self._insert_month))
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Insert subscript", self, triggered=self._insert_subscript))
+        m_edit.addAction(QAction("Insert superscript", self, triggered=self._insert_superscript))
+        m_edit.addAction(QAction("Insert emoji smile", self, triggered=self._insert_emoji))
+        m_edit.addAction(QAction("Insert emoji heart", self, triggered=self._insert_emoji_heart))
 
         m_view = mb.addMenu("&View")
         m_view.addAction(QAction("Toggle sidebar", self, shortcut="Ctrl+B", triggered=self._toggle_sidebar))
@@ -2717,3 +2722,17 @@ View
     def _insert_month(self) -> None:
         from datetime import datetime
         self.editor._body.textCursor().insertText(datetime.now().strftime("%Y-%m"))
+
+    # ---- v111: more inserts ----
+
+    def _insert_subscript(self) -> None:
+        self.editor._body.textCursor().insertText("H₂O")
+
+    def _insert_superscript(self) -> None:
+        self.editor._body.textCursor().insertText("x²")
+
+    def _insert_emoji(self) -> None:
+        self.editor._body.textCursor().insertText("😀")
+
+    def _insert_emoji_heart(self) -> None:
+        self.editor._body.textCursor().insertText("❤️")
