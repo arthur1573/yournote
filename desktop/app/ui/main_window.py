@@ -483,6 +483,11 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("Insert nested list", self, triggered=self._insert_nested_list))
         m_edit.addAction(QAction("Insert HTML comment", self, triggered=self._insert_html_comment))
         m_edit.addAction(QAction("Insert image with alt", self, triggered=self._insert_image_alt))
+        m_edit.addSeparator()
+        m_edit.addAction(QAction("Insert code block Python", self, triggered=self._insert_code_block_python))
+        m_edit.addAction(QAction("Insert code block JavaScript", self, triggered=self._insert_code_block_js))
+        m_edit.addAction(QAction("Insert code block HTML", self, triggered=self._insert_code_block_html))
+        m_edit.addAction(QAction("Insert code block CSS", self, triggered=self._insert_code_block_css))
 
         m_view = mb.addMenu("&View")
         m_view.addAction(QAction("Toggle sidebar", self, shortcut="Ctrl+B", triggered=self._toggle_sidebar))
@@ -2636,3 +2641,17 @@ View
 
     def _insert_image_alt(self) -> None:
         self.editor._body.textCursor().insertText("![alt text](https://example.com/image.png \"title\")")
+
+    # ---- v107: more inserts ----
+
+    def _insert_code_block_python(self) -> None:
+        self.editor._body.textCursor().insertText('\n```python\ndef hello():\n    print("Hello")\n```\n')
+
+    def _insert_code_block_js(self) -> None:
+        self.editor._body.textCursor().insertText('\n```javascript\nconsole.log("Hello");\n```\n')
+
+    def _insert_code_block_html(self) -> None:
+        self.editor._body.textCursor().insertText('\n```html\n<p>Hello</p>\n```\n')
+
+    def _insert_code_block_css(self) -> None:
+        self.editor._body.textCursor().insertText('\n```css\nbody { margin: 0; }\n```\n')
