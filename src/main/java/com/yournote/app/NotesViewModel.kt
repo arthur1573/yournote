@@ -12,12 +12,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -63,7 +67,11 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private val _notes = dao.getActiveNotes()
-        .map { list -> list.map { decryptNote(it) } }
+        // A burst of writes (import, sync, batch tag edits) makes Room emit
+        // several whole-table snapshots in a row; conflate keeps only the
+        // newest one instead of decrypting each in turn.
+        .conflate()
+        .map { list -> decryptAll(list) }
         // Decrypting the whole table is real CPU work (AES-GCM + Base64 per
         // field). Without this it ran on viewModelScope's main dispatcher, so
         // every autosave froze the UI for the size of the notebook.
@@ -73,7 +81,8 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     val notes: StateFlow<List<Note>> = _notes
 
     private val _trashNotes = dao.getTrashNotes()
-        .map { list -> list.map { decryptNote(it) } }
+        .conflate()
+        .map { list -> decryptAll(list) }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -208,8 +217,12 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
      */
     private val decryptCache = object : LinkedHashMap<String, Note>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Note>) =
-            size > 400
+            size > 800
     }
+    // Id -> the one live key for that note. Every save mints a new version
+    // key; without this the cache fills up with superseded copies of the same
+    // note and starts evicting notes that are still in use.
+    private val cacheKeyById = HashMap<Int, String>()
     private val decryptCacheLock = Any()
 
     private fun decryptNote(n: Note): Note {
@@ -219,8 +232,31 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             title = E2eeManager.decryptText(n.title),
             content = E2eeManager.decryptText(n.content)
         )
-        synchronized(decryptCacheLock) { decryptCache[key] = out }
+        synchronized(decryptCacheLock) {
+            val previous = cacheKeyById.put(n.id, key)
+            if (previous != null && previous != key) decryptCache.remove(previous)
+            decryptCache[key] = out
+        }
         return out
+    }
+
+    /**
+     * Decrypts a whole snapshot, splitting the list across cores once it is
+     * big enough to matter. Cold start used to walk a few hundred notes
+     * serially; AES-GCM scales linearly with cores, so this is the cheapest
+     * way to shorten the first screen on a phone with several big cores.
+     */
+    private val decryptChunks = (Runtime.getRuntime().availableProcessors() * 2)
+        .coerceIn(1, 8)
+
+    private suspend fun decryptAll(list: List<Note>): List<Note> {
+        if (list.size <= 64 || decryptChunks == 1) return list.map { decryptNote(it) }
+        return coroutineScope {
+            list.chunked((list.size + decryptChunks - 1) / decryptChunks)
+                .map { chunk -> async(Dispatchers.Default) { chunk.map { decryptNote(it) } } }
+                .awaitAll()
+                .flatten()
+        }
     }
 
     private fun encryptVersion(v: NoteVersion): NoteVersion = v.copy(
