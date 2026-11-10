@@ -231,6 +231,10 @@ object ImportSources {
      * ordinary notes are never touched.
      */
     fun repairTocBody(content: String): String? {
+        // Cheap gate first: the editor calls this on every note open, and the
+        // pattern below only ever matches the imported guide's TOC. Without
+        // this, every long chapter paid for three full-text regex scans.
+        if (!content.contains("📚") && !content.contains("高性价比人生指南")) return null
         val links = Regex("\\[\\[(📚[ \u00a0]高性价比人生指南·[0-9]{2}[^\\]\\n]*)\\]\\]")
             .findAll(content)
             .map { it.groupValues[1].trim() }

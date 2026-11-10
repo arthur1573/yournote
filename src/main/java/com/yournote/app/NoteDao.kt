@@ -22,6 +22,12 @@ interface NoteDao {
     @Query("SELECT * FROM notes WHERE deletedAt IS NULL")
     suspend fun getActiveNotesWithHiddenOnce(): List<Note>
 
+    /** Id + title of every live note, hidden included. Resolving a `[[link]]`
+     *  only needs the title, and the chapter bodies are ~1 MB together, so a
+     *  full-row read here made every tap stall. */
+    @Query("SELECT id, title FROM notes WHERE deletedAt IS NULL")
+    suspend fun getActiveTitleRows(): List<NoteTitleRow>
+
     /** Synchronous query for the home-screen widget (pinned first, then most
      * recently updated). Runs on a worker thread inside the provider. */
     @Query("SELECT * FROM notes WHERE deletedAt IS NULL AND hidden = 0 ORDER BY pinned DESC, updatedAt DESC LIMIT 6")
@@ -116,3 +122,6 @@ interface NoteDao {
     @Query("DELETE FROM templates WHERE id = :id")
     suspend fun deleteTemplate(id: Int)
 }
+
+/** Projection used by `[[link]]` resolution: titles only, no bodies. */
+data class NoteTitleRow(val id: Int, val title: String)

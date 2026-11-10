@@ -466,7 +466,13 @@ class MainActivity : ComponentActivity() {
                     ) { backStackEntry ->
                         val noteId = backStackEntry.arguments?.getInt("noteId") ?: 0
                         var note by remember { mutableStateOf<Note?>(null) }
+                        // Guards the second effect below: entering the page
+                        // fires both effects for the same id, which used to
+                        // mean two Room reads plus two full decrypts on every
+                        // open — the visible stall after tapping a [[link]].
+                        var loadedId by remember { mutableStateOf(-1) }
                         LaunchedEffect(noteId) {
+                            loadedId = noteId
                             val loaded = viewModel.getNoteForEdit(noteId)
                             note = loaded
                             if (loaded != null) viewModel.setCurrentNote(loaded)
@@ -484,9 +490,12 @@ class MainActivity : ComponentActivity() {
                         LaunchedEffect(currentBackStackEntry?.id) {
                             if (currentBackStackEntry?.destination?.route == "edit/{noteId}") {
                                 val id = currentBackStackEntry?.arguments?.getInt("noteId") ?: noteId
-                                val loaded = viewModel.getNoteForEdit(id)
-                                if (loaded != null) viewModel.setCurrentNote(loaded)
-                                else viewModel.setCurrentNoteId(0)
+                                if (id != loadedId) {
+                                    loadedId = id
+                                    val loaded = viewModel.getNoteForEdit(id)
+                                    if (loaded != null) viewModel.setCurrentNote(loaded)
+                                    else viewModel.setCurrentNoteId(0)
+                                }
                             }
                         }
                         note?.let { n ->
@@ -1658,6 +1667,13 @@ private fun parseBlocksInner(content: String): List<Block> {
     return out
 }
 
+/** Line-shape detectors used by [parseRichChunks]. Compiling a [Regex] on
+ *  every line was a measurable cost on long imported chapters, so they are
+ *  hoisted to file scope and reused. */
+private val HEADING_LINE_REGEX = Regex("^(#{1,3})\\s")
+private val BULLET_LINE_REGEX = Regex("^(?:[-*]\\s|\\d+\\.\\s)")
+private val DIVIDER_LINE_REGEX = Regex("^(?:---|\\*\\*\\*|___)\\s*$")
+
 /** Splits a plain-text run into text blocks, lifting leading to-do prefixes
  *  (☐ / ☑) out of the editable text into per-block [Block.Text.todoDone]. */
 private fun parseRichChunks(text: String): List<Block> {
@@ -1680,10 +1696,10 @@ private fun parseRichChunks(text: String): List<Block> {
         // Markdown headings (# / ## / ###) and list items (- / * / 1.) are
         // single-line blocks rendered larger / bulleted; stored text keeps
         // the literal markers.
-        val headingLevel = Regex("^(#{1,3})\\s").find(line)?.groupValues?.get(1)?.length ?: 0
-        val isBullet = headingLevel == 0 && Regex("^(?:[-*]\\s|\\d+\\.\\s)").containsMatchIn(line)
+        val headingLevel = HEADING_LINE_REGEX.find(line)?.groupValues?.get(1)?.length ?: 0
+        val isBullet = headingLevel == 0 && BULLET_LINE_REGEX.containsMatchIn(line)
         val isQuote = headingLevel == 0 && line.startsWith("> ")
-        val isDivider = headingLevel == 0 && line.matches(Regex("^(?:---|\\*\\*\\*|___)\\s*$"))
+        val isDivider = headingLevel == 0 && DIVIDER_LINE_REGEX.matches(line)
         if (done != null) {
             flush()
             out.add(

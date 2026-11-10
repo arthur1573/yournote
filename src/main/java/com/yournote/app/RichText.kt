@@ -102,6 +102,9 @@ fun withTags(
 
 /** If [offset] lands inside a `[[note name]]`, returns the note name; else null. */
 fun backlinkAt(text: String, offset: Int): String? {
+    // A tap on a long paragraph used to scan it for links every time; most
+    // paragraphs contain no link at all, so bail out first.
+    if (!text.contains("[[")) return null
     for (m in BACKLINK_REGEX.findAll(text)) {
         val innerStart = m.range.first + 2
         val innerEnd = m.range.last - 1

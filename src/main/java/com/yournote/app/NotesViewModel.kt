@@ -139,8 +139,32 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         currentNoteUuid = note.uuid
     }
 
-    suspend fun getNoteForEdit(id: Int): Note? =
-        dao.getNoteById(id)?.let { decryptNote(it) }
+    // One-shot hand-off between link resolution and the editor: resolving a
+    // `[[link]]` already decrypts the target note, so the edit screen reuses
+    // it instead of reading the same body from disk again a moment later.
+    // Volatile because it is written on the IO thread and read on the UI one;
+    // the 5 s window keeps a stale copy from being shown if the tap goes
+    // nowhere.
+    @Volatile private var prefetchedNote: Note? = null
+    @Volatile private var prefetchedAt = 0L
+
+    private fun rememberPrefetch(n: Note) {
+        prefetchedNote = n
+        prefetchedAt = System.currentTimeMillis()
+    }
+
+    suspend fun getNoteForEdit(id: Int): Note? {
+        val cached = prefetchedNote
+        if (cached != null && cached.id == id &&
+            System.currentTimeMillis() - prefetchedAt < 5_000
+        ) {
+            prefetchedNote = null
+            return cached
+        }
+        return withContext(Dispatchers.IO) {
+            dao.getNoteById(id)?.let { decryptNote(it) }
+        }
+    }
 
     // ─── E2EE helpers ──────────────────────────────────────────────────
     // Note.title/content are stored encrypted when E2EE is enabled; the VM is
@@ -175,18 +199,19 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     suspend fun findNoteByTitle(title: String): Note? {
         val t = title.trim()
         val all = notes.value + trashNotes.value
-        all.firstOrNull { it.title == t }?.let { return it }
-        all.firstOrNull {
-            it.title.trim().equals(t, ignoreCase = true)
-        }?.let { return it }
+        val hit = all.firstOrNull { it.title == t }
+            ?: all.firstOrNull { it.title.trim().equals(t, ignoreCase = true) }
+        if (hit != null) return hit.also { rememberPrefetch(it) }
         // Hidden notes (imported chapters) are filtered out of `notes`, so a
-        // [[link]] would otherwise report "not found". Look them up directly.
+        // [[link]] would otherwise report "not found". Read titles only: the
+        // chapter bodies add up to ~1 MB and pulling them all made every tap
+        // stall for a noticeable moment.
         return withContext(Dispatchers.IO) {
-            dao.getActiveNotesWithHiddenOnce().firstOrNull { n ->
-                runCatching { E2eeManager.decryptText(n.title) }.getOrNull()
+            dao.getActiveTitleRows().firstOrNull { row ->
+                runCatching { E2eeManager.decryptText(row.title) }.getOrNull()
                     ?.trim()?.equals(t, ignoreCase = true) == true
-            }?.let { decryptNote(it) }
-        }
+            }?.let { row -> dao.getNoteById(row.id)?.let { decryptNote(it) } }
+        }?.also { rememberPrefetch(it) }
     }
 
     /** Daily-note helper: return the note titled [title] if it exists, otherwise
