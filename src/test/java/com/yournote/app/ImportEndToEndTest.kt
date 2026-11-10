@@ -1,0 +1,150 @@
+package com.yournote.app
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * End-to-end import behaviour against the real bundled source and the real
+ * database — the parts the Settings row depends on and that regressed before:
+ *  - a fresh import creates the TOC plus every chapter, chapters hidden;
+ *  - deleting the import clears the notes AND the record;
+ *  - importing again right after a delete actually runs (the "点击导入没反应"
+ *    complaint), instead of short-circuiting on a stale "already imported";
+ *  - a forced re-import refreshes in place without multiplying notes.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class ImportEndToEndTest {
+
+    private lateinit var ctx: Context
+
+    private val dao get() = AppDatabase.getDatabase(ctx).noteDao()
+
+    @Before
+    fun setUp() {
+        ctx = ApplicationProvider.getApplicationContext()
+        ctx.getSharedPreferences("yournote_imports", Context.MODE_PRIVATE).edit().clear().commit()
+        wipeNotes()
+    }
+
+    @After
+    fun tearDown() = wipeNotes()
+
+    private fun wipeNotes() = runBlocking {
+        dao.getAllNotesRaw().forEach { dao.deleteNote(it) }
+    }
+
+    private fun titles(): List<String> = runBlocking {
+        dao.getActiveNotesWithHiddenOnce().mapNotNull {
+            runCatching { E2eeManager.decryptText(it.title) }.getOrNull()
+        }
+    }
+
+    private fun guide() = ImportSources.load(ctx).first()
+
+    @Test
+    fun `fresh import creates the toc and every chapter`() = runTest {
+        val src = guide()
+        val result = ImportSources.import(src, ctx, zh = true)
+
+        assertTrue("first import must succeed, got $result", result is ImportSources.ImportResult.Ok)
+        val titles = titles()
+        assertTrue("TOC note must exist", titles.contains(ImportSources.GUIDE_TOC_TITLE))
+
+        val chapters = titles.filter { it.startsWith(ImportSources.CHAPTER_TITLE_PREFIX) }
+        assertEquals("one note per chapter", 34, chapters.size)
+        assertEquals("TOC + 34 chapters, and nothing else", 35, titles.size)
+
+        // Chapters are stored but hidden: they must not pollute the note list.
+        val hidden = runBlocking {
+            dao.getActiveNotesWithHiddenOnce().filter { it.hidden }.mapNotNull {
+                runCatching { E2eeManager.decryptText(it.title) }.getOrNull()
+            }
+        }
+        assertEquals("all chapters hidden", 34, hidden.size)
+        assertFalse("TOC stays visible", hidden.contains(ImportSources.GUIDE_TOC_TITLE))
+    }
+
+    @Test
+    fun `delete clears the notes and the record`() = runTest {
+        val src = guide()
+        ImportSources.import(src, ctx, zh = true)
+        val record = ImportSources.getImportRecords(ctx).first { it.sourceId == src.id }
+
+        val deleted = ImportSources.deleteImport(ctx, record)
+
+        assertEquals("delete must remove the TOC and its 34 chapters", 35, deleted)
+        assertEquals(0, titles().size)
+        assertTrue(
+            "record must be gone",
+            ImportSources.getImportRecords(ctx).none { it.sourceId == src.id }
+        )
+        assertFalse("hasImportedOnce must reset", ImportSources.hasImportedOnce(ctx, src.id))
+    }
+
+    /** The reported bug: delete an import, tap import again, nothing happens. */
+    @Test
+    fun `import right after a delete runs again`() = runTest {
+        val src = guide()
+        ImportSources.import(src, ctx, zh = true)
+        val record = ImportSources.getImportRecords(ctx).first { it.sourceId == src.id }
+        ImportSources.deleteImport(ctx, record)
+        assertEquals("nothing left to re-import into", 0, titles().size)
+
+        // This is exactly what Settings does: force = alreadyImported, which
+        // is false again after the delete.
+        val force = ImportSources.hasImportedOnce(ctx, src.id)
+        val events = mutableListOf<ImportSources.ImportProgress>()
+        val result = ImportSources.import(src, ctx, zh = true, force = force) { events += it }
+
+        assertTrue("re-import must actually run, got $result", result is ImportSources.ImportResult.Ok)
+        assertEquals("all 35 notes back", 35, titles().size)
+        assertTrue("TOC back", titles().contains(ImportSources.GUIDE_TOC_TITLE))
+        assertEquals("progress must reach DONE", ImportSources.Phase.DONE, events.last().phase)
+        assertTrue("record written again", ImportSources.hasImportedOnce(ctx, src.id))
+        assertNotNull(
+            "import must be listed again",
+            ImportSources.getImportRecords(ctx).firstOrNull { it.sourceId == src.id }
+        )
+    }
+
+    @Test
+    fun `forced re-import refreshes in place instead of duplicating`() = runTest {
+        val src = guide()
+        ImportSources.import(src, ctx, zh = true)
+        val firstIds = runBlocking {
+            dao.getActiveNotesWithHiddenOnce()
+                .map { it.id to E2eeManager.decryptText(it.title) }
+        }
+
+        ImportSources.import(src, ctx, zh = true, force = true)
+
+        assertEquals("no extra notes", 35, titles().size)
+        val second = runBlocking {
+            dao.getActiveNotesWithHiddenOnce()
+                .map { it.id to E2eeManager.decryptText(it.title) }
+        }
+        assertEquals("same note rows are reused, not recreated", firstIds.toSet(), second.toSet())
+    }
+
+    @Test
+    fun `second import without force reports exists`() = runTest {
+        val src = guide()
+        ImportSources.import(src, ctx, zh = true)
+        val result = ImportSources.import(src, ctx, zh = true, force = false)
+        assertTrue("must not duplicate silently", result is ImportSources.ImportResult.Exists)
+        assertEquals("still 35 notes", 35, titles().size)
+    }
+}

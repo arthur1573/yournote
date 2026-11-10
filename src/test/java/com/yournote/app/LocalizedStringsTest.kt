@@ -18,6 +18,29 @@ class LocalizedStringsTest {
         assertTrue("设置项应为英文", !s.settings.any { it in '\u4e00'..'\u9fff' })
     }
 
+    /** The English UI must be Chinese-free everywhere, not just on the three
+     *  fields spot-checked above — the import screen alone has 40+ strings. */
+    @Test
+    fun `no english string contains chinese anywhere`() {
+        val s = resolveStrings("en")
+        val checked = Strings::class.java.declaredFields
+            .filter { it.type == String::class.java }
+            .mapNotNull { f ->
+                f.isAccessible = true
+                (f.get(s) as? String)?.takeIf { it.isNotEmpty() }?.let { f.name to it }
+            }
+        // Guard against a silently empty sweep (e.g. reflection returning
+        // nothing): the English bundle really does carry hundreds of strings.
+        assertTrue("只扫到 ${checked.size} 条，反射没生效", checked.size > 200)
+        val offenders = checked
+            .filter { (_, v) -> v.any { it in '\u4e00'..'\u9fff' } }
+            .map { (name, v) -> "$name = $v" }
+        assertTrue(
+            "英文界面里仍有中文字段:\n" + offenders.joinToString("\n"),
+            offenders.isEmpty()
+        )
+    }
+
     @Test
     fun `chinese strings are localized`() {
         val s = resolveStrings("zh")
