@@ -123,7 +123,9 @@
 - Cloudflare R2：<https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-0.7.apk>
 - [GitHub Releases](https://github.com/arthur1573/yournote/releases)（私有仓库，直链需登录 GitHub）
 
-> 下载后建议核对文件大小：完整 APK 约 11 MB（release 版）。本地 AI 模型**不打包进 APK**，首次使用「问我的笔记 / 自动标签」时按清单下载（0.3B 档约 346 MB，更大的模型约 0.4–3 GB，可选档位）。若 APK 大小与描述不符，说明下载中断，请删掉重下。
+> **镜像状态**：Pages / R2 上的 `yournote-latest.apk` 目前还停在旧版本——CI 部署步骤报 `Invalid access token`（Cloudflare API token 已失效），部署与 R2 上传都被跳过。需要最新版请用顶部下载链接或 [GitHub Releases](https://github.com/arthur1573/yournote/releases/tag/v0.8)；token 更新后镜像会自动跟到 0.8。
+
+> 下载后建议核对文件大小：完整 APK 约 12 MB（release 版）。本地 AI 模型**不打包进 APK**，首次使用「问我的笔记 / 自动标签」时按清单下载（0.3B 档约 346 MB，更大的模型约 0.4–3 GB，可选档位）。若 APK 大小与描述不符，说明下载中断，请删掉重下。
 
 ## 开源
 

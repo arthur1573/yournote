@@ -126,6 +126,8 @@ Signed release builds are produced automatically by GitHub Actions. The CI uses 
 - Cloudflare R2: <https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-0.7.apk>
 - [GitHub Releases](https://github.com/arthur1573/yournote/releases) (private repo; direct links require signing in to GitHub)
 
+> **Mirror status**: the `yournote-latest.apk` hosted on Pages / R2 is still an older build — the CI deploy step fails with `Invalid access token` (the Cloudflare API token has expired), so the Pages deploy and R2 upload are skipped. Use the download link at the top or [GitHub Releases](https://github.com/arthur1573/yournote/releases/tag/v0.8) for the current build; the mirrors catch up once the token is rotated.
+
 > Tip: check the file size after downloading — the complete APK is about 11 MB (release build). Local AI models are **not bundled** in the APK; they are downloaded on demand the first time you use "Ask my notes" / auto-tagging (the 0.3B tier is about 346 MB; larger tiers 0.4–3 GB, selectable). If the size differs, the download was interrupted; delete and download again.
 
 ## License
