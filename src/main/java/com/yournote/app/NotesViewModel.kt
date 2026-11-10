@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -63,12 +64,17 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _notes = dao.getActiveNotes()
         .map { list -> list.map { decryptNote(it) } }
+        // Decrypting the whole table is real CPU work (AES-GCM + Base64 per
+        // field). Without this it ran on viewModelScope's main dispatcher, so
+        // every autosave froze the UI for the size of the notebook.
+        .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val notes: StateFlow<List<Note>> = _notes
 
     private val _trashNotes = dao.getTrashNotes()
         .map { list -> list.map { decryptNote(it) } }
+        .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val trashNotes: StateFlow<List<Note>> = _trashNotes
@@ -194,10 +200,28 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         content = E2eeManager.encryptText(n.content)
     )
 
-    private fun decryptNote(n: Note): Note = n.copy(
-        title = E2eeManager.decryptText(n.title),
-        content = E2eeManager.decryptText(n.content)
-    )
+    /**
+     * Plaintext of every note seen so far, keyed by (id, updatedAt, unlocked).
+     * Room re-emits the whole table after any write, and a save always bumps
+     * `updatedAt`, so untouched notes hit the cache instead of paying another
+     * AES-GCM round trip. Bounded to keep memory flat on big notebooks.
+     */
+    private val decryptCache = object : LinkedHashMap<String, Note>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Note>) =
+            size > 400
+    }
+    private val decryptCacheLock = Any()
+
+    private fun decryptNote(n: Note): Note {
+        val key = "${n.id}:${n.updatedAt}:${E2eeManager.isUnlocked()}"
+        synchronized(decryptCacheLock) { decryptCache[key]?.let { return it } }
+        val out = n.copy(
+            title = E2eeManager.decryptText(n.title),
+            content = E2eeManager.decryptText(n.content)
+        )
+        synchronized(decryptCacheLock) { decryptCache[key] = out }
+        return out
+    }
 
     private fun encryptVersion(v: NoteVersion): NoteVersion = v.copy(
         title = E2eeManager.encryptText(v.title),

@@ -819,13 +819,17 @@ fun NotesScreen(
     val theme = themeColorOf(themeState.themeColor)
     val primary = theme.primary
 
-    // Filter notes by search query
-    val filteredNotes = if (searchQuery.isBlank()) {
-        notes
-    } else {
-        notes.filter {
-            it.title.contains(searchQuery, ignoreCase = true) ||
-            it.content.contains(searchQuery, ignoreCase = true)
+    // Filter notes by search query. Memoised: this scans every note body, and
+    // it used to re-run on every recomposition (not just on each keystroke),
+    // which is measurable once the notebook has a few hundred notes.
+    val filteredNotes = remember(notes, searchQuery) {
+        if (searchQuery.isBlank()) {
+            notes
+        } else {
+            notes.filter {
+                it.title.contains(searchQuery, ignoreCase = true) ||
+                it.content.contains(searchQuery, ignoreCase = true)
+            }
         }
     }
 
