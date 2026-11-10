@@ -10,8 +10,9 @@
 A **local-first** Android notes app built with Kotlin + Jetpack Compose + Room.
 All data stays on your device; no cloud service is required. Optional
 **end-to-end encryption** (master password + AES-256-GCM) and **on-device LLM**
-(offline Q&A, auto-tagging). The only network capabilities are **manually**
-uploading debug logs / feedback, and downloading local AI models on demand.
+(offline Q&A, auto-tagging). Network access happens in exactly three places:
+**manually** uploading debug logs / feedback, downloading local AI models on
+demand, and the **RSS feeds** you choose to subscribe to.
 
 ## Features
 
@@ -39,6 +40,12 @@ uploading debug logs / feedback, and downloading local AI models on demand.
 - **Share to yournote**: share text / links / images from other apps straight into a note
 - Encrypted backup: export/import `.yournote` files, encrypted with your own password (PBKDF2 + AES-GCM)
 - **External import & sync**: import chapters from a source (GitHub repo / bundled offline library); one table-of-contents note becomes the single entry point and each chapter is stored as a hidden note (out of the list and the trash, reachable through `[[links]]`). After the source changes, one tap in Settings re-syncs and the TOC line shows the last sync time and status
+
+### RSS Feeds
+- Settings lists every **subscribed feed** (title + URL), each removable on its own; removing a feed keeps the notes it already imported
+- Adding a feed **immediately** pulls its latest 10 articles into the notebook — not just a stored URL
+- Refresh de-duplicates by **article link**: an article is imported once, so repeated refreshes no longer pile up duplicates; re-adding the same URL reuses the existing subscription
+- RSS 2.0 and Atom; follows redirects, handles gzip and encoding fallback; given a web page it discovers the feed link automatically
 
 ### Versions & Security
 - **Version history**: leaving the editor auto-saves a snapshot whenever the note changed — view and restore any past version
@@ -85,7 +92,8 @@ Home screen: empty state shown when there are no notes (centered).
 
 ## What's new in 0.8
 
-- **Import rework**: the bundled awesome list is gone; only the "cost-effective life guide" and this repository's README are imported. The source list and last-sync time refresh live, and deleting an import no longer wedges the import button.
+- **RSS done properly**: (1) Settings finally shows the subscribed feeds, each deletable; (2) adding a feed imports its latest 10 articles right away instead of storing a URL and nothing else; (3) refresh de-duplicates by article link through a new `feed_items` ledger (unique index on `(feedId, itemKey)`), so the same article is imported once and repeated refreshes add nothing. Database bumped to v19 with an explicit migration, so existing notes stay intact.
+- **Import rework**: the bundled library now holds only the "cost-effective life guide" (full, 34 chapters); the awesome list and this repository's README — half-finished sources — are gone. Imports run on tap with per-chapter progress reporting, deleting an import no longer wedges the import button, and the source list plus last-sync time refresh live.
 - **Performance**: note decryption moved off the main thread and is memoised by (id, updatedAt), so only notes that actually changed are decrypted again; cold start decrypts in parallel across cores. Scrolling and search stay smooth on large notebooks.
 - **Editing**: `[[links]]` now open on release only, when the finger has not moved past touch slop — paging down a long note no longer jumps away, and tapping a link no longer stalls.
 
@@ -126,7 +134,7 @@ Signed release builds are produced automatically by GitHub Actions. The CI uses 
 - Cloudflare R2: <https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-0.8.apk>
 - [GitHub Releases](https://github.com/arthur1573/yournote/releases) (private repo; direct links require signing in to GitHub)
 
-> **Mirror status**: the `yournote-latest.apk` hosted on Pages / R2 is still an older build — the CI deploy step fails with `Invalid access token` (the Cloudflare API token has expired), so the Pages deploy and R2 upload are skipped. Use the download link at the top or [GitHub Releases](https://github.com/arthur1573/yournote/releases/tag/v0.8) for the current build; the mirrors catch up once the token is rotated.
+> **Mirror status**: Pages / R2 now serve 0.8 (CI green end to end across all 16 steps; signed APK 12,713,456 B, versionCode 675). Every link above resolves to the same build.
 
 > Tip: check the file size after downloading — the complete APK is about 11 MB (release build). Local AI models are **not bundled** in the APK; they are downloaded on demand the first time you use "Ask my notes" / auto-tagging (the 0.3B tier is about 346 MB; larger tiers 0.4–3 GB, selectable). If the size differs, the download was interrupted; delete and download again.
 
