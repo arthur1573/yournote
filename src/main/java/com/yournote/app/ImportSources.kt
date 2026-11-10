@@ -102,14 +102,39 @@ object ImportSources {
     /** Builds the TOC note body: a clickable [[link]] per chapter. */
     fun buildTocBody(chapters: List<Chapter>, sourceUrl: String?): String {
         val sb = StringBuilder()
-        sb.append("高性价比人生指南 · 完整版（32 章）\n")
-        sb.append("点击章节名跳转到对应笔记。\n")
+        sb.append("高性价比人生指南 · 完整版（${chapters.size} 章）\n")
+        sb.append("点击章节名跳转到对应笔记。")
         chapters.forEachIndexed { i, ch ->
-            sb.append("\n${i + 1}. [[").append(chapterNoteTitle(ch)).append("]] ").append(ch.title)
+            // The chapter note title already contains its own number and title
+            // ("📚 高性价比人生指南·01 不要早死"); appending ch.title again printed
+            // each entry three times ("1. 📚 …·01 1. 不要早死 1. 不要早死").
+            sb.append("\n${i + 1}. [[").append(chapterNoteTitle(ch)).append("]]")
         }
         if (!sourceUrl.isNullOrBlank()) {
             sb.append("\n\n---\n来源（Source）：").append(sourceUrl)
         }
+        return sb.toString()
+    }
+
+    /**
+     * Rewrites an already-imported TOC note whose entries were rendered with the
+     * old duplicated layout ("1. [[…·01 不要早死]] 1. 不要早死") into one clean
+     * clickable line per chapter. Returns null when the note is not a TOC, so
+     * ordinary notes are never touched.
+     */
+    fun repairTocBody(content: String): String? {
+        val links = Regex("\\[\\[(📚[ \u00a0]高性价比人生指南·[0-9]{2}[^\\]\\n]*)\\]\\]")
+            .findAll(content)
+            .map { it.groupValues[1].trim() }
+            .distinct()
+            .toList()
+        if (links.size < 2) return null
+        val source = Regex("来源（Source）：([^\\n]+)").find(content)?.groupValues?.get(1)?.trim()
+        val sb = StringBuilder()
+        sb.append("高性价比人生指南 · 完整版（").append(links.size).append(" 章）\n")
+        sb.append("点击章节名跳转到对应笔记。")
+        links.forEachIndexed { i, t -> sb.append("\n").append(i + 1).append(". [[").append(t).append("]]") }
+        if (!source.isNullOrBlank()) sb.append("\n\n---\n来源（Source）：").append(source)
         return sb.toString()
     }
 

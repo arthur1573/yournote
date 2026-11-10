@@ -1600,13 +1600,24 @@ private sealed interface Block {
 // Editor snapshot for undo/redo (title + content blocks).
 private data class EditorSnapshot(val title: String, val blocks: List<Block>, val indents: String)
 
-private fun parseBlocks(content: String): List<Block> {
+private fun normalizeTextFieldValue(v: TextFieldValue): TextFieldValue {
+    val fixed = normalizeLineBreaks(v.text)
+    if (fixed === v.text) return v
+    val start = v.selection.start.coerceIn(0, fixed.length)
+    val end = v.selection.end.coerceIn(0, fixed.length)
+    return TextFieldValue(fixed, selection = TextRange(start, end))
+}
+
+private fun parseBlocks(rawContent: String): List<Block> {
     // Guard: a malformed imported note must not crash the editor.
     // Raised to 2M chars for long-form imported books (32-chapter guide ~= 480k chars
     // was already near the old 500k cap).
-    if (content.length > 2_000_000) {
-        return listOf(Block.Text(TextFieldValue(content.take(2_000_000))))
+    if (rawContent.length > 2_000_000) {
+        return listOf(Block.Text(TextFieldValue(normalizeLineBreaks(rawContent).take(2_000_000))))
     }
+    // Pasted / imported / desktop-synced text may carry \r, U+2028 or U+2029
+    // instead of \n; without this the whole note renders as a single paragraph.
+    val content = normalizeLineBreaks(rawContent)
     return runCatching {
     parseBlocksInner(content)
     }.getOrElse { listOf(Block.Text(TextFieldValue(content))) }
@@ -2085,7 +2096,18 @@ fun NoteEntryScreen(
     onScrollChange: (Int) -> Unit = {}
 ) {
     var title by remember { mutableStateOf(initialTitle) }
-    var blocks by remember { mutableStateOf(parseBlocks(initialContent)) }
+    // One-time repair for TOC notes imported with the old template, where each
+    // entry printed its number and title three times on a single line. Only
+    // notes that really are a chapter index are rewritten.
+    val repairedContent = remember(initialContent) {
+        runCatching { ImportSources.repairTocBody(initialContent) }.getOrNull()
+    }
+    var blocks by remember { mutableStateOf(parseBlocks(repairedContent ?: initialContent)) }
+    LaunchedEffect(repairedContent) {
+        if (repairedContent != null && repairedContent != initialContent) {
+            onContentChange(initialTitle, repairedContent, initialIndents)
+        }
+    }
     // Append raw text lines as new text blocks at the end (used by AI summarize).
     fun appendText(text: String) {
         val newBlocks = blocks.toMutableList()
@@ -2527,7 +2549,10 @@ fun NoteEntryScreen(
         indents = next.indents
     }
 
-    fun updateTextBlock(index: Int, value: TextFieldValue) {
+    fun updateTextBlock(index: Int, rawValue: TextFieldValue) {
+        // Path for clipboard paste: \r / U+2028 / U+2029 from other apps would
+        // otherwise be invisible and glue every line into one paragraph.
+        val value = normalizeTextFieldValue(rawValue)
         val old = (blocks.getOrNull(index) as? Block.Text)?.value
         // Python-style auto-indent: when the change is exactly one newline
         // inserted at the caret, copy the current line's leading whitespace to

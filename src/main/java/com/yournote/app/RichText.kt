@@ -930,3 +930,41 @@ fun withMarkdownDisplay(
     builder.toAnnotatedString()
     }.getOrDefault(text)
 }
+
+/**
+ * Normalises every line separator a clipboard / import / desktop-sync path can
+ * produce into a plain '\n'.
+ *
+ * The editor splits blocks on '\n' and Compose only breaks lines on '\n'; a
+ * note pasted from Word, a browser or the desktop build often carries '\r'
+ * (old Mac / Windows clipboard), U+2028 LINE SEPARATOR or U+2029 PARAGRAPH
+ * SEPARATOR instead. Those characters render as nothing, so a 32-line table of
+ * contents collapses into one wall of text ("不要早死2. 不要慢慢死3. ...").
+ */
+fun normalizeLineBreaks(s: String): String {
+    var i = 0
+    while (i < s.length) {
+        when (s[i]) {
+            '\r', '\u2028', '\u2029', '\u0085', '\u000B', '\u000C' -> return buildNormalized(s)
+            else -> i++
+        }
+    }
+    return s
+}
+
+private fun buildNormalized(s: String): String {
+    val sb = StringBuilder(s.length)
+    var i = 0
+    while (i < s.length) {
+        when (val c = s[i]) {
+            '\r' -> {
+                if (i + 1 < s.length && s[i + 1] == '\n') i++
+                sb.append('\n')
+            }
+            '\u2028', '\u2029', '\u0085', '\u000B', '\u000C' -> sb.append('\n')
+            else -> sb.append(c)
+        }
+        i++
+    }
+    return sb.toString()
+}
