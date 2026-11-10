@@ -26,7 +26,7 @@ uploading debug logs / feedback, and downloading local AI models on demand.
 - **Backlinks**: see every note that links to the current one with context snippets — tap to jump
 - **Unlinked mentions**: below the backlinks, notes whose titles appear in your text but aren't wrapped in `[[]]` — tap to wire them up
 - **Related notes**: ranked by relevance — direct relations first, indirect after, with relation tags
-- **Tags `#tag`**: type `#tag` in the body and it is auto-detected and colored; home screen tag bar with note counts — tap to filter (combined with search)
+- **Tags `#tag`**: type `#tag` in the body and it is auto-detected and colored; the editor's "Edit tags" dialog adds/removes them by hand, and clearing every tag only works there (reopening a note no longer wipes existing tags); home screen tag bar with note counts — tap to filter (combined with search)
 - **Auto-tagging**: the on-device LLM reads the note and suggests tags — apply with one tap
 - **Tasks overview**: aggregate every ☐/☑ todo across all notes — open first, done after, tap to jump
 - **Statistics**: vault-wide counts — notes, characters, tags, open/done todos, links, images, recordings
@@ -38,6 +38,7 @@ uploading debug logs / feedback, and downloading local AI models on demand.
 - Export **Markdown** / **TXT** / **HTML** (rich text → bold/italic/strikethrough tags)
 - **Share to yournote**: share text / links / images from other apps straight into a note
 - Encrypted backup: export/import `.yournote` files, encrypted with your own password (PBKDF2 + AES-GCM)
+- **External import & sync**: import chapters from a source (GitHub repo / bundled offline library); one table-of-contents note becomes the single entry point and each chapter is stored as a hidden note (out of the list and the trash, reachable through `[[links]]`). After the source changes, one tap in Settings re-syncs and the TOC line shows the last sync time and status
 
 ### Versions & Security
 - **Version history**: leaving the editor auto-saves a snapshot whenever the note changed — view and restore any past version
