@@ -53,6 +53,18 @@ jobs:
           restore-keys: |
             buildcache-${{ runner.os }}-
 
+      # Robolectric pulls its android-all jars from Maven Central the first time
+      # a test runs. One flaky fetch there fails *every* Robolectric class with
+      # an IOException, which is what happened on 2026-11-10. Caching ~/.m2
+      # makes later runs independent of that download.
+      - name: Restore Robolectric runtime jars (~/.m2)
+        uses: actions/cache@v4
+        with:
+          path: /root/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ hashFiles('build.gradle') }}
+          restore-keys: |
+            robolectric-${{ runner.os }}-
+
       # PRs only validate the build; releases are built and published on pushes.
       - name: Build debug APK (PR validation)
         if: github.event_name == 'pull_request'
@@ -104,7 +116,16 @@ jobs:
       - name: Run unit tests
         run: |
           chmod +x ./gradlew
-          ./gradlew testDebugUnitTest --build-cache
+          # A cache miss means Robolectric downloads its jars mid-run; retry so a
+          # transient network error cannot turn a green suite red.
+          for attempt in 1 2 3; do
+            if ./gradlew testDebugUnitTest --build-cache; then
+              exit 0
+            fi
+            echo "::warning::unit tests attempt $attempt failed, retrying in 15s"
+            sleep 15
+          done
+          exit 1
 
       - name: Build signed release APK
         if: github.event_name != 'pull_request'
