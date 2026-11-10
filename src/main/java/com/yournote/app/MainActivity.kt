@@ -5810,6 +5810,9 @@ fun SettingsScreen(
     var showAboutDialog by remember { mutableStateOf(false) }
     var importDialogOpenedAt by remember { mutableStateOf(0L) }
     var importingSourceId by remember { mutableStateOf<String?>(null) }
+    // Live import progress (label + 0..1 fraction) shown inside the dialog.
+    var importProgressLabel by remember { mutableStateOf<String?>(null) }
+    var importProgressValue by remember { mutableStateOf(0f) }
     var importMsg by remember { mutableStateOf<String?>(null) }
     var importMsgIsError by remember { mutableStateOf(false) }
     // Custom import (arbitrary GitHub repo / article URL).
@@ -5854,6 +5857,39 @@ fun SettingsScreen(
     val textColor = if (themeState.darkMode) DarkText else LightText
     val subtextColor = if (themeState.darkMode) DarkSubtext else LightSubtext
     val cardBg = if (themeState.darkMode) DarkSurface else LightSurface
+
+    // Import progress: the worker thread reports phases/totals, this
+    // maps them to localized text + a progress fraction.
+    val progressLabel: (ImportSources.ImportProgress) -> String = { p ->
+        when (p.phase) {
+            ImportSources.Phase.FETCH -> strings.importProgressFetch
+            ImportSources.Phase.FORMAT -> strings.importProgressFormat
+            ImportSources.Phase.WRITE -> strings.importProgressWrite
+            ImportSources.Phase.CHAPTERS -> strings.importProgressChapters
+                .replace("%1", (p.current + 1).toString())
+                .replace("%2", p.total.toString())
+            ImportSources.Phase.DONE -> strings.importProgressDone
+        }
+    }
+    val progressFraction: (ImportSources.ImportProgress) -> Float = { p ->
+        when (p.phase) {
+            ImportSources.Phase.FETCH -> 0.05f
+            ImportSources.Phase.FORMAT -> 0.12f
+            ImportSources.Phase.CHAPTERS ->
+                if (p.total <= 0) 0.5f
+                else 0.12f + 0.78f * ((p.current + 1).toFloat() / p.total.toFloat())
+            ImportSources.Phase.WRITE -> 0.92f
+            ImportSources.Phase.DONE -> 1f
+        }.coerceIn(0f, 1f)
+    }
+    val postProgress: (ImportSources.ImportProgress) -> Unit = { p ->
+        // Called from Dispatchers.IO: snapshot state must be written on
+        // the main thread, so hop back before touching it.
+        Handler(Looper.getMainLooper()).post {
+            importProgressLabel = progressLabel(p)
+            importProgressValue = progressFraction(p)
+        }
+    }
 
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent(),
@@ -6807,6 +6843,7 @@ fun SettingsScreen(
         if (showImportDialog) {
             val sources = importSources
             val zh = resolveStrings(themeState.language) === ChineseStrings
+
             AlertDialog(
                 onDismissRequest = {
                     // A tap whose finger is still down can land on the fresh
@@ -6821,11 +6858,30 @@ fun SettingsScreen(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier.verticalScroll(rememberScrollState())
                     ) {
+                        val progressText = importProgressLabel
+                        if (progressText != null) {
+                            Text(
+                                progressText,
+                                color = primary,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            LinearProgressIndicator(
+                                progress = { importProgressValue },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 2.dp),
+                                color = primary
+                            )
+                            HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                        }
                         if (sources.isEmpty()) {
                             Text(strings.importContentEmpty, color = subtextColor)
                         } else {
                             sources.forEach { src ->
                                 val busy = importingSourceId == src.id
+                                // Already imported once? Then this tap means
+                                // "bring it up to date", not "add a second copy".
+                                val alreadyImported = importRecords.any { it.sourceId == src.id }
                                 SettingsRow(
                                     title = src.localizedTitle(zh) + "  [${src.typeLabel}]",
                                     subtitle = src.localizedDesc(zh),
@@ -6835,13 +6891,21 @@ fun SettingsScreen(
                                         if (busy) return@SettingsRow
                                         importingSourceId = src.id
                                         importMsg = null
+                                        importProgressLabel = strings.importProgressFetch
+                                        importProgressValue = 0f
                                         scope.launch {
                                             val result = try {
-                                                ImportSources.import(src, context, zh)
+                                                ImportSources.import(
+                                                    src, context, zh,
+                                                    force = alreadyImported,
+                                                    onProgress = postProgress
+                                                )
                                             } catch (e: Exception) {
                                                 ImportSources.ImportResult.Failed
                                             } finally {
                                                 importingSourceId = null
+                                                importProgressLabel = null
+                                                importProgressValue = 0f
                                             }
                                             when (result) {
                                                 is ImportSources.ImportResult.Ok -> {
@@ -6875,7 +6939,11 @@ fun SettingsScreen(
                                     } else {
                                         TextButton(onClick = {}) {
                                             Text(
-                                                if (busy) strings.importImporting else strings.importContentSource,
+                                                when {
+                                                    busy -> strings.importImporting
+                                                    alreadyImported -> strings.importReimport
+                                                    else -> strings.importContentSource
+                                                },
                                                 color = primary
                                             )
                                         }
@@ -6925,14 +6993,22 @@ fun SettingsScreen(
                                     }
                                     importMsg = null
                                     customImporting = true
+                                    importProgressLabel = strings.importProgressFetch
+                                    importProgressValue = 0f
                                     scope.launch {
-                                        val title = customTitle.trim().ifBlank { parsed.defaultTitle }
+                                        val title = customTitle.trim()
+                                            .ifBlank { parsed.defaultTitle }
                                         val result = try {
-                                            ImportSources.importUrl(parsed.url, title, context)
+                                            ImportSources.importUrl(
+                                                parsed.url, title, context,
+                                                onProgress = postProgress
+                                            )
                                         } catch (e: Exception) {
                                             ImportSources.ImportResult.Failed
                                         } finally {
                                             customImporting = false
+                                            importProgressLabel = null
+                                            importProgressValue = 0f
                                         }
                                         when (result) {
                                             is ImportSources.ImportResult.Ok -> {
@@ -7175,14 +7251,21 @@ fun SettingsScreen(
                             }
                             importMsg = null
                             customImporting = true
+                            importProgressLabel = strings.importProgressFetch
+                            importProgressValue = 0f
                             scope.launch {
                                 val title = customTitle.trim().ifBlank { parsed.defaultTitle }
                                 val result = try {
-                                    ImportSources.importUrl(parsed.url, title, context)
+                                    ImportSources.importUrl(
+                                        parsed.url, title, context,
+                                        onProgress = postProgress
+                                    )
                                 } catch (e: Exception) {
                                     ImportSources.ImportResult.Failed
                                 } finally {
                                     customImporting = false
+                                    importProgressLabel = null
+                                    importProgressValue = 0f
                                 }
                                 when (result) {
                                     is ImportSources.ImportResult.Ok -> {

@@ -55,6 +55,17 @@ object ImportSources {
             }
     }
 
+    /** Progress tick emitted while an import runs (called off the main thread). */
+    data class ImportProgress(
+        val phase: Phase,
+        /** Zero-based item index for [Phase.CHAPTERS]; 0 elsewhere. */
+        val current: Int = 0,
+        val total: Int = 0
+    )
+
+    /** Stage of an import, used to render the progress bar. */
+    enum class Phase { FETCH, FORMAT, WRITE, CHAPTERS, DONE }
+
     /** One chapter of a github_multi source. */
     data class Chapter(
         val num: String,
@@ -265,26 +276,37 @@ object ImportSources {
     }
 
     /** Imports all chapters of a github_multi source: one visible TOC note plus
-     *  one hidden note per chapter (each reachable from the TOC via [[links]]). */
-    suspend fun importMultiChapters(source: Source, context: Context): ImportResult {
+     *  one hidden note per chapter (each reachable from the TOC via [[links]]).
+     *  [force] re-downloads and rewrites an existing import in place. */
+    suspend fun importMultiChapters(
+        source: Source,
+        context: Context,
+        force: Boolean = false,
+        onProgress: (ImportProgress) -> Unit = {}
+    ): ImportResult {
         return withContext(Dispatchers.IO) {
             if (E2eeManager.isLocked(context)) return@withContext ImportResult.Failed
             val dao = AppDatabase.getDatabase(context).noteDao()
-            val existingTitles = dao.getActiveNotesWithHiddenOnce().mapNotNull {
-                runCatching { E2eeManager.decryptText(it.title) }.getOrNull()
-            }.toSet()
-            if (GUIDE_TOC_TITLE in existingTitles) return@withContext ImportResult.Exists
             val chapters = loadChapters(context, source) ?: return@withContext ImportResult.Failed
             if (chapters.isEmpty()) return@withContext ImportResult.Failed
+            val current = dao.getActiveNotesWithHiddenOnce()
+            val byTitle = current.associateBy {
+                runCatching { E2eeManager.decryptText(it.title) }.getOrDefault("")
+            }
+            if (byTitle.containsKey(GUIDE_TOC_TITLE) && !force) {
+                return@withContext ImportResult.Exists
+            }
             val now = System.currentTimeMillis()
-            // Download first so the TOC can state the real sync status.
             val hashes = mutableMapOf<String, String>()
             val bodies = mutableMapOf<String, String>()
-            for (ch in chapters) {
+            for ((index, ch) in chapters.withIndex()) {
+                onProgress(ImportProgress(Phase.CHAPTERS, index, chapters.size))
                 val raw = readRawChapter(ch, context) ?: continue
                 hashes[ch.num] = hashOf(raw)
                 bodies[ch.num] = buildChapterBody(ch, raw, source.sourceUrl)
             }
+            if (hashes.isEmpty()) return@withContext ImportResult.Failed
+            onProgress(ImportProgress(Phase.WRITE, chapters.size, chapters.size))
             val meta = SyncMeta(
                 sourceId = source.id,
                 lastCheckAt = now,
@@ -292,52 +314,74 @@ object ImportSources {
                 state = STATE_UP_TO_DATE,
                 chapterHashes = hashes
             )
-            daoSafeToc(dao, chapters, source, meta, now)
-            // Chapter notes — stored but hidden from the note list.
-            for (ch in chapters) {
-                val title = chapterNoteTitle(ch)
-                if (title in existingTitles) continue
-                val body = bodies[ch.num] ?: continue
+            val tocBody = buildTocBody(chapters, source.sourceUrl, tocStatusLine(meta, true))
+            val toc = byTitle[GUIDE_TOC_TITLE]
+            if (toc != null) {
+                dao.updateNote(
+                    toc.copy(
+                        content = E2eeManager.encryptText(tocBody),
+                        timestamp = now,
+                        updatedAt = now
+                    )
+                )
+            } else {
                 dao.insertNote(
                     Note(
-                        title = E2eeManager.encryptText(title),
-                        content = E2eeManager.encryptText(body),
+                        title = E2eeManager.encryptText(GUIDE_TOC_TITLE),
+                        content = E2eeManager.encryptText(tocBody),
                         timestamp = now,
                         createdAt = now,
                         updatedAt = now,
-                        uuid = UUID.randomUUID().toString(),
-                        hidden = true
+                        uuid = UUID.randomUUID().toString()
                     )
                 )
+            }
+            // Chapter notes — stored but hidden from the note list.
+            for (ch in chapters) {
+                val body = bodies[ch.num] ?: continue
+                val title = chapterNoteTitle(ch)
+                val old = byTitle[title]
+                if (old != null) {
+                    dao.updateNote(
+                        old.copy(
+                            content = E2eeManager.encryptText(body),
+                            timestamp = now,
+                            updatedAt = now
+                        )
+                    )
+                } else {
+                    dao.insertNote(
+                        Note(
+                            title = E2eeManager.encryptText(title),
+                            content = E2eeManager.encryptText(body),
+                            timestamp = now,
+                            createdAt = now,
+                            updatedAt = now,
+                            uuid = UUID.randomUUID().toString(),
+                            hidden = true
+                        )
+                    )
+                }
+            }
+            // A forced re-import can change chapter numbering/titles (upstream
+            // renamed files). Old chapter notes would linger as hidden orphans,
+            // so retire every chapter note this run did not write.
+            if (force) {
+                val keep = chapters.map { chapterNoteTitle(it) }.toHashSet()
+                for (note in current) {
+                    val title = runCatching { E2eeManager.decryptText(note.title) }
+                        .getOrDefault("")
+                    if (title.startsWith(CHAPTER_TITLE_PREFIX) && title !in keep) {
+                        dao.softDeleteNote(note.id, now)
+                    }
+                }
             }
             writeSyncMeta(context, meta)
             runCatching { NoteWidgetProvider.notifyChanged(context) }
             recordImport(context, source.id, GUIDE_TOC_TITLE, "📚 高性价比人生指南")
+            onProgress(ImportProgress(Phase.DONE, chapters.size, chapters.size))
             ImportResult.Ok(GUIDE_TOC_TITLE)
         }
-    }
-
-    /** Inserts the TOC note with its current sync-status line. */
-    private suspend fun daoSafeToc(
-        dao: NoteDao,
-        chapters: List<Chapter>,
-        source: Source,
-        meta: SyncMeta,
-        now: Long
-    ) {
-        val statusLine = tocStatusLine(meta, true)
-        dao.insertNote(
-            Note(
-                title = E2eeManager.encryptText(GUIDE_TOC_TITLE),
-                content = E2eeManager.encryptText(
-                    buildTocBody(chapters, source.sourceUrl, statusLine)
-                ),
-                timestamp = now,
-                createdAt = now,
-                updatedAt = now,
-                uuid = UUID.randomUUID().toString()
-            )
-        )
     }
 
     /** Reads one chapter body: bundled asset or network fetch. */
@@ -620,7 +664,18 @@ object ImportSources {
         val conn = encoded.openConnection() as HttpURLConnection
         conn.connectTimeout = 20000
         conn.readTimeout = 30000
-        conn.setRequestProperty("Accept", "text/plain,text/markdown,*/*")
+        // Article hosts (bilibili especially) answer 412/403 to the default
+        // Java client, so identify as a normal mobile browser.
+        conn.setRequestProperty(
+            "User-Agent",
+            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) " +
+                "Chrome/120.0 Mobile Safari/537.36"
+        )
+        conn.setRequestProperty(
+            "Accept",
+            "text/html,application/xhtml+xml,application/xml;q=0.9,text/plain;q=0.8,*/*;q=0.7"
+        )
+        conn.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
         conn.requestMethod = "GET"
         val code = conn.responseCode
         if (code !in 200..299) {
@@ -642,10 +697,12 @@ object ImportSources {
     suspend fun import(
         source: Source,
         context: Context,
-        zh: Boolean
+        zh: Boolean,
+        force: Boolean = false,
+        onProgress: (ImportProgress) -> Unit = {}
     ): ImportResult {
         if (source.type == "github_multi") {
-            return importMultiChapters(source, context)
+            return importMultiChapters(source, context, force, onProgress)
         }
         return withContext(Dispatchers.IO) {
             if (E2eeManager.isLocked(context)) return@withContext ImportResult.Failed
@@ -655,8 +712,12 @@ object ImportSources {
                 E2eeManager.decryptText(it.title) == title
             }
             if (existing != null) return@withContext ImportResult.Exists
+            onProgress(ImportProgress(Phase.FETCH))
             val content = fetchContent(source, context) ?: return@withContext ImportResult.Failed
-            val body = withSourceRef(content, source.sourceUrl)
+            val article = ArticleExtractor.extract(content, source.sourceUrl ?: "")
+            val text = article?.body?.takeIf { it.isNotBlank() } ?: content
+            onProgress(ImportProgress(Phase.FORMAT))
+            val body = withSourceRef(text, source.sourceUrl)
             val now = System.currentTimeMillis()
             dao.insertNote(
                 Note(
@@ -713,27 +774,41 @@ object ImportSources {
         }
     }
 
-    /** Imports arbitrary user-supplied content as a note (dedup + E2EE). */
+    /** Imports arbitrary user-supplied content as a note (dedup + E2EE).
+     *  Pages are run through [ArticleExtractor] first, so an imported article
+     *  lands as readable text instead of raw HTML. */
     suspend fun importUrl(
         url: String,
         title: String,
-        context: Context
+        context: Context,
+        onProgress: (ImportProgress) -> Unit = {}
     ): ImportResult {
         return withContext(Dispatchers.IO) {
             if (E2eeManager.isLocked(context)) return@withContext ImportResult.Failed
             val dao = AppDatabase.getDatabase(context).noteDao()
-            val existing = dao.getActiveNotesWithHiddenOnce().firstOrNull {
-                E2eeManager.decryptText(it.title) == title
-            }
-            if (existing != null) return@withContext ImportResult.Exists
+            onProgress(ImportProgress(Phase.FETCH))
             val content = runCatching { httpGet(url) }.getOrNull()
                 ?: return@withContext ImportResult.Failed
             if (content.isBlank()) return@withContext ImportResult.Failed
+            onProgress(ImportProgress(Phase.FORMAT))
+            val article = ArticleExtractor.extract(content, url)
+            val text = article?.body?.takeIf { it.isNotBlank() } ?: content.trim()
+            if (text.isBlank()) return@withContext ImportResult.Failed
+            val finalTitle = title.trim().ifBlank {
+                article?.title?.trim()?.takeIf { it.isNotBlank() }
+                    ?: runCatching { URL(url).host.removePrefix("www.") }.getOrNull()
+                    ?: url
+            }
+            val existing = dao.getActiveNotesWithHiddenOnce().firstOrNull {
+                runCatching { E2eeManager.decryptText(it.title) }.getOrNull() == finalTitle
+            }
+            if (existing != null) return@withContext ImportResult.Exists
+            onProgress(ImportProgress(Phase.WRITE))
             val now = System.currentTimeMillis()
             dao.insertNote(
                 Note(
-                    title = E2eeManager.encryptText(title),
-                    content = E2eeManager.encryptText(withSourceRef(content, url)),
+                    title = E2eeManager.encryptText(finalTitle),
+                    content = E2eeManager.encryptText(withSourceRef(text, url)),
                     timestamp = now,
                     createdAt = now,
                     updatedAt = now,
@@ -741,8 +816,9 @@ object ImportSources {
                 )
             )
             runCatching { NoteWidgetProvider.notifyChanged(context) }
-            recordImport(context, "custom-${title.hashCode()}", title, title)
-            ImportResult.Ok(title)
+            recordImport(context, "custom-${finalTitle.hashCode()}", finalTitle, finalTitle)
+            onProgress(ImportProgress(Phase.DONE))
+            ImportResult.Ok(finalTitle)
         }
     }
 
@@ -764,7 +840,9 @@ object ImportSources {
 
     /** Records that a source was imported, so it can be managed / deleted. */
     /** Source ids that used to ship with the app but were dropped. */
-    private val RETIRED_SOURCE_IDS = setOf("awesome-list")
+    /** Library entries that were dropped from import_sources.json. Their notes
+     *  are cleaned up on next Settings open. */
+    private val RETIRED_SOURCE_IDS = setOf("awesome-list", "yournote-readme")
 
     /**
      * Removes imports of retired sources (record + the notes they created) so a

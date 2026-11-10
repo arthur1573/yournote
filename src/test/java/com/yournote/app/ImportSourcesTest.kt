@@ -76,26 +76,28 @@ class ImportSourcesTest {
     fun `load returns the curated sources`() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         val sources = ImportSources.load(ctx)
-        assertEquals(2, sources.size)
+        // The library ships exactly one curated entry: the life guide.
+        assertEquals(1, sources.size)
         val ids = sources.map { it.id }.toSet()
         assertTrue(ids.contains("guide-full"))
-        assertTrue(ids.contains("yournote-readme"))
-        // The built-in "awesome" list was dropped — it must not come back.
+        // Dropped entries must not come back.
+        assertFalse(ids.contains("yournote-readme"))
         assertFalse(ids.contains("awesome-list"))
     }
 
     @Test
-    fun `readme source syncs from GitHub instead of a bundled asset`() {
+    fun `library keeps only the life guide and no readme source`() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
-        val readme = ImportSources.load(ctx).first { it.id == "yournote-readme" }
-        assertEquals("github_readme", readme.type)
-        assertNull(readme.file)
-        assertEquals("arthur1573", readme.owner)
-        assertEquals("yournote", readme.repo)
-        assertEquals("0.8", readme.branch)
-        assertEquals("README.md", readme.path)
+        val sources = ImportSources.load(ctx)
+        // The repo's own README was dropped: it is private, so a token-less
+        // fetch returned 404 on devices.
+        assertTrue(sources.none { it.type == "github_readme" })
+        assertTrue(sources.none { it.id == "yournote-readme" })
         // No source ships as a builtin asset any more.
-        assertTrue(ImportSources.load(ctx).none { it.type == "builtin" })
+        assertTrue(sources.none { it.type == "builtin" })
+        val guide = sources.first()
+        assertEquals("github_multi", guide.type)
+        assertEquals("guide_full.json", guide.chapters)
     }
 
     // ── fetchContent() ─────────────────────────────────────────────
@@ -190,7 +192,8 @@ class SourceRefTest {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         val byId = ImportSources.load(ctx).associateBy { it.id }
         assertEquals("https://github.com/eternity4719/HowToLiveBetter", byId["guide-full"]!!.sourceUrl)
-        assertEquals("https://github.com/arthur1573/yournote", byId["yournote-readme"]!!.sourceUrl)
+        // Only one curated source remains in the library.
+        assertEquals(setOf("guide-full"), byId.keys)
     }
 
     @Test
@@ -217,10 +220,10 @@ class GuideFullTest {
     ).first { it.type == "github_multi" }
 
     @Test
-    fun `chapter list contains all 32 chapters`() {
+    fun `chapter list contains all 34 chapters`() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         val chapters = ImportSources.loadChapters(ctx, guideFullSource())!!
-        assertEquals(32, chapters.size)
+        assertEquals(34, chapters.size)
         assertEquals("01", chapters.first().num)
         assertTrue(chapters.first().title.contains("早死"))
         assertTrue(chapters.first().url.startsWith("asset://book/"))
@@ -263,7 +266,7 @@ class ImportRecordsTest {
     fun `record then list returns the import`() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         ImportSources.recordImport(ctx, "guide-full", "目录", "📚 高性价比人生指南")
-        ImportSources.recordImport(ctx, "yournote-readme", "README", "yournote 项目 README")
+        ImportSources.recordImport(ctx, "custom-article", "文章", "一篇导入的文章")
         val records = ImportSources.getImportRecords(ctx)
         assertEquals(2, records.size)
         val gf = records.first { it.sourceId == "guide-full" }
