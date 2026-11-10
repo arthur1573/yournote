@@ -5,20 +5,26 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface NoteDao {
-    @Query("SELECT * FROM notes WHERE deletedAt IS NULL ORDER BY timestamp DESC")
+    // The note list hides imported chapter notes (hidden = 1); they stay
+    // reachable through [[links]] from their table of contents.
+    @Query("SELECT * FROM notes WHERE deletedAt IS NULL AND hidden = 0 ORDER BY timestamp DESC")
     fun getActiveNotes(): Flow<List<Note>>
 
-    /** Total number of active (non-deleted) notes; used for first-run seeding. */
-    @Query("SELECT COUNT(*) FROM notes WHERE deletedAt IS NULL")
+    /** Total number of active (non-deleted) visible notes; used for first-run seeding. */
+    @Query("SELECT COUNT(*) FROM notes WHERE deletedAt IS NULL AND hidden = 0")
     suspend fun countActiveNotes(): Long
 
-    /** One-shot snapshot of all active notes; used by seed-note sync. */
-    @Query("SELECT * FROM notes WHERE deletedAt IS NULL")
+    /** One-shot snapshot of all active notes (visible only); used by seed-note sync. */
+    @Query("SELECT * FROM notes WHERE deletedAt IS NULL AND hidden = 0")
     suspend fun getActiveNotesOnce(): List<Note>
+
+    /** Every live note, hidden ones included (import sync / link resolution). */
+    @Query("SELECT * FROM notes WHERE deletedAt IS NULL")
+    suspend fun getActiveNotesWithHiddenOnce(): List<Note>
 
     /** Synchronous query for the home-screen widget (pinned first, then most
      * recently updated). Runs on a worker thread inside the provider. */
-    @Query("SELECT * FROM notes WHERE deletedAt IS NULL ORDER BY pinned DESC, updatedAt DESC LIMIT 6")
+    @Query("SELECT * FROM notes WHERE deletedAt IS NULL AND hidden = 0 ORDER BY pinned DESC, updatedAt DESC LIMIT 6")
     fun getRecentNotesForWidget(): List<Note>
 
     @Query("SELECT * FROM notes WHERE deletedAt IS NOT NULL ORDER BY deletedAt DESC")

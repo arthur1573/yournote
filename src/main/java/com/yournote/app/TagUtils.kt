@@ -74,3 +74,11 @@ fun noteTags(note: Note): List<String> {
 
 /** Extracts tags from content and builds the space-separated column value. */
 fun tagsColumnFrom(content: String): String = extractContentTags(content).joinToString(" ")
+
+/** Value for the tags column on save. A `#tag` line in the body always wins;
+ *  an empty extraction keeps whatever was stored before, because the editor
+ *  re-saves the cleaned body (tags live in the column) when a note is opened —
+ *  overwriting with "" there would silently delete every tag. Clearing tags is
+ *  an explicit action and goes through the tags dialog instead. */
+fun resolveTagsForSave(contentTags: String, existingTags: String?): String =
+    if (contentTags.isNotEmpty()) contentTags else existingTags.orEmpty()

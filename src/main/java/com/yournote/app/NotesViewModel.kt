@@ -5,6 +5,7 @@ import android.content.Context
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -99,6 +100,17 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+        // One-time housekeeping for installations that imported the guide
+        // before chapters were hidden: fold every chapter note behind its
+        // table of contents so the note list shows a single entry.
+        viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            val prefs = ctx.getSharedPreferences("yournote_imports", Context.MODE_PRIVATE)
+            if (!prefs.getBoolean("guide_chapters_hidden", false)) {
+                runCatching { ImportSources.hideImportedChapters(ctx) }
+                prefs.edit().putBoolean("guide_chapters_hidden", true).apply()
+            }
+        }
     }
 
     // ---- Template CRUD ----
@@ -164,8 +176,16 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         val t = title.trim()
         val all = notes.value + trashNotes.value
         all.firstOrNull { it.title == t }?.let { return it }
-        return all.firstOrNull {
+        all.firstOrNull {
             it.title.trim().equals(t, ignoreCase = true)
+        }?.let { return it }
+        // Hidden notes (imported chapters) are filtered out of `notes`, so a
+        // [[link]] would otherwise report "not found". Look them up directly.
+        return withContext(Dispatchers.IO) {
+            dao.getActiveNotesWithHiddenOnce().firstOrNull { n ->
+                runCatching { E2eeManager.decryptText(n.title) }.getOrNull()
+                    ?.trim()?.equals(t, ignoreCase = true) == true
+            }?.let { decryptNote(it) }
         }
     }
 
@@ -230,7 +250,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     fun autoSaveNote(title: String, content: String, indents: String = "") {
         // Tags are metadata: extract them into the tags column and keep the
         // body free of #tag lines.
-        val tags = tagsColumnFrom(content)
+        val contentTags = tagsColumnFrom(content)
         val cleanContent = removeTagLines(content)
         autoSaveJob?.cancel()
         autoSaveJob = viewModelScope.launch {
@@ -242,7 +262,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                         val uuid = currentNoteUuid
                         if (uuid == null) {
                             // First save of a new note: insert once and remember its identity.
-                            val note = Note(title = title, content = cleanContent, timestamp = timestamp, indents = indents, tags = tags)
+                            val note = Note(title = title, content = cleanContent, timestamp = timestamp, indents = indents, tags = contentTags)
                             val newId = dao.insertNote(encryptNote(note))
                             currentNoteId = newId.toInt()
                             currentNoteUuid = note.uuid
@@ -259,17 +279,22 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                                     existing.indents
                                 )
                                 // Update the same note instead of creating a duplicate.
+                                // An empty extraction means the body simply has no
+                                // `#tag` line left (tags live in the column and the
+                                // editor re-saves on open), so keep the stored tags
+                                // instead of wiping them. Explicit tag edits go
+                                // through setNoteTags().
                                 dao.updateNote(encryptNote(existing.copy(
                                     title = title,
                                     content = cleanContent,
                                     timestamp = timestamp,
                                     updatedAt = timestamp,
                                     indents = indents,
-                                    tags = tags
+                                    tags = resolveTagsForSave(contentTags, existing.tags)
                                 )))
                             } else {
                                 // The note was deleted while editing: start a fresh one.
-                                val note = Note(title = title, content = cleanContent, timestamp = timestamp, indents = indents, tags = tags)
+                                val note = Note(title = title, content = cleanContent, timestamp = timestamp, indents = indents, tags = contentTags)
                                 val newId = dao.insertNote(encryptNote(note))
                                 currentNoteId = newId.toInt()
                                 currentNoteUuid = note.uuid
@@ -283,9 +308,26 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Replaces the tags column of an existing note. Used by the manual tag
+     *  dialog so a tag change lands immediately (and so removing every tag can
+     *  actually clear the column, which auto-save deliberately never does). */
+    fun setNoteTags(noteId: Int, tags: String) {
+        if (noteId <= 0) return
+        viewModelScope.launch {
+            saveMutex.withLock {
+                val existing = withContext(Dispatchers.IO) { dao.getNoteById(noteId) } ?: return@launch
+                dao.updateNote(existing.copy(tags = tags))
+                NoteWidgetProvider.notifyChanged(getApplication())
+            }
+        }
+    }
+
     fun updateNote(id: Int, title: String, content: String, indents: String = "") {
         viewModelScope.launch {
+            // Hidden notes (imported chapters) are not in `notes`, so fall back
+            // to a direct lookup — otherwise edits inside them are dropped.
             val existing = notes.value.find { it.id == id }
+                ?: withContext(Dispatchers.IO) { dao.getNoteById(id) }?.let { decryptNote(it) }
             if (existing != null) {
                 val now = System.currentTimeMillis()
                 dao.updateNote(encryptNote(existing.copy(
@@ -483,7 +525,9 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         val enc = encryptNote(syncedNote)
         if (existing != null) {
             if (syncedNote.timestamp > existing.timestamp) {
-                dao.updateNote(enc.copy(id = existing.id))
+                // Keep the local visibility flag: a cloud-synced payload of a
+                // hidden imported chapter must not resurface it in the list.
+                dao.updateNote(enc.copy(id = existing.id, hidden = existing.hidden))
             }
         } else {
             dao.insertNote(enc.copy(id = 0))

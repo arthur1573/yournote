@@ -72,8 +72,30 @@ object ImportSources {
     /** Fixed TOC note title for the multi-chapter guide import. */
     const val GUIDE_TOC_TITLE = "📚 高性价比人生指南（完整版·目录）"
 
+    /** Title prefix shared by every chapter note of the guide. */
+    const val CHAPTER_TITLE_PREFIX = "📚 高性价比人生指南·"
+
     /** Note title for one chapter: "📚 高性价比人生指南·01 不要早死". */
-    fun chapterNoteTitle(ch: Chapter) = "📚 高性价比人生指南·${ch.num} ${ch.title}"
+    fun chapterNoteTitle(ch: Chapter) = "$CHAPTER_TITLE_PREFIX${ch.num} ${ch.title}"
+
+    // ─── Sync state ─────────────────────────────────────────────────
+
+    /** How far an import has been synced with its upstream source. */
+    data class SyncMeta(
+        val sourceId: String,
+        val lastCheckAt: Long = 0L,
+        val lastSyncAt: Long = 0L,
+        val state: String = STATE_UNKNOWN,
+        /** chapter num -> content hash of the last synced upstream body. */
+        val chapterHashes: Map<String, String> = emptyMap()
+    )
+
+    const val STATE_UNKNOWN = "unknown"
+    const val STATE_UP_TO_DATE = "up_to_date"
+
+    /** Prefix of the machine-managed status line kept inside the TOC note. */
+    const val TOC_STATUS_PREFIX = "同步状态："
+    private const val TOC_STATUS_PREFIX_EN = "Sync: "
 
     /** Parses the bundled chapter list (assets/<chapters>.json). */
     fun loadChapters(context: Context, source: Source): List<Chapter>? {
@@ -100,9 +122,10 @@ object ImportSources {
     }
 
     /** Builds the TOC note body: a clickable [[link]] per chapter. */
-    fun buildTocBody(chapters: List<Chapter>, sourceUrl: String?): String {
+    fun buildTocBody(chapters: List<Chapter>, sourceUrl: String?, syncLine: String? = null): String {
         val sb = StringBuilder()
         sb.append("高性价比人生指南 · 完整版（${chapters.size} 章）\n")
+        if (!syncLine.isNullOrBlank()) sb.append(syncLine).append("\n")
         sb.append("点击章节名跳转到对应笔记。")
         chapters.forEachIndexed { i, ch ->
             // The chapter note title already contains its own number and title
@@ -114,6 +137,91 @@ object ImportSources {
             sb.append("\n\n---\n来源（Source）：").append(sourceUrl)
         }
         return sb.toString()
+    }
+
+    /** Human readable "yyyy-MM-dd HH:mm" for a sync timestamp. */
+    fun formatTime(ts: Long): String {
+        if (ts <= 0L) return ""
+        return java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
+            .format(java.util.Date(ts))
+    }
+
+    /** The status line shown at the top of the TOC note. */
+    fun tocStatusLine(meta: SyncMeta, zh: Boolean): String {
+        val when_ = formatTime(meta.lastSyncAt)
+        return when {
+            meta.lastSyncAt <= 0L && zh ->
+                "${TOC_STATUS_PREFIX}尚未同步（在导入页点“同步”拉取更新）"
+            meta.lastSyncAt <= 0L ->
+                "${TOC_STATUS_PREFIX_EN}never synced (use Sync on the import screen)"
+            zh -> "${TOC_STATUS_PREFIX}已是最新 · 上次同步 $when_"
+            else -> "${TOC_STATUS_PREFIX_EN}up to date · last synced $when_"
+        }
+    }
+
+    /** Replaces (or inserts) the machine-managed status line in [body]. */
+    fun replaceStatusLine(body: String, line: String): String {
+        val pattern = Regex("(?m)^(?:$TOC_STATUS_PREFIX|${Regex.escape(TOC_STATUS_PREFIX_EN)})[^\\n]*$")
+        val found = pattern.find(body)
+        if (found != null) {
+            return body.substring(0, found.range.first) + line + body.substring(found.range.last + 1)
+        }
+        val nl = body.indexOf('\n')
+        return if (nl < 0) "$body\n$line" else body.substring(0, nl + 1) + line + body.substring(nl)
+    }
+
+    /** SHA-256 (first 16 hex chars) of an upstream body — change detector. */
+    private fun hashOf(text: String): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(text.toByteArray())
+        return digest.take(8).joinToString("") { String.format("%02x", it) }
+    }
+
+    /** Reads the sync metadata of one import (empty meta when unknown). */
+    fun readSyncMeta(context: Context, sourceId: String): SyncMeta {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val root = prefs.getString(KEY_SYNC_META, null) ?: return SyncMeta(sourceId)
+        return try {
+            val o = JSONObject(root).optJSONObject(sourceId) ?: return SyncMeta(sourceId)
+            val hashes = mutableMapOf<String, String>()
+            o.optJSONObject("hashes")?.let { h ->
+                val it = h.keys()
+                while (it.hasNext()) {
+                    val k = it.next()
+                    hashes[k] = h.optString(k)
+                }
+            }
+            SyncMeta(
+                sourceId = sourceId,
+                lastCheckAt = o.optLong("lastCheckAt"),
+                lastSyncAt = o.optLong("lastSyncAt"),
+                state = o.optString("state", STATE_UNKNOWN),
+                chapterHashes = hashes
+            )
+        } catch (e: Exception) {
+            SyncMeta(sourceId)
+        }
+    }
+
+    /** Persists the sync metadata of one import. */
+    fun writeSyncMeta(context: Context, meta: SyncMeta) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val root = try {
+            JSONObject(prefs.getString(KEY_SYNC_META, null) ?: "{}")
+        } catch (e: Exception) {
+            JSONObject()
+        }
+        val hashes = JSONObject()
+        meta.chapterHashes.forEach { (k, v) -> hashes.put(k, v) }
+        root.put(
+            meta.sourceId,
+            JSONObject()
+                .put("lastCheckAt", meta.lastCheckAt)
+                .put("lastSyncAt", meta.lastSyncAt)
+                .put("state", meta.state)
+                .put("hashes", hashes)
+        )
+        prefs.edit().putString(KEY_SYNC_META, root.toString()).apply()
     }
 
     /**
@@ -130,8 +238,11 @@ object ImportSources {
             .toList()
         if (links.size < 2) return null
         val source = Regex("来源（Source）：([^\\n]+)").find(content)?.groupValues?.get(1)?.trim()
+        // Preserve the machine-managed sync status line added by the sync feature.
+        val syncLine = Regex("(?m)^(?:同步状态：|Sync: )[^\\n]*$").find(content)?.value
         val sb = StringBuilder()
         sb.append("高性价比人生指南 · 完整版（").append(links.size).append(" 章）\n")
+        if (!syncLine.isNullOrBlank()) sb.append(syncLine).append("\n")
         sb.append("点击章节名跳转到对应笔记。")
         links.forEachIndexed { i, t -> sb.append("\n").append(i + 1).append(". [[").append(t).append("]]") }
         if (!source.isNullOrBlank()) sb.append("\n\n---\n来源（Source）：").append(source)
@@ -149,63 +260,286 @@ object ImportSources {
         return sb.toString()
     }
 
-    /** Imports all chapters of a github_multi source, one note per chapter. */
+    /** Imports all chapters of a github_multi source: one visible TOC note plus
+     *  one hidden note per chapter (each reachable from the TOC via [[links]]). */
     suspend fun importMultiChapters(source: Source, context: Context): ImportResult {
         return withContext(Dispatchers.IO) {
             if (E2eeManager.isLocked(context)) return@withContext ImportResult.Failed
             val dao = AppDatabase.getDatabase(context).noteDao()
-            val existingTitles = dao.getActiveNotesOnce().mapNotNull {
+            val existingTitles = dao.getActiveNotesWithHiddenOnce().mapNotNull {
                 runCatching { E2eeManager.decryptText(it.title) }.getOrNull()
             }.toSet()
             if (GUIDE_TOC_TITLE in existingTitles) return@withContext ImportResult.Exists
             val chapters = loadChapters(context, source) ?: return@withContext ImportResult.Failed
             if (chapters.isEmpty()) return@withContext ImportResult.Failed
             val now = System.currentTimeMillis()
-            // TOC note first, then each chapter (skip chapters already present).
-            dao.insertNote(
-                Note(
-                    title = E2eeManager.encryptText(GUIDE_TOC_TITLE),
-                    content = E2eeManager.encryptText(buildTocBody(chapters, source.sourceUrl)),
-                    timestamp = now,
-                    createdAt = now,
-                    updatedAt = now,
-                    uuid = UUID.randomUUID().toString()
-                )
+            // Download first so the TOC can state the real sync status.
+            val hashes = mutableMapOf<String, String>()
+            val bodies = mutableMapOf<String, String>()
+            for (ch in chapters) {
+                val raw = readRawChapter(ch, context) ?: continue
+                hashes[ch.num] = hashOf(raw)
+                bodies[ch.num] = buildChapterBody(ch, raw, source.sourceUrl)
+            }
+            val meta = SyncMeta(
+                sourceId = source.id,
+                lastCheckAt = now,
+                lastSyncAt = now,
+                state = STATE_UP_TO_DATE,
+                chapterHashes = hashes
             )
-            var anyInserted = false
+            daoSafeToc(dao, chapters, source, meta, now)
+            // Chapter notes — stored but hidden from the note list.
             for (ch in chapters) {
                 val title = chapterNoteTitle(ch)
                 if (title in existingTitles) continue
-                val raw = if (ch.url.startsWith("asset://")) {
-                    runCatching {
-                        context.assets.open(ch.url.removePrefix("asset://"))
-                            .bufferedReader().use { it.readText() }
-                    }.getOrNull()
-                } else {
-                    runCatching { httpGet(ch.url) }.getOrNull()
-                }
-                if (raw.isNullOrBlank()) continue
+                val body = bodies[ch.num] ?: continue
                 dao.insertNote(
                     Note(
                         title = E2eeManager.encryptText(title),
-                        content = E2eeManager.encryptText(buildChapterBody(ch, raw, source.sourceUrl)),
+                        content = E2eeManager.encryptText(body),
                         timestamp = now,
                         createdAt = now,
                         updatedAt = now,
-                        uuid = UUID.randomUUID().toString()
+                        uuid = UUID.randomUUID().toString(),
+                        hidden = true
                     )
                 )
-                anyInserted = true
             }
-            if (!anyInserted) {
-                // TOC was inserted but all chapter downloads failed (network).
-                // Still report success so the user sees the TOC; chapters can be
-                // backfilled by re-importing later (existing chapters are skipped).
-            }
+            writeSyncMeta(context, meta)
             runCatching { NoteWidgetProvider.notifyChanged(context) }
             recordImport(context, source.id, GUIDE_TOC_TITLE, "📚 高性价比人生指南")
             ImportResult.Ok(GUIDE_TOC_TITLE)
         }
+    }
+
+    /** Inserts the TOC note with its current sync-status line. */
+    private suspend fun daoSafeToc(
+        dao: NoteDao,
+        chapters: List<Chapter>,
+        source: Source,
+        meta: SyncMeta,
+        now: Long
+    ) {
+        val statusLine = tocStatusLine(meta, true)
+        dao.insertNote(
+            Note(
+                title = E2eeManager.encryptText(GUIDE_TOC_TITLE),
+                content = E2eeManager.encryptText(
+                    buildTocBody(chapters, source.sourceUrl, statusLine)
+                ),
+                timestamp = now,
+                createdAt = now,
+                updatedAt = now,
+                uuid = UUID.randomUUID().toString()
+            )
+        )
+    }
+
+    /** Reads one chapter body: bundled asset or network fetch. */
+    private fun readRawChapter(ch: Chapter, context: Context): String? {
+        return if (ch.url.startsWith("asset://")) {
+            runCatching {
+                context.assets.open(ch.url.removePrefix("asset://"))
+                    .bufferedReader().use { it.readText() }
+            }.getOrNull()
+        } else {
+            runCatching { httpGet(ch.url) }.getOrNull()
+        }
+    }
+
+    sealed class SyncOutcome {
+        /** [updated] rewritten chapters, [added] newly created chapters. */
+        data class Done(val updated: Int, val added: Int, val total: Int) : SyncOutcome()
+        data object UpToDate : SyncOutcome()
+        data object Failed : SyncOutcome()
+        data object Locked : SyncOutcome()
+        data object Unsupported : SyncOutcome()
+    }
+
+    /**
+     * Re-pulls the upstream source and updates the already-imported notes in
+     * place. Existing notes are rewritten only when the upstream body changed,
+     * so repeated syncs are cheap and never duplicate the import.
+     */
+    suspend fun syncImport(
+        context: Context,
+        record: ImportRecord,
+        zh: Boolean = true
+    ): SyncOutcome {
+        return withContext(Dispatchers.IO) {
+            if (E2eeManager.isLocked(context)) return@withContext SyncOutcome.Locked
+            val dao = AppDatabase.getDatabase(context).noteDao()
+            val source = load(context).firstOrNull { it.id == record.sourceId }
+                ?: return@withContext SyncOutcome.Unsupported
+            if (source.type == "github_multi") {
+                syncMultiChapters(source, context, dao, zh)
+            } else {
+                syncSingle(source, record, context, dao)
+            }
+        }
+    }
+
+    private suspend fun syncMultiChapters(
+        source: Source,
+        context: Context,
+        dao: NoteDao,
+        zh: Boolean
+    ): SyncOutcome {
+        val chapters = loadChapters(context, source) ?: return SyncOutcome.Failed
+        if (chapters.isEmpty()) return SyncOutcome.Failed
+        val prev = readSyncMeta(context, source.id)
+        val now = System.currentTimeMillis()
+        val byTitle = dao.getActiveNotesWithHiddenOnce().mapNotNull { n ->
+            runCatching { E2eeManager.decryptText(n.title) }.getOrNull()?.let { it to n }
+        }.toMap()
+        var updated = 0
+        var added = 0
+        var fetched = 0
+        val hashes = mutableMapOf<String, String>()
+        for (ch in chapters) {
+            val raw = readRawChapter(ch, context)
+            if (raw.isNullOrBlank()) {
+                // Keep the last known hash so a transient network failure does
+                // not make every chapter look "changed" on the next sync.
+                prev.chapterHashes[ch.num]?.let { hashes[ch.num] = it }
+                continue
+            }
+            fetched++
+            hashes[ch.num] = hashOf(raw)
+            val title = chapterNoteTitle(ch)
+            val body = buildChapterBody(ch, raw, source.sourceUrl)
+            val existing = byTitle[title]
+            if (existing == null) {
+                dao.insertNote(
+                    Note(
+                        title = E2eeManager.encryptText(title),
+                        content = E2eeManager.encryptText(body),
+                        timestamp = now,
+                        createdAt = now,
+                        updatedAt = now,
+                        uuid = UUID.randomUUID().toString(),
+                        hidden = true
+                    )
+                )
+                added++
+            } else {
+                val current = runCatching { E2eeManager.decryptText(existing.content) }.getOrNull()
+                when {
+                    current == null -> Unit
+                    current != body -> {
+                        dao.updateNote(
+                            existing.copy(
+                                content = E2eeManager.encryptText(body),
+                                updatedAt = now,
+                                hidden = true
+                            )
+                        )
+                        updated++
+                    }
+                    !existing.hidden -> {
+                        dao.updateNote(existing.copy(hidden = true))
+                        updated++
+                    }
+                }
+            }
+        }
+        if (fetched == 0) return SyncOutcome.Failed
+        val meta = SyncMeta(
+            sourceId = source.id,
+            lastCheckAt = now,
+            lastSyncAt = now,
+            state = STATE_UP_TO_DATE,
+            chapterHashes = hashes
+        )
+        writeSyncMeta(context, meta)
+        refreshTocStatus(dao, GUIDE_TOC_TITLE, meta, zh)
+        runCatching { NoteWidgetProvider.notifyChanged(context) }
+        return if (updated + added > 0) {
+            SyncOutcome.Done(updated, added, chapters.size)
+        } else {
+            SyncOutcome.UpToDate
+        }
+    }
+
+    private suspend fun syncSingle(
+        source: Source,
+        record: ImportRecord,
+        context: Context,
+        dao: NoteDao
+    ): SyncOutcome {
+        val content = fetchContent(source, context) ?: return SyncOutcome.Failed
+        val body = withSourceRef(content, source.sourceUrl)
+        val now = System.currentTimeMillis()
+        val note = dao.getActiveNotesWithHiddenOnce().firstOrNull {
+            runCatching { E2eeManager.decryptText(it.title) }.getOrNull() == record.displayTitle
+        } ?: return SyncOutcome.Failed
+        val prevMeta = readSyncMeta(context, source.id)
+        val current = runCatching { E2eeManager.decryptText(note.content) }.getOrNull()
+        val stamp = prevMeta.copy(lastCheckAt = now, lastSyncAt = now, state = STATE_UP_TO_DATE)
+        return if (current == body) {
+            writeSyncMeta(context, stamp)
+            SyncOutcome.UpToDate
+        } else {
+            dao.updateNote(note.copy(content = E2eeManager.encryptText(body), updatedAt = now))
+            writeSyncMeta(context, stamp)
+            runCatching { NoteWidgetProvider.notifyChanged(context) }
+            SyncOutcome.Done(1, 0, 1)
+        }
+    }
+
+    /** Rewrites the sync status line of the TOC note without touching the rest. */
+    private suspend fun refreshTocStatus(
+        dao: NoteDao,
+        tocTitle: String,
+        meta: SyncMeta,
+        zh: Boolean
+    ) {
+        val toc = dao.getActiveNotesWithHiddenOnce().firstOrNull {
+            runCatching { E2eeManager.decryptText(it.title) }.getOrNull() == tocTitle
+        } ?: return
+        val body = runCatching { E2eeManager.decryptText(toc.content) }.getOrNull() ?: return
+        val newBody = replaceStatusLine(body, tocStatusLine(meta, zh))
+        if (newBody != body) {
+            dao.updateNote(toc.copy(content = E2eeManager.encryptText(newBody)))
+        }
+    }
+
+    /** Hides chapter notes imported before the "one TOC, hidden chapters" model. */
+    suspend fun hideImportedChapters(context: Context): Int {
+        return withContext(Dispatchers.IO) {
+            if (E2eeManager.isLocked(context)) return@withContext 0
+            val dao = AppDatabase.getDatabase(context).noteDao()
+            var hidden = 0
+            dao.getActiveNotesWithHiddenOnce().forEach { note ->
+                if (note.hidden) return@forEach
+                val title = runCatching { E2eeManager.decryptText(note.title) }.getOrNull()
+                    ?: return@forEach
+                if (title.startsWith(CHAPTER_TITLE_PREFIX)) {
+                    dao.updateNote(note.copy(hidden = true))
+                    hidden++
+                }
+            }
+            // Older TOC notes predate the sync-status line — add it so the
+            // user sees the sync entry point right inside the TOC.
+            ensureTocStatusLine(context, dao)
+            hidden
+        }
+    }
+
+    /** Inserts the sync-status line into an existing TOC note that lacks one. */
+    private suspend fun ensureTocStatusLine(context: Context, dao: NoteDao) {
+        val toc = dao.getActiveNotesWithHiddenOnce().firstOrNull {
+            runCatching { E2eeManager.decryptText(it.title) }.getOrNull() == GUIDE_TOC_TITLE
+        } ?: return
+        val body = runCatching { E2eeManager.decryptText(toc.content) }.getOrNull() ?: return
+        if (body.contains(TOC_STATUS_PREFIX) || body.contains(TOC_STATUS_PREFIX_EN)) return
+        val linkCount = Regex("\\[\\[(📚[ \u00a0]高性价比人生指南·[0-9]{2}")
+            .findAll(body).count()
+        if (linkCount < 2) return
+        val meta = readSyncMeta(context, "guide-full")
+        val newBody = replaceStatusLine(body, tocStatusLine(meta, true))
+        dao.updateNote(toc.copy(content = E2eeManager.encryptText(newBody)))
     }
 
     /** Parses assets/import_sources.json into an ordered list. */
@@ -313,7 +647,7 @@ object ImportSources {
             if (E2eeManager.isLocked(context)) return@withContext ImportResult.Failed
             val dao = AppDatabase.getDatabase(context).noteDao()
             val title = source.localizedTitle(zh)
-            val existing = dao.getActiveNotesOnce().firstOrNull {
+            val existing = dao.getActiveNotesWithHiddenOnce().firstOrNull {
                 E2eeManager.decryptText(it.title) == title
             }
             if (existing != null) return@withContext ImportResult.Exists
@@ -384,7 +718,7 @@ object ImportSources {
         return withContext(Dispatchers.IO) {
             if (E2eeManager.isLocked(context)) return@withContext ImportResult.Failed
             val dao = AppDatabase.getDatabase(context).noteDao()
-            val existing = dao.getActiveNotesOnce().firstOrNull {
+            val existing = dao.getActiveNotesWithHiddenOnce().firstOrNull {
                 E2eeManager.decryptText(it.title) == title
             }
             if (existing != null) return@withContext ImportResult.Exists
@@ -420,6 +754,9 @@ object ImportSources {
 
     private const val PREFS = "yournote_imports"
     private const val KEY_RECORDS = "import_records"
+
+    /** Per-source sync metadata (last sync time + per-chapter content hashes). */
+    private const val KEY_SYNC_META = "sync_meta"
 
     /** Records that a source was imported, so it can be managed / deleted. */
     fun recordImport(
@@ -481,7 +818,7 @@ object ImportSources {
         return withContext(Dispatchers.IO) {
             if (E2eeManager.isLocked(context)) return@withContext -1
             val dao = AppDatabase.getDatabase(context).noteDao()
-            val notes = dao.getActiveNotesOnce()
+            val notes = dao.getActiveNotesWithHiddenOnce()
             val target = notes.filter {
                 runCatching { E2eeManager.decryptText(it.title) }
                     .getOrNull()?.startsWith(record.titlePrefix) == true
@@ -497,6 +834,14 @@ object ImportSources {
             // auto-bootstrap on next launch does not re-import it.
             if (record.sourceId == "guide-full") {
                 prefs.edit().putBoolean("guide_user_removed", true).apply()
+            }
+            // Forget the sync state of the deleted import.
+            runCatching {
+                val root = JSONObject(prefs.getString(KEY_SYNC_META, null) ?: "{}")
+                if (root.has(record.sourceId)) {
+                    root.remove(record.sourceId)
+                    prefs.edit().putString(KEY_SYNC_META, root.toString()).apply()
+                }
             }
             runCatching { NoteWidgetProvider.notifyChanged(context) }
             target.size

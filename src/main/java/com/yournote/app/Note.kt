@@ -33,5 +33,10 @@ data class Note(
     val reminderAt: Long? = null,
     // Space-separated #tags shown under the title instead of inside the body.
     // Legacy notes keep #tags in the content until the next save.
-    val tags: String = ""
+    val tags: String = "",
+    // Hidden notes never appear in the note list, the widget or the trash
+    // badge; they are reachable only through a [[link]] from a visible note.
+    // Imported multi-chapter sources use this so the table of contents stays
+    // the single entry point while every chapter lives in its own note.
+    val hidden: Boolean = false
 )

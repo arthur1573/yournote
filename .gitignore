@@ -102,3 +102,6 @@ models/
 dl_*.txt
 seg_pids.txt
 
+
+# Kotlin build metadata cache
+.kotlin/

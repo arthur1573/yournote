@@ -1714,6 +1714,106 @@ private fun parseRichChunks(text: String): List<Block> {
     return out
 }
 
+/**
+ * Manual tag editor for a note. Owns the working copy of the tag list, so the
+ * surrounding screen only receives the final result. A tag typed into the field
+ * but not committed with "+" still counts when Save is pressed — that is how
+ * most people use the dialog.
+ */
+@Composable
+fun EditTagsDialog(
+    strings: Strings,
+    initialTags: List<String>,
+    primary: Color,
+    subtextColor: Color,
+    onDismiss: () -> Unit,
+    onConfirm: (List<String>) -> Unit
+) {
+    var draft by remember(initialTags) { mutableStateOf(initialTags) }
+    var input by remember { mutableStateOf("") }
+
+    fun sanitize(raw: String): String = raw.trim().trimStart('#')
+
+    fun commit(raw: String) {
+        val tag = sanitize(raw)
+        if (tag.isBlank() || tag.contains(Regex("[\\s#]")) || draft.contains(tag)) return
+        draft = draft + tag
+        input = ""
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(strings.editTags) },
+        text = {
+            Column {
+                if (draft.isEmpty()) {
+                    Text(strings.noTags, color = subtextColor)
+                    Spacer(Modifier.height(8.dp))
+                } else {
+                    draft.forEach { tag ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                color = primary.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(50),
+                                contentColor = primary
+                            ) {
+                                Text(
+                                    "#$tag",
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                            Spacer(Modifier.weight(1f))
+                            IconButton(onClick = { draft = draft - tag }) {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = strings.delete,
+                                    tint = subtextColor,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = input,
+                        onValueChange = { input = it },
+                        modifier = Modifier.weight(1f),
+                        placeholder = { Text(strings.tagNameHint, color = subtextColor) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { commit(input) })
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    IconButton(onClick = { commit(input) }) {
+                        Icon(Icons.Filled.Add, contentDescription = strings.addTag, tint = primary)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val pending = sanitize(input)
+                val finalTags = if (
+                    pending.isNotBlank() && !pending.contains(Regex("[\\s#]")) &&
+                    !draft.contains(pending)
+                ) draft + pending else draft
+                onConfirm(finalTags)
+            }) {
+                Text(strings.templateSave)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(strings.cancel) }
+        }
+    )
+}
+
 private data class Mark(val index: Int, val length: Int, val text: String)
 
 /** Obsidian-style backlinks: notes whose content links to [title] via
@@ -2120,17 +2220,19 @@ fun NoteEntryScreen(
     // mode (markdown headings still render larger inside the text).
     val readMode = false
     // Tags displayed under the title: tags still being edited in the content
-    // win; once saved (content cleaned) the persisted tags column shows.
-    val displayTags = remember(blocks) {
+    // win; otherwise the tags saved for this note show. Kept in state (not read
+    // straight from initialTags) so removing a tag hides it immediately.
+    var savedTags by remember {
+        mutableStateOf(
+            initialTags.split(' ').map { it.trim() }.filter { it.isNotBlank() }
+        )
+    }
+    val displayTags = remember(blocks, savedTags) {
         val contentText = buildString {
             blocks.forEach { b -> if (b is Block.Text) append(b.value.text) }
         }
         val fromContent = extractContentTags(contentText)
-        if (fromContent.isNotEmpty()) {
-            fromContent
-        } else {
-            initialTags.split(' ').map { it.trim() }.filter { it.isNotBlank() }
-        }
+        if (fromContent.isNotEmpty()) fromContent else savedTags
     }
     // Per-paragraph render indentation ("spaces per paragraph", ';'-separated).
     // Applied as TextIndent at render time, so soft-wrapped continuation lines
@@ -2178,10 +2280,8 @@ fun NoteEntryScreen(
     var showAutoTagDialog by remember { mutableStateOf(false) }
     var autoTags by remember { mutableStateOf<List<String>>(emptyList()) }
     var autoTagBusy by remember { mutableStateOf(false) }
-    // Manual tag editor: working copy of this note's #tags.
+    // Manual tag editor: the dialog itself owns the working copy of the tags.
     var showEditTagsDialog by remember { mutableStateOf(false) }
-    var editTagsDraft by remember { mutableStateOf<List<String>>(emptyList()) }
-    var newTagInput by remember { mutableStateOf("") }
     // One-tap summary (on-device LLM): condensed bullets of the note content.
     var showSummaryDialog by remember { mutableStateOf(false) }
     var summaryText by remember { mutableStateOf("") }
@@ -3402,8 +3502,6 @@ fun NoteEntryScreen(
                                     text = { Text(strings.editTags) },
                                     onClick = {
                                         showEditorMenu = false
-                                        editTagsDraft = displayTags
-                                        newTagInput = ""
                                         showEditTagsDialog = true
                                     }
                                 )
@@ -3844,116 +3942,35 @@ fun NoteEntryScreen(
         // the content — removed tags are stripped from the text, added ones are
         // appended as a #tag line (same style as auto-tag).
         if (showEditTagsDialog) {
-            AlertDialog(
-                onDismissRequest = {
+            EditTagsDialog(
+                strings = strings,
+                initialTags = displayTags,
+                primary = primary,
+                subtextColor = subtextColor,
+                onDismiss = { showEditTagsDialog = false },
+                onConfirm = { newTags ->
+                    // Baseline = the tags displayed under the title when the
+                    // dialog opened (content tags win over the saved column).
+                    val oldTags = displayTags
+                    val removed = oldTags - newTags.toSet()
+                    val added = newTags - oldTags.toSet()
+                    if (removed.isNotEmpty() || added.isNotEmpty() || newTags != oldTags) {
+                        pushHistory()
+                        var content = buildContent()
+                        removed.forEach { content = removeTagFromContent(content, it) }
+                        content = content.trimEnd()
+                        if (added.isNotEmpty()) {
+                            content += "\n\n" + added.joinToString(" ") { "#$it" }
+                        }
+                        blocks = parseBlocks(content)
+                        // Persist right away instead of waiting for the
+                        // debounced auto-save, so the tags survive leaving
+                        // the editor immediately.
+                        savedTags = newTags
+                        if (noteId > 0) viewModel.setNoteTags(noteId, newTags.joinToString(" "))
+                        Toast.makeText(context, strings.autoTagApplied, Toast.LENGTH_SHORT).show()
+                    }
                     showEditTagsDialog = false
-                    newTagInput = ""
-                },
-                title = { Text(strings.editTags) },
-                text = {
-                    Column {
-                        if (editTagsDraft.isEmpty()) {
-                            Text(strings.noTags, color = subtextColor)
-                            Spacer(Modifier.height(8.dp))
-                        } else {
-                            editTagsDraft.forEach { tag ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Surface(
-                                        color = primary.copy(alpha = 0.14f),
-                                        shape = RoundedCornerShape(50),
-                                        contentColor = primary
-                                    ) {
-                                        Text(
-                                            "#$tag",
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                            style = MaterialTheme.typography.bodyMedium
-                                        )
-                                    }
-                                    Spacer(Modifier.weight(1f))
-                                    IconButton(onClick = {
-                                        editTagsDraft = editTagsDraft - tag
-                                    }) {
-                                        Icon(
-                                            Icons.Filled.Close,
-                                            contentDescription = strings.delete,
-                                            tint = subtextColor,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
-                            }
-                            Spacer(Modifier.height(4.dp))
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedTextField(
-                                value = newTagInput,
-                                onValueChange = { newTagInput = it },
-                                modifier = Modifier.weight(1f),
-                                placeholder = { Text(strings.tagNameHint, color = subtextColor) },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                keyboardActions = KeyboardActions(onDone = {
-                                    val t = newTagInput.trim().trimStart('#')
-                                    if (t.isNotBlank() && !editTagsDraft.contains(t) &&
-                                        !t.contains(Regex("[\\s#]"))
-                                    ) {
-                                        editTagsDraft = editTagsDraft + t
-                                        newTagInput = ""
-                                    }
-                                })
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            IconButton(
-                                onClick = {
-                                    val t = newTagInput.trim().trimStart('#')
-                                    if (t.isNotBlank() && !editTagsDraft.contains(t) &&
-                                        !t.contains(Regex("[\\s#]"))
-                                    ) {
-                                        editTagsDraft = editTagsDraft + t
-                                        newTagInput = ""
-                                    }
-                                }
-                            ) {
-                                Icon(Icons.Filled.Add, contentDescription = strings.addTag, tint = primary)
-                            }
-                        }
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        // Baseline = the tags displayed under the title when the
-                        // dialog opened (content tags win over the saved column).
-                        val oldTags = displayTags
-                        val newTags = editTagsDraft
-                        val removed = oldTags - newTags.toSet()
-                        val added = newTags - oldTags.toSet()
-                        if (removed.isNotEmpty() || added.isNotEmpty()) {
-                            pushHistory()
-                            var content = buildContent()
-                            removed.forEach { content = removeTagFromContent(content, it) }
-                            content = content.trimEnd()
-                            if (added.isNotEmpty()) {
-                                content += "\n\n" + added.joinToString(" ") { "#$it" }
-                            }
-                            blocks = parseBlocks(content)
-                            Toast.makeText(context, strings.autoTagApplied, Toast.LENGTH_SHORT).show()
-                        }
-                        showEditTagsDialog = false
-                        newTagInput = ""
-                    }) {
-                        Text(strings.templateSave)
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = {
-                        showEditTagsDialog = false
-                        newTagInput = ""
-                    }) {
-                        Text(strings.cancel)
-                    }
                 }
             )
         }
@@ -4065,8 +4082,6 @@ fun NoteEntryScreen(
                                     shape = RoundedCornerShape(50),
                                     contentColor = primary,
                                     modifier = Modifier.clickable {
-                                        editTagsDraft = displayTags
-                                        newTagInput = ""
                                         showEditTagsDialog = true
                                     }
                                 ) {
@@ -5792,6 +5807,8 @@ fun SettingsScreen(
     var importRecords by remember { mutableStateOf(ImportSources.getImportRecords(context)) }
     var confirmDeleteImportId by remember { mutableStateOf<String?>(null) }
     var deletingImport by remember { mutableStateOf(false) }
+    // Import sync: which source is currently re-pulling its upstream content.
+    var syncingSourceId by remember { mutableStateOf<String?>(null) }
     // Backup / restore state (moved into Settings from the home overflow menu).
     var pendingExportUri by remember { mutableStateOf<Uri?>(null) }
     var pendingImportJson by remember { mutableStateOf<String?>(null) }
@@ -6634,6 +6651,8 @@ fun SettingsScreen(
                                                 is ImportSources.ImportResult.Ok -> {
                                                     importMsg = strings.importDone + " " + result.title
                                                     importMsgIsError = false
+                                                    importRecords =
+                                                        ImportSources.getImportRecords(context)
                                                 }
                                                 ImportSources.ImportResult.Exists -> {
                                                     importMsg = strings.importExists
@@ -6718,6 +6737,7 @@ fun SettingsScreen(
                                             is ImportSources.ImportResult.Ok -> {
                                                 importMsg = strings.importDone + " " + result.title
                                                 importMsgIsError = false
+                                                importRecords = ImportSources.getImportRecords(context)
                                                 customUrl = ""
                                                 customTitle = ""
                                             }
@@ -6754,13 +6774,62 @@ fun SettingsScreen(
                                 modifier = Modifier.padding(top = 6.dp)
                             )
                             importRecords.forEach { rec ->
+                                val meta = ImportSources.readSyncMeta(context, rec.sourceId)
+                                val subtitle = if (meta.lastSyncAt <= 0L) {
+                                    strings.importSyncNever
+                                } else {
+                                    strings.importSyncLast.replace(
+                                        "%s",
+                                        ImportSources.formatTime(meta.lastSyncAt)
+                                    )
+                                }
+                                val syncBusy = syncingSourceId == rec.sourceId
                                 SettingsRow(
                                     title = rec.displayTitle,
-                                    subtitle = strings.importDeleteConfirm,
+                                    subtitle = subtitle,
                                     textColor = textColor,
                                     subtextColor = subtextColor,
                                     onClick = { confirmDeleteImportId = rec.sourceId }
                                 ) {
+                                    if (syncBusy) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                            color = primary
+                                        )
+                                    } else {
+                                        TextButton(onClick = {
+                                            if (syncingSourceId != null) return@TextButton
+                                            syncingSourceId = rec.sourceId
+                                            importMsg = null
+                                            scope.launch {
+                                                val outcome = ImportSources.syncImport(context, rec, zh)
+                                                syncingSourceId = null
+                                                importMsg = when (outcome) {
+                                                    is ImportSources.SyncOutcome.Done ->
+                                                        if (outcome.added > 0) {
+                                                            strings.importSyncAdded.format(outcome.added)
+                                                        } else {
+                                                            strings.importSyncDone.format(outcome.updated)
+                                                        }
+                                                    ImportSources.SyncOutcome.UpToDate ->
+                                                        strings.importSyncUpToDate
+                                                    ImportSources.SyncOutcome.Failed ->
+                                                        strings.importSyncFailed
+                                                    ImportSources.SyncOutcome.Locked ->
+                                                        strings.importLocked
+                                                    ImportSources.SyncOutcome.Unsupported ->
+                                                        strings.importSyncFailed
+                                                }
+                                                importMsgIsError = outcome is ImportSources.SyncOutcome.Failed ||
+                                                    outcome is ImportSources.SyncOutcome.Locked
+                                                importRecords =
+                                                    ImportSources.getImportRecords(context)
+                                            }
+                                        }) {
+                                            Text(strings.importSync, color = primary)
+                                        }
+                                    }
                                     TextButton(onClick = { confirmDeleteImportId = rec.sourceId }) {
                                         Text(strings.importDelete, color = Color.Red)
                                     }
@@ -6895,6 +6964,7 @@ fun SettingsScreen(
                                     is ImportSources.ImportResult.Ok -> {
                                         importMsg = strings.importDone + " " + result.title
                                         importMsgIsError = false
+                                        importRecords = ImportSources.getImportRecords(context)
                                         customUrl = ""
                                         customTitle = ""
                                     }
