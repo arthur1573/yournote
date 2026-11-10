@@ -45,14 +45,13 @@ object ImportSources {
     ) {
         fun localizedTitle(zh: Boolean) = if (zh) title else titleEn
         fun localizedDesc(zh: Boolean) = if (zh) desc else descEn
-        val typeLabel: String
-            get() = when (type) {
-                "builtin" -> "内置"
-                "github_readme" -> "GitHub"
-                "markdown_url" -> "URL"
-                "github_multi" -> "多章"
-                else -> type
-            }
+        fun typeLabel(zh: Boolean): String = when (type) {
+            "builtin" -> if (zh) "内置" else "Built-in"
+            "github_readme" -> "GitHub"
+            "markdown_url" -> "URL"
+            "github_multi" -> if (zh) "多章" else "Multi-chapter"
+            else -> type
+        }
     }
 
     /** Progress tick emitted while an import runs (called off the main thread). */
@@ -189,6 +188,23 @@ object ImportSources {
     }
 
     /** Reads the sync metadata of one import (empty meta when unknown). */
+    /** Fingerprint of the bundled content of a github_multi source, so an
+     *  app update that ships new chapters can refresh the notes by itself. */
+    fun assetSignature(context: Context, source: Source): String? {
+        val chaptersFile = source.chapters ?: return null
+        return runCatching {
+            val bytes = context.assets.open(chaptersFile).use { it.readBytes() }
+            java.security.MessageDigest.getInstance("SHA-256")
+                .digest(bytes)
+                .joinToString("") { "%02x".format(it) }
+        }.getOrNull()
+    }
+
+    /** True when this source has already written its notes at least once —
+     *  either by a manual import or by the launch-time bundled seed. */
+    fun hasImportedOnce(context: Context, sourceId: String): Boolean =
+        readSyncMeta(context, sourceId).chapterHashes.isNotEmpty()
+
     fun readSyncMeta(context: Context, sourceId: String): SyncMeta {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val root = prefs.getString(KEY_SYNC_META, null) ?: return SyncMeta(sourceId)

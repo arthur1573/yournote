@@ -129,7 +129,13 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             if (!prefs.getBoolean("guide_user_removed", false)) {
                 val src = ImportSources.load(ctx).firstOrNull { it.id == "guide-full" }
                 if (src != null) {
-                    runCatching { ImportSources.importMultiChapters(src, ctx) }
+                    // When a new build ships refreshed chapters, rewrite the
+                    // existing notes instead of reporting "already exists".
+                    val sig = ImportSources.assetSignature(ctx, src)
+                    val lastSig = prefs.getString("guide_asset_sig", null)
+                    val force = lastSig != null && sig != null && lastSig != sig
+                    runCatching { ImportSources.importMultiChapters(src, ctx, force = force) }
+                    if (sig != null) prefs.edit().putString("guide_asset_sig", sig).apply()
                 }
             }
         }

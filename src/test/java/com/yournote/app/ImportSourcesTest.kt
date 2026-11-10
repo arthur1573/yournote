@@ -64,10 +64,10 @@ class ImportSourcesTest {
 
     @Test
     fun `typeLabel maps known types and passes unknown through`() {
-        assertEquals("内置", fakeSource(type = "builtin").typeLabel)
-        assertEquals("GitHub", fakeSource(type = "github_readme").typeLabel)
-        assertEquals("URL", fakeSource(type = "markdown_url").typeLabel)
-        assertEquals("weird", fakeSource(type = "weird").typeLabel)
+        assertEquals("内置", fakeSource(type = "builtin").typeLabel(zh = true))
+        assertEquals("GitHub", fakeSource(type = "github_readme").typeLabel(zh = true))
+        assertEquals("URL", fakeSource(type = "markdown_url").typeLabel(zh = true))
+        assertEquals("weird", fakeSource(type = "weird").typeLabel(zh = true))
     }
 
     // ── load() parses the bundled JSON ────────────────────────────

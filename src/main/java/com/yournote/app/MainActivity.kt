@@ -6322,6 +6322,11 @@ fun SettingsScreen(
                             deletingImport = false
                             importSources = ImportSources.load(context)
                             importRecords = ImportSources.getImportRecords(context)
+                            // A previous run may have been cancelled mid-import;
+                            // never leave a stuck spinner or bar behind.
+                            importingSourceId = null
+                            importProgressLabel = null
+                            importProgressValue = 0f
                             importDialogOpenedAt = System.currentTimeMillis()
                             showImportDialog = true
                         }
@@ -6861,7 +6866,8 @@ fun SettingsScreen(
                         val progressText = importProgressLabel
                         if (progressText != null) {
                             Text(
-                                progressText,
+                                progressText + " · " +
+                                    ((importProgressValue * 100).toInt().coerceIn(0, 100)) + "%",
                                 color = primary,
                                 style = MaterialTheme.typography.bodySmall
                             )
@@ -6872,6 +6878,18 @@ fun SettingsScreen(
                                     .padding(vertical = 2.dp),
                                 color = primary
                             )
+                        }
+                        // Result of the last attempt, kept above the list so it is
+                        // readable without scrolling (it used to sit at the very
+                        // bottom, where a phone-sized dialog hides it entirely).
+                        importMsg?.let {
+                            Text(
+                                it,
+                                color = if (importMsgIsError) Color.Red else primary,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        if (progressText != null || importMsg != null) {
                             HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                         }
                         if (sources.isEmpty()) {
@@ -6881,9 +6899,13 @@ fun SettingsScreen(
                                 val busy = importingSourceId == src.id
                                 // Already imported once? Then this tap means
                                 // "bring it up to date", not "add a second copy".
-                                val alreadyImported = importRecords.any { it.sourceId == src.id }
+                                // The launch-time bundled seed counts too, otherwise
+                                // the first tap only reports "already exists" and
+                                // never shows progress.
+                                val alreadyImported = importRecords.any { it.sourceId == src.id } ||
+                                    ImportSources.hasImportedOnce(context, src.id)
                                 SettingsRow(
-                                    title = src.localizedTitle(zh) + "  [${src.typeLabel}]",
+                                    title = src.localizedTitle(zh) + "  [${src.typeLabel(zh)}]",
                                     subtitle = src.localizedDesc(zh),
                                     textColor = textColor,
                                     subtextColor = subtextColor,
@@ -6904,12 +6926,11 @@ fun SettingsScreen(
                                                 ImportSources.ImportResult.Failed
                                             } finally {
                                                 importingSourceId = null
-                                                importProgressLabel = null
-                                                importProgressValue = 0f
                                             }
                                             when (result) {
                                                 is ImportSources.ImportResult.Ok -> {
-                                                    importMsg = strings.importDone + " " + result.title
+                                                    importMsg = strings.importDone + " " +
+                                                        src.localizedTitle(zh)
                                                     importMsgIsError = false
                                                     importRecords =
                                                         ImportSources.getImportRecords(context)
@@ -6927,6 +6948,17 @@ fun SettingsScreen(
                                                     importMsgIsError = true
                                                 }
                                             }
+                                            importMsg?.let {
+                                                Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
+                                            }
+                                            // Let the finished bar stay readable for a
+                                            // moment, then clear it.
+                                            kotlinx.coroutines.delay(
+                                                if (result is ImportSources.ImportResult.Exists) 300L
+                                                else 900L
+                                            )
+                                            importProgressLabel = null
+                                            importProgressValue = 0f
                                         }
                                     }
                                 ) {
@@ -7062,8 +7094,11 @@ fun SettingsScreen(
                                 }
                                 val syncBusy = syncingSourceId == rec.sourceId
                                 val synced = meta.lastSyncAt > 0L
+                                val recTitle = importSources
+                                    .firstOrNull { it.id == rec.sourceId }
+                                    ?.localizedTitle(zh) ?: rec.displayTitle
                                 SettingsRow(
-                                    title = rec.displayTitle,
+                                    title = recTitle,
                                     subtitle = if (synced) "● $subtitle" else subtitle,
                                     textColor = textColor,
                                     subtextColor = subtextColor,
@@ -7130,13 +7165,6 @@ fun SettingsScreen(
                                 modifier = Modifier.padding(top = 6.dp)
                             )
                         }
-                        importMsg?.let {
-                            Text(
-                                it,
-                                color = if (importMsgIsError) Color.Red else primary,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
                     }
                 },
                 confirmButton = {
@@ -7181,6 +7209,9 @@ fun SettingsScreen(
                                     } else {
                                         importMsg = strings.importLocked
                                         importMsgIsError = true
+                                    }
+                                    importMsg?.let {
+                                        Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
                                     }
                                 }
                             }
