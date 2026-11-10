@@ -5,7 +5,7 @@
 
 **Download**:
 - Windows: [yournote-windows-x64-v62.exe](https://github.com/arthur1573/yournote/releases/download/desktop-v62/yournote-windows-x64-v62.exe) (48 MB, portable, no install)
-- Android: [yournote-android-0.7.apk](https://github.com/arthur1573/yournote/releases/download/desktop-v62/yournote-android-0.7.apk) (12 MB)
+- Android: [yournote-0.8.apk](https://github.com/arthur1573/yournote/releases/download/v0.8/yournote-0.8.apk) (12 MB)
 
 A **local-first** Android notes app built with Kotlin + Jetpack Compose + Room.
 All data stays on your device; no cloud service is required. Optional
@@ -82,6 +82,12 @@ Home screen: empty state shown when there are no notes (centered).
 - C/C++ native library llama.cpp (NDK build, on-device LLM inference)
 - Android TextToSpeech (offline read-aloud)
 - minSdk 24 / targetSdk 37
+
+## What's new in 0.8
+
+- **Import rework**: the bundled awesome list is gone; only the "cost-effective life guide" and this repository's README are imported. The source list and last-sync time refresh live, and deleting an import no longer wedges the import button.
+- **Performance**: note decryption moved off the main thread and is memoised by (id, updatedAt), so only notes that actually changed are decrypted again; cold start decrypts in parallel across cores. Scrolling and search stay smooth on large notebooks.
+- **Editing**: `[[links]]` now open on release only, when the finger has not moved past touch slop — paging down a long note no longer jumps away, and tapping a link no longer stalls.
 
 ## Known-Issue Notes
 

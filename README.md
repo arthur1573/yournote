@@ -5,7 +5,7 @@
 
 **下载**：
 - Windows：[yournote-windows-x64-v62.exe](https://github.com/arthur1573/yournote/releases/download/desktop-v62/yournote-windows-x64-v62.exe)（48 MB，免安装，双击即用）
-- Android：[yournote-android-0.7.apk](https://github.com/arthur1573/yournote/releases/download/desktop-v62/yournote-android-0.7.apk)（12 MB）
+- Android：[yournote-0.8.apk](https://github.com/arthur1573/yournote/releases/download/v0.8/yournote-0.8.apk)（12 MB）
 
 一款**本地优先**的 Android 笔记应用，使用 Kotlin + Jetpack Compose + Room 构建。
 数据只保存在设备本地，不依赖任何云端服务；可选**端到端加密**（主密码 + AES-256-GCM）与**端侧大模型**（离线对话、自动标签）。唯一联网能力是**手动**上传调试日志/反馈，以及按需下载本地 AI 模型。
@@ -79,6 +79,12 @@
 - C/C++ 原生库 llama.cpp（NDK 编译，端侧 LLM 推理）
 - Android TextToSpeech（离线朗读）
 - minSdk 24 / targetSdk 37
+
+## 0.8 更新要点
+
+- **导入内容重做**：去掉内置的 awesome 清单，只保留「高性价比人生指南」和本仓库 README 的两路同步；来源列表与「上次同步时间」实时刷新，删除导入后再点导入不会卡住。
+- **性能**：笔记列表的解密移到后台线程，并按（id, updatedAt）缓存明文——只有真正改动过的笔记才重新解密；冷启动按 CPU 核数并行解密。笔记变多以后列表滚动和搜索不再发涩。
+- **编辑体验**：正文里的 `[[链接]]` 改为「手指抬起且没有滑动」才跳转，向下翻长笔记不会再误触；点链接也不会再停顿一下。
 
 ## 疑难问题解决记录
 
