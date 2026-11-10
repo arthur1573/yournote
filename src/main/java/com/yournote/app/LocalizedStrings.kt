@@ -11,6 +11,13 @@ import java.util.Locale
 class Strings {
     var appName: String = ""
     var searchNotes: String = ""
+    var toolsSection: String = ""
+    var commandPaletteDesc: String = ""
+    var graphDesc: String = ""
+    var statsDesc: String = ""
+    var askDesc: String = ""
+    var addFeedDesc: String = ""
+    var refreshFeedsDesc: String = ""
     var settings: String = ""
     var importContent: String = ""
     var importContentDesc: String = ""
@@ -341,6 +348,8 @@ class Strings {
     var version: (String) -> String = { _ -> "" }
     var inspiredBy: String = ""
     var inspiredByDesc: String = ""
+    var aboutStoryTitle: String = ""
+    var aboutStory: String = ""
     var debugSection: String = ""
     var debugMode: String = ""
     var debugModeDesc: String = ""
@@ -470,6 +479,13 @@ val EnglishStrings = Strings().apply {
     appName = "yournote"
     searchNotes = "Search"
     settings = "Settings"
+    toolsSection = "Tools"
+    commandPaletteDesc = "Search commands and jump anywhere"
+    graphDesc = "See how your notes link to each other"
+    statsDesc = "Note, word and to-do counts"
+    askDesc = "Ask a question across all your notes"
+    addFeedDesc = "Subscribe to an RSS or Atom feed"
+    refreshFeedsDesc = "Pull new articles from every feed"
     importContent = "Import content"
     importContentDesc = "Pick a source from the import library (guides, other repos, articles) — imported as a note"
     importContentEmpty = "No import sources available"
@@ -799,6 +815,12 @@ val EnglishStrings = Strings().apply {
     version = { v -> "Version $v" }
     inspiredBy = "Inspired by"
     inspiredByDesc = "OneNote · Apple Notes · Jupyter"
+    aboutStoryTitle = "Why \"yournote\""
+    aboutStory = "Because this is your note.\n\n" +
+        "Not the platform's, not the algorithm's, not tied to an account. " +
+        "It lives on your own device, encrypted, and you can take the whole thing with you whenever you want.\n\n" +
+        "So there is no feed here, no social graph, nothing built to keep you scrolling. " +
+        "Every line you write matters to exactly one person."
     debugSection = "Debug"
     debugMode = "Debug mode"
     debugModeDesc = "Records crashes, auto-save and backup/upload results to a log in the Downloads folder"
@@ -927,6 +949,13 @@ val ChineseStrings = Strings().apply {
     appName = "你的笔记"
     searchNotes = "搜索"
     settings = "设置"
+    toolsSection = "工具与功能"
+    commandPaletteDesc = "搜索命令并快速跳转"
+    graphDesc = "查看笔记之间的链接关系"
+    statsDesc = "笔记、字数与待办统计"
+    askDesc = "在全部笔记里提问"
+    addFeedDesc = "订阅一个 RSS / Atom 源"
+    refreshFeedsDesc = "从所有订阅源拉取新文章"
     importContent = "导入内容"
     importContentDesc = "从导入库选择内容（指南、其他仓库、文章），导入为一条笔记"
     importContentEmpty = "暂无可用导入源"
@@ -1257,6 +1286,11 @@ val ChineseStrings = Strings().apply {
     version = { v -> "版本 $v" }
     inspiredBy = "灵感来源"
     inspiredByDesc = "OneNote · Apple Notes · Jupyter"
+    aboutStoryTitle = "为什么叫「你的笔记」"
+    aboutStory = "因为这是你的笔记。\n\n" +
+        "不是平台的，不是算法的，也不属于任何账号体系。它只在你自己的设备里，加密保存，随时能整份带走。\n\n" +
+        "所以这里没有推荐流，没有社交，也没有让你停不下来的东西。" +
+        "你写下的每一条，只对你自己有意义。"
     debugSection = "调试"
     debugMode = "调试模式"
     debugModeDesc = "开启后记录崩溃、自动保存与备份/上传结果，日志自动保存到手机下载目录，无需手动生成"

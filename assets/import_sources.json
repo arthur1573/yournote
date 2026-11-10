@@ -13,48 +13,18 @@
             "order": 0
         },
         {
-            "source_url": "https://github.com/eternity4719/HowToLiveBetter",
-            "id": "life-guide",
-            "title": "高性价比人生指南（精选）",
-            "title_en": "Cost-effective Life Guide (curated)",
-            "desc": "开源书《高性价比人生指南》528 条中证据等级 A 的代表条目精选（32 章、94 条），公有领域。",
-            "desc_en": "Curated A-grade picks from the public-domain book 'High Cost-Performance Life Guide' (32 chapters, 94 items).",
-            "type": "builtin",
-            "file": "guide.txt",
-            "size_est": 16,
-            "order": 1
-        },
-        {
-            "source_url": "https://github.com/eternity4719/HowToLiveBetter",
-            "id": "how-to-live-better",
-            "title": "高性价比人生指南（完整版 README）",
-            "title_en": "HowToLiveBetter (full README)",
-            "desc": "原书主仓库 README：528 条建议总目录与章节地图。",
-            "desc_en": "Original repo README: the full 528-item table of contents.",
-            "type": "builtin",
-            "owner": "eternity4719",
-            "repo": "HowToLiveBetter",
-            "branch": "main",
+            "source_url": "https://github.com/arthur1573/yournote",
+            "id": "yournote-readme",
+            "title": "yournote 项目 README",
+            "title_en": "yournote project README",
+            "desc": "直接从 GitHub 拉取本仓库的 README，导入后点「同步」即可获取最新版本。",
+            "desc_en": "Pulls this repo's README straight from GitHub; tap Sync afterwards to pick up the latest version.",
+            "type": "github_readme",
+            "owner": "arthur1573",
+            "repo": "yournote",
+            "branch": "0.8",
             "path": "README.md",
-            "size_est": 30,
-            "order": 2,
-            "file": "imports/howtolivebetter-readme.md"
-        },
-        {
-            "source_url": "https://github.com/sindresorhus/awesome",
-            "id": "awesome-list",
-            "title": "awesome（公开仓库示例）",
-            "title_en": "awesome (public repo example)",
-            "desc": "著名开源清单仓库 sindresorhus/awesome 的 README，验证任意公开 GitHub 仓库导入。",
-            "desc_en": "README of the famous open-source list repo sindresorhus/awesome — shows importing any public GitHub repo.",
-            "type": "builtin",
-            "owner": "sindresorhus",
-            "repo": "awesome",
-            "branch": "main",
-            "path": "readme.md",
-            "size_est": 90,
-            "order": 4,
-            "file": "imports/awesome-list.md"
+            "order": 1
         }
     ]
 }

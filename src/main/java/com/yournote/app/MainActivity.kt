@@ -779,6 +779,39 @@ fun NotesScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
+    // Settings now hosts the tool entries that used to crowd the three-dot
+    // menu. The request arrives here and the list screen opens the matching
+    // sheet once the user is back on it.
+    LaunchedEffect(viewModel) {
+        viewModel.toolRequestEvents.collect { tool ->
+            when (tool) {
+                "tasks" -> tasksOpen = true
+                "palette" -> paletteOpen = true
+                "graph" -> graphOpen = true
+                "stats" -> statsOpen = true
+                "ask" -> askOpen = true
+                "addFeed" -> {
+                    feedUrlInput = ""
+                    showAddFeedDialog = true
+                }
+                "refreshFeeds" -> scope.launch {
+                    val n = viewModel.refreshAllFeeds()
+                    feedMessage = "Refreshed feeds: $n new articles"
+                }
+                "daily" -> {
+                    val today = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+                    scope.launch {
+                        val id = viewModel.openOrCreateByTitle(today)
+                        if (id != null) {
+                            viewModel.setCurrentNoteId(id)
+                            navController.navigate("edit/$id")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     val cardBg = if (themeState.darkMode) DarkCard else LightCard
     val subtextColor = if (themeState.darkMode) DarkSubtext else LightSubtext
     val textColor = if (themeState.darkMode) DarkText else LightText
@@ -936,24 +969,10 @@ fun NotesScreen(
                             expanded = showMenu,
                             onDismissRequest = { showMenu = false }
                         ) {
-                            // Daily note (Obsidian-style): open today's dated note,
-                            // creating it on first use. Hidden unless enabled in Settings.
-                            if (themeState.dailyNoteEnabled) {
-                                DropdownMenuItem(
-                                    text = { Text(strings.dailyNote) },
-                                    onClick = {
-                                        showMenu = false
-                                        val today = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-                                        scope.launch {
-                                            val id = viewModel.openOrCreateByTitle(today)
-                                            if (id != null) {
-                                                viewModel.setCurrentNoteId(id)
-                                                navController.navigate("edit/$id")
-                                            }
-                                        }
-                                    }
-                                )
-                            }
+                            // Only the three everyday actions stay here. Tasks,
+                            // command palette, graph, stats, ask-my-notes, RSS and
+                            // the daily note all moved into Settings (Tools), so
+                            // this menu no longer grows into a wall of items.
                             DropdownMenuItem(
                                 text = { Text(strings.searchNotes) },
                                 onClick = {
@@ -974,59 +993,6 @@ fun NotesScreen(
                                 onClick = {
                                     showMenu = false
                                     navController.navigate("trash")
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(strings.tasks) },
-                                onClick = {
-                                    showMenu = false
-                                    tasksOpen = true
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(strings.commandPalette) },
-                                onClick = {
-                                    showMenu = false
-                                    paletteOpen = true
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(strings.graphMenu) },
-                                onClick = {
-                                    showMenu = false
-                                    graphOpen = true
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(strings.stats) },
-                                onClick = {
-                                    showMenu = false
-                                    statsOpen = true
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(strings.askMyNotes) },
-                                onClick = {
-                                    showMenu = false
-                                    askOpen = true
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(strings.addRssFeed) },
-                                onClick = {
-                                    showMenu = false
-                                    feedUrlInput = ""
-                                    showAddFeedDialog = true
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(strings.refreshFeeds) },
-                                onClick = {
-                                    showMenu = false
-                                    scope.launch {
-                                        val n = viewModel.refreshAllFeeds()
-                                        feedMessage = "Refreshed feeds: $n new articles"
-                                    }
                                 }
                             )
                         }
@@ -1304,8 +1270,12 @@ fun NotesScreen(
                         showAddFeedDialog = false
                         if (url.isNotEmpty()) {
                             scope.launch {
-                                val title = viewModel.addFeed(url)
-                                feedMessage = if (title != null) "Added: $title" else "Failed to fetch feed"
+                                val result = viewModel.addFeedResult(url)
+                                feedMessage = if (result.title != null) {
+                                    "Added: ${result.title}"
+                                } else {
+                                    "添加失败：${result.error ?: "无法读取该订阅源"}"
+                                }
                             }
                         }
                     }) { Text("OK") }
@@ -4085,9 +4055,10 @@ fun NoteEntryScreen(
                             onNext = { firstContentFocusRequester.requestFocus() }
                         )
                     )
-                    // Tags live here, under the title, instead of inside the body.
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.3f))
+                    // Tags sit below the title divider, above the body.
                     if (displayTags.isNotEmpty()) {
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(8.dp))
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -4111,7 +4082,6 @@ fun NoteEntryScreen(
                         }
                         Spacer(Modifier.height(2.dp))
                     }
-                    HorizontalDivider(color = subtextColor.copy(alpha = 0.3f))
                 }
             }
             Column(
@@ -5811,6 +5781,8 @@ fun SettingsScreen(
     var showClearDialog by remember { mutableStateOf(false) }
     // Import library (Settings → Import content).
     var showImportDialog by remember { mutableStateOf(false) }
+    var showAboutDialog by remember { mutableStateOf(false) }
+    var importDialogOpenedAt by remember { mutableStateOf(0L) }
     var importingSourceId by remember { mutableStateOf<String?>(null) }
     var importMsg by remember { mutableStateOf<String?>(null) }
     var importMsgIsError by remember { mutableStateOf(false) }
@@ -5825,12 +5797,21 @@ fun SettingsScreen(
     var deletingImport by remember { mutableStateOf(false) }
     // Import sync: which source is currently re-pulling its upstream content.
     var syncingSourceId by remember { mutableStateOf<String?>(null) }
+    // Curated sources: re-read every time the dialog opens, so a source
+    // removed from (or added to) the bundled library shows up immediately.
+    var importSources by remember { mutableStateOf(ImportSources.load(context)) }
     // Backup / restore state (moved into Settings from the home overflow menu).
     var pendingExportUri by remember { mutableStateOf<Uri?>(null) }
     var pendingImportJson by remember { mutableStateOf<String?>(null) }
     var passwordInput by remember { mutableStateOf("") }
     var passwordDialogMode by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    // One-shot cleanup: the built-in "awesome" library entry was retired, so
+    // also drop any note the user who imported it earlier still has.
+    LaunchedEffect(Unit) {
+        runCatching { ImportSources.purgeRetiredImports(context) }
+        importRecords = ImportSources.getImportRecords(context)
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/octet-stream"),
@@ -5899,6 +5880,151 @@ fun SettingsScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            // Tools section: the entries that used to crowd the home three-dot
+            // menu live here now. Tapping one leaves Settings and the list
+            // screen opens the matching sheet (the request travels through the
+            // view model because those sheets are owned by the list screen).
+            item {
+                SettingsSectionCard(title = strings.toolsSection, cardBg = cardBg, textColor = textColor) {
+                    // Daily note moved here from the home menu.
+                    SettingsRow(
+                        title = strings.dailyNote,
+                        subtitle = strings.dailyNoteDesc,
+                        textColor = textColor,
+                        subtextColor = subtextColor,
+                        onClick = {
+                            viewModel.requestTool("daily")
+                            onNavigateUp()
+                        }
+                    ) {
+                        Icon(
+                            Icons.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = subtextColor
+                        )
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    SettingsRow(
+                        title = strings.tasks,
+                        subtitle = strings.tasksDesc,
+                        textColor = textColor,
+                        subtextColor = subtextColor,
+                        onClick = {
+                            viewModel.requestTool("tasks")
+                            onNavigateUp()
+                        }
+                    ) {
+                        Icon(
+                            Icons.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = subtextColor
+                        )
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    SettingsRow(
+                        title = strings.commandPalette,
+                        subtitle = strings.commandPaletteDesc,
+                        textColor = textColor,
+                        subtextColor = subtextColor,
+                        onClick = {
+                            viewModel.requestTool("palette")
+                            onNavigateUp()
+                        }
+                    ) {
+                        Icon(
+                            Icons.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = subtextColor
+                        )
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    SettingsRow(
+                        title = strings.graphMenu,
+                        subtitle = strings.graphDesc,
+                        textColor = textColor,
+                        subtextColor = subtextColor,
+                        onClick = {
+                            viewModel.requestTool("graph")
+                            onNavigateUp()
+                        }
+                    ) {
+                        Icon(
+                            Icons.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = subtextColor
+                        )
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    SettingsRow(
+                        title = strings.stats,
+                        subtitle = strings.statsDesc,
+                        textColor = textColor,
+                        subtextColor = subtextColor,
+                        onClick = {
+                            viewModel.requestTool("stats")
+                            onNavigateUp()
+                        }
+                    ) {
+                        Icon(
+                            Icons.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = subtextColor
+                        )
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    SettingsRow(
+                        title = strings.askMyNotes,
+                        subtitle = strings.askDesc,
+                        textColor = textColor,
+                        subtextColor = subtextColor,
+                        onClick = {
+                            viewModel.requestTool("ask")
+                            onNavigateUp()
+                        }
+                    ) {
+                        Icon(
+                            Icons.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = subtextColor
+                        )
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    SettingsRow(
+                        title = strings.addRssFeed,
+                        subtitle = strings.addFeedDesc,
+                        textColor = textColor,
+                        subtextColor = subtextColor,
+                        onClick = {
+                            viewModel.requestTool("addFeed")
+                            onNavigateUp()
+                        }
+                    ) {
+                        Icon(
+                            Icons.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = subtextColor
+                        )
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    SettingsRow(
+                        title = strings.refreshFeeds,
+                        subtitle = strings.refreshFeedsDesc,
+                        textColor = textColor,
+                        subtextColor = subtextColor,
+                        onClick = {
+                            viewModel.requestTool("refreshFeeds")
+                            onNavigateUp()
+                        }
+                    ) {
+                        Icon(
+                            Icons.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = subtextColor
+                        )
+                    }
+                }
+            }
+
             // Appearance section
             item {
                 SettingsSectionCard(title = strings.appearance, cardBg = cardBg, textColor = textColor) {
@@ -6127,6 +6253,14 @@ fun SettingsScreen(
                         subtextColor = subtextColor,
                         onClick = {
                             importMsg = null
+                            importMsgIsError = false
+                            // A confirmed-but-abandoned delete dialog would sit
+                            // on top of the import dialog and swallow taps.
+                            confirmDeleteImportId = null
+                            deletingImport = false
+                            importSources = ImportSources.load(context)
+                            importRecords = ImportSources.getImportRecords(context)
+                            importDialogOpenedAt = System.currentTimeMillis()
                             showImportDialog = true
                         }
                     ) {
@@ -6363,23 +6497,6 @@ fun SettingsScreen(
                         )
                     }
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
-                    // Daily note: dated note entry in the home menu. Off by
-                    // default; hidden from the menu when disabled.
-                    SettingsRow(
-                        title = strings.dailyNote,
-                        subtitle = strings.dailyNoteDesc,
-                        textColor = textColor,
-                        subtextColor = subtextColor
-                    ) {
-                        Switch(
-                            checked = themeState.dailyNoteEnabled,
-                            onCheckedChange = {
-                                themeState.dailyNoteEnabled = it
-                                settingsManager.dailyNoteEnabled = it
-                            }
-                        )
-                    }
-                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                     // Feedback: collect ratings/ideas/bugs, upload to R2, keep the link.
                     SettingsRow(
                         title = strings.feedback,
@@ -6596,9 +6713,14 @@ fun SettingsScreen(
                         title = strings.appName,
                         subtitle = strings.version(DebugLog.appVersion(context).ifBlank { "0.0.6" }),
                         textColor = textColor,
-                        subtextColor = subtextColor
+                        subtextColor = subtextColor,
+                        onClick = { showAboutDialog = true }
                     ) {
-                        // No action
+                        Icon(
+                            Icons.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = subtextColor
+                        )
                     }
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                     SettingsRow(
@@ -6609,6 +6731,27 @@ fun SettingsScreen(
                     ) {}
                 }
             }
+        }
+
+        // About story: tapped from the app name row.
+        if (showAboutDialog) {
+            AlertDialog(
+                onDismissRequest = { showAboutDialog = false },
+                title = { Text(strings.aboutStoryTitle) },
+                text = {
+                    Text(
+                        strings.aboutStory,
+                        color = textColor,
+                        style = MaterialTheme.typography.bodyMedium,
+                        lineHeight = 20.sp
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = { showAboutDialog = false }) {
+                        Text(strings.close, color = primary)
+                    }
+                }
+            )
         }
 
         if (showClearDialog) {
@@ -6636,10 +6779,16 @@ fun SettingsScreen(
         // Import content library: user picks a curated source to import as a
         // note (built-in guide / GitHub README / Markdown URL).
         if (showImportDialog) {
-            val sources = ImportSources.load(context)
+            val sources = importSources
             val zh = resolveStrings(themeState.language) === ChineseStrings
             AlertDialog(
-                onDismissRequest = { showImportDialog = false },
+                onDismissRequest = {
+                    // A tap whose finger is still down can land on the fresh
+                    // scrim and close the dialog instantly, which reads as
+                    // "nothing happened". Ignore dismissals for a moment.
+                    val age = System.currentTimeMillis() - importDialogOpenedAt
+                    if (age > 350L) showImportDialog = false
+                },
                 title = { Text(strings.importContent) },
                 text = {
                     Column(
@@ -6661,8 +6810,13 @@ fun SettingsScreen(
                                         importingSourceId = src.id
                                         importMsg = null
                                         scope.launch {
-                                            val result = ImportSources.import(src, context, zh)
-                                            importingSourceId = null
+                                            val result = try {
+                                                ImportSources.import(src, context, zh)
+                                            } catch (e: Exception) {
+                                                ImportSources.ImportResult.Failed
+                                            } finally {
+                                                importingSourceId = null
+                                            }
                                             when (result) {
                                                 is ImportSources.ImportResult.Ok -> {
                                                     importMsg = strings.importDone + " " + result.title
@@ -6747,8 +6901,13 @@ fun SettingsScreen(
                                     customImporting = true
                                     scope.launch {
                                         val title = customTitle.trim().ifBlank { parsed.defaultTitle }
-                                        val result = ImportSources.importUrl(parsed.url, title, context)
-                                        customImporting = false
+                                        val result = try {
+                                            ImportSources.importUrl(parsed.url, title, context)
+                                        } catch (e: Exception) {
+                                            ImportSources.ImportResult.Failed
+                                        } finally {
+                                            customImporting = false
+                                        }
                                         when (result) {
                                             is ImportSources.ImportResult.Ok -> {
                                                 importMsg = strings.importDone + " " + result.title
@@ -6800,11 +6959,16 @@ fun SettingsScreen(
                                     )
                                 }
                                 val syncBusy = syncingSourceId == rec.sourceId
+                                val synced = meta.lastSyncAt > 0L
                                 SettingsRow(
                                     title = rec.displayTitle,
-                                    subtitle = subtitle,
+                                    subtitle = if (synced) "● $subtitle" else subtitle,
                                     textColor = textColor,
                                     subtextColor = subtextColor,
+                                    subtitleColor = if (synced) primary else subtextColor,
+                                    subtitleStyle = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = if (synced) FontWeight.Medium else FontWeight.Normal
+                                    ),
                                     onClick = { confirmDeleteImportId = rec.sourceId }
                                 ) {
                                     if (syncBusy) {
@@ -6819,8 +6983,13 @@ fun SettingsScreen(
                                             syncingSourceId = rec.sourceId
                                             importMsg = null
                                             scope.launch {
-                                                val outcome = ImportSources.syncImport(context, rec, zh)
-                                                syncingSourceId = null
+                                                val outcome = try {
+                                                    ImportSources.syncImport(context, rec, zh)
+                                                } catch (e: Exception) {
+                                                    ImportSources.SyncOutcome.Failed
+                                                } finally {
+                                                    syncingSourceId = null
+                                                }
                                                 importMsg = when (outcome) {
                                                     is ImportSources.SyncOutcome.Done ->
                                                         if (outcome.added > 0) {
@@ -6869,7 +7038,10 @@ fun SettingsScreen(
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = { showImportDialog = false }) {
+                    TextButton(onClick = {
+                        showImportDialog = false
+                        confirmDeleteImportId = null
+                    }) {
                         Text(strings.close)
                     }
                 }
@@ -6892,8 +7064,13 @@ fun SettingsScreen(
                             onClick = {
                                 deletingImport = true
                                 scope.launch {
-                                    val n = ImportSources.deleteImport(context, rec)
-                                    deletingImport = false
+                                    val n = try {
+                                        ImportSources.deleteImport(context, rec)
+                                    } catch (e: Exception) {
+                                        -1
+                                    } finally {
+                                        deletingImport = false
+                                    }
                                     confirmDeleteImportId = null
                                     if (n >= 0) {
                                         importRecords = ImportSources.getImportRecords(context)
@@ -6974,8 +7151,13 @@ fun SettingsScreen(
                             customImporting = true
                             scope.launch {
                                 val title = customTitle.trim().ifBlank { parsed.defaultTitle }
-                                val result = ImportSources.importUrl(parsed.url, title, context)
-                                customImporting = false
+                                val result = try {
+                                    ImportSources.importUrl(parsed.url, title, context)
+                                } catch (e: Exception) {
+                                    ImportSources.ImportResult.Failed
+                                } finally {
+                                    customImporting = false
+                                }
                                 when (result) {
                                     is ImportSources.ImportResult.Ok -> {
                                         importMsg = strings.importDone + " " + result.title
@@ -7122,6 +7304,8 @@ fun SettingsRow(
     subtitle: String,
     textColor: Color,
     subtextColor: Color,
+    subtitleColor: Color = subtextColor,
+    subtitleStyle: androidx.compose.ui.text.TextStyle? = null,
     onClick: (() -> Unit)? = null,
     trailing: @Composable () -> Unit
 ) {
@@ -7135,7 +7319,11 @@ fun SettingsRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(title, color = textColor, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             if (subtitle.isNotBlank()) {
-                Text(subtitle, color = subtextColor, style = MaterialTheme.typography.labelSmall)
+                Text(
+                    subtitle,
+                    color = subtitleColor,
+                    style = subtitleStyle ?: MaterialTheme.typography.labelSmall
+                )
             }
         }
         trailing()

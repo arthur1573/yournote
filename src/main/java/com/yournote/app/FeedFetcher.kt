@@ -2,34 +2,243 @@ package com.yournote.app
 
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
+import java.io.ByteArrayInputStream
 import java.io.StringReader
 import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.charset.Charset
+import java.util.zip.GZIPInputStream
 
 data class FeedArticle(val title: String, val link: String, val summary: String)
 
+/**
+ * Fetches and parses RSS 2.0 / Atom feeds.
+ *
+ * A feed URL is often not what the user pastes: people copy a site address
+ * (https://example.com), a scheme-less string (example.com/rss), or a URL that
+ * redirects a couple of hops. Each of those used to fail here, so the entry
+ * point now normalizes the URL, follows redirects by hand, decompresses gzip,
+ * and — when the response turns out to be an HTML page — discovers the real
+ * feed via <link rel="alternate"> or the usual well-known paths.
+ */
 object FeedFetcher {
 
     data class ParsedFeed(val title: String, val articles: List<FeedArticle>)
 
-    fun fetch(url: String): ParsedFeed {
-        val conn = URL(url).openConnection() as HttpURLConnection
+    /** A failure we can explain to the user; message is already human-readable. */
+    class FeedException(message: String) : Exception(message)
+
+    private const val USER_AGENT =
+        "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) " +
+            "Chrome/124.0 Mobile Safari/537.36 yournote/1.0"
+
+    private const val ACCEPT =
+        "application/rss+xml, application/atom+xml, application/xml;q=0.9, " +
+            "text/xml;q=0.8, text/html;q=0.7, */*;q=0.5"
+
+    /** Well-known feed locations, tried only after a site page yields no <link>. */
+    private val COMMON_PATHS = listOf(
+        "/feed", "/rss", "/rss.xml", "/atom.xml", "/feed.xml", "/index.xml",
+        "/feeds/posts/default", "/feed/rss", "/blog/feed"
+    )
+
+    // ── URL handling ───────────────────────────────────────────────
+
+    /** Accepts scheme-less input and feed:// pseudo-schemes; always returns http(s). */
+    fun normalizeUrl(raw: String): String {
+        var s = raw.trim().trim('"', '\'')
+        if (s.isEmpty()) throw FeedException("请输入订阅地址")
+        // Detect any existing scheme, not just "://" forms: "javascript:..." or
+        // "ftp://..." must be rejected instead of being prefixed with https.
+        val hasScheme = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:").containsMatchIn(s)
+        if (!hasScheme) {
+            return "https://$s"
+        }
+        val scheme = s.substringBefore(":").lowercase()
+        return when (scheme) {
+            "feed", "webcal" -> "https://" + s.substringAfter(":").trimStart('/')
+            "http", "https" -> s
+            else -> throw FeedException("只支持 http/https 地址：$s")
+        }
+    }
+
+    // ── Fetch ──────────────────────────────────────────────────────
+
+    fun fetch(rawUrl: String): ParsedFeed {
+        val normalized = normalizeUrl(rawUrl)
+        val body = request(normalized)
+
+        val parsed = tryParse(body.text)
+        if (parsed != null) return parsed
+
+        // Not a feed. If it is a web page, look for the feed it advertises.
+        if (looksLikeHtml(body.text)) {
+            val discovered = discoverFeedUrl(body.text, body.finalUrl)
+            if (discovered != null) {
+                val viaLink = tryParse(request(discovered).text)
+                if (viaLink != null) return viaLink
+            }
+            for (path in COMMON_PATHS) {
+                val candidate = resolve(body.finalUrl, path)
+                // A site page usually answers these with HTML too; only a
+                // real feed parse is accepted.
+                val candidateBody = try {
+                    request(candidate).text
+                } catch (_: Exception) {
+                    continue
+                }
+                val fromPath = tryParse(candidateBody)
+                if (fromPath != null) return fromPath
+            }
+            throw FeedException("该地址是网页，没找到它订阅源（RSS/Atom）。请填以 .xml 结尾的订阅地址")
+        }
+
+        throw FeedException("返回内容不是有效的 RSS/Atom 订阅源")
+    }
+
+    private data class HttpBody(val text: String, val finalUrl: String)
+
+    private fun request(url: String, depth: Int = 0, method: String = "GET"): HttpBody {
+        if (depth > 5) throw FeedException("重定向次数过多")
+        val conn = try {
+            URL(url).openConnection() as HttpURLConnection
+        } catch (e: Exception) {
+            throw FeedException("地址格式不正确：$url")
+        }
+        conn.instanceFollowRedirects = false
         conn.connectTimeout = 15000
         conn.readTimeout = 15000
-        conn.setRequestProperty("User-Agent", "yournote/1.0")
+        conn.requestMethod = method
+        conn.setRequestProperty("User-Agent", USER_AGENT)
+        conn.setRequestProperty("Accept", ACCEPT)
+        conn.setRequestProperty("Accept-Encoding", "gzip")
+
         try {
-            val text = conn.inputStream.bufferedReader().readText()
-            return parse(text)
+            val code = conn.responseCode
+            if (code in 300..399) {
+                val location = conn.getHeaderField("Location")
+                    ?: throw FeedException("服务器要求跳转但没有给出目标（HTTP $code）")
+                val next = resolve(url, location)
+                conn.disconnect()
+                return request(next, depth + 1)
+            }
+            if (code >= 400) {
+                throw FeedException(
+                    when (code) {
+                        401, 403 -> "服务器拒绝访问（HTTP $code）"
+                        404 -> "地址不存在（HTTP 404），请检查是否输错"
+                        429 -> "请求太频繁被限流（HTTP 429），稍后再试"
+                        else -> "服务器返回 HTTP $code"
+                    }
+                )
+            }
+
+            val stream = if ((conn.contentEncoding ?: "").contains("gzip", ignoreCase = true)) {
+                GZIPInputStream(conn.inputStream)
+            } else {
+                conn.inputStream
+            }
+            val bytes = stream.use { it.readBytes() }
+            val text = decode(bytes, conn.contentType, url)
+            return HttpBody(text, url)
+        } catch (e: FeedException) {
+            throw e
+        } catch (e: java.net.SocketTimeoutException) {
+            throw FeedException("请求超时，检查网络或换个源试试")
+        } catch (e: java.net.UnknownHostException) {
+            throw FeedException("域名解析失败：${e.message ?: url}")
+        } catch (e: javax.net.ssl.SSLException) {
+            throw FeedException("HTTPS 证书校验失败：${e.message ?: ""}")
+        } catch (e: java.io.IOException) {
+            throw FeedException("网络错误：${e.message ?: e.javaClass.simpleName}")
         } finally {
             conn.disconnect()
         }
+    }
+
+    /** Resolves a possibly-relative reference against the page URL. */
+    internal fun resolve(base: String, ref: String): String = try {
+        URL(URL(base), ref).toString()
+    } catch (e: Exception) {
+        ref
+    }
+
+    /** Honours the Content-Type charset, then the XML declaration, then UTF-8. */
+    private fun decode(bytes: ByteArray, contentType: String?, url: String): String {
+        val candidateCharsets = mutableListOf<String>()
+        Regex("charset\\s*=\\s*\"?([^\";\\s]+)", RegexOption.IGNORE_CASE)
+            .find(contentType ?: "")?.groupValues?.get(1)?.let { candidateCharsets.add(it) }
+        Regex("<\\?xml[^>]*encoding\\s*=\\s*\"?'?([A-Za-z0-9_-]+)", RegexOption.IGNORE_CASE)
+            .find(String(bytes.copyOf(minOf(bytes.size, 200)), Charsets.ISO_8859_1))
+            ?.groupValues?.get(1)?.let { candidateCharsets.add(it) }
+        candidateCharsets.add("UTF-8")
+        // Legacy Chinese feeds are still declared GB2312/GBK and break on UTF-8.
+        candidateCharsets.add("GB18030")
+
+        for (name in candidateCharsets) {
+            val charset = try {
+                Charset.forName(name)
+            } catch (_: Exception) {
+                continue
+            }
+            val decoded = String(bytes, charset)
+            // A successful GBK-as-UTF8 misread leaves replacement characters.
+            if (!decoded.contains('\uFFFD')) return decoded
+        }
+        return String(bytes, Charsets.UTF_8)
+    }
+
+    private fun looksLikeHtml(text: String): Boolean {
+        val head = text.trimStart().take(400).lowercase()
+        if (!head.startsWith("<!doctype html") && !head.startsWith("<html")) return false
+        return !text.contains("<rss", ignoreCase = true) && !text.contains("<feed", ignoreCase = true)
+    }
+
+    /** Finds the feed a web page advertises through <link rel="alternate">. */
+    fun discoverFeedUrl(html: String, baseUrl: String): String? {
+        val linkTags = Regex("<link\\b[^>]*>", RegexOption.IGNORE_CASE).findAll(html)
+        for (match in linkTags) {
+            val tag = match.value
+            val rel = attr(tag, "rel")?.lowercase() ?: continue
+            if (!rel.contains("alternate")) continue
+            val type = attr(tag, "type")?.lowercase() ?: ""
+            val isFeedType = type.contains("rss") || type.contains("atom") ||
+                (type.contains("xml") && !type.contains("opml"))
+            if (!isFeedType) continue
+            val href = attr(tag, "href") ?: continue
+            if (href.isBlank() || href.startsWith("data:")) continue
+            return resolve(baseUrl, href)
+        }
+        return null
+    }
+
+    private fun attr(tag: String, name: String): String? {
+        val m = Regex("$name\\s*=\\s*(\"([^\"]*)\"|'([^']*)')", RegexOption.IGNORE_CASE).find(tag)
+            ?: return null
+        return m.groupValues[2].ifEmpty { m.groupValues[3] }.trim().ifEmpty { null }
+    }
+
+    // ── Parse ──────────────────────────────────────────────────────
+
+    /** Returns null when the payload is not RSS/Atom rather than throwing. */
+    internal fun tryParse(xml: String): ParsedFeed? = try {
+        val trimmed = xml.trimStart()
+        if (!trimmed.contains("<rss") && !trimmed.contains("<feed") &&
+            !trimmed.contains("<rdf:RDF", ignoreCase = true)
+        ) {
+            null
+        } else {
+            parse(xml).takeIf { it.title.isNotBlank() || it.articles.isNotEmpty() }
+        }
+    } catch (e: Exception) {
+        null
     }
 
     internal fun parse(xml: String): ParsedFeed {
         val factory = XmlPullParserFactory.newInstance()
         factory.isNamespaceAware = false
         val parser = factory.newPullParser()
-        parser.setInput(StringReader(xml))
+        parser.setInput(ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8)), null)
 
         var feedTitle = ""
         val articles = mutableListOf<FeedArticle>()
@@ -43,7 +252,7 @@ object FeedFetcher {
         while (event != XmlPullParser.END_DOCUMENT) {
             when (event) {
                 XmlPullParser.START_TAG -> {
-                    currentTag = parser.name.lowercase()
+                    currentTag = parser.name.lowercase().substringAfter(':')
                     when (currentTag) {
                         "item", "entry" -> {
                             inItem = true
@@ -53,30 +262,55 @@ object FeedFetcher {
                         }
                         "title" -> {
                             val text = parser.nextText()
-                            if (inItem) currentItemTitle = text
-                            else if (feedTitle.isEmpty()) feedTitle = text
+                            if (inItem && currentItemTitle.isEmpty()) currentItemTitle = text
+                            else if (!inItem && feedTitle.isEmpty()) feedTitle = text
                         }
                         "link" -> {
                             // RSS 2.0: <link>url</link>; Atom: <link href="url"/>
                             val href = parser.getAttributeValue(null, "href")
-                            val text = if (href != null) href else parser.nextText()
-                            if (inItem && currentItemLink.isEmpty()) currentItemLink = text
+                            val rel = parser.getAttributeValue(null, "rel")
+                            val text = if (href != null) {
+                                // Atom may carry a self/alternate pair; prefer alternate.
+                                if (rel == null || rel == "alternate") href else ""
+                            } else {
+                                parser.nextText()
+                            }
+                            if (inItem && currentItemLink.isEmpty() && text.isNotBlank()) {
+                                currentItemLink = text.trim()
+                            }
                         }
-                        "description", "summary", "content:encoded" -> {
-                            if (inItem) currentItemSummary = parser.nextText()
+                        "guid" -> {
+                            if (inItem && currentItemLink.isEmpty()) {
+                                val id = parser.nextText().trim()
+                                if (id.startsWith("http")) currentItemLink = id
+                            }
+                        }
+                        "description", "summary", "content", "encoded" -> {
+                            if (inItem && currentItemSummary.isEmpty()) {
+                                currentItemSummary = parser.nextText()
+                            }
                         }
                     }
                 }
                 XmlPullParser.END_TAG -> {
-                    if (parser.name.equals("item", true) || parser.name.equals("entry", true)) {
-                        articles.add(FeedArticle(currentItemTitle, currentItemLink, stripHtml(currentItemSummary)))
+                    val name = parser.name.lowercase().substringAfter(':')
+                    if (name == "item" || name == "entry") {
+                        if (inItem) {
+                            articles.add(
+                                FeedArticle(
+                                    currentItemTitle.trim(),
+                                    currentItemLink.trim(),
+                                    stripHtml(currentItemSummary)
+                                )
+                            )
+                        }
                         inItem = false
                     }
                 }
             }
             event = parser.next()
         }
-        if (feedTitle.isEmpty()) feedTitle = "Untitled feed"
+        if (feedTitle.isBlank()) feedTitle = "Untitled feed"
         return ParsedFeed(feedTitle, articles)
     }
 
@@ -87,6 +321,8 @@ object FeedFetcher {
             .replace("&lt;", "<")
             .replace("&gt;", ">")
             .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace(Regex("\\s+"), " ")
             .trim()
     }
 }

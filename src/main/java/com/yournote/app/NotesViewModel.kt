@@ -12,8 +12,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -22,6 +24,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+
+/** Outcome of adding a feed: a title on success, a readable reason on failure. */
+data class FeedAddResult(val title: String?, val error: String?)
 
 class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -42,6 +47,19 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     // a real note.
     private val _savedNoteEvents = MutableSharedFlow<Int>(extraBufferCapacity = 8)
     val savedNoteEvents: SharedFlow<Int> = _savedNoteEvents
+
+    // Home-screen tools (tasks, command palette, graph, stats, ask, RSS) used
+    // to live in the three-dot menu, which grew into an unusable wall of
+    // entries. They are now launched from Settings; the request travels back
+    // here so the list screen (which owns their sheets) can open them after
+    // the user returns from Settings. A buffered channel keeps the request
+    // alive while the list screen is off-screen.
+    private val toolRequests = Channel<String>(Channel.BUFFERED)
+    val toolRequestEvents = toolRequests.receiveAsFlow()
+
+    fun requestTool(name: String) {
+        toolRequests.trySend(name)
+    }
 
     private val _notes = dao.getActiveNotes()
         .map { list -> list.map { decryptNote(it) } }
@@ -241,19 +259,30 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         return id
     }
 
-    /** Add an RSS feed by URL; returns the feed title on success, null on failure. */
-    suspend fun addFeed(url: String): String? {
-        return try {
+    /**
+     * Add an RSS feed by URL; returns the feed title on success, null on failure.
+     *
+     * The fetch runs on [Dispatchers.IO]: callers invoke this from a composable
+     * scope, which is the main thread, and a network call there throws
+     * NetworkOnMainThreadException before the request is ever sent.
+     */
+    suspend fun addFeed(url: String): String? = addFeedResult(url).title
+
+    /** Same as [addFeed] but keeps the failure reason so the UI can show it. */
+    suspend fun addFeedResult(url: String): FeedAddResult = withContext(Dispatchers.IO) {
+        try {
             val parsed = FeedFetcher.fetch(url)
-            feedDao.insert(Feed(url = url, title = parsed.title))
-            parsed.title
+            feedDao.insert(Feed(url = FeedFetcher.normalizeUrl(url), title = parsed.title))
+            FeedAddResult(parsed.title, null)
+        } catch (e: FeedFetcher.FeedException) {
+            FeedAddResult(null, e.message ?: "无法读取该订阅源")
         } catch (e: Exception) {
-            null
+            FeedAddResult(null, "${e.javaClass.simpleName}: ${e.message ?: ""}".trim())
         }
     }
 
     /** Fetch every subscribed feed and turn each article into a new note. */
-    suspend fun refreshAllFeeds(): Int {
+    suspend fun refreshAllFeeds(): Int = withContext(Dispatchers.IO) {
         val feeds = feedDao.getAllOnce()
         var added = 0
         for (f in feeds) {
@@ -269,7 +298,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             } catch (_: Exception) {
             }
         }
-        return added
+        added
     }
 
     fun autoSaveNote(title: String, content: String, indents: String = "") {

@@ -763,6 +763,24 @@ object ImportSources {
     private const val KEY_SYNC_META = "sync_meta"
 
     /** Records that a source was imported, so it can be managed / deleted. */
+    /** Source ids that used to ship with the app but were dropped. */
+    private val RETIRED_SOURCE_IDS = setOf("awesome-list")
+
+    /**
+     * Removes imports of retired sources (record + the notes they created) so a
+     * dropped library entry does not linger in the user's notebook. Safe to
+     * call repeatedly: it does nothing once the record is gone.
+     */
+    suspend fun purgeRetiredImports(context: Context): Int {
+        val retired = getImportRecords(context).filter { it.sourceId in RETIRED_SOURCE_IDS }
+        var removed = 0
+        for (rec in retired) {
+            val n = deleteImport(context, rec)
+            if (n > 0) removed += n
+        }
+        return removed
+    }
+
     fun recordImport(
         context: Context,
         sourceId: String,

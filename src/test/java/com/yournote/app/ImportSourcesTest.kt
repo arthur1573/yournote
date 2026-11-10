@@ -76,19 +76,26 @@ class ImportSourcesTest {
     fun `load returns the curated sources`() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         val sources = ImportSources.load(ctx)
-        assertEquals(4, sources.size)
+        assertEquals(2, sources.size)
         val ids = sources.map { it.id }.toSet()
-        assertTrue(ids.contains("life-guide"))
-        assertTrue(ids.contains("how-to-live-better"))
-        assertTrue(ids.contains("awesome-list"))
         assertTrue(ids.contains("guide-full"))
+        assertTrue(ids.contains("yournote-readme"))
+        // The built-in "awesome" list was dropped — it must not come back.
+        assertFalse(ids.contains("awesome-list"))
     }
 
     @Test
-    fun `builtin source carries its asset file name`() {
+    fun `readme source syncs from GitHub instead of a bundled asset`() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
-        val builtin = ImportSources.load(ctx).first { it.type == "builtin" }
-        assertEquals("guide.txt", builtin.file)
+        val readme = ImportSources.load(ctx).first { it.id == "yournote-readme" }
+        assertEquals("github_readme", readme.type)
+        assertNull(readme.file)
+        assertEquals("arthur1573", readme.owner)
+        assertEquals("yournote", readme.repo)
+        assertEquals("0.8", readme.branch)
+        assertEquals("README.md", readme.path)
+        // No source ships as a builtin asset any more.
+        assertTrue(ImportSources.load(ctx).none { it.type == "builtin" })
     }
 
     // ── fetchContent() ─────────────────────────────────────────────
@@ -182,9 +189,8 @@ class SourceRefTest {
     fun `sourceUrl parsed from json for each source`() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         val byId = ImportSources.load(ctx).associateBy { it.id }
-        assertEquals("https://github.com/eternity4719/HowToLiveBetter", byId["life-guide"]!!.sourceUrl)
-        assertEquals("https://github.com/sindresorhus/awesome", byId["awesome-list"]!!.sourceUrl)
-        assertEquals("https://github.com/eternity4719/HowToLiveBetter", byId["how-to-live-better"]!!.sourceUrl)
+        assertEquals("https://github.com/eternity4719/HowToLiveBetter", byId["guide-full"]!!.sourceUrl)
+        assertEquals("https://github.com/arthur1573/yournote", byId["yournote-readme"]!!.sourceUrl)
     }
 
     @Test
@@ -257,7 +263,7 @@ class ImportRecordsTest {
     fun `record then list returns the import`() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         ImportSources.recordImport(ctx, "guide-full", "目录", "📚 高性价比人生指南")
-        ImportSources.recordImport(ctx, "life-guide", "精选", "高性价比人生指南（精选）")
+        ImportSources.recordImport(ctx, "yournote-readme", "README", "yournote 项目 README")
         val records = ImportSources.getImportRecords(ctx)
         assertEquals(2, records.size)
         val gf = records.first { it.sourceId == "guide-full" }
