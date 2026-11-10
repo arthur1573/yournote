@@ -118,6 +118,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -4302,17 +4303,38 @@ fun NoteEntryScreen(
                                                 }
                                                 if (textOffset >= 0) backlinkAt(block.value.text, textOffset) else null
                                             } else null
-                                            if (target != null) {
-                                                down.consume()
-                                                focusManager.clearFocus()
-                                                keyboardController?.hide()
-                                                openBacklink(target)
+                                            if (target == null) return@awaitEachGesture
+
+                                            // Navigation used to fire on the down event,
+                                            // so any scroll that began on a link row
+                                            // jumped away before the finger moved. Wait
+                                            // for the lift instead: a pointer that
+                                            // travels past touch slop is a scroll, and
+                                            // the link must be dropped. Final pass is
+                                            // used because the field consumes the down
+                                            // and main pass with it.
+                                            val slop = viewConfiguration.touchSlop
+                                            val pressedAt = System.currentTimeMillis()
+                                            var lifted = false
+                                            while (true) {
+                                                val event = awaitPointerEvent(PointerEventPass.Final)
+                                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                                if (!change.pressed) {
+                                                    lifted = true
+                                                    break
+                                                }
+                                                if ((change.position - down.position).getDistance() > slop) break
                                             }
-                                            try {
-                                                waitForUpOrCancellation()
-                                            } catch (e: Exception) {
-                                                // consumed by the field — fine
+                                            if (!lifted) return@awaitEachGesture
+                                            // A finger held still for a while is the
+                                            // start of a selection or a long press,
+                                            // not a tap on the link.
+                                            if (System.currentTimeMillis() - pressedAt > 600) {
+                                                return@awaitEachGesture
                                             }
+                                            focusManager.clearFocus()
+                                            keyboardController?.hide()
+                                            openBacklink(target)
                                         }
                                     }
                                     // Tab inserts 4 spaces at the caret instead of
