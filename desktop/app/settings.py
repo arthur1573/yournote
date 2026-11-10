@@ -12,6 +12,9 @@ DEFAULTS = {
     "dark_mode": False,
     "editor_font_size": 14,
     "window_geometry": None,  # [x, y, w, h]
+    "cloud_worker_url": "",
+    "cloud_worker_token": "",
+    "cloud_last_etag": "",
 }
 
 

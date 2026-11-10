@@ -22,6 +22,7 @@ def _esc(t: str) -> str:
 from ..db import _db_dir
 from .editor import EditorPanel
 from .note_list import NoteListPanel
+from .note_tabs import NoteTabs
 from .preview import md_to_html
 from .settings_dialog import SettingsDialog
 from . import styles
@@ -75,11 +76,11 @@ class MainWindow(QMainWindow):
         self._tray.show()
 
         self.list_panel = NoteListPanel()
-        self.editor = EditorPanel()
+        self.tabs = NoteTabs()
 
         self._split = QSplitter(Qt.Horizontal)
         self._split.addWidget(self.list_panel)
-        self._split.addWidget(self.editor)
+        self._split.addWidget(self.tabs)
         self._split.setStretchFactor(0, 0)
         self._split.setStretchFactor(1, 1)
         self._split.setSizes([320, 880])
@@ -108,16 +109,29 @@ class MainWindow(QMainWindow):
         self.list_panel.copy_modified_requested.connect(self._copy_note_modified)
         self.list_panel.copy_wordcount_requested.connect(self._copy_note_wordcount)
         self.list_panel.copy_wikilink_requested.connect(self._copy_note_wikilink)
+        self.list_panel.reminder_requested.connect(self._set_reminder_for_note)
+        # v22: multi-select batch ops
+        self.list_panel.batch_delete_requested.connect(self._batch_delete)
+        self.list_panel.batch_add_tag_requested.connect(self._batch_add_tag)
+        self.list_panel.batch_remove_tag_requested.connect(self._batch_remove_tag)
         self.list_panel._search.editTextChanged.connect(self._on_search_changed)
-        self.editor.note_changed.connect(self._on_data_changed)
-        self.editor.dirty.connect(self._on_dirty_changed)
-        self.editor.saved.connect(lambda ts: self.statusBar().showMessage(f"✓ saved {ts}", 2000))
-        self.editor._body.textChanged.connect(self._update_statusbar)
-        self.editor._body.cursorPositionChanged.connect(self._update_statusbar)
-        self.editor.wiki_link_clicked.connect(self._on_wiki_link)
-        self.editor.backlink_clicked.connect(self._on_backlink)
+        self.tabs.note_changed_on_current.connect(self._on_data_changed)
+        self.tabs.dirty_on_current.connect(self._on_dirty_changed)
+        # Permanent save-status label (right-aligned in status bar)
+        from PySide6.QtWidgets import QLabel as _QLabel
+        self._save_label = _QLabel("")
+        self._save_label.setStyleSheet("color:#888;padding:0 8px;")
+        self.statusBar().addPermanentWidget(self._save_label)
+        self.tabs.saved_on_current.connect(self._on_saved_ts)
+        self._last_deleted_id: int | None = None
+        self.tabs.body_text_changed.connect(self._update_statusbar)
+        self.tabs.body_cursor_changed.connect(self._update_statusbar)
+        self.tabs.wiki_link_clicked.connect(self._on_wiki_link)
+        self.tabs.backlink_clicked.connect(self._on_backlink)
+        self.tabs.current_editor_changed.connect(self._on_active_editor_changed)
 
         self._build_menu()
+        self._apply_shortcuts()
         self._apply_theme(self.prefs.get("dark_mode", False))
         self._apply_font_size(self.prefs.get("editor_font_size", 14))
 
@@ -131,6 +145,8 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+-"), self, self._zoom_out)
         QShortcut(QKeySequence("Ctrl+0"), self, lambda: (self._apply_font_size(14), self.prefs.update({"editor_font_size": 14}), settings.save(self.prefs)))
         QShortcut(QKeySequence("F2"), self, self._rename_selected)
+        QShortcut(QKeySequence("Ctrl+Shift+Z"), self, self._undo_delete)
+        QShortcut(QKeySequence("Ctrl+D"), self, self._new_daily_note)
 
         if geom := self.prefs.get("window_geometry"):
             try:
@@ -151,8 +167,37 @@ class MainWindow(QMainWindow):
             if notes:
                 self.list_panel.select_note(notes[0].id)
             else:
-                self._new_note()
-        self.editor.refresh_completions()
+                self._show_welcome_guide()
+        if self.editor is not None:
+            self.editor.refresh_completions()
+        self._update_statusbar()
+
+        # v19: poll due reminders every 60s
+        from PySide6.QtCore import QTimer as _QTimer
+        self._reminder_timer = _QTimer(self)
+        self._reminder_timer.setInterval(60_000)
+        self._reminder_timer.timeout.connect(self._check_due_reminders)
+        self._reminder_timer.start()
+        # run once shortly after startup
+        _QTimer.singleShot(3000, self._check_due_reminders)
+
+    @property
+    def editor(self):
+        """Backward-compatible accessor: always points at the active tab's EditorPanel."""
+        return self.tabs.current_editor
+
+    def _on_active_editor_changed(self, ed) -> None:
+        # When the user switches tabs, refresh window title / status bar to match.
+        if ed is None or ed._note is None:
+            total = len(db.list_notes())
+            self.setWindowTitle(f"yournote ({total})")
+        else:
+            note = ed._note
+            total = len(db.list_notes())
+            wc = len(note.body.split()) if note.body else 0
+            tags = " ".join(f"#{t}" for t in (note.tags or []))
+            suffix = f"  [{tags}]" if tags else ""
+            self.setWindowTitle(f"yournote ({total}) — {note.title or 'Untitled'}  ({wc}w){suffix}")
         self._update_statusbar()
 
     def _build_menu(self) -> None:
@@ -160,6 +205,8 @@ class MainWindow(QMainWindow):
 
         m_file = mb.addMenu("&File")
         act_new = QAction("&New note", self, shortcut=QKeySequence.New, triggered=self._new_note)
+        act_new.setObjectName("act_new_note")
+        self._named_actions = {"new_note": act_new}
         m_tpl = m_file.addMenu("New from template")
         for name, tpl in [
             ("📅 Meeting", "# Meeting - {date}\n\n## Attendees\n\n## Agenda\n\n## Notes\n\n## Action items\n- [ ] \n"),
@@ -172,19 +219,33 @@ class MainWindow(QMainWindow):
             m_tpl.addAction(a)
         act_import = QAction("&Import .md/.txt…", self, triggered=self._import_files)
         act_md = QAction("Export as &Markdown…", self, shortcut="Ctrl+E", triggered=self._export_md)
+        act_md.setObjectName("act_export_md")
+        self._named_actions["export_md"] = act_md
         act_txt = QAction("Export as &Text…", self, triggered=self._export_txt)
         act_html = QAction("Export as &HTML…", self, triggered=self._export_html)
-        act_all = QAction("Export &all notes (.zip)…", self, triggered=self._export_all_zip)
+        act_all = QAction("📦 Export all notes (.zip)…", self, triggered=self._export_all_zip)
+        act_all.setObjectName("act_export_all_zip")
+        self._named_actions["export_all_zip"] = act_all
+        # v22: export currently-filtered search results as a zip
+        act_search_zip = QAction("🔍 Export search results (.zip)…", self,
+                                  triggered=self._export_search_zip)
+        act_search_zip.setObjectName("act_export_search_zip")
         act_pdf = QAction("Export as &PDF…", self, triggered=self._export_pdf)
         act_print = QAction("&Print…", self, shortcut=QKeySequence.Print, triggered=self._print_note)
+        act_print.setObjectName("act_print")
+        self._named_actions["print"] = act_print
         act_print_preview = QAction("Print preview…", self, triggered=self._print_preview)
         act_reload = QAction("Reload from disk", self, triggered=self._reload_from_disk)
         act_open_data = QAction("Open data folder", self, triggered=self._open_data_folder)
         act_save_copy = QAction("Save a copy…", self, triggered=self._save_copy)
         act_settings = QAction("&Settings…", self, shortcut="Ctrl+,", triggered=self._open_settings)
+        act_settings.setObjectName("act_settings")
+        self._named_actions["settings"] = act_settings
         act_quit = QAction("&Quit", self, shortcut=QKeySequence.Quit, triggered=self.close)
         m_file.addAction(act_new)
         m_file.addAction(act_import)
+        m_file.addAction(act_all)
+        m_file.addAction(act_search_zip)
         m_file.addSeparator()
         m_file.addAction(act_md); m_file.addAction(act_txt); m_file.addAction(act_html); m_file.addAction(act_pdf)
         m_file.addAction(QAction("Export as JSON…", self, triggered=self._export_json))
@@ -195,7 +256,6 @@ class MainWindow(QMainWindow):
         m_file.addAction(QAction("Export all notes as single HTML…", self, triggered=self._export_all_html))
         m_file.addSeparator()
         m_file.addAction(QAction("Open data folder", self, triggered=self._open_data_folder))
-        m_file.addAction(act_all)
         m_file.addAction(act_print)
         m_file.addAction(act_print_preview)
         m_file.addAction(act_reload)
@@ -215,6 +275,9 @@ class MainWindow(QMainWindow):
         m_file.addAction(QAction("Reload from disk", self, triggered=self._reload_db))
         m_file.addSeparator()
         m_file.addAction(QAction("Export current note as .zip…", self, shortcut="Ctrl+Shift+E", triggered=self._export_note_zip))
+        _ezip = m_file.actions()[-1]
+        _ezip.setObjectName("act_export_zip")
+        self._named_actions["export_zip"] = _ezip
         m_file.addAction(QAction("Compact database (VACUUM)", self, triggered=self._compact_db))
         m_file.addAction(QAction("Lock all notes…", self, triggered=self._lock_all))
         m_file.addAction(QAction("Unlock all notes", self, triggered=self._unlock_all))
@@ -513,6 +576,10 @@ class MainWindow(QMainWindow):
         m_view.addAction(QAction("Toggle sidebar", self, shortcut="Ctrl+B", triggered=self._toggle_sidebar))
         self.act_dark = QAction("Dark mode", self, checkable=True, triggered=self._toggle_theme)
         self.act_dark.setChecked(self.prefs.get("dark_mode", False))
+        # v22: Follow system dark mode (Windows/macOS auto)
+        self.act_follow_system = QAction("Follow system dark mode", self, checkable=True,
+                                          triggered=self._toggle_follow_system)
+        self.act_follow_system.setChecked(self.prefs.get("follow_system_dark", False))
         self.act_trash = QAction("Show trash", self, checkable=True, triggered=self._toggle_trash)
         self.act_lock = QAction("Lock / unlock note", self, shortcut="Ctrl+L", triggered=self._toggle_lock)
         act_search = QAction("Focus search", self, shortcut="Ctrl+F", triggered=self._focus_search)
@@ -521,6 +588,7 @@ class MainWindow(QMainWindow):
         self.act_preview = QAction("Show preview panel", self, checkable=True, checked=True, triggered=self._toggle_preview)
         self.act_on_top = QAction("Always on top", self, checkable=True, triggered=self._toggle_on_top)
         m_view.addAction(self.act_dark)
+        m_view.addAction(self.act_follow_system)
         m_view.addAction(QAction("Show whitespace", self, checkable=True, triggered=lambda: self.editor.toggle_whitespace()))
         m_view.addAction(QAction("Show status bar", self, checkable=True, checked=True, triggered=lambda on: self.statusBar().setVisible(on)))
         m_view.addSeparator()
@@ -581,16 +649,20 @@ class MainWindow(QMainWindow):
 
         QShortcut(QKeySequence("Ctrl+K"), self, self._open_command_palette)
         QShortcut(QKeySequence("Ctrl+W"), self, self._close_current_note)
-        QShortcut(QKeySequence("Ctrl+Shift+L"), self, self.editor.delete_current_line)
-        QShortcut(QKeySequence("Ctrl+Alt+F"), self, self.editor.trim_trailing_whitespace)
-        QShortcut(QKeySequence("Ctrl+Shift+U"), self, self.editor.uppercase_selection)
+        QShortcut(QKeySequence("Ctrl+Shift+L"), self, lambda: self.editor and self.editor.delete_current_line())
+        QShortcut(QKeySequence("Ctrl+Alt+F"), self, lambda: self.editor and self.editor.trim_trailing_whitespace())
+        QShortcut(QKeySequence("Ctrl+Shift+U"), self, lambda: self.editor and self.editor.uppercase_selection())
         QShortcut(QKeySequence("F11"), self, self._toggle_fullscreen)
-        QShortcut(QKeySequence("Ctrl+U"), self, self.editor.lowercase_selection)
+        QShortcut(QKeySequence("Ctrl+U"), self, lambda: self.editor and self.editor.lowercase_selection())
 
     def _close_current_note(self) -> None:
+        if self.editor is None:
+            return
         self.editor.flush()
-        self.editor._set_note(None)
-        self.setWindowTitle("yournote")
+        # Close the active tab instead of blanking the single editor.
+        idx = self.tabs.currentIndex()
+        if idx >= 0:
+            self.tabs.tabCloseRequested.emit(idx)
         self._update_statusbar()
 
     def _rename_note(self, note_id: int) -> None:
@@ -606,9 +678,10 @@ class MainWindow(QMainWindow):
             return
         db.update_note(note.id, text, note.body)
         self.list_panel.refresh()
-        if self.editor._note and self.editor._note.id == note_id:
+        if self.editor is not None and self.editor._note and self.editor._note.id == note_id:
             self.editor._note.title = text
             self.editor._title.setText(text)
+        self.tabs.note_renamed(note.id)
         self.statusBar().showMessage(f"Renamed to '{text}'", 2000)
 
     def _open_command_palette(self) -> None:
@@ -675,43 +748,126 @@ class MainWindow(QMainWindow):
         note = db.get_note(note_id)
         if note and note.locked:
             from PySide6.QtWidgets import QInputDialog, QLineEdit
-            pw, ok = QInputDialog.getText(self, "Locked note",
-                                          "Enter password:", QLineEdit.Password)
-            if not ok or pw != getattr(note, "password", ""):
-                self.statusBar().showMessage("Wrong password or cancelled", 3000)
-                return
-        self.editor.load_note(note)
-        total = len(db.list_notes())
-        if note:
-            wc = len(note.body.split())
-            tags = " ".join(f"#{t}" for t in (note.tags or []))
-            suffix = f"  [{tags}]" if tags else ""
-            self.setWindowTitle(f"yournote ({total}) — {note.title or 'Untitled'}  ({wc}w){suffix}")
-        else:
-            self.setWindowTitle(f"yournote ({total})")
+            attempts = 0
+            while True:
+                prompt = "Enter password:"
+                if attempts >= 3:
+                    prompt = "Enter password (rate-limited after 3 tries):"
+                pw, ok = QInputDialog.getText(self, "Locked note",
+                                              prompt, QLineEdit.Password)
+                if not ok:
+                    self.statusBar().showMessage("Cancelled", 2000)
+                    return
+                if db.verify_password(note_id, pw):
+                    break
+                attempts += 1
+                if attempts >= 3:
+                    import time as _t
+                    _t.sleep(2)
+                self.statusBar().showMessage("Wrong password", 2000)
+        self.tabs.open_note(note)
+        # If the note was already in the active tab, current_editor_changed won't
+        # fire, so refresh the window title explicitly.
+        self._on_active_editor_changed(self.editor)
         self._update_statusbar()
 
     def _new_note(self) -> None:
         if self.list_panel.is_showing_trashed():
             return
-        self.editor.flush()
+        if self.editor is not None:
+            self.editor.flush()
         import time as _t
         default_title = _t.strftime("%Y-%m-%d")
         note = db.create_note(title=default_title)
         self.list_panel.refresh()
         self.list_panel.select_note(note.id)
-        self.editor.load_note(db.get_note(note.id))
-        self.editor._body.setFocus()
+        self.tabs.open_note(db.get_note(note.id))
+        if self.editor is not None:
+            self.editor._body.setFocus()
 
     def _on_dirty_changed(self, dirty: bool) -> None:
         self.statusBar().showMessage("● unsaved…" if dirty else "", 1500)
+        if dirty:
+            self._save_label.setText("● unsaved…")
+            self._save_label.setStyleSheet("color:#d97706;padding:0 8px;")
+        else:
+            import time as _t
+            self._save_label.setText(f"✓ saved {_t.strftime('%H:%M:%S')}")
+            self._save_label.setStyleSheet("color:#16a34a;padding:0 8px;")
         # update window title prefix
-        note = self.editor._note
+        note = self.editor._note if self.editor is not None else None
         total = len(db.list_notes())
         if note:
             wc = len(note.body.split())
             prefix = "● " if dirty else ""
             self.setWindowTitle(f"{prefix}yournote ({total}) — {note.title or 'Untitled'}  ({wc}w)")
+
+    def _on_saved_ts(self, ts: str) -> None:
+        self._save_label.setText(f"✓ saved {ts}")
+        self._save_label.setStyleSheet("color:#16a34a;padding:0 8px;")
+        self.statusBar().showMessage(f"✓ saved {ts}", 2000)
+
+    def _undo_delete(self) -> None:
+        nid = self._last_deleted_id
+        if nid is None:
+            self.statusBar().showMessage("Nothing to undo", 2000)
+            return
+        note = db.get_note(nid)
+        if not note or not note.trashed:
+            self.statusBar().showMessage("Nothing to undo", 2000)
+            self._last_deleted_id = None
+            return
+        db.restore_note(nid)
+        self._last_deleted_id = None
+        self.list_panel.refresh()
+        self.list_panel.select_note(nid)
+        self.tabs.open_note(db.get_note(nid))
+        self.statusBar().showMessage("Restored from trash", 2000)
+
+    def _new_daily_note(self) -> None:
+        import time as _t
+        today = _t.strftime("%Y-%m-%d")
+        existing = db.find_by_title(today)
+        if existing:
+            self.list_panel.select_note(existing.id)
+            self.tabs.open_note(existing)
+            self.statusBar().showMessage(f"Opened daily note: {today}", 2000)
+            return
+        body = f"# {today}\n\n## Today\n\n- \n\n## Done\n\n- \n"
+        note = db.create_note_with_body(today, body)
+        self.list_panel.refresh()
+        self.list_panel.select_note(note.id)
+        self.tabs.open_note(note)
+        self.statusBar().showMessage(f"Created daily note: {today}", 2000)
+
+    def _show_welcome_guide(self) -> None:
+        from PySide6.QtWidgets import QDialog, QVBoxLayout, QPushButton, QLabel
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Welcome to yournote")
+        dlg.setMinimumWidth(380)
+        lay = QVBoxLayout(dlg)
+        lay.addWidget(QLabel("Your notebook is empty. Start with a template:"))
+        templates = [
+            ("Daily note", "# Daily\n\n- "),
+            ("Meeting notes", "# Meeting\n\n## Attendees\n\n## Agenda\n\n## Notes\n"),
+            ("Todo list", "# Todos\n\n- [ ] \n- [ ] \n"),
+            ("Blank note", ""),
+        ]
+        for label, body in templates:
+            def make_clicked(b=body, t=label):
+                def _clicked():
+                    import time as _t
+                    title = _t.strftime("%Y-%m-%d") if t == "Daily note" else t
+                    note = db.create_note_with_body(title, body)
+                    self.list_panel.refresh()
+                    self.list_panel.select_note(note.id)
+                    self.tabs.open_note(note)
+                    dlg.accept()
+                return _clicked
+            btn = QPushButton(label)
+            btn.clicked.connect(make_clicked())
+            lay.addWidget(btn)
+        dlg.exec()
 
     def _on_data_changed(self) -> None:
         self.list_panel.refresh()
@@ -720,17 +876,130 @@ class MainWindow(QMainWindow):
     def _toggle_theme(self) -> None:
         self._apply_theme(self.act_dark.isChecked())
 
+    # v22: follow-system dark mode
+    def _toggle_follow_system(self, on: bool) -> None:
+        self.prefs["follow_system_dark"] = on
+        settings.save(self.prefs)
+        if on:
+            # immediately apply current system scheme
+            try:
+                from PySide6.QtGui import QColorScheme
+                scheme = QColorScheme()
+                self.act_dark.setChecked(scheme.isDark())
+                self._apply_theme(scheme.isDark())
+            except Exception:
+                pass
+            # listen for future changes
+            try:
+                hints = self._app.styleHints()
+                hints.colorSchemeChanged.connect(self._on_system_scheme_changed)
+            except Exception:
+                pass
+        else:
+            try:
+                self._app.styleHints().colorSchemeChanged.disconnect(self._on_system_scheme_changed)
+            except Exception:
+                pass
+
+    def _on_system_scheme_changed(self, scheme) -> None:
+        if not self.prefs.get("follow_system_dark", False):
+            return
+        try:
+            dark = bool(scheme.isDark())
+        except Exception:
+            return
+        self.act_dark.setChecked(dark)
+        self._apply_theme(dark)
+
+    # v22: multi-select batch ops
+    def _batch_delete(self, ids: list[int]) -> None:
+        from PySide6.QtWidgets import QMessageBox
+        if not ids:
+            return
+        ans = QMessageBox.question(self, "Delete notes",
+                                    f"Move {len(ids)} notes to trash?",
+                                    QMessageBox.Yes | QMessageBox.No)
+        if ans != QMessageBox.Yes:
+            return
+        for nid in ids:
+            try:
+                db.trash_note(nid)
+            except Exception:
+                pass
+        self.statusBar().showMessage(f"Moved {len(ids)} notes to trash (Ctrl+Shift+Z to undo)", 4000)
+        self._on_data_changed()
+
+    def _batch_add_tag(self, ids: list[int], tag: str) -> None:
+        if not ids or not tag:
+            return
+        for nid in ids:
+            n = db.get_note(nid)
+            if not n:
+                continue
+            tags = list(n.tags)
+            if tag.lower() not in [t.lower() for t in tags]:
+                tags.append(tag)
+            db.set_tags(nid, tags)
+        self.statusBar().showMessage(f"Added #{tag} to {len(ids)} notes", 4000)
+        self._on_data_changed()
+
+    def _batch_remove_tag(self, ids: list[int], tag: str) -> None:
+        if not ids or not tag:
+            return
+        for nid in ids:
+            n = db.get_note(nid)
+            if not n:
+                continue
+            tags = [t for t in n.tags if t.lower() != tag.lower()]
+            db.set_tags(nid, tags)
+        self.statusBar().showMessage(f"Removed #{tag} from {len(ids)} notes", 4000)
+        self._on_data_changed()
+
+    # v22: export currently-filtered search results as a zip
+    def _export_search_zip(self) -> None:
+        from PySide6.QtWidgets import QFileDialog
+        import zipfile, re as _re
+        q = self.list_panel.current_search_text()
+        notes = db.list_notes(search=q) if q else db.list_notes()
+        if not notes:
+            self.statusBar().showMessage("No notes match current search", 3000)
+            return
+        default_name = "yournote-search.zip" if q else "yournote-export.zip"
+        path, _ = QFileDialog.getSaveFileName(self, "Export search results as zip", default_name)
+        if not path:
+            return
+        used: dict[str, int] = {}
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+            for n in notes:
+                safe = _re.sub(r'[\\/:*?"<>|]+', "_", n.title or f"note-{n.id}").strip() or f"note-{n.id}"
+                used[safe] = used.get(safe, 0) + 1
+                if used[safe] > 1:
+                    safe = f"{safe}-{used[safe]}"
+                body = n.body or ""
+                if n.tags:
+                    body = "Tags: " + ", ".join(n.tags) + "\n\n" + body
+                z.writestr(f"{safe}.md", body)
+        self.statusBar().showMessage(f"Exported {len(notes)} notes → {path}", 5000)
+
     def _apply_theme(self, dark: bool) -> None:
         styles.apply(self._app, dark)
         self.prefs["dark_mode"] = dark
-        self.editor.set_dark_mode(dark)
+        # Apply to every open tab so switching tabs doesn't lose the theme.
+        for i in range(self.tabs.count()):
+            ed = self.tabs.widget(i)
+            if isinstance(ed, EditorPanel):
+                ed.set_dark_mode(dark)
 
     def _toggle_trash(self, on: bool) -> None:
         self.list_panel.set_show_trashed(on)
-        self.editor.load_note(None)
+        # Close all editor tabs while in trash view (notes are read-only here).
+        while self.tabs.count() > 0:
+            self.tabs.tabCloseRequested.emit(0)
         self.statusBar().showMessage("Trash view — notes are read-only here" if on else "", 4000)
 
     def _toggle_lock(self) -> None:
+        if self.editor is None:
+            return
         nid = self.editor.current_note_id()
         if not nid:
             return
@@ -752,6 +1021,53 @@ class MainWindow(QMainWindow):
         self.list_panel.refresh()
         self.statusBar().showMessage(("Note locked" if new_locked else "Note unlocked"), 3000)
 
+    # ---- v19: notes with reminders ----
+    def _set_reminder_for_note(self, nid: int) -> None:
+        from PySide6.QtWidgets import QInputDialog, QDialog, QVBoxLayout, QLabel, QLineEdit, QDialogButtonBox, QDateTimeEdit
+        from PySide6.QtCore import QDateTime
+        note = db.get_note(nid)
+        if not note:
+            return
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Set reminder")
+        lay = QVBoxLayout(dlg)
+        lay.addWidget(QLabel(f"Note: {note.title or '(untitled)'}"))
+        dt = QDateTime.currentDateTime().addSecs(3600)
+        if note.reminder_at:
+            dt = QDateTime.fromSecsSinceEpoch(int(note.reminder_at))
+        de = QDateTimeEdit(dt); de.setDisplayFormat("yyyy-MM-dd HH:mm"); de.setCalendarPopup(True)
+        lay.addWidget(de)
+        btns = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel | QDialogButtonBox.Reset)
+        btns.button(QDialogButtonBox.Reset).setText("Clear")
+        lay.addWidget(btns)
+        btns.accepted.connect(dlg.accept)
+        btns.rejected.connect(dlg.reject)
+        btns.button(QDialogButtonBox.Reset).clicked.connect(lambda: (db.set_reminder(nid, 0), self.list_panel.refresh(), self.statusBar().showMessage("Reminder cleared", 3000), dlg.done(0)))
+        if dlg.exec() != QDialog.Accepted:
+            return
+        ts = int(de.dateTime().toSecsSinceEpoch())
+        db.set_reminder(nid, ts)
+        self.list_panel.refresh()
+        self.statusBar().showMessage(f"Reminder set for {de.dateTime().toString('yyyy-MM-dd HH:mm')}", 4000)
+
+    def _check_due_reminders(self) -> None:
+        try:
+            due = db.list_due_reminders()
+        except Exception:
+            return
+        for n in due:
+            try:
+                self._tray.showMessage(
+                    f"Reminder: {n.title or '(untitled)'}",
+                    n.body[:180].replace("\n", " ") or "Note is due",
+                    QSystemTrayIcon.Information, 6000,
+                )
+            except Exception:
+                pass
+            db.set_reminder(n.id, 0)  # fire once
+        if due:
+            self.list_panel.refresh()
+
     def _delete_note(self, nid: int) -> None:
         note = db.get_note(nid)
         if not note:
@@ -761,8 +1077,10 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage("Permanently deleted", 3000)
         else:
             db.trash_note(nid)
-            self.statusBar().showMessage("Moved to trash", 3000)
-        self.editor.load_note(None)
+            self._last_deleted_id = nid
+            self.statusBar().showMessage("Moved to trash (Ctrl+Shift+Z to undo)", 3000)
+        # Close the tab that was showing this note, if any.
+        self.tabs.note_closed_elsewhere(nid)
         self.list_panel.refresh()
 
     def _toggle_pin(self, nid: int) -> None:
@@ -1120,9 +1438,13 @@ class MainWindow(QMainWindow):
         self.list_panel._search.lineEdit().selectAll()
 
     def _apply_font_size(self, size: int) -> None:
-        f = self.editor._body.font()
-        f.setPointSize(size)
-        self.editor._body.setFont(f)
+        # Apply to every open tab; also remember so newly opened tabs pick it up.
+        for i in range(self.tabs.count()):
+            ed = self.tabs.widget(i)
+            if isinstance(ed, EditorPanel):
+                f = ed._body.font()
+                f.setPointSize(size)
+                ed._body.setFont(f)
 
     def _zoom_in(self) -> None:
         cur = self.prefs.get("editor_font_size", 14)
@@ -1186,7 +1508,21 @@ class MainWindow(QMainWindow):
             if vals["dark_mode"] != self.act_dark.isChecked():
                 self.act_dark.setChecked(vals["dark_mode"])
                 self._apply_theme(vals["dark_mode"])
+            self.prefs["maximize_on_start"] = vals.get("maximize_on_start", False)
+            self.prefs["cloud_worker_url"] = vals.get("cloud_worker_url", "")
+            self.prefs["cloud_worker_token"] = vals.get("cloud_worker_token", "")
+            self.prefs["shortcuts"] = vals.get("shortcuts", {})
+            self._apply_shortcuts()
             settings.save(self.prefs)
+
+    def _apply_shortcuts(self) -> None:
+        """Apply user-customized shortcuts from prefs to registered QActions."""
+        sc = self.prefs.get("shortcuts", {}) or {}
+        targets = getattr(self, "_named_actions", {})
+        for key, action in targets.items():
+            seq = sc.get(key)
+            if seq:
+                action.setShortcut(QKeySequence(seq))
 
     def _export_md(self) -> None:
         nid = self.editor.current_note_id()
@@ -1499,6 +1835,8 @@ img{{max-width:100%}}
         self.statusBar().showMessage("Note created from clipboard", 3000)
 
     def _toggle_line_numbers(self, on: bool) -> None:
+        if self.editor is None:
+            return
         self.editor._line_area.setVisible(on)
         self.editor.setViewportMargins(self.editor.line_number_area_width() if on else 0, 0, 0, 0)
 
@@ -1670,9 +2008,9 @@ img{{max-width:100%}}
         cursor.insertText(("\n" if delta > 0 else "") + line + ("" if delta > 0 else "\n"))
 
     def closeEvent(self, e) -> None:
-        self.editor.flush()
+        self.tabs.flush_all()
         self.prefs["window_geometry"] = list(self.geometry().getRect())
-        if self.editor._note and self.editor._note.id is not None:
+        if self.editor is not None and self.editor._note and self.editor._note.id is not None:
             self.prefs["last_note_id"] = self.editor._note.id
         settings.save(self.prefs)
         # minimize to tray instead of quitting

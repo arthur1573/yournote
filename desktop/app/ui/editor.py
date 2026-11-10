@@ -31,6 +31,7 @@ class _LineNumberArea(QWidget):
 class _BodyEdit(QPlainTextEdit):
     """QPlainTextEdit with image-paste support, line numbers, custom shortcuts."""
     image_pasted = Signal(str)  # emitted with relative markdown image path
+    file_dropped = Signal(str)  # v21: absolute path of dropped .md/.txt file
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -284,9 +285,12 @@ class _BodyEdit(QPlainTextEdit):
                     img_dir.mkdir(parents=True, exist_ok=True)
                     ts = time.strftime("%Y%m%d-%H%M%S")
                     ext = Path(f).suffix.lower()
-                    dest = img_dir / f"image-{ts}{ext}"
+                    dest = img_dir / f"screenshot-{ts}{ext}"
                     shutil.copy(f, str(dest))
                     self.insertPlainText(f"![](images/{dest.name})")
+                elif f.lower().endswith((".md", ".txt", ".markdown")):
+                    # v21: import text files as new notes
+                    self.file_dropped.emit(f)
             e.acceptProposedAction()
             return
         super().dropEvent(e)
@@ -300,7 +304,7 @@ class _BodyEdit(QPlainTextEdit):
         img_dir = _db_dir() / "images"
         img_dir.mkdir(parents=True, exist_ok=True)
         ts = time.strftime("%Y%m%d-%H%M%S")
-        p = img_dir / f"image-{ts}.png"
+        p = img_dir / f"screenshot-{ts}.png"
         pix.save(str(p), "PNG")
         return f"images/{p.name}"
 
@@ -330,6 +334,7 @@ class EditorPanel(QWidget):
         self._body.setPlaceholderText("Start writing in Markdown…  try [[Note Title]] for a link")
         self._body.textChanged.connect(self._on_body_changed)
         self._body.image_pasted.connect(self._insert_image)
+        self._body.file_dropped.connect(self._import_file)
 
         self._preview = PreviewPanel()
         self._dark = False
@@ -363,6 +368,16 @@ class EditorPanel(QWidget):
         self._backlinks.setStyleSheet("color:#58a6ff;font-size:11px;")
         self._backlinks.setOpenExternalLinks(False)
         self._backlinks.linkActivated.connect(self.backlink_clicked.emit)
+
+        # v19: attachments bar — list images embedded in current note
+        self._attach_bar = QWidget()
+        self._attach_lay = QHBoxLayout(self._attach_bar)
+        self._attach_lay.setContentsMargins(0, 0, 0, 0)
+        self._attach_lay.setSpacing(6)
+        self._attach_lbl = QLabel("Images:")
+        self._attach_lbl.setStyleSheet("color:#8b949e;font-size:11px;")
+        self._attach_lay.addWidget(self._attach_lbl)
+        self._attach_bar.setVisible(False)
 
         self._pin_btn = QPushButton("📌 Pin")
         self._pin_btn.clicked.connect(self._toggle_pin)
@@ -423,6 +438,7 @@ class EditorPanel(QWidget):
         layout.addLayout(bar)
         layout.addWidget(self._find)
         layout.addWidget(self._split, 1)
+        layout.addWidget(self._attach_bar)
         layout.addWidget(self._backlinks)
 
         # text wrapping shortcuts
@@ -435,12 +451,25 @@ class EditorPanel(QWidget):
 
         # Ctrl+/ toggle line comment
         QShortcut(QKeySequence("Ctrl+/"), self._body, self._toggle_comment)
+        # Ctrl+Shift+T toggle markdown todo checkbox on current/selected lines
+        QShortcut(QKeySequence("Ctrl+Shift+T"), self._body, self._toggle_todo)
 
         self._set_note(None)
 
     def _insert_image(self, rel_path: str) -> None:
         md = f"![]({rel_path})"
         self._body.insertPlainText(md)
+
+    def _import_file(self, path: str) -> None:
+        """v21: drop a .md/.txt file into the editor → create a new note from its content."""
+        try:
+            content = Path(path).read_text(encoding="utf-8", errors="replace")
+        except Exception as e:
+            return
+        title = Path(path).stem
+        note = db.create_note_with_body(title=title, body=content)
+        # let the main window refresh the list and select the new note
+        self.note_changed.emit()
 
     def set_font_size(self, pt: int) -> None:
         from PySide6.QtGui import QFont
@@ -501,6 +530,47 @@ class EditorPanel(QWidget):
             else:
                 new_text = "> " + text
             # replace block text
+            b_cursor = QTextCursor(b)
+            b_cursor.select(QTextCursor.BlockUnderCursor)
+            b_cursor.insertText(new_text)
+            b = b.next()
+        cursor.endEditBlock()
+
+    def _toggle_todo(self) -> None:
+        """Toggle markdown todo checkbox on current/selected lines.
+        Cycle:  (no checkbox)  ->  '- [ ] '  ->  '- [x] '  ->  (no checkbox).
+        Works on bullet, ordered, or plain lines.
+        """
+        cursor = self._body.textCursor()
+        cursor.beginEditBlock()
+        block = self._body.document().findBlock(cursor.selectionStart())
+        end_block = self._body.document().findBlock(cursor.selectionEnd())
+        b = block
+        bullet_re = re.compile(r'^(\s*)([-*+]|\d+\.)(\s+)\[[ xX]\](\s?)')
+        bare_re = re.compile(r'^(\s*)([-*+]|\d+\.)(\s+)(.*)$')
+        while b.isValid() and b.blockNumber() <= end_block.blockNumber():
+            text = b.text()
+            m = bullet_re.match(text)
+            if m:
+                indent, bullet, sp1, sp2 = m.group(1), m.group(2), m.group(3), m.group(4)
+                rest = bullet_re.sub('', text, count=1)
+                # cycle: [ ] -> [x] -> remove checkbox entirely
+                if re.match(r'^\s*[[ xX]\]', text):
+                    # determine current state
+                    cur = re.match(r'^(\s*)([-*+]|\d+\.)\s+\[([ xX])\]\s?', text)
+                    mark = cur.group(3) if cur else ' '
+                    if mark == ' ':
+                        new_text = f"{indent}{bullet}{sp1}[x]{sp2}{rest}"
+                    else:
+                        # remove checkbox, keep the list bullet
+                        new_text = f"{indent}{bullet}{sp1}{rest}"
+            else:
+                m2 = bare_re.match(text)
+                if m2:
+                    indent, bullet, sp1, rest = m2.group(1), m2.group(2), m2.group(3), m2.group(4)
+                    new_text = f"{indent}{bullet}{sp1}[ ] {rest}"
+                else:
+                    new_text = f"- [ ] {text}" if text else text
             b_cursor = QTextCursor(b)
             b_cursor.select(QTextCursor.BlockUnderCursor)
             b_cursor.insertText(new_text)
@@ -616,7 +686,9 @@ class EditorPanel(QWidget):
         menu.addSeparator()
         from PySide6.QtGui import QAction
         menu.addAction(QAction("Insert timestamp", self, triggered=self._insert_timestamp))
+        menu.addAction(QAction("Insert date only", self, triggered=self._insert_date_only))
         menu.addAction(QAction("Toggle checkbox on current line", self, triggered=self._toggle_checkbox))
+        menu.addAction(QAction("Toggle markdown todo (Ctrl+Shift+T)", self, triggered=self._toggle_todo))
         menu.addAction(QAction("Sort selected lines A-Z", self, triggered=self._sort_selected_lines))
         menu.addAction(QAction("Go to line…", self, triggered=self._goto_line))
         menu.addAction(QAction("Wrap in code block", self, triggered=self._wrap_code_block))
@@ -709,7 +781,42 @@ class EditorPanel(QWidget):
         md = self._body.toPlainText()
         self._preview.set_markdown(md, self._dark)
         self._refresh_outline(md)
+        self._refresh_attachments(md)
         self._mark_dirty()
+
+    def _refresh_attachments(self, md: str) -> None:
+        import re as _re
+        # clear old buttons
+        while self._attach_lay.count() > 1:
+            item = self._attach_lay.takeAt(1)
+            w = item.widget()
+            if w is not None:
+                w.deleteLater()
+        imgs = _re.findall(r"!\[[^\]]*\]\(([^)\s]+)\)", md)
+        # de-dup preserve order
+        seen = set(); uniq = []
+        for u in imgs:
+            if u not in seen:
+                seen.add(u); uniq.append(u)
+        if not uniq:
+            self._attach_bar.setVisible(False)
+            return
+        self._attach_bar.setVisible(True)
+        self._attach_lbl.setText(f"Images ({len(uniq)}):")
+        for u in uniq[:12]:
+            label = u.split("/")[-1]
+            btn = QPushButton(f"🖼 {label}")
+            btn.setStyleSheet("font-size:11px;color:#58a6ff;padding:2px 6px;")
+            btn.setFlat(True)
+            btn.clicked.connect(lambda checked=False, path=u: self._jump_to_image(path))
+            self._attach_lay.addWidget(btn)
+
+    def _jump_to_image(self, path: str) -> None:
+        doc = self._body.document()
+        found = doc.find(path)
+        if not found.isNull():
+            self._body.setTextCursor(found)
+            self._body.ensureCursorVisible()
 
     def _refresh_outline(self, md: str) -> None:
         import re as _re
@@ -960,6 +1067,10 @@ class EditorPanel(QWidget):
     def _insert_timestamp(self) -> None:
         ts = time.strftime("%Y-%m-%d %H:%M")
         self._body.insertPlainText(f"\n\n**{ts}**\n\n")
+
+    def _insert_date_only(self) -> None:
+        # v22: insert just YYYY-MM-DD at cursor, no surrounding newlines/markdown
+        self._body.insertPlainText(time.strftime("%Y-%m-%d"))
 
     def _toggle_checkbox(self) -> None:
         cur = self._body.textCursor()

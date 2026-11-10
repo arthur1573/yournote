@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 import sqlite3
 import time
+import hashlib
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -37,6 +38,7 @@ class Note:
     color: str = ""
     locked: bool = False
     password: str = ""
+    reminder_at: int = 0
 
 
 SCHEMA = """
@@ -97,6 +99,21 @@ def _migrate(c: sqlite3.Connection) -> None:
         c.execute("ALTER TABLE notes ADD COLUMN locked INTEGER NOT NULL DEFAULT 0")
     if "password" not in cols:
         c.execute("ALTER TABLE notes ADD COLUMN password TEXT NOT NULL DEFAULT ''")
+    if "reminder_at" not in cols:
+        c.execute("ALTER TABLE notes ADD COLUMN reminder_at INTEGER NOT NULL DEFAULT 0")
+    # v21: one-time migration — convert legacy plaintext passwords to SHA-256 hash.
+    # Before v20, set_password stored the raw string. After v20, verify_password compares
+    # against SHA-256(password), so legacy plaintext rows would fail to unlock.
+    # A stored hash is exactly 64 hex chars; any non-empty value != 64 is legacy plaintext.
+    rows = c.execute(
+        "SELECT id, password FROM notes WHERE password != '' AND LENGTH(password) != 64"
+    ).fetchall()
+    for r in rows:
+        legacy = r["password"]
+        c.execute(
+            "UPDATE notes SET password=? WHERE id=?",
+            (hashlib.sha256(("yournote::" + legacy).encode("utf-8")).hexdigest(), r["id"]),
+        )
 
 
 def init_db() -> None:
@@ -125,11 +142,14 @@ def _row_to_note(row: sqlite3.Row, c: sqlite3.Connection) -> Note:
         color=row["color"] if "color" in row.keys() else "",
         locked=bool(row["locked"]) if "locked" in row.keys() else False,
         password=row["password"] if "password" in row.keys() else "",
+        reminder_at=int(row["reminder_at"]) if "reminder_at" in row.keys() else 0,
     )
 
 
 def list_notes(include_trashed: bool = False, search: str = "", tag: str | list[str] | None = None,
-               sort: str = "updated") -> list[Note]:
+               sort: str = "updated",
+               created_after: int | None = None, created_before: int | None = None,
+               updated_after: int | None = None, updated_before: int | None = None) -> list[Note]:
     where: list[str] = []
     params: list = []
     if not include_trashed:
@@ -138,6 +158,18 @@ def list_notes(include_trashed: bool = False, search: str = "", tag: str | list[
         where.append("(title LIKE ? OR body LIKE ?)")
         like = f"%{search}%"
         params.extend([like, like])
+    if created_after is not None:
+        where.append("created_at >= ?")
+        params.append(int(created_after))
+    if created_before is not None:
+        where.append("created_at < ?")
+        params.append(int(created_before))
+    if updated_after is not None:
+        where.append("updated_at >= ?")
+        params.append(int(updated_after))
+    if updated_before is not None:
+        where.append("updated_at < ?")
+        params.append(int(updated_before))
     sql = "SELECT DISTINCT n.* FROM notes n"
     # tag can be a single string or a list of tags (AND logic)
     tags_filter: list[str] = []
@@ -227,9 +259,30 @@ def set_locked(note_id: int, locked: bool) -> None:
         c.execute("UPDATE notes SET locked=? WHERE id=?", (1 if locked else 0, note_id))
 
 
+def hash_password(password: str) -> str:
+    """SHA-256 of password (v20: never store plaintext)."""
+    return hashlib.sha256(("yournote::" + password).encode("utf-8")).hexdigest()
+
+
 def set_password(note_id: int, password: str) -> None:
+    """Store password as SHA-256 hash. Empty string means no password."""
+    h = hash_password(password) if password else ""
     with connect() as c:
-        c.execute("UPDATE notes SET password=? WHERE id=?", (password, note_id))
+        c.execute("UPDATE notes SET password=? WHERE id=?", (h, note_id))
+
+
+def verify_password(note_id: int, password: str) -> bool:
+    """Verify a password against stored hash. Treats empty stored hash as no-lock."""
+    with connect() as c:
+        row = c.execute(
+            "SELECT password FROM notes WHERE id=?", (note_id,)
+        ).fetchone()
+    if not row:
+        return False
+    stored = row["password"] if "password" in row.keys() else ""
+    if not stored:
+        return True  # legacy / no password set
+    return stored == hash_password(password)
 
 
 def trash_note(note_id: int) -> None:
@@ -342,10 +395,11 @@ def compact_db() -> int:
 
 def set_all_locked(locked: bool, password: str = "") -> int:
     """Lock/unlock all non-trashed notes. Returns count updated."""
+    h = hash_password(password) if (locked and password) else ""
     with connect() as c:
         cur = c.execute(
             "UPDATE notes SET locked=?, password=? WHERE trashed=0",
-            (1 if locked else 0, password if locked else ""),
+            (1 if locked else 0, h),
         )
         return cur.rowcount
 
@@ -374,3 +428,31 @@ def ensure_welcome_note() -> None:
         "- All data lives in your local data folder (File → Open data folder)\n"
     )
     create_note_with_body("Welcome to yournote", body)
+
+
+def set_reminder(note_id: int, ts: int) -> None:
+    """Set or clear a reminder (ts=0 clears)."""
+    with connect() as c:
+        c.execute("UPDATE notes SET reminder_at=? WHERE id=?", (int(ts), note_id))
+
+
+def list_due_reminders(now: int | None = None) -> list[Note]:
+    """Return non-trashed notes whose reminder_at <= now (and >0)."""
+    now = int(now if now is not None else time.time())
+    with connect() as c:
+        rows = c.execute(
+            "SELECT * FROM notes WHERE trashed=0 AND reminder_at>0 AND reminder_at<=?",
+            (now,),
+        ).fetchall()
+        return [_row_to_note(r, c) for r in rows]
+
+
+def list_upcoming_reminders(now: int | None = None) -> list[Note]:
+    """Return non-trashed notes with a future reminder_at, sorted ascending."""
+    now = int(now if now is not None else time.time())
+    with connect() as c:
+        rows = c.execute(
+            "SELECT * FROM notes WHERE trashed=0 AND reminder_at>? ORDER BY reminder_at ASC",
+            (now,),
+        ).fetchall()
+        return [_row_to_note(r, c) for r in rows]

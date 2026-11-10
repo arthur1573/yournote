@@ -52,6 +52,11 @@ class NoteListPanel(QWidget):
     copy_wikilink_requested = Signal(int)
     export_json_requested = Signal(int)
     export_html_requested = Signal(int)
+    reminder_requested = Signal(int)
+    # v22: multi-select batch ops
+    batch_delete_requested = Signal(list)        # list[note_id]
+    batch_add_tag_requested = Signal(list, str)  # list[note_id], tag
+    batch_remove_tag_requested = Signal(list, str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -62,7 +67,7 @@ class NoteListPanel(QWidget):
         from PySide6.QtWidgets import QComboBox
         self._search = QComboBox()
         self._search.setEditable(True)
-        self._search.setPlaceholderText("Search notes…")
+        self._search.setPlaceholderText("Search…  tag:work  created:>2026-10-01  updated:<2026-09")
         self._search.setInsertPolicy(QComboBox.NoInsert)
         self._search.editTextChanged.connect(self.refresh)
         self._search.lineEdit().returnPressed.connect(self._save_search_history)
@@ -86,7 +91,8 @@ class NoteListPanel(QWidget):
         self._list.itemDoubleClicked.connect(self._on_double)
         self._list.setDragDropMode(QAbstractItemView.InternalMove)
         self._list.setDefaultDropAction(Qt.MoveAction)
-        self._list.setSelectionMode(QAbstractItemView.SingleSelection)
+        # v22: ExtendedSelection so Ctrl/Shift multi-select works for batch ops
+        self._list.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self._list.model().rowsMoved.connect(self._on_rows_moved)
         self._list.setContextMenuPolicy(Qt.CustomContextMenu)
         self._list.customContextMenuRequested.connect(self._show_context_menu)
@@ -170,12 +176,61 @@ class NoteListPanel(QWidget):
 
     def refresh(self) -> None:
         raw = self._search.currentText().strip()
-        # parse "tag:xxx" filters from search box
-        inline_tags = []
-        parts = []
+        # parse "tag:xxx" / "created:>YYYY-MM-DD" / "updated:<..." filters from search box
+        inline_tags: list[str] = []
+        parts: list[str] = []
+        date_filters: dict[str, int] = {}
+        import time as _time_mod
+        def _parse_date(s: str) -> int | None:
+            s = s.strip()
+            for fmt in ("%Y-%m-%d", "%Y/%m/%d", "%Y%m%d"):
+                try:
+                    return int(_time_mod.mktime(_time_mod.strptime(s, fmt)))
+                except ValueError:
+                    continue
+            return None
         for tok in raw.split():
-            if tok.lower().startswith("tag:") and len(tok) > 4:
+            low = tok.lower()
+            if low.startswith("tag:") and len(tok) > 4:
                 inline_tags.append(tok[4:].lstrip("#"))
+            elif low.startswith("created:") and len(tok) > 8:
+                spec = tok[8:]
+                if spec.startswith(">="):
+                    date_filters["created_after"] = _parse_date(spec[2:])
+                elif spec.startswith(">"):
+                    d = _parse_date(spec[1:])
+                    if d is not None:
+                        date_filters["created_after"] = d
+                elif spec.startswith("<="):
+                    d = _parse_date(spec[2:])
+                    if d is not None:
+                        date_filters["created_before"] = d + 86400
+                elif spec.startswith("<"):
+                    date_filters["created_before"] = _parse_date(spec[1:])
+                else:
+                    d = _parse_date(spec)
+                    if d is not None:
+                        date_filters["created_after"] = d
+                        date_filters["created_before"] = d + 86400
+            elif low.startswith("updated:") and len(tok) > 8:
+                spec = tok[8:]
+                if spec.startswith(">="):
+                    date_filters["updated_after"] = _parse_date(spec[2:])
+                elif spec.startswith(">"):
+                    d = _parse_date(spec[1:])
+                    if d is not None:
+                        date_filters["updated_after"] = d
+                elif spec.startswith("<="):
+                    d = _parse_date(spec[2:])
+                    if d is not None:
+                        date_filters["updated_before"] = d + 86400
+                elif spec.startswith("<"):
+                    date_filters["updated_before"] = _parse_date(spec[1:])
+                else:
+                    d = _parse_date(spec)
+                    if d is not None:
+                        date_filters["updated_after"] = d
+                        date_filters["updated_before"] = d + 86400
             else:
                 parts.append(tok)
         search = " ".join(parts).strip()
@@ -183,7 +238,8 @@ class NoteListPanel(QWidget):
         current_id = self.current_note_id()
         self._list.blockSignals(True)
         self._list.clear()
-        notes = db.list_notes(include_trashed=self._show_trashed, search=search, tag=tags, sort=self._sort)
+        notes = db.list_notes(include_trashed=self._show_trashed, search=search, tag=tags, sort=self._sort,
+                              **{k: v for k, v in date_filters.items() if v is not None})
         for n in notes:
             title = n.title.strip() or "(untitled)"
             ts = _fmt_relative(n.updated_at)
@@ -195,9 +251,14 @@ class NoteListPanel(QWidget):
             tags = ("  " + " ".join(f"#{t}" for t in n.tags)) if n.tags else ""
             color_dot = f"<span style='color:{n.color or 'transparent'}'>●</span> " if n.color else ""
             lock_icon = "🔒 " if n.locked else ""
+            rem_icon = "⏰ " if n.reminder_at else ""
             display_title = "(Locked)" if n.locked else title
             wc = len(n.body.split())
-            item = QListWidgetItem(f"{prefix}{lock_icon}{color_dot}{display_title}\n  <span style='color:#8b949e;font-size:11px'>{ts} · {wc}w{tags}</span>")
+            rem_txt = ""
+            if n.reminder_at:
+                import time as _rt
+                rem_txt = " · ⏰ " + _rt.strftime("%m-%d %H:%M", _rt.localtime(n.reminder_at))
+            item = QListWidgetItem(f"{prefix}{lock_icon}{rem_icon}{color_dot}{display_title}\n  <span style='color:#8b949e;font-size:11px'>{ts} · {wc}w{tags}{rem_txt}</span>")
             item.setData(Qt.UserRole, n.id)
             import time as _t
             c_str = _t.strftime("%Y-%m-%d %H:%M", _t.localtime(n.created_at))
@@ -255,9 +316,33 @@ class NoteListPanel(QWidget):
             self.rename_requested.emit(item.data(Qt.UserRole))
 
     def _show_context_menu(self, pos) -> None:
-        from PySide6.QtWidgets import QMenu
+        from PySide6.QtWidgets import QMenu, QInputDialog
         item = self._list.itemAt(pos)
         if not item:
+            return
+        # v22: collect all currently-selected rows (Ctrl/Shift multi-select)
+        selected_ids = [i.data(Qt.UserRole) for i in self._list.selectedItems()
+                        if i.data(Qt.UserRole)]
+        if len(selected_ids) > 1:
+            # Batch menu
+            menu = QMenu(self)
+            menu.addAction(f"Delete {len(selected_ids)} notes…",
+                           lambda: self.batch_delete_requested.emit(selected_ids))
+            tag_menu = menu.addMenu("Add tag to selected…")
+            for t in db.all_tags() or []:
+                tag_menu.addAction(f"#{t}", lambda _=False, tag=t:
+                                   self.batch_add_tag_requested.emit(selected_ids, tag))
+            tag_menu.addSeparator()
+            tag_menu.addAction("New tag…", lambda: self._prompt_new_tag(selected_ids))
+            rm_menu = menu.addMenu("Remove tag from selected…")
+            any_tag = False
+            for t in db.all_tags() or []:
+                any_tag = True
+                rm_menu.addAction(f"#{t}", lambda _=False, tag=t:
+                                  self.batch_remove_tag_requested.emit(selected_ids, tag))
+            if not any_tag:
+                rm_menu.setEnabled(False)
+            menu.exec(self._list.viewport().mapToGlobal(pos))
             return
         nid = item.data(Qt.UserRole)
         menu = QMenu(self)
@@ -266,6 +351,7 @@ class NoteListPanel(QWidget):
         menu.addAction("Move to top", lambda: self.move_top_requested.emit(nid))
         menu.addAction("Move to bottom", lambda: self.move_bottom_requested.emit(nid))
         menu.addAction("Lock / unlock", lambda: self.lock_requested.emit(nid))
+        menu.addAction("Reminder…", lambda: self.reminder_requested.emit(nid))
         menu.addAction("Duplicate", lambda: self.duplicate_requested.emit(nid))
         menu.addAction("Export as Markdown", lambda: self.export_md_requested.emit(nid))
         menu.addAction("Copy title", lambda: self.copy_title_requested.emit(nid))
@@ -299,3 +385,13 @@ class NoteListPanel(QWidget):
         nid = item.data(Qt.UserRole)
         if nid:
             self.select_note(nid)
+
+    def _prompt_new_tag(self, ids: list[int]) -> None:
+        from PySide6.QtWidgets import QInputDialog
+        text, ok = QInputDialog.getText(self, "Add tag to selected", "Tag name:")
+        if ok and text.strip():
+            self.batch_add_tag_requested.emit(ids, text.strip().lstrip("#"))
+
+    def current_search_text(self) -> str:
+        """v22: used by File → Export search results as .zip."""
+        return self._search.currentText().strip()

@@ -150,7 +150,7 @@ def _inline(s: str) -> str:
     s = _WIKI_RE.sub(r'<a href="note://\1">\1</a>', s)
     s = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", s)
     s = re.sub(r"(?<!\*)\*([^*]+)\*(?!\*)", r"<i>\1</i>", s)
-    s = re.sub(r"`([^`]+)`", rf"<code style='background:{code_bg};color:{code_color};padding:1px 4px;border-radius:3px;'>\1</code>", s)
+    s = re.sub(r"`([^`]+)`", r"<code style='background:#f0f0f0;color:#d73a49;padding:1px 4px;border-radius:3px;'>\1</code>", s)
     return s
 
 
