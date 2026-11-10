@@ -121,9 +121,9 @@ Signed release builds are produced automatically by GitHub Actions. The CI uses 
 
 **Version-named links** (auto-updated on every release):
 
-- Pages hash-named: <https://yournote-4v0.pages.dev/yournote-0.7-d7ce0da.apk>
-- Pages fixed-name: <https://yournote-4v0.pages.dev/yournote-0.7.apk>
-- Cloudflare R2: <https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-0.7.apk>
+- Pages hash-named: <https://yournote-4v0.pages.dev/yournote-0.8-cfc2c3f.apk>
+- Pages fixed-name: <https://yournote-4v0.pages.dev/yournote-0.8.apk>
+- Cloudflare R2: <https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-0.8.apk>
 - [GitHub Releases](https://github.com/arthur1573/yournote/releases) (private repo; direct links require signing in to GitHub)
 
 > **Mirror status**: the `yournote-latest.apk` hosted on Pages / R2 is still an older build — the CI deploy step fails with `Invalid access token` (the Cloudflare API token has expired), so the Pages deploy and R2 upload are skipped. Use the download link at the top or [GitHub Releases](https://github.com/arthur1573/yournote/releases/tag/v0.8) for the current build; the mirrors catch up once the token is rotated.

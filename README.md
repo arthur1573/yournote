@@ -118,9 +118,9 @@
 
 **版本化链接**（文件名含版本，发版后自动更新）：
 
-- Pages 哈希名：<https://yournote-4v0.pages.dev/yournote-0.7-d7ce0da.apk>
-- Pages 固定名：<https://yournote-4v0.pages.dev/yournote-0.7.apk>
-- Cloudflare R2：<https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-0.7.apk>
+- Pages 哈希名：<https://yournote-4v0.pages.dev/yournote-0.8-cfc2c3f.apk>
+- Pages 固定名：<https://yournote-4v0.pages.dev/yournote-0.8.apk>
+- Cloudflare R2：<https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-0.8.apk>
 - [GitHub Releases](https://github.com/arthur1573/yournote/releases)（私有仓库，直链需登录 GitHub）
 
 > **镜像状态**：Pages / R2 上的 `yournote-latest.apk` 目前还停在旧版本——CI 部署步骤报 `Invalid access token`（Cloudflare API token 已失效），部署与 R2 上传都被跳过。需要最新版请用顶部下载链接或 [GitHub Releases](https://github.com/arthur1573/yournote/releases/tag/v0.8)；token 更新后镜像会自动跟到 0.8。
