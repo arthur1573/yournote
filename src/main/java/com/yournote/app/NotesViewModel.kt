@@ -30,8 +30,15 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Outcome of adding a feed: a title on success, a readable reason on failure. */
-data class FeedAddResult(val title: String?, val error: String?)
+/** Outcome of adding a feed: a title on success, a readable reason on failure.
+ *  [added] is how many articles were pulled in on the spot, [existed] whether
+ *  the address was already subscribed. */
+data class FeedAddResult(
+    val title: String?,
+    val error: String?,
+    val added: Int = 0,
+    val existed: Boolean = false
+)
 
 class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -92,6 +99,10 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val templates: StateFlow<List<TemplateEntity>> = _templates
+
+    /** Subscribed feeds, for the Settings list. */
+    val feeds: StateFlow<List<Feed>> = feedDao.getAll()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     init {
         viewModelScope.launch {
@@ -338,8 +349,20 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     suspend fun addFeedResult(url: String): FeedAddResult = withContext(Dispatchers.IO) {
         try {
             val parsed = FeedFetcher.fetch(url)
-            feedDao.insert(Feed(url = FeedFetcher.normalizeUrl(url), title = parsed.title))
-            FeedAddResult(parsed.title, null)
+            val normalized = FeedFetcher.normalizeUrl(url)
+            // Re-subscribing the same address must not create a second feed —
+            // and must not re-import the same articles.
+            val existing = feedDao.findByUrl(normalized)
+            val feed = existing ?: Feed(url = normalized, title = parsed.title)
+            val feedId = if (existing != null) existing.id else feedDao.insert(feed)
+            val stored = feed.copy(id = feedId, title = parsed.title)
+            // Fill the notebook straight away: a subscription with no articles
+            // in it reads as "adding did nothing".
+            val added = FeedImport.importArticles(dao, feedDao, stored, parsed.articles) {
+                encryptNote(it)
+            }
+            feedDao.touch(feedId, System.currentTimeMillis())
+            FeedAddResult(parsed.title, null, added, existing != null)
         } catch (e: FeedFetcher.FeedException) {
             FeedAddResult(null, e.message ?: "无法读取该订阅源")
         } catch (e: Exception) {
@@ -347,18 +370,21 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Fetch every subscribed feed and turn each article into a new note. */
+    /** Drops a subscription and its article ledger; imported notes stay. */
+    suspend fun deleteFeed(feed: Feed) = withContext(Dispatchers.IO) {
+        feedDao.deleteItems(feed.id)
+        feedDao.delete(feed)
+    }
+
+    /** Fetch every subscribed feed and add only articles not seen before. */
     suspend fun refreshAllFeeds(): Int = withContext(Dispatchers.IO) {
         val feeds = feedDao.getAllOnce()
         var added = 0
         for (f in feeds) {
             try {
                 val parsed = FeedFetcher.fetch(f.url)
-                for (a in parsed.articles.take(10)) {
-                    val body = "Source: ${f.title}\n${a.link}\n\n${a.summary}"
-                    val note = Note(title = a.title.ifBlank { "(untitled)" }, content = body)
-                    dao.insertNote(encryptNote(note))
-                    added++
+                added += FeedImport.importArticles(dao, feedDao, f, parsed.articles) {
+                    encryptNote(it)
                 }
                 feedDao.touch(f.id, System.currentTimeMillis())
             } catch (_: Exception) {

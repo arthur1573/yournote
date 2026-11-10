@@ -7,7 +7,11 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [Note::class, NoteVersion::class, TemplateEntity::class, Feed::class], version = 18, exportSchema = false)
+@Database(
+    entities = [Note::class, NoteVersion::class, TemplateEntity::class, Feed::class, FeedItem::class],
+    version = 19,
+    exportSchema = false
+)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun noteDao(): NoteDao
     abstract fun feedDao(): FeedDao
@@ -119,6 +123,26 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        // v18 -> v19: per-feed article ledger, so refreshing a feed stops
+        // re-importing articles it has already delivered.
+        val MIGRATION_18_19 = object : Migration(18, 19) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS feed_items (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        feedId INTEGER NOT NULL,
+                        itemKey TEXT NOT NULL,
+                        noteId INTEGER NOT NULL DEFAULT 0,
+                        addedAt INTEGER NOT NULL DEFAULT 0
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE UNIQUE INDEX IF NOT EXISTS index_feed_items_feedId_itemKey
+                       ON feed_items (feedId, itemKey)"""
+                )
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -126,7 +150,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "notes-database"
                 )
-                .addMigrations(MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18)
+                .addMigrations(MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19)
                 .fallbackToDestructiveMigration()
                 .build()
                 INSTANCE = instance

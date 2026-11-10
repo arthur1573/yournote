@@ -797,7 +797,7 @@ fun NotesScreen(
                 }
                 "refreshFeeds" -> scope.launch {
                     val n = viewModel.refreshAllFeeds()
-                    feedMessage = "Refreshed feeds: $n new articles"
+                    feedMessage = resolveStrings(themeState.language).feedRefreshDone.format(n)
                 }
                 "daily" -> {
                     val today = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
@@ -1272,14 +1272,22 @@ fun NotesScreen(
                 confirmButton = {
                     TextButton(onClick = {
                         val url = feedUrlInput.trim()
+                        if (url.isEmpty()) {
+                            feedMessage = strings.feedUrlMissing
+                            return@TextButton
+                        }
                         showAddFeedDialog = false
                         if (url.isNotEmpty()) {
                             scope.launch {
                                 val result = viewModel.addFeedResult(url)
                                 feedMessage = if (result.title != null) {
-                                    "Added: ${result.title}"
+                                    if (result.existed) {
+                                        strings.feedAddedExisting.format(result.title, result.added)
+                                    } else {
+                                        strings.feedAdded.format(result.title, result.added)
+                                    }
                                 } else {
-                                    "添加失败：${result.error ?: "无法读取该订阅源"}"
+                                    strings.feedAddFailed.format(result.error ?: "")
                                 }
                             }
                         }
@@ -5826,6 +5834,7 @@ fun SettingsScreen(
     var deletingImport by remember { mutableStateOf(false) }
     // Import sync: which source is currently re-pulling its upstream content.
     var syncingSourceId by remember { mutableStateOf<String?>(null) }
+    val feeds by viewModel.feeds.collectAsStateWithLifecycle()
     // Curated sources: re-read every time the dialog opens, so a source
     // removed from (or added to) the bundled library shows up immediately.
     var importSources by remember { mutableStateOf(ImportSources.load(context)) }
@@ -6083,6 +6092,45 @@ fun SettingsScreen(
                             contentDescription = null,
                             tint = subtextColor
                         )
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    // Subscribed feeds: visible list, each removable.
+                    Text(
+                        strings.feedsTitle,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = primary,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                    if (feeds.isEmpty()) {
+                        Text(
+                            strings.feedsEmpty,
+                            color = subtextColor,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    } else {
+                        feeds.forEach { feed ->
+                            SettingsRow(
+                                title = feed.title,
+                                subtitle = feed.url,
+                                textColor = textColor,
+                                subtextColor = subtextColor,
+                                onClick = {}
+                            ) {
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        viewModel.deleteFeed(feed)
+                                        Toast.makeText(
+                                            context,
+                                            strings.feedDeleted,
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }) {
+                                    Text(strings.importDelete, color = Color.Red)
+                                }
+                            }
+                            HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                        }
                     }
                 }
             }
