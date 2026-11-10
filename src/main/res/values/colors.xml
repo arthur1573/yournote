@@ -2,6 +2,9 @@
 <resources>
     <color name="app_bg">#F5F5F0</color>
 
+    <!-- Launcher icon / splash icon backdrop -->
+    <color name="icon_backdrop">#1B2F78</color>
+
     <!-- Home-screen widget colors -->
     <color name="widget_bg">#FFFFFF</color>
     <color name="widget_text">#1F2329</color>
