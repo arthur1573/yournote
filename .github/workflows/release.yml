@@ -53,6 +53,22 @@ jobs:
           keyPassword=$KEY_PASSWORD
           EOF
 
+      - name: Fetch llama.cpp native source
+        run: |
+          set -euo pipefail
+          LLAMA_SHA=0a8b29a607604625b4351760a849a96140464abe
+          if [ ! -d src/third_party/llama.cpp/.git ]; then
+            mkdir -p src/third_party/llama.cpp
+            cd src/third_party/llama.cpp
+            git init -q
+            git remote add origin https://github.com/ggml-org/llama.cpp
+            git fetch --depth 1 origin "$LLAMA_SHA"
+            git checkout -q FETCH_HEAD
+            echo "llama.cpp fetched at $LLAMA_SHA"
+          else
+            echo "llama.cpp already present, skipped"
+          fi
+
       - name: Build signed release APK
         run: |
           chmod +x ./gradlew
