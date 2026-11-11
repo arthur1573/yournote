@@ -255,6 +255,10 @@ jobs:
         if: github.event_name != 'pull_request'
         run: |
           set -euo pipefail
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            echo "::warning::CF_API_TOKEN 未配置，跳过 README 链接更新（否则会指向尚未部署的文件名）"
+            exit 0
+          fi
           VERSION=$(git rev-parse --abbrev-ref HEAD)
           export VERSION
           bash scripts/sync_readme.sh
