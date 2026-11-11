@@ -24,7 +24,12 @@ def gitVersionCode() {
 def gitBranch() {
     def p = ('git rev-parse --abbrev-ref HEAD').execute()
     p.waitFor()
-    return p.exitValue() == 0 ? p.text.trim() : "0.1"
+    if (p.exitValue() != 0) return "0.1"
+    def b = p.text.trim()
+    if (b != "HEAD") return b
+    // tag checkout is detached: fall back to the release tag (v0.8.2 -> 0.8.2)
+    def tag = System.getenv('GITHUB_REF_NAME') ?: ''
+    return tag.startsWith('v') ? tag.substring(1) : "0.1"
 }
 
 android {
