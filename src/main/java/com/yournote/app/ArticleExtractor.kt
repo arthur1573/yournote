@@ -181,15 +181,21 @@ object ArticleExtractor {
                             }
                         }
                         "li" -> {
-                            if (pendingSpace) { sb.append('\n'); pendingSpace = false }
-                            sb.append('\n').append("- ")
+                            // Only the opening tag starts a bullet; </li> would
+                            // otherwise emit a second, empty "- " line.
+                            if (!closing) {
+                                if (pendingSpace) { sb.append('\n'); pendingSpace = false }
+                                sb.append('\n').append("- ")
+                            }
                         }
                         "br" -> sb.append('\n')
                         else -> {
                             if (name in BLOCK_TAGS) {
                                 sb.append('\n')
                                 if (pendingSpace) pendingSpace = false
-                            } else if (name.length == 2 && name[0] == 'h' && name[1] in '1'..'6') {
+                            } else if (!closing && name.length == 2 && name[0] == 'h' && name[1] in '1'..'6') {
+                                // Same for </h2>: the closing tag used to be
+                                // rewritten into a stray "##" line of its own.
                                 sb.append("\n\n").append("#".repeat(name[1] - '0')).append(' ')
                             }
                         }

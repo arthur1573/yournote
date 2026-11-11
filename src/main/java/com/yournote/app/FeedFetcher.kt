@@ -9,7 +9,21 @@ import java.net.URL
 import java.nio.charset.Charset
 import java.util.zip.GZIPInputStream
 
-data class FeedArticle(val title: String, val link: String, val summary: String)
+/**
+ * @param summary plain-text teaser (RSS `<description>`, Atom `<summary>`)
+ * @param contentHtml raw HTML of the full entry (Atom `<content>`,
+ *   RSS `<content:encoded>`, or an HTML `<description>`).
+ *
+ * Atom feeds commonly carry a one-line `<summary>` *and* the whole post in
+ * `<content>`. Reading only the first non-empty slot left every imported note
+ * with a single teaser line, which looks like "the sync brought in titles only".
+ */
+data class FeedArticle(
+    val title: String,
+    val link: String,
+    val summary: String,
+    val contentHtml: String = ""
+)
 
 /**
  * Fetches and parses RSS 2.0 / Atom feeds.
@@ -242,27 +256,32 @@ object FeedFetcher {
 
         var feedTitle = ""
         val articles = mutableListOf<FeedArticle>()
-        var currentTag = ""
-        var currentItemTitle = ""
-        var currentItemLink = ""
-        var currentItemSummary = ""
         var inItem = false
+        var itemTitle = ""
+        var itemLink = ""
+        var itemSummary = ""
+        var itemHtml = ""
+        // Which slot filled itemHtml: 3 = content/content:encoded, 2 = description,
+        // 1 = summary. Kept so a later, richer element replaces a teaser.
+        var htmlRank = 0
 
         var event = parser.eventType
         while (event != XmlPullParser.END_DOCUMENT) {
             when (event) {
                 XmlPullParser.START_TAG -> {
-                    currentTag = parser.name.lowercase().substringAfter(':')
-                    when (currentTag) {
+                    val tag = parser.name.lowercase().substringAfter(':')
+                    when (tag) {
                         "item", "entry" -> {
                             inItem = true
-                            currentItemTitle = ""
-                            currentItemLink = ""
-                            currentItemSummary = ""
+                            itemTitle = ""
+                            itemLink = ""
+                            itemSummary = ""
+                            itemHtml = ""
+                            htmlRank = 0
                         }
                         "title" -> {
-                            val text = parser.nextText()
-                            if (inItem && currentItemTitle.isEmpty()) currentItemTitle = text
+                            val text = readElementText(parser)
+                            if (inItem && itemTitle.isEmpty()) itemTitle = text
                             else if (!inItem && feedTitle.isEmpty()) feedTitle = text
                         }
                         "link" -> {
@@ -273,21 +292,40 @@ object FeedFetcher {
                                 // Atom may carry a self/alternate pair; prefer alternate.
                                 if (rel == null || rel == "alternate") href else ""
                             } else {
-                                parser.nextText()
+                                readElementText(parser)
                             }
-                            if (inItem && currentItemLink.isEmpty() && text.isNotBlank()) {
-                                currentItemLink = text.trim()
-                            }
-                        }
-                        "guid" -> {
-                            if (inItem && currentItemLink.isEmpty()) {
-                                val id = parser.nextText().trim()
-                                if (id.startsWith("http")) currentItemLink = id
+                            if (inItem && itemLink.isEmpty() && text.isNotBlank()) {
+                                itemLink = text.trim()
                             }
                         }
-                        "description", "summary", "content", "encoded" -> {
-                            if (inItem && currentItemSummary.isEmpty()) {
-                                currentItemSummary = parser.nextText()
+                        "guid", "id" -> {
+                            if (inItem && itemLink.isEmpty()) {
+                                val id = readElementText(parser).trim()
+                                if (id.startsWith("http")) itemLink = id
+                            }
+                        }
+                        "summary" -> if (inItem) {
+                            val text = readElementText(parser)
+                            if (itemSummary.isEmpty()) itemSummary = text
+                            if (htmlRank < 1) {
+                                itemHtml = text
+                                htmlRank = 1
+                            }
+                        }
+                        "description" -> if (inItem) {
+                            val text = readElementText(parser)
+                            if (itemSummary.isEmpty()) itemSummary = text
+                            if (htmlRank < 2) {
+                                itemHtml = text
+                                htmlRank = 2
+                            }
+                        }
+                        "content", "encoded" -> if (inItem) {
+                            // The full post. Always wins over a teaser.
+                            val text = readElementText(parser)
+                            if (htmlRank < 3) {
+                                itemHtml = text
+                                htmlRank = 3
                             }
                         }
                     }
@@ -298,9 +336,10 @@ object FeedFetcher {
                         if (inItem) {
                             articles.add(
                                 FeedArticle(
-                                    currentItemTitle.trim(),
-                                    currentItemLink.trim(),
-                                    stripHtml(currentItemSummary)
+                                    title = itemTitle.trim(),
+                                    link = itemLink.trim(),
+                                    summary = stripHtml(itemSummary),
+                                    contentHtml = itemHtml.trim()
                                 )
                             )
                         }
@@ -312,6 +351,29 @@ object FeedFetcher {
         }
         if (feedTitle.isBlank()) feedTitle = "Untitled feed"
         return ParsedFeed(feedTitle, articles)
+    }
+
+    /**
+     * Text of the element the parser is currently on.
+     *
+     * [XmlPullParser.nextText] throws as soon as the element contains child
+     * markup, and Atom `<content type="xhtml">` does exactly that. Walking the
+     * depth keeps the text and drops only the tags.
+     */
+    private fun readElementText(parser: XmlPullParser): String {
+        val sb = StringBuilder()
+        var depth = 1
+        while (depth > 0) {
+            when (parser.next()) {
+                XmlPullParser.START_TAG -> depth++
+                XmlPullParser.END_TAG -> depth--
+                XmlPullParser.TEXT, XmlPullParser.CDSECT, XmlPullParser.ENTITY_REF ->
+                    sb.append(parser.text ?: "")
+                XmlPullParser.END_DOCUMENT -> return sb.toString()
+                else -> Unit
+            }
+        }
+        return sb.toString()
     }
 
     private fun stripHtml(html: String): String {
