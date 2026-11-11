@@ -56,3 +56,19 @@ jobs:
             msg=$(jq -r '.errors[0].message // "-"' /tmp/x 2>/dev/null || echo "-")
             echo "$p -> http=$code ok=$ok count=$count [$names] msg=$msg"
           done
+
+      - name: Cloudflare R2 detail
+        env:
+          CF_TOK: ${{ secrets.CF_API_TOKEN }}
+        run: |
+          set -u
+          ACC=$(jq -r '.result[0].id // empty' /tmp/ac 2>/dev/null || true)
+          if [ -z "$ACC" ]; then echo "no account id"; exit 0; fi
+          code=$(curl -s -o /tmp/b -w "%{http_code}" -H "Authorization: Bearer $CF_TOK" "https://api.cloudflare.com/client/v4/accounts/$ACC/r2/buckets?per_page=100")
+          echo "list buckets (per_page=100) -> $code $(jq -r '.success, (.result|if type=="array" then length else -1 end)' /tmp/b 2>/dev/null | tr '\n' ' ')"
+          for b in yournote-apk yournote-logs; do
+            code=$(curl -s -o /tmp/o -w "%{http_code}" -H "Authorization: Bearer $CF_TOK" "https://api.cloudflare.com/client/v4/accounts/$ACC/r2/buckets/$b/objects/yournote-latest.apk")
+            echo "$b object head -> $code $(jq -r '.success, (.errors[0].message // "-")' /tmp/o 2>/dev/null | tr '\n' ' ')"
+            code=$(curl -s -o /tmp/ol -w "%{http_code}" -H "Authorization: Bearer $CF_TOK" "https://api.cloudflare.com/client/v4/accounts/$ACC/r2/buckets/$b/objects?per_page=5")
+            echo "$b object list -> $code $(jq -r '.success, (.result|if type=="array" then length else -1 end)' /tmp/ol 2>/dev/null | tr '\n' ' ')"
+          done
