@@ -201,6 +201,10 @@ jobs:
           FEEDBACK_ADMIN_TOKEN: ${{ secrets.FEEDBACK_ADMIN_TOKEN }}
         run: |
           set -euo pipefail
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            echo "::warning::CF_API_TOKEN 未配置，跳过这一步（配置仓库 Secret 后重跑即可）"
+            exit 0
+          fi
           # wrangler.toml no longer carries the admin token: it is a Pages
           # secret now, so the repo can be opened without leaking it. Skipping
           # is intentional when the repo secret is absent (fresh forks).
@@ -227,6 +231,10 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
         run: |
           set -euo pipefail
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            echo "::warning::CF_API_TOKEN 未配置，跳过这一步（配置仓库 Secret 后重跑即可）"
+            exit 0
+          fi
           VERSION=$(git rev-parse --abbrev-ref HEAD)
           SHORTSHA=$(git rev-parse --short=7 HEAD)
           mkdir -p cf-deploy
@@ -263,6 +271,10 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
         run: |
           set -euo pipefail
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            echo "::warning::CF_API_TOKEN 未配置，跳过这一步（配置仓库 Secret 后重跑即可）"
+            exit 0
+          fi
           VERSION=$(git rev-parse --abbrev-ref HEAD)
           wrangler r2 bucket create yournote-apk >/dev/null 2>&1 && echo "bucket created" || echo "bucket exists or create skipped"
           wrangler r2 object put "yournote-apk/yournote-${VERSION}.apk" --file build/outputs/apk/release/yournote-release.apk --remote
@@ -284,6 +296,10 @@ jobs:
           JOB_STATUS: ${{ job.status }}
         run: |
           set -euo pipefail
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            echo "::warning::CF_API_TOKEN 未配置，跳过这一步（配置仓库 Secret 后重跑即可）"
+            exit 0
+          fi
           python3 - "$JOB_STATUS" "${{ github.ref_name }}" "${{ github.sha }}" "${{ github.run_id }}" "${{ github.repository }}" <<'PY'
           import json, os, sys
           job, branch, sha, run_id, repo = sys.argv[1:6]

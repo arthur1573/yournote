@@ -4,8 +4,8 @@
 ![CI 状态](https://img.shields.io/endpoint?url=https%3A%2F%2Fpub-a307354ef46d491a977537361a335951.r2.dev%2Fci-status.json&style=flat&logo=github)
 
 **下载**：
-- Windows：[yournote-windows-x64-v62.exe](https://github.com/arthur1573/yournote/releases/download/desktop-v62/yournote-windows-x64-v62.exe)（48 MB，免安装，双击即用）
-- Android：[yournote-0.8.apk](https://github.com/arthur1573/yournote/releases/download/v0.8/yournote-0.8.apk)（12 MB）
+- Windows：[yournote-windows-x64-v62.exe](https://github.com/arthur1573/yournote2/releases/download/desktop-v62/yournote-windows-x64-v62.exe)（48 MB，免安装，双击即用）
+- Android：[yournote-0.8.apk](https://github.com/arthur1573/yournote2/releases/download/v0.8/yournote-0.8.apk)（12 MB）
 
 一款**本地优先**的 Android 笔记应用，使用 Kotlin + Jetpack Compose + Room 构建。
 数据只保存在设备本地，不依赖任何云端服务；可选**端到端加密**（主密码 + AES-256-GCM）与**端侧大模型**（离线对话、自动标签）。联网能力只有三处：**手动**上传调试日志/反馈、按需下载本地 AI 模型，以及你主动添加的 **RSS 订阅源**。
@@ -98,7 +98,7 @@
 
 ## 疑难问题解决记录
 
-键盘弹出后看不见正在输入的文字（iQOO Z9 / Android 15）的完整排查与最终方案（光标行精确滚动），见 [Issue #2](https://github.com/arthur1573/yournote/issues/2)。
+键盘弹出后看不见正在输入的文字（iQOO Z9 / Android 15）的完整排查与最终方案（光标行精确滚动），排查过程记录在旧仓库的 Issue #2（该 issue 未随代码迁移到新仓库）。
 
 ## 构建
 
@@ -110,7 +110,7 @@
 ./gradlew assembleDebug
 ```
 
-发布版（签名）由 GitHub Actions 自动构建；CI 使用 Docker 构建镜像（ghcr.io/arthur1573/yournote/build-env），流水线包含：构建 → 上传 GitHub Release → 部署 Cloudflare Pages → 更新 README 下载链接 → 上传 Cloudflare R2 备份 → 更新 CI 健康开关（`ci-status.json`，成功 on / 失败 off，README 顶部徽章实时显示）。
+发布版（签名）由 GitHub Actions 自动构建；CI 使用 Docker 构建镜像（ghcr.io/arthur1573/yournote2/build-env），流水线包含：构建 → 上传 GitHub Release → 部署 Cloudflare Pages → 更新 README 下载链接 → 上传 Cloudflare R2 备份 → 更新 CI 健康开关（`ci-status.json`，成功 on / 失败 off，README 顶部徽章实时显示）。
 
 **统一签名**：发布密钥存放在 GitHub Secrets（`ANDROID_KEYSTORE_*`），CI 与本地构建共用同一签名——本地构建只要在项目根放一份 `yournote-release.keystore` + `keystore.properties`，任何机器构建的包都能与正式版互相覆盖安装。
 
@@ -131,7 +131,7 @@
 - Pages 哈希名：<https://yournote-4v0.pages.dev/yournote-0.8-93c50e8.apk>
 - Pages 固定名：<https://yournote-4v0.pages.dev/yournote-0.8.apk>
 - Cloudflare R2：<https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-0.8.apk>
-- [GitHub Releases](https://github.com/arthur1573/yournote/releases)（私有仓库，直链需登录 GitHub）
+- [GitHub Releases](https://github.com/arthur1573/yournote2/releases)（私有仓库，直链需登录 GitHub）
 
 > **镜像状态**：Pages / R2 已同步到 0.8（CI 全流程 16 步通过，签名包 12,713,456 B，versionCode 675）。上面几个链接下载到的是同一个包。
 

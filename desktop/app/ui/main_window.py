@@ -1904,20 +1904,20 @@ img{{max-width:100%}}
 
     def _open_github(self) -> None:
         import webbrowser
-        webbrowser.open("https://github.com/arthur1573/yournote")
+        webbrowser.open("https://github.com/arthur1573/yournote2")
 
     def _open_docs(self) -> None:
         import webbrowser
-        webbrowser.open("https://github.com/arthur1573/yournote/wiki")
+        webbrowser.open("https://github.com/arthur1573/yournote2/wiki")
 
     def _check_updates(self) -> None:
         import webbrowser
-        webbrowser.open("https://github.com/arthur1573/yournote/releases")
+        webbrowser.open("https://github.com/arthur1573/yournote2/releases")
         QMessageBox.information(self, "Check for updates", "Opening releases page…\nCurrent version: v28")
 
     def _release_notes(self) -> None:
         import webbrowser
-        webbrowser.open("https://github.com/arthur1573/yournote/releases/latest")
+        webbrowser.open("https://github.com/arthur1573/yournote2/releases/latest")
 
     def _show_welcome_note(self) -> None:
         from app import db
@@ -2323,7 +2323,7 @@ View
     def _report_issue(self) -> None:
         from PySide6.QtGui import QDesktopServices
         from PySide6.QtCore import QUrl
-        QDesktopServices.openUrl(QUrl("https://github.com/arthur1573/yournote/issues/new"))
+        QDesktopServices.openUrl(QUrl("https://github.com/arthur1573/yournote2/issues/new"))
 
     # ---- v68: global search & comment toggle ----
 

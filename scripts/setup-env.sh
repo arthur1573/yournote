@@ -32,7 +32,7 @@ set -euo pipefail
 BASE="$HOME/android-build"
 SDK="$BASE/android-sdk"
 JDK_DIR="$BASE/jdk-21.0.2"
-REPO_URL="https://github.com/arthur1573/yournote.git"
+REPO_URL="https://github.com/arthur1573/yournote2.git"
 GIT_NAME="arthur1573"
 GIT_EMAIL="dev@yournote.local"
 DL_OPTS=( -fL --noproxy "*" --retry 3 --retry-all-errors --connect-timeout 30 )

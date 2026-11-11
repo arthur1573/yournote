@@ -4,8 +4,8 @@
 ![CI 状态](https://img.shields.io/endpoint?url=https%3A%2F%2Fpub-a307354ef46d491a977537361a335951.r2.dev%2Fci-status.json&style=flat&logo=github)
 
 **Download**:
-- Windows: [yournote-windows-x64-v62.exe](https://github.com/arthur1573/yournote/releases/download/desktop-v62/yournote-windows-x64-v62.exe) (48 MB, portable, no install)
-- Android: [yournote-0.8.apk](https://github.com/arthur1573/yournote/releases/download/v0.8/yournote-0.8.apk) (12 MB)
+- Windows: [yournote-windows-x64-v62.exe](https://github.com/arthur1573/yournote2/releases/download/desktop-v62/yournote-windows-x64-v62.exe) (48 MB, portable, no install)
+- Android: [yournote-0.8.apk](https://github.com/arthur1573/yournote2/releases/download/v0.8/yournote-0.8.apk) (12 MB)
 
 A **local-first** Android notes app built with Kotlin + Jetpack Compose + Room.
 All data stays on your device; no cloud service is required. Optional
@@ -101,7 +101,7 @@ Home screen: empty state shown when there are no notes (centered).
 
 ## Known-Issue Notes
 
-The full investigation and final fix for "invisible caret after the keyboard pops up (iQOO Z9 / Android 15)" — precise caret-line scrolling — is documented in [Issue #2](https://github.com/arthur1573/yournote/issues/2).
+The full investigation and final fix for "invisible caret after the keyboard pops up (iQOO Z9 / Android 15)" — precise caret-line scrolling — was documented in Issue #2 of the previous repository (issues were not migrated).
 
 ## Building
 
@@ -113,7 +113,7 @@ Toolchain: Gradle 9.7.1 (via wrapper) · AGP 9.4.0 · Kotlin 2.4.20 · Compose B
 ./gradlew assembleDebug
 ```
 
-Signed release builds are produced automatically by GitHub Actions. The CI uses a Docker build image (ghcr.io/arthur1573/yournote/build-env) and the pipeline is: build → upload GitHub Release → deploy Cloudflare Pages → update README links → upload Cloudflare R2 backup → update the CI health switch (`ci-status.json`, on on success / off on failure, shown live by the badge at the top of this README).
+Signed release builds are produced automatically by GitHub Actions. The CI uses a Docker build image (ghcr.io/arthur1573/yournote2/build-env) and the pipeline is: build → upload GitHub Release → deploy Cloudflare Pages → update README links → upload Cloudflare R2 backup → update the CI health switch (`ci-status.json`, on on success / off on failure, shown live by the badge at the top of this README).
 
 **Unified signing**: the release keystore lives in GitHub Secrets (`ANDROID_KEYSTORE_*`); CI and local builds share the same signature. To build locally with the same signature, just place a copy of `yournote-release.keystore` + `keystore.properties` in the project root — APKs built on any machine can then be installed over the official release.
 
@@ -134,7 +134,7 @@ Signed release builds are produced automatically by GitHub Actions. The CI uses 
 - Pages hash-named: <https://yournote-4v0.pages.dev/yournote-0.8-93c50e8.apk>
 - Pages fixed-name: <https://yournote-4v0.pages.dev/yournote-0.8.apk>
 - Cloudflare R2: <https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-0.8.apk>
-- [GitHub Releases](https://github.com/arthur1573/yournote/releases) (private repo; direct links require signing in to GitHub)
+- [GitHub Releases](https://github.com/arthur1573/yournote2/releases) (private repo; direct links require signing in to GitHub)
 
 > **Mirror status**: Pages / R2 now serve 0.8 (CI green end to end across all 16 steps; signed APK 12,713,456 B, versionCode 675). Every link above resolves to the same build.
 
