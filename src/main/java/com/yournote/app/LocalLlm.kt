@@ -19,12 +19,12 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * On-device LLM (llama.cpp + Qwen2.5 系列 GGUF) manager.
+ * On-device LLM (llama.cpp + GGUF) manager.
  *
  * - 模型不进 APK：装好软件后在"问我的笔记"里按档位选择下载（增量下载）。
- * - 九个档位：Qwen2.5 0.5B / Qwen3 0.6B / Llama3.2 1B / Qwen2.5 1.5B /
- *   DeepSeek-R1 1.5B / Qwen3 1.7B / Qwen2.5 3B / MiniCPM3 4B / Qwen3 4B
- *   （HuggingFace 直链 + hf-mirror 自动切换，直链支持断点续传）。
+ * - 两个小档位：Llama 3.2 1B、DeepSeek-R1 1.5B（Qwen / MiniCPM 系列已下架，
+ *   型号过大而收益不明显，小模型在手机上响应更快）。
+ *   HuggingFace 直链 + hf-mirror 自动切换，直链支持断点续传。
  * - 加载后常驻内存，对话全程离线；RAG 上下文由调用方注入提示词。
  */
 object LocalLlm {
@@ -45,26 +45,6 @@ object LocalLlm {
 
     val CATALOG: List<ModelDef> = listOf(
         ModelDef(
-            id = "qwen-0.5b",
-            label = "Qwen2.5 0.5B",
-            tagline = "Lightweight · solid Chinese · fast",
-            fileName = "qwen2.5-0.5b-instruct-q4_k_m.gguf",
-            approxBytes = 491400032L,
-            r2Parts = 0,
-            baseUrl = "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf",
-            fallbackUrl = "https://hf-mirror.com/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf"
-        ),
-        ModelDef(
-            id = "qwen3-0.6b",
-            label = "Qwen3 0.6B",
-            tagline = "Slightly bigger · newer reasoning",
-            fileName = "Qwen3-0.6B-Q4_K_M.gguf",
-            approxBytes = 396705472L,
-            r2Parts = 0,
-            baseUrl = "https://huggingface.co/unsloth/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf",
-            fallbackUrl = "https://hf-mirror.com/unsloth/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf"
-        ),
-        ModelDef(
             id = "llama-3.2-1b",
             label = "Llama 3.2 1B",
             tagline = "English all-rounder · light",
@@ -75,16 +55,6 @@ object LocalLlm {
             fallbackUrl = "https://hf-mirror.com/unsloth/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q4_K_M.gguf"
         ),
         ModelDef(
-            id = "qwen-1.5b",
-            label = "Qwen2.5 1.5B",
-            tagline = "Recommended · balanced quality/speed",
-            fileName = "qwen2.5-1.5b-instruct-q4_k_m.gguf",
-            approxBytes = 986L * 1024 * 1024,
-            r2Parts = 0,
-            baseUrl = "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
-            fallbackUrl = "https://hf-mirror.com/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf"
-        ),
-        ModelDef(
             id = "deepseek-r1-1.5b",
             label = "DeepSeek-R1 1.5B",
             tagline = "Reasoning · thinks before answering",
@@ -93,46 +63,6 @@ object LocalLlm {
             r2Parts = 0,
             baseUrl = "https://huggingface.co/unsloth/DeepSeek-R1-Distill-Qwen-1.5B-GGUF/resolve/main/DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M.gguf",
             fallbackUrl = "https://hf-mirror.com/unsloth/DeepSeek-R1-Distill-Qwen-1.5B-GGUF/resolve/main/DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M.gguf"
-        ),
-        ModelDef(
-            id = "qwen3-1.7b",
-            label = "Qwen3 1.7B",
-            tagline = "Balanced upgrade · strong Chinese",
-            fileName = "Qwen3-1.7B-Q4_K_M.gguf",
-            approxBytes = 1107409472L,
-            r2Parts = 0,
-            baseUrl = "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf",
-            fallbackUrl = "https://hf-mirror.com/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf"
-        ),
-        ModelDef(
-            id = "qwen-3b",
-            label = "Qwen2.5 3B",
-            tagline = "Best quality · needs a stronger device",
-            fileName = "qwen2.5-3b-instruct-q4_k_m.gguf",
-            approxBytes = 1990L * 1024 * 1024,
-            r2Parts = 0,
-            baseUrl = "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf",
-            fallbackUrl = "https://hf-mirror.com/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf"
-        ),
-        ModelDef(
-            id = "minicpm3-4b",
-            label = "MiniCPM3 4B",
-            tagline = "Best Chinese · by ModelBest",
-            fileName = "minicpm3-4b-q4_k_m.gguf",
-            approxBytes = 2469791584L,
-            r2Parts = 0,
-            baseUrl = "https://huggingface.co/openbmb/MiniCPM3-4B-GGUF/resolve/main/minicpm3-4b-q4_k_m.gguf",
-            fallbackUrl = "https://hf-mirror.com/openbmb/MiniCPM3-4B-GGUF/resolve/main/minicpm3-4b-q4_k_m.gguf"
-        ),
-        ModelDef(
-            id = "qwen3-4b",
-            label = "Qwen3 4B",
-            tagline = "High-quality upgrade · needs a stronger device",
-            fileName = "Qwen3-4B-Q4_K_M.gguf",
-            approxBytes = 2497281312L,
-            r2Parts = 0,
-            baseUrl = "https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf",
-            fallbackUrl = "https://hf-mirror.com/unsloth/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf"
         )
     )
 

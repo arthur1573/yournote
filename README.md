@@ -53,7 +53,7 @@
 
 ### 本地 AI（完全离线）
 - **问我的笔记**：端侧大模型（llama.cpp）基于全库笔记问答，数据不出设备
-- **模型自由选择**：9 档模型——Qwen2.5 0.5B / 1.5B / 3B、Qwen3 0.6B / 1.7B / 4B、Llama3.2 1B、DeepSeek-R1 1.5B、MiniCPM3 4B；按需下载（直链 + hf-mirror 备用），模型不打包进 APK
+- **小模型二选一**：Llama 3.2 1B（英文通用，约 770 MB）、DeepSeek-R1 1.5B（会推理，约 1.04 GB）；按需下载（HuggingFace 直链 + hf-mirror 备用），模型不打包进 APK
 - **笔记朗读**：编辑页菜单一键朗读全文（系统 TTS，离线）
 
 ### 界面与组件

@@ -56,7 +56,7 @@ demand, and the **RSS feeds** you choose to subscribe to.
 
 ### Local AI (fully offline)
 - **Ask my notes**: the on-device LLM (llama.cpp) answers questions based on your whole vault — data never leaves the device
-- **Free model choice**: 9 models — Qwen2.5 0.5B / 1.5B / 3B, Qwen3 0.6B / 1.7B / 4B, Llama3.2 1B, DeepSeek-R1 1.5B, MiniCPM3 4B; downloaded on demand (direct link + hf-mirror fallback), never bundled into the APK
+- **Two small models**: Llama 3.2 1B (English all-rounder, ~770 MB) and DeepSeek-R1 1.5B (reasoning, ~1.04 GB); downloaded on demand (HuggingFace direct + hf-mirror fallback), never bundled into the APK
 - **Read aloud**: the editor menu reads the whole note with the system TTS (offline)
 
 ### UI & Widgets
