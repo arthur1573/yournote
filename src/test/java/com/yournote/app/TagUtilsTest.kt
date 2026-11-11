@@ -4,56 +4,34 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+/**
+ * `#` in the note body is ordinary text. Only the dedicated tags column holds
+ * tags, which is why typing "C#" or "#1 结论" can no longer mint one.
+ */
 class TagUtilsTest {
 
+    private fun note(content: String, tags: String = "") =
+        Note(title = "t", content = content, timestamp = 0, tags = tags)
+
     @Test
-    fun `extractContentTags parses chinese and english tags in order`() {
-        val content = "#工作 今天处理 #工作 的收尾，同时推进 #ios 版本和 #Focus"
-        val tags = extractContentTags(content)
-        assertEquals(listOf("工作", "ios", "Focus"), tags)
+    fun `hash inside prose is not a tag`() {
+        val body = "今天用 C# 写了个 demo，#1 问题是编译慢，#工作 只是正文里的符号"
+        assertTrue(noteTags(note(body)).isEmpty())
     }
 
     @Test
-    fun `extractContentTags deduplicates and preserves order`() {
-        val content = "#a #b #a #c #b"
-        assertEquals(listOf("a", "b", "c"), extractContentTags(content))
+    fun `tag-only lines in the body are still not tags`() {
+        assertTrue(noteTags(note("正文\n\n#工作 #灵感")).isEmpty())
     }
 
     @Test
-    fun `extractContentTags handles underscores and digits`() {
-        val content = "#v0_6 测试 #tag2 内容"
-        assertEquals(listOf("v0_6", "tag2"), extractContentTags(content))
+    fun `tags come from the column`() {
+        assertEquals(listOf("工作", "灵感"), noteTags(note("随便写点 #工作", "工作 灵感")))
     }
 
     @Test
-    fun `extractContentTags returns empty for no tags`() {
-        assertTrue(extractContentTags("普通正文没有标签").isEmpty())
-        assertTrue(extractContentTags("").isEmpty())
-    }
-
-    @Test
-    fun `removeTagLines strips pure tag lines`() {
-        val content = "#工作 #灵感\n这是正文内容\n#待办"
-        assertEquals("这是正文内容", removeTagLines(content).trim())
-    }
-
-    @Test
-    fun `removeTagLines keeps inline tags inside paragraphs`() {
-        val content = "正文提到 #工作 事项\n继续写正文"
-        val result = removeTagLines(content)
-        assertTrue(result.contains("#工作"))
-        assertTrue(result.contains("继续写正文"))
-    }
-
-    @Test
-    fun `removeTagLines handles empty and tag-only content`() {
-        assertEquals("", removeTagLines("").trim())
-        assertEquals("", removeTagLines("#a #b").trim())
-    }
-
-    @Test
-    fun `removeTagLines collapses triple newlines`() {
-        val content = "#a\n\n\n正文"
-        assertEquals("正文", removeTagLines(content).trim())
+    fun `column is split on spaces and trimmed`() {
+        assertEquals(listOf("a", "b"), noteTags(note("", " a  b ")))
+        assertTrue(noteTags(note("", "")).isEmpty())
     }
 }

@@ -31,9 +31,8 @@ class EndToEndPersistenceTest : PersistenceHarness() {
 
         val saved = onDatabase { dao.getActiveNoteByTitle(title) }
         assertNotNull(saved)
-        // The editor always keeps one trailing newline (removeTagLines adds it).
-        assertEquals("第一段\n\n第二段", saved!!.content.trimEnd())
-        assertTrue("body must keep its trailing newline", saved.content.endsWith("\n"))
+        // Body is stored verbatim now that tag extraction no longer rewrites it.
+        assertEquals("第一段\n\n第二段", saved!!.content)
         assertEquals("0;2", saved.indents)
     }
 

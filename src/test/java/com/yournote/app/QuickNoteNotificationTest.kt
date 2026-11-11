@@ -73,6 +73,8 @@ class QuickNoteNotificationTest {
         assertNotNull(note)
         assertEquals("买牛奶", note!!.title)
         assertTrue(note.content.contains("明天早上"))
-        assertEquals(1, note.id)
+        // Row ids are auto-increment and the Robolectric DB is shared across
+        // test classes, so assert the round trip rather than a fixed id.
+        assertEquals(id, note.id)
     }
 }

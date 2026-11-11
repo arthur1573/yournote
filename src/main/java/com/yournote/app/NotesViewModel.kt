@@ -393,11 +393,15 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         added
     }
 
-    fun autoSaveNote(title: String, content: String, indents: String = "") {
-        // Tags are metadata: extract them into the tags column and keep the
-        // body free of #tag lines.
-        val contentTags = tagsColumnFrom(content)
-        val cleanContent = removeTagLines(content)
+    fun autoSaveNote(
+        title: String,
+        content: String,
+        indents: String = "",
+        tags: String? = null
+    ) {
+        // Tags are metadata only. The body is stored exactly as typed — a `#`
+        // in prose is text, never a tag — and the `tags` column comes from the
+        // tag dialog / auto-tag action, carried in by the editor.
         autoSaveJob?.cancel()
         autoSaveJob = viewModelScope.launch {
             delay(500)
@@ -408,7 +412,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                         val uuid = currentNoteUuid
                         if (uuid == null) {
                             // First save of a new note: insert once and remember its identity.
-                            val note = Note(title = title, content = cleanContent, timestamp = timestamp, indents = indents, tags = contentTags)
+                            val note = Note(title = title, content = content, timestamp = timestamp, indents = indents, tags = tags.orEmpty())
                             val newId = dao.insertNote(encryptNote(note))
                             currentNoteId = newId.toInt()
                             currentNoteUuid = note.uuid
@@ -425,22 +429,20 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                                     existing.indents
                                 )
                                 // Update the same note instead of creating a duplicate.
-                                // An empty extraction means the body simply has no
-                                // `#tag` line left (tags live in the column and the
-                                // editor re-saves on open), so keep the stored tags
-                                // instead of wiping them. Explicit tag edits go
-                                // through setNoteTags().
+                                // The editor always posts the current tag list, so an
+                                // explicit tag edit survives; a null list means "no
+                                // change" and keeps whatever the column already holds.
                                 dao.updateNote(encryptNote(existing.copy(
                                     title = title,
-                                    content = cleanContent,
+                                    content = content,
                                     timestamp = timestamp,
                                     updatedAt = timestamp,
                                     indents = indents,
-                                    tags = resolveTagsForSave(contentTags, existing.tags)
+                                    tags = tags ?: existing.tags
                                 )))
                             } else {
                                 // The note was deleted while editing: start a fresh one.
-                                val note = Note(title = title, content = cleanContent, timestamp = timestamp, indents = indents, tags = contentTags)
+                                val note = Note(title = title, content = content, timestamp = timestamp, indents = indents, tags = tags.orEmpty())
                                 val newId = dao.insertNote(encryptNote(note))
                                 currentNoteId = newId.toInt()
                                 currentNoteUuid = note.uuid

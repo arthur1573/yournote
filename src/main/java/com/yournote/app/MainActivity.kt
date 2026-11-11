@@ -456,8 +456,8 @@ class MainActivity : ComponentActivity() {
                                 settingsManager.lastNoteId = 0
                                 navController.navigateUp()
                             },
-                            onContentChange = { title, content, indents ->
-                                viewModel.autoSaveNote(title, content, indents)
+                            onContentChange = { title, content, indents, tags ->
+                                viewModel.autoSaveNote(title, content, indents, tags)
                             },
                             onOpenNoteById = { id ->
                                 if (id == 0) navController.navigate("add")
@@ -522,8 +522,8 @@ class MainActivity : ComponentActivity() {
                                     settingsManager.lastNoteId = 0
                                     navController.navigateUp()
                                 },
-                                onContentChange = { title, content, indents ->
-                                    viewModel.autoSaveNote(title, content, indents)
+                                onContentChange = { title, content, indents, tags ->
+                                    viewModel.autoSaveNote(title, content, indents, tags)
                                 },
                                 initialScroll = settingsManager.editScroll,
                                 onScrollChange = { v -> settingsManager.editScroll = v },
@@ -1475,11 +1475,11 @@ fun NoteCard(
     val dateFormat = remember(strings.datePattern) { SimpleDateFormat(strings.datePattern, Locale.getDefault()) }
     val dateStr = dateFormat.format(Date(note.timestamp))
     // Parse the snippet once per note content; avoids re-running full markdown
-    // stripping on every list recomposition while scrolling. Tag lines are
-    // metadata now — they live under the title, not in the body preview.
+    // stripping on every list recomposition while scrolling. The body is shown
+    // as stored (its `#` characters are ordinary text).
     val snippet = remember(note.content) {
         runCatching {
-            removeTagLines(AudioStore.cleanContent(ImageStore.cleanContent(note.content)))
+            AudioStore.cleanContent(ImageStore.cleanContent(note.content))
         }.getOrDefault(note.content.take(200))
     }
     val cardTags = remember(note.id, note.tags, note.content) { noteTags(note).take(4) }
@@ -2195,7 +2195,7 @@ fun NoteEntryScreen(
     initialReminderAt: Long? = null,
     initialTags: String = "",
     onNavigateUp: () -> Unit,
-    onContentChange: (String, String, String) -> Unit,
+    onContentChange: (String, String, String, String) -> Unit,
     onTogglePin: (() -> Unit)? = null,
     onReminderChange: (Long?) -> Unit = {},
     onOpenNoteById: (Int) -> Unit = {},
@@ -2215,7 +2215,7 @@ fun NoteEntryScreen(
     var blocks by remember { mutableStateOf(parseBlocks(repairedContent ?: initialContent)) }
     LaunchedEffect(repairedContent) {
         if (repairedContent != null && repairedContent != initialContent) {
-            onContentChange(initialTitle, repairedContent, initialIndents)
+            onContentChange(initialTitle, repairedContent, initialIndents, initialTags)
         }
     }
     // Append raw text lines as new text blocks at the end (used by AI summarize).
@@ -2237,13 +2237,9 @@ fun NoteEntryScreen(
             initialTags.split(' ').map { it.trim() }.filter { it.isNotBlank() }
         )
     }
-    val displayTags = remember(blocks, savedTags) {
-        val contentText = buildString {
-            blocks.forEach { b -> if (b is Block.Text) append(b.value.text) }
-        }
-        val fromContent = extractContentTags(contentText)
-        if (fromContent.isNotEmpty()) fromContent else savedTags
-    }
+    // Tags come from the column only. Body text is never scanned for `#tag`,
+    // so typing "#1 结论" or "C#" in a note no longer mints a tag.
+    val displayTags = savedTags
     // Per-paragraph render indentation ("spaces per paragraph", ';'-separated).
     // Applied as TextIndent at render time, so soft-wrapped continuation lines
     // stay aligned with their paragraph while the stored text keeps its
@@ -2315,6 +2311,11 @@ fun NoteEntryScreen(
     val headingOffsets = remember { mutableStateMapOf<Int, Float>() }
     var showOutline by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    // Auto-tagging needs the on-device model on disk; without it the entry is
+    // hidden rather than offered and then failing.
+    val modelDownloaded = remember(llmState, context) {
+        LocalLlm.downloaded(context).isNotEmpty() || llmState is LocalLlm.State.Ready
+    }
     val strings = resolveStrings(themeState.language)
     val primary = themeColorOf(themeState.themeColor).primary
     // #tag accent: a teal distinct from the theme primary, readable in both modes.
@@ -3253,8 +3254,8 @@ fun NoteEntryScreen(
 
     val fontScale = themeState.fontSize
 
-    LaunchedEffect(title, blocks, indents) {
-        onContentChange(title, buildContent(), indents)
+    LaunchedEffect(title, blocks, indents, savedTags) {
+        onContentChange(title, buildContent(), indents, savedTags.joinToString(" "))
     }
 
     // Leaving the editor finalizes a version-history checkpoint (if the note
@@ -3505,15 +3506,17 @@ fun NoteEntryScreen(
                                 )
                                 // Auto-tag (on-device LLM): suggests #tags from the
                                 // note content and appends them on confirmation.
-                                DropdownMenuItem(
-                                    text = { Text(strings.autoTag) },
-                                    onClick = {
-                                        showEditorMenu = false
-                                        autoTags = emptyList()
-                                        autoTagBusy = false
-                                        showAutoTagDialog = true
-                                    }
-                                )
+                                if (modelDownloaded) {
+                                    DropdownMenuItem(
+                                        text = { Text(strings.autoTag) },
+                                        onClick = {
+                                            showEditorMenu = false
+                                            autoTags = emptyList()
+                                            autoTagBusy = false
+                                            showAutoTagDialog = true
+                                        }
+                                    )
+                                }
                                 // Manual tag editor: add / remove #tags on this
                                 // note directly (independent of auto-tag).
                                 DropdownMenuItem(
@@ -3859,11 +3862,11 @@ fun NoteEntryScreen(
                     if (llmState is LocalLlm.State.Ready && !autoTagBusy && autoTags.isNotEmpty()) {
                         TextButton(
                             onClick = {
-                                pushHistory()
-                                val tagLine = autoTags.joinToString(" ") { "#$it" }
-                                blocks = parseBlocks(
-                                    (buildContent().trimEnd() + "\n\n" + tagLine)
-                                )
+                                // Suggested tags go into the tags column; the
+                                // note body is left exactly as the user typed it.
+                                val merged = (savedTags + autoTags).distinct()
+                                savedTags = merged
+                                if (noteId > 0) viewModel.setNoteTags(noteId, merged.joinToString(" "))
                                 showAutoTagDialog = false
                                 Toast.makeText(
                                     context,
@@ -3956,9 +3959,8 @@ fun NoteEntryScreen(
             )
         }
 
-        // Manual tag editor: add / remove #tags for this note. Saving rewrites
-        // the content — removed tags are stripped from the text, added ones are
-        // appended as a #tag line (same style as auto-tag).
+        // Manual tag editor: add / remove tags for this note. Tags are
+        // metadata in their own column, so this never touches the body text.
         if (showEditTagsDialog) {
             EditTagsDialog(
                 strings = strings,
@@ -3967,24 +3969,11 @@ fun NoteEntryScreen(
                 subtextColor = subtextColor,
                 onDismiss = { showEditTagsDialog = false },
                 onConfirm = { newTags ->
-                    // Baseline = the tags displayed under the title when the
-                    // dialog opened (content tags win over the saved column).
-                    val oldTags = displayTags
-                    val removed = oldTags - newTags.toSet()
-                    val added = newTags - oldTags.toSet()
-                    if (removed.isNotEmpty() || added.isNotEmpty() || newTags != oldTags) {
-                        pushHistory()
-                        var content = buildContent()
-                        removed.forEach { content = removeTagFromContent(content, it) }
-                        content = content.trimEnd()
-                        if (added.isNotEmpty()) {
-                            content += "\n\n" + added.joinToString(" ") { "#$it" }
-                        }
-                        blocks = parseBlocks(content)
-                        // Persist right away instead of waiting for the
-                        // debounced auto-save, so the tags survive leaving
-                        // the editor immediately.
+                    if (newTags != displayTags) {
                         savedTags = newTags
+                        // Persist right away instead of waiting for the
+                        // debounced auto-save, so the change survives leaving
+                        // the editor immediately.
                         if (noteId > 0) viewModel.setNoteTags(noteId, newTags.joinToString(" "))
                         Toast.makeText(context, strings.autoTagApplied, Toast.LENGTH_SHORT).show()
                     }
@@ -4149,12 +4138,9 @@ fun NoteEntryScreen(
                                                 .replaceFirst(raw, "• ")
                                         else -> raw
                                     }
-                                    val rendered = removeTagLinesAnnotated(
-                                        withTags(
-                                            withBacklinks(parseRichText(cleanText), primary),
-                                            tagColor
-                                        )
-                                    )
+                                    // Render exactly what was typed: # is plain
+                                    // text in the body, only links are styled.
+                                    val rendered = withBacklinks(parseRichText(cleanText), primary)
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -4246,22 +4232,15 @@ fun NoteEntryScreen(
                                 // renders as a tappable link) + render-level
                                 // paragraph indent (wrapped lines align). Both
                                 // only affect the displayed copy; the stored
-                                // text keeps literal markers and line breaks.
-                                // Tag-only lines are hidden here — tags are
-                                // metadata shown under the title.
+                                // text keeps literal markers and line breaks;
+                                // nothing is stripped from the typed body.
                                 val styledValue = remember(block.value, indents) {
                                     val decorated = withMarkdownDisplay(
-                                        withTags(
-                                            withBacklinks(block.value.annotatedString, primary),
-                                            tagColor
-                                        ),
+                                        withBacklinks(block.value.annotatedString, primary),
                                         primary
                                     )
                                     TextFieldValue(
-                                        applyParagraphIndents(
-                                            removeTagLinesAnnotated(decorated),
-                                            indents
-                                        ),
+                                        applyParagraphIndents(decorated, indents),
                                         selection = block.value.selection
                                     )
                                 }
@@ -4408,15 +4387,6 @@ fun NoteEntryScreen(
                                                     val name = backlinkAt(text, offset)
                                                     if (name != null) {
                                                         scope.launch { openBacklink(name) }
-                                                    } else {
-                                                        val tag = tagAt(text, offset)
-                                                        if (tag != null) {
-                                                            Toast.makeText(
-                                                                context,
-                                                                strings.tagTapToast(tag),
-                                                                Toast.LENGTH_SHORT
-                                                            ).show()
-                                                        }
                                                     }
                                                 }
                                             }

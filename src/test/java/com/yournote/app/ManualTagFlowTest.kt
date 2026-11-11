@@ -14,9 +14,8 @@ import java.time.Duration
 import kotlinx.coroutines.runBlocking
 
 /**
- * Reproduces the "manually added tag never shows up" report end to end:
- * editor appends a `#tag` line to the content, autosave must persist it into
- * the dedicated `tags` column, and the note card must read it back.
+ * Tags added through the tag dialog must survive autosave in the dedicated
+ * `tags` column, while the body keeps every `#` the user typed as plain text.
  *
  * Autosave runs on viewModelScope (Main dispatcher) with a 500 ms debounce, so
  * the test drives the Robolectric main looper instead of blocking it.
@@ -30,13 +29,14 @@ class ManualTagFlowTest {
     }
 
     @Test
-    fun `manual tag line is persisted into the tags column and read back`() {
+    fun `manual tags persist in the column while the body keeps its hashes`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val vm = NotesViewModel(app)
 
-        // What the editor produces after the user adds two tags via the dialog.
-        val editorContent = "正文第一行\n\n#工作 #灵感"
-        vm.autoSaveNote("标签测试", editorContent, "")
+        // What the editor posts after the user added two tags via the dialog:
+        // body untouched (a `#` in prose stays text), tags in their own column.
+        val editorContent = "正文第一行，提到 C# 和 #1 问题"
+        vm.autoSaveNote("标签测试", editorContent, "", "工作 灵感")
         idle(2000)
 
         val dao = AppDatabase.getDatabase(app).noteDao()
@@ -55,7 +55,7 @@ class ManualTagFlowTest {
         }
         assertTrue("note should have been saved", saved != null)
         assertEquals("tags column", "工作 灵感", saved!!.tags)
-        assertTrue("tag lines must leave the body", !saved.content.contains("#工作"))
+        assertTrue("body hash must stay text", saved.content.contains("C# 和 #1"))
 
         // The home card reads tags through noteTags(note).
         assertEquals(listOf("工作", "灵感"), noteTags(saved))
