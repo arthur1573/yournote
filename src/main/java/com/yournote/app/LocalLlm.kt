@@ -463,11 +463,7 @@ object LocalLlm {
             "要求：10-20 个字，概括主题；不要书名号、引号、句号；不要解释，只输出标题本身。\n\n" +
             "草稿内容：\n$clean\n\n标题："
         val out = generateOnce(prompt, 64) ?: return null
-        return out
-            .lines().firstOrNull()?.trim()
-            ?.trim('"', '“', '”', '《', '》', '。', '.', '，', ',', '!', '！', '?', '？')
-            ?.take(30)
-            ?.ifBlank { null }
+        return parseSuggestedTitle(out)
     }
 
     /** Asks the model to suggest 3-5 short Chinese tags for [content]. */
@@ -479,12 +475,64 @@ object LocalLlm {
             "要求：每个标签是 2-6 个汉字的中文词语；不要带 # 号；不要重复；用顿号“、”分隔；只输出标签本身，不要任何解释。\n\n" +
             "笔记内容：\n$body\n\n标签："
         val out = generateOnce(prompt, 192) ?: return emptyList()
+        return parseSuggestedTags(out)
+    }
+
+    /** Strips a leading bullet or list numbering ("•", "-", "1." …). */
+    private fun stripListPrefix(raw: String): String =
+        raw.trim()
+            .trimStart('#', '-', '*', '·', '•')
+            .trim()
+            .replace(Regex("^\\d+[.、)]\\s*"), "")
+            .trim()
+
+    /**
+     * Cleans one line of model output into a bare title (or null when empty).
+     * Small models often echo the opening phrase twice ("周末复盘周末复盘");
+     * a title that is one phrase repeated verbatim is collapsed to the phrase.
+     */
+    internal fun parseSuggestedTitle(out: String?): String? {
+        val line = out
+            ?.lines()?.firstOrNull()?.trim()
+            ?.trim('"', '“', '”', '《', '》', '。', '.', '，', ',', '!', '！', '?', '？')
+            ?.trim()
+            ?.ifBlank { null } ?: return null
+        val n = line.length
+        for (len in 2..(n / 2)) {
+            if (n % len == 0) {
+                val unit = line.substring(0, len)
+                if (unit.repeat(n / len) == line) return unit.take(30).ifBlank { null }
+            }
+        }
+        return line.take(30)
+    }
+
+    /**
+     * Turns the model's tag line into clean tags: separators are 、 / , / ; /
+     * whitespace, leading # or bullets are dropped, odd lengths and word-like
+     * English are filtered, duplicates removed, at most 5 kept.
+     */
+    internal fun parseSuggestedTags(out: String?): List<String> {
+        if (out == null) return emptyList()
         return out
             .split(Regex("[、,，\\s;；]+"))
-            .map { it.trim().trimStart('#', '-', '*', '·').trim('"', '“', '”', '。', '.', '，', ',') }
+            .map { stripListPrefix(it).trim('"', '“', '”', '。', '.', '，', ',') }
             .filter { it.isNotBlank() && it.length in 1..12 && !it.contains(Regex("[a-zA-Z]{4,}")) }
             .distinct()
             .take(5)
+    }
+
+    /**
+     * Reads the "- item" list the action-items prompt asks for. Placeholders
+     * such as “- （无）” must not become a todo in the note.
+     */
+    internal fun parseActionItems(out: String?): List<String> {
+        if (out == null) return emptyList()
+        val none = setOf("（无）", "(无)", "无", "没有", "无待办")
+        return out.lines()
+            .map { stripListPrefix(it) }
+            .filter { it.isNotBlank() && it !in none }
+            .distinct()
     }
 
     /**

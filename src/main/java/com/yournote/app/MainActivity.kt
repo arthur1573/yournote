@@ -3706,9 +3706,10 @@ fun NoteEntryScreen(
                                             LocalLlm.ensureReady()
                                             val prompt = LocalLlm.buildActionItemsPrompt(body)
                                             val items = if (prompt.isNotBlank()) LocalLlm.generateOnce(prompt, 224) else null
-                                            if (!items.isNullOrBlank() && items.contains("- ")) {
-                                                // Append the list as todo-style lines.
-                                                appendText("\n---\n✅ AI 提取的待办：\n" + items.trim())
+                                            val parsed = LocalLlm.parseActionItems(items)
+                                            // “- （无）” means nothing to do; do not append it.
+                                            if (parsed.isNotEmpty()) {
+                                                appendText("\n---\n✅ AI 提取的待办：\n" + parsed.joinToString("\n") { "- $it" })
                                             } else {
                                                 Toast.makeText(context, "没有提取到待办", Toast.LENGTH_LONG).show()
                                             }
