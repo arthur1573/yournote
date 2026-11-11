@@ -36,6 +36,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -87,6 +89,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.Painter
@@ -413,6 +416,15 @@ class MainActivity : ComponentActivity() {
                 val navController = rememberNavController()
                 this@MainActivity.navController = navController
                 val bgColor = if (themeState.darkMode) DarkBg else LightBg
+                // The DecorView keeps the color from the theme XML (#F5F5F0)
+                // unless we set it. While the IME slides up the window can be
+                // resized/revealed for a frame, and that stale light background
+                // is what shows up as a "blank" flash in dark mode.
+                LaunchedEffect(bgColor) {
+                    this@MainActivity.window.setBackgroundDrawable(
+                        android.graphics.drawable.ColorDrawable(bgColor.toArgb())
+                    )
+                }
 
                 // Lock gate: biometric app lock and/or E2EE (master-password)
                 // both keep the whole UI behind the unlock screen.
@@ -2389,8 +2401,26 @@ fun NoteEntryScreen(
     // show it again when scrolling back near the top (with hysteresis).
     var titleHidden by remember { mutableStateOf(false) }
     var savedScroll by remember { mutableStateOf(-1) }
+    // True while the keyboard is up. Read through derivedState so the editor
+    // only recomposes when the flag flips, not on every animation frame.
+    val imeDensityEarly = LocalDensity.current
+    val imeInsetsNow = WindowInsets.ime
+    val imeOpen by remember(imeInsetsNow) {
+        derivedStateOf { imeInsetsNow.getBottom(imeDensityEarly) > 0 }
+    }
     LaunchedEffect(scrollState) {
         snapshotFlow { scrollState.value }.collect { v ->
+            // Do not collapse/reveal the title while the keyboard is animating:
+            // the visibility change re-measures the whole body in the same
+            // frames the IME inset animation is using, which reads as jank and
+            // leaves a blank band above the keys.
+            if (imeOpen) {
+                if (Math.abs(v - savedScroll) >= 24) {
+                    savedScroll = v
+                    onScrollChange(v)
+                }
+                return@collect
+            }
             titleHidden = when {
                 v > 120 -> true
                 v < 20 -> false
@@ -2501,7 +2531,7 @@ fun NoteEntryScreen(
     // accounts for scrolling) + the caret's rect inside the text layout, so
     // the math holds for long single-block notes. No measure/layout writes.
     // Fully guarded: an unexpected layout edge case must never crash the editor.
-    fun scrollCaretIntoView(index: Int) {
+    fun scrollCaretIntoView(index: Int, kbBottom: Int = imeBottomPx) {
         try {
             val layout = blockLayouts.getOrNull(index) ?: return
             val tf = (blocks.getOrNull(index) as? Block.Text)?.value ?: return
@@ -2512,14 +2542,25 @@ fun NoteEntryScreen(
             if (tf.selection.end > layout.layoutInput.text.length) return
             val caretRect = layout.getCursorRect(tf.selection.end)
             val caretWinY = blockWindowY[index] + caretRect.top.toInt()
-            val kbTop = screenHeight - imeBottomPx
+            val kbTop = screenHeight - kbBottom
             // A generous buffer (~2 lines): the visible frame already covers the
             // keyboard, the IME line keeps a bit more, and the user wants to see
             // at least one full line above the keyboard.
             val buffer = with(density) { 40.dp.toPx().toInt() }
             val below = caretWinY + caretRect.height.toInt() - (kbTop - buffer)
             if (below > 0) {
-                scope.launch { scrollState.scrollTo(scrollState.value + below) }
+                // Follow the keyboard instead of jumping after it: the inset
+                // animation restarts this effect every frame, and a short tween
+                // retargets from the current offset, so the text slides up in
+                // the same motion as the keys.
+                val target = (scrollState.value + below)
+                    .coerceIn(0, scrollState.maxValue)
+                scope.launch {
+                    scrollState.animateScrollTo(
+                        target,
+                        tween(durationMillis = 90, easing = LinearEasing)
+                    )
+                }
             }
         } catch (e: Exception) {
             DebugLog.log("caret", "err idx=$index ${e.javaClass.simpleName}: ${e.message}")
@@ -2532,7 +2573,6 @@ fun NoteEntryScreen(
     // re-runs afterwards for a precise final position.
     LaunchedEffect(imeBottomPx) {
         if (imeBottomPx > 0 && focusIndex >= 0) {
-            delay(20)
             scrollCaretIntoView(focusIndex)
         }
     }
