@@ -16,36 +16,22 @@ jobs:
           set -u
           if [ -z "${GH_TOK:-}" ]; then echo "ONEYEARTOKENFORYOURNOTE: EMPTY"; exit 0; fi
           echo "ONEYEARTOKENFORYOURNOTE: PRESENT (len=${#GH_TOK})"
-          code=$(curl -s -o /tmp/u -w "%{http_code}" -D /tmp/h -H "Authorization: token $GH_TOK" https://api.github.com/user)
+          code=$(curl -s -o /tmp/u -D /tmp/h -w "%{http_code}" -H "Authorization: token $GH_TOK" https://api.github.com/user)
           echo "GET /user -> $code"
-          echo "scopes: $(grep -i '^x-oauth-scopes:' /tmp/h | tr -d '\r' || echo 'none (fine-grained or app token)')"
-          python3 - <<'PY'
-import json
-try:
-    d=json.load(open('/tmp/u'))
-    print('identity:', d.get('login'), '| type:', d.get('type'), '| msg:', d.get('message'))
-except Exception as e:
-    print('identity: unparsable', e)
-PY
+          echo "scopes: $(grep -i '^x-oauth-scopes:' /tmp/h | tr -d '\r' || true)"
+          jq -r '"identity: \(.login // "-") | type: \(.type // "-") | msg: \(.message // "-")"' /tmp/u 2>/dev/null || echo "identity: unparsable"
           code=$(curl -s -o /tmp/repo -w "%{http_code}" -H "Authorization: token $GH_TOK" https://api.github.com/repos/arthur1573/yournote)
           echo "GET /repos/arthur1573/yournote -> $code"
-          python3 - <<'PY'
-import json
-try:
-    d=json.load(open('/tmp/repo'))
-    p=d.get('permissions') or {}
-    print('repo perms:', {k:v for k,v in p.items()}, '| private:', d.get('private'), '| msg:', d.get('message'))
-except Exception as e:
-    print('repo: unparsable', e)
-PY
+          jq -c '{perms: .permissions, private: .private, msg: .message}' /tmp/repo 2>/dev/null || echo "repo: unparsable"
           echo "--- write proof: push --dry-run to a scratch ref (creates nothing)"
-          git config --global user.email probe@local; git config --global user.name probe
+          git config --global user.email probe@local
+          git config --global user.name probe
           set +e
           out=$(git push --dry-run "https://x-access-token:${GH_TOK}@github.com/arthur1573/yournote.git" "HEAD:refs/heads/ci-probe-dryrun" 2>&1)
           rc=$?
           set -e
           echo "dry-run exit=$rc"
-          echo "$out" | sed -E 's#https://[^ ]*@#https://***@#g' | tail -5
+          printf '%s\n' "$out" | sed -E 's#https://[^ ]*@#https://REDACTED@#g' | tail -5
 
       - name: Cloudflare token capability
         env:
@@ -56,43 +42,17 @@ PY
           echo "CF_API_TOKEN: PRESENT (len=${#CF_TOK})"
           code=$(curl -s -o /tmp/v -w "%{http_code}" -H "Authorization: Bearer $CF_TOK" https://api.cloudflare.com/client/v4/user/tokens/verify)
           echo "tokens/verify -> $code"
-          python3 - <<'PY'
-import json
-try:
-    d=json.load(open('/tmp/v'))
-    r=d.get('result') or {}
-    print('verify:', d.get('success'), '| status:', r.get('status'), '| msg:', (d.get('errors') or [{}])[0].get('message'))
-except Exception as e:
-    print('verify: unparsable', e)
-PY
+          jq -r '"verify ok=\(.success) status=\(.result.status // "-") msg=\(.errors[0].message // "-")"' /tmp/v 2>/dev/null || echo "verify: unparsable"
           code=$(curl -s -o /tmp/ac -w "%{http_code}" -H "Authorization: Bearer $CF_TOK" https://api.cloudflare.com/client/v4/accounts)
           echo "GET /accounts -> $code"
-          ACC=$(python3 -c "
-import json
-try:
-    d=json.load(open('/tmp/ac'))
-    rs=d.get('result') or []
-    print(rs[0]['id'] if rs else '')
-except Exception: print('')")
-          if [ -z "$ACC" ]; then echo "no account id readable -> stop"; exit 0; fi
-          echo "account id: ${ACC:0:6}****${ACC: -4}"
+          ACC=$(jq -r '.result[0].id // empty' /tmp/ac 2>/dev/null || true)
+          if [ -z "$ACC" ]; then echo "no account id readable"; exit 0; fi
+          echo "account id: $(printf '%s' "$ACC" | cut -c1-6)****$(printf '%s' "$ACC" | rev | cut -c1-4 | rev)"
           for p in "pages/projects" "r2/buckets" "d1/database" "workers/scripts"; do
             code=$(curl -s -o /tmp/x -w "%{http_code}" -H "Authorization: Bearer $CF_TOK" "https://api.cloudflare.com/client/v4/accounts/$ACC/$p")
-            echo -n "$p -> $code "
-            python3 - "$p" <<'PY'
-import json,sys
-p=sys.argv[1]
-try:
-    d=json.load(open('/tmp/x'))
-    rs=d.get('result')
-    if isinstance(rs, list):
-        names=[]
-        for r in rs[:8]:
-            names.append(r.get('name') or r.get('title') or r.get('id','')[:8])
-        print('| ok=%s | count=%d | %s' % (d.get('success'), len(rs), ', '.join(names)))
-    else:
-        print('| ok=%s | msg=%s' % (d.get('success'), (d.get('errors') or [{}])[0].get('message')))
-except Exception as e:
-    print('| unparsable', e)
-PY
+            names=$(jq -r '[.result[]? | (.name // .title // .id)] | .[:8] | join(", ")' /tmp/x 2>/dev/null || echo "?")
+            count=$(jq -r '(.result | if type=="array" then length else 0 end)' /tmp/x 2>/dev/null || echo "?")
+            ok=$(jq -r '.success' /tmp/x 2>/dev/null || echo "?")
+            msg=$(jq -r '.errors[0].message // "-"' /tmp/x 2>/dev/null || echo "-")
+            echo "$p -> http=$code ok=$ok count=$count [$names] msg=$msg"
           done
