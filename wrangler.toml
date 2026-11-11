@@ -5,9 +5,14 @@ pages_build_output_dir = "cf-deploy"
 compatibility_date = "2025-01-01"
 
 [vars]
-# Admin token guarding the private feedback channel (readable only with this
-# token via GET /api/feedback/<id>?token=... and GET /api/feedback/private?token=...).
-FEEDBACK_ADMIN_TOKEN = "***REMOVED-FEEDBACK-ADMIN-TOKEN***"
+# NOTE: no secrets in this file. It is tracked by git, and `[vars]` values are
+# plaintext the moment the repo becomes public.
+#
+# FEEDBACK_ADMIN_TOKEN (guards GET /api/feedback/* and /api/upload?token=...)
+# is a Cloudflare secret, injected at deploy time by the "Sync Pages secrets"
+# CI step from the FEEDBACK_ADMIN_TOKEN repository secret. To set it by hand:
+#   wrangler pages secret put FEEDBACK_ADMIN_TOKEN --project-name yournote
+# For `wrangler pages dev`, put it in .dev.vars (git-ignored).
 
 [[r2_buckets]]
 binding = "YOURNOTE_LOGS"

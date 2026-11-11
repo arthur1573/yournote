@@ -14,6 +14,8 @@ All data stays on your device; no cloud service is required. Optional
 **manually** uploading debug logs / feedback, downloading local AI models on
 demand, and the **RSS feeds** you choose to subscribe to.
 
+> **Scope**: this is a personal, offline-first notes tool. The repository and download links exist for the author and a few acquaintances to back up and sideload test builds. It is **not published to the public and not listed on any app store**, so no App filing (备案) has been made in mainland China. If you intend to redistribute or commercialize it, complete the filing and compliance work yourself (privacy policy, SDK inventory, in-country hosting, etc.).
+
 ## Features
 
 ### Writing & Editing

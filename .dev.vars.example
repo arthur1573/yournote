@@ -1,0 +1,2 @@
+# Copy to .dev.vars for `wrangler pages dev`. Real values never get committed.
+FEEDBACK_ADMIN_TOKEN=<paste-your-admin-token>

@@ -194,6 +194,33 @@ jobs:
           print("release ok, id", release_id)
           PY
 
+      - name: Sync Pages secrets
+        if: github.event_name != 'pull_request'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          FEEDBACK_ADMIN_TOKEN: ${{ secrets.FEEDBACK_ADMIN_TOKEN }}
+        run: |
+          set -euo pipefail
+          # wrangler.toml no longer carries the admin token: it is a Pages
+          # secret now, so the repo can be opened without leaking it. Skipping
+          # is intentional when the repo secret is absent (fresh forks).
+          if [ -z "${FEEDBACK_ADMIN_TOKEN:-}" ]; then
+            echo "::warning::FEEDBACK_ADMIN_TOKEN repo secret is not set; feedback endpoints will return 401"
+            exit 0
+          fi
+          printf '%s' "$FEEDBACK_ADMIN_TOKEN" | wrangler pages secret put FEEDBACK_ADMIN_TOKEN --project-name yournote
+          echo "Pages secret FEEDBACK_ADMIN_TOKEN synced"
+
+      - name: Guard against committed secrets
+        run: |
+          set -euo pipefail
+          # Cheap tripwire for the one thing that has bitten this repo before:
+          # a bearer token pasted straight into a tracked config file.
+          if grep -nE '(TOKEN|SECRET|PASSWORD)\s*=\s*"[^"$]{16,}"' wrangler.toml; then
+            echo "::error::wrangler.toml contains a plaintext secret; move it to a Pages secret"
+            exit 1
+          fi
+
       - name: Deploy APK to Cloudflare Pages
         if: github.event_name != 'pull_request'
         env:

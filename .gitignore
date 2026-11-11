@@ -105,3 +105,8 @@ seg_pids.txt
 
 # Kotlin build metadata cache
 .kotlin/
+
+# Wrangler local secrets (never commit real values)
+.dev.vars
+.env
+.env.*
