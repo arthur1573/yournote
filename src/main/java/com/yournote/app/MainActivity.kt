@@ -2287,6 +2287,86 @@ private fun ReadOnlyLogDialog(
     }
 }
 
+/** One display mode, reduced to what the refresh-rate choice needs. */
+internal data class RefreshModeInfo(val id: Int, val width: Int, val height: Int, val rate: Float)
+
+/**
+ * Picks the fastest refresh mode that keeps the current resolution.
+ *
+ * Android does not hand out the panel's top rate on its own for plain scroll
+ * gestures: the window keeps the mode it was created with (usually 60Hz) and
+ * only switches under a fling or a game. Asking for the mode explicitly is what
+ * makes a 120Hz panel actually deliver 120Hz to the editor.
+ *
+ * Modes that change resolution are ignored on purpose - switching to 1440p@120
+ * would cost pixels and battery just to scroll text. Anything below 90Hz keeps
+ * the platform decision (returns null).
+ */
+internal fun pickHighRefreshMode(
+    modes: List<RefreshModeInfo>,
+    currentWidth: Int,
+    currentHeight: Int
+): RefreshModeInfo? = modes
+    .filter { it.rate >= 90f && it.id >= 0 }
+    .filter { (it.width == currentWidth && it.height == currentHeight) }
+    .maxByOrNull { it.rate }
+
+/**
+ * Requests the fastest same-resolution display mode for as long as this
+ * composition is alive, and restores the default mode afterwards.
+ */
+@Composable
+private fun RequestHighRefreshRate() {
+    val view = LocalView.current
+    val context = LocalContext.current
+    DisposableEffect(view, context) {
+        val window = (context as? android.app.Activity)?.window
+        if (window == null) {
+            return@DisposableEffect onDispose { }
+        }
+        // The mode can only be requested once the view has a display, which is
+        // after attach; posting covers the case where composition happens first.
+        var applied = false
+        val apply = Runnable {
+            if (view.isAttachedToWindow && !applied) {
+                val display = window.windowManager.defaultDisplay
+                @Suppress("DEPRECATION")
+                val current = display.mode
+                val picked = runCatching {
+                    pickHighRefreshMode(
+                        display.supportedModes.map {
+                            RefreshModeInfo(it.modeId, it.physicalWidth, it.physicalHeight, it.refreshRate)
+                        },
+                        current.physicalWidth,
+                        current.physicalHeight
+                    )
+                }.getOrNull()
+                if (picked != null) {
+                    val attrs = window.attributes
+                    attrs.preferredDisplayModeId = picked.id
+                    attrs.preferredRefreshRate = picked.rate
+                    window.attributes = attrs
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        view.requestedFrameRate = picked.rate
+                    }
+                    applied = true
+                }
+            }
+        }
+        view.post(apply)
+        onDispose {
+            if (!applied) return@onDispose
+            val attrs = window.attributes
+            attrs.preferredDisplayModeId = 0
+            attrs.preferredRefreshRate = 0f
+            window.attributes = attrs
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                view.requestedFrameRate = 0f
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 @android.annotation.SuppressLint("NewApi")
@@ -2417,6 +2497,9 @@ fun NoteEntryScreen(
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val scrollState = rememberScrollState()
+    // Scrolling a long note should run at the panel's native rate; see
+    // highRefreshRateMode() for why the window has to ask for it explicitly.
+    RequestHighRefreshRate()
     // Long-form navigation (outline): record the y-offset of each heading block as it
     // lays out, so the "outline" menu can scroll to it. headingOffsets[blockIndex] = dy.
     val headingOffsets = remember { mutableStateMapOf<Int, Float>() }
