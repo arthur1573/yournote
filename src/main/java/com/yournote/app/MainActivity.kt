@@ -606,7 +606,11 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(appUnlocked) {
                     if (appUnlocked) {
                         val widgetNote = intent?.getIntExtra(NoteWidgetProvider.EXTRA_NOTE_ID, -1) ?: -1
-                        if (widgetNote <= 0) handleWidgetIntent(intent)
+                        // A note id in the launch intent (widget tap, reminder,
+                        // quick-note save) must open that note on cold start;
+                        // previously it was skipped and only falls through to
+                        // the last-opened snapshot.
+                        if (widgetNote > 0) handleWidgetIntent(intent)
                         // Session snapshot: cold start restores the last opened
                         // note (unless a widget tap already opened one).
                         if (widgetNote <= 0) {

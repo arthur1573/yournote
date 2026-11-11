@@ -2,4 +2,15 @@
     <style name="Theme.YourNote" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/app_bg</item>
     </style>
+
+    <!-- Quick note capture sheet: a small translucent dialog opened straight
+         from the persistent notification. No title bar, dimmed background,
+         keyboard up on entry. -->
+    <style name="Theme.YourNote.QuickNote" parent="android:Theme.Material.Light.Dialog.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:windowSoftInputMode">stateVisible|adjustResize</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
 </resources>

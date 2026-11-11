@@ -77,8 +77,17 @@
             android:name="com.yournote.app.ReminderReceiver"
             android:exported="false" />
 
-        <!-- Quick note (OneNote Quick Note style): saves text submitted from
-             the persistent notification's remote input. -->
+        <!-- Quick note capture sheet: opened by tapping the persistent
+             notification, keyboard already up, saves and jumps to the note. -->
+        <activity
+            android:name="com.yournote.app.QuickNoteActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.YourNote.QuickNote" />
+
+        <!-- Legacy path: older notifications still carry an inline reply. -->
         <receiver
             android:name="com.yournote.app.QuickNoteReceiver"
             android:exported="false" />
