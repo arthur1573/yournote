@@ -70,6 +70,8 @@ jobs:
           fi
 
       - name: Build signed release APK
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           chmod +x ./gradlew
           ./gradlew assembleRelease --build-cache -x lintVitalRelease -x lintVitalAnalyzeRelease -x lintVitalReportRelease

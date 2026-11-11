@@ -27,8 +27,8 @@ def gitBranch() {
     if (p.exitValue() != 0) return "0.1"
     def b = p.text.trim()
     if (b != "HEAD") return b
-    // tag checkout is detached: fall back to the release tag (v0.8.2 -> 0.8.2)
-    def tag = System.getenv('GITHUB_REF_NAME') ?: ''
+    // tag checkout is detached: use the tag CI passes in (v0.8.2 -> 0.8.2)
+    def tag = System.getenv('RELEASE_TAG') ?: ''
     return tag.startsWith('v') ? tag.substring(1) : "0.1"
 }
 
