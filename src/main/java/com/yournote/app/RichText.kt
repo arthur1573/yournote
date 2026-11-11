@@ -100,6 +100,25 @@ fun withTags(
     return builder.toAnnotatedString()
 }
 
+/**
+ * If [rawLine] is nothing but one or more `[[links]]` (optionally prefixed by a
+ * markdown bullet / number), returns those link tokens. Used to render a list
+ * of links as plain link rows: no bullet dot, one link per line, blank line
+ * between them — instead of "• [[A]] • [[B]]" stacked as list items.
+ */
+fun linkListLinks(rawLine: String): List<String>? {
+    if (!rawLine.contains("[[")) return null
+    val body = rawLine.trim().replace(Regex("^(?:[-*]\\s|\\d+\\.\\s)"), "").trim()
+    if (body.isEmpty()) return null
+    val links = BACKLINK_REGEX.findAll(body).toList()
+    if (links.isEmpty()) return null
+    // Anything that is not a link (text, punctuation) means this is a real
+    // sentence that merely mentions links — keep normal list rendering.
+    val residue = BACKLINK_REGEX.replace(body, "").replace(Regex("[\\s,;、·]"), "")
+    if (residue.isNotEmpty()) return null
+    return links.map { it.value }
+}
+
 /** If [offset] lands inside a `[[note name]]`, returns the note name; else null. */
 fun backlinkAt(text: String, offset: Int): String? {
     // A tap on a long paragraph used to scan it for links every time; most

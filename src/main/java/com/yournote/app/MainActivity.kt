@@ -310,6 +310,18 @@ class SettingsManager(context: Context) {
         get() = prefs.getInt("edit_scroll", 0)
         set(value) = prefs.edit().putInt("edit_scroll", value).apply()
 
+    /** Which note [editScroll] was recorded in. A global single offset made
+     *  every jump land at the previous note's scroll position. */
+    var editScrollNoteId: Long
+        get() = prefs.getLong("edit_scroll_note", -1L)
+        set(value) = prefs.edit().putLong("edit_scroll_note", value).apply()
+
+    /** Set right before an in-app jump ([[link]] / note list) so the target
+     *  note always opens at its first line, not at a remembered offset. */
+    var openNoteAtTop: Boolean
+        get() = prefs.getBoolean("open_note_at_top", false)
+        set(value) = prefs.edit().putBoolean("open_note_at_top", value).apply()
+
 }
 
 // ─── App Theme State ─────────────────────────────────────────
@@ -460,6 +472,7 @@ class MainActivity : ComponentActivity() {
                                 viewModel.autoSaveNote(title, content, indents, tags)
                             },
                             onOpenNoteById = { id ->
+                                settingsManager.openNoteAtTop = true
                                 if (id == 0) navController.navigate("add")
                                 else navController.navigate("edit/$id")
                             },
@@ -506,6 +519,16 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
+                        // Restore the editor offset only when it belongs to this
+                        // note (session resume); any jump lands at the top.
+                        val initialScrollForNote = remember(noteId) {
+                            if (settingsManager.openNoteAtTop) {
+                                settingsManager.openNoteAtTop = false
+                                0
+                            } else if (settingsManager.editScrollNoteId == noteId.toLong()) {
+                                settingsManager.editScroll
+                            } else 0
+                        }
                         note?.let { n ->
                             val reminderContext = LocalContext.current
                             NoteEntryScreen(
@@ -525,8 +548,11 @@ class MainActivity : ComponentActivity() {
                                 onContentChange = { title, content, indents, tags ->
                                     viewModel.autoSaveNote(title, content, indents, tags)
                                 },
-                                initialScroll = settingsManager.editScroll,
-                                onScrollChange = { v -> settingsManager.editScroll = v },
+                                initialScroll = initialScrollForNote,
+                                onScrollChange = { v ->
+                                    settingsManager.editScroll = v
+                                    settingsManager.editScrollNoteId = noteId.toLong()
+                                },
                                 onTogglePin = {
                                     val current = note
                                     if (current != null) {
@@ -547,6 +573,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 },
                                 onOpenNoteById = { id ->
+                                    settingsManager.openNoteAtTop = true
                                     if (id == 0) navController.navigate("add")
                                     else navController.navigate("edit/$id")
                                 },
@@ -2361,6 +2388,7 @@ fun NoteEntryScreen(
     // Hide the fixed title area when scrolling down through the note body;
     // show it again when scrolling back near the top (with hysteresis).
     var titleHidden by remember { mutableStateOf(false) }
+    var savedScroll by remember { mutableStateOf(-1) }
     LaunchedEffect(scrollState) {
         snapshotFlow { scrollState.value }.collect { v ->
             titleHidden = when {
@@ -2368,7 +2396,12 @@ fun NoteEntryScreen(
                 v < 20 -> false
                 else -> titleHidden
             }
-            onScrollChange(v)
+            // Persisting on every frame of a fling meant a prefs write per
+            // pixel; save only after the offset actually moved a screenful.
+            if (Math.abs(v - savedScroll) >= 24) {
+                savedScroll = v
+                onScrollChange(v)
+            }
         }
     }
     // Session snapshot: restore the editor scroll position (Obsidian
@@ -2798,9 +2831,14 @@ fun NoteEntryScreen(
                 viewModel.findNoteByTitle(name)
             }
             if (target != null) {
+                // Drop focus and the keyboard *before* the transition: doing it
+                // after the jump made the IME animate while the new note laid
+                // out, which read as a stall on long notes.
+                focusManager.clearFocus()
+                keyboardController?.hide()
                 onOpenNoteById(target.id)
                 // Navigating to the new note can let a TextField grab focus
-                // and re-show the keyboard; suppress it on backlink jumps.
+                // and re-show the keyboard; suppress it once more.
                 delay(150)
                 focusManager.clearFocus()
                 keyboardController?.hide()
@@ -4128,7 +4166,14 @@ fun NoteEntryScreen(
                                     if (block.divider) {
                                         HorizontalDivider(color = subtextColor.copy(alpha = 0.4f), modifier = Modifier.padding(vertical = 8.dp))
                                     } else {
+                                    // A line that is only [[links]] is a link
+                                    // list, not prose: no bullet dot, one link
+                                    // per line, a blank line between them.
+                                    val linkRow = if (block.heading == 0 && block.todoDone == null && !block.quote) {
+                                        linkListLinks(raw)
+                                    } else null
                                     val cleanText = when {
+                                        linkRow != null -> linkRow.joinToString("\n\n")
                                         block.heading > 0 ->
                                             raw.replace(Regex("^#{1,3}\\s+"), "")
                                         block.quote ->
@@ -4141,12 +4186,16 @@ fun NoteEntryScreen(
                                     // Render exactly what was typed: # is plain
                                     // text in the body, only links are styled.
                                     val rendered = withBacklinks(parseRichText(cleanText), primary)
+                                    var readLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .then(when {
                                                 block.heading > 0 -> Modifier.padding(top = 12.dp, bottom = 6.dp)
                                                 block.quote -> Modifier.padding(start = 8.dp, top = 4.dp, bottom = 4.dp).background(subtextColor.copy(alpha = 0.08f), RoundedCornerShape(4.dp))
+                                                // Link rows breathe: a blank line's worth of
+                                                // rhythm between one link and the next.
+                                                linkRow != null -> Modifier.padding(vertical = 6.dp)
                                                 else -> Modifier.padding(vertical = 2.dp)
                                             }),
                                         verticalAlignment = Alignment.Top
@@ -4166,12 +4215,20 @@ fun NoteEntryScreen(
                                                 3 -> MaterialTheme.typography.titleMedium
                                                 else -> MaterialTheme.typography.bodyLarge
                                             }.copy(color = textColor, lineHeight = (26 * fontScale).sp),
+                                            onTextLayout = { readLayout = it },
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .combinedClickable(
-                                                    onClick = {},
-                                                    onLongClick = {}
-                                                )
+                                                // Reading view is where links are
+                                                // actually read: a tap on [[x]]
+                                                // opens the note directly.
+                                                .pointerInput(cleanText) {
+                                                    detectTapGestures { pos ->
+                                                        val layout = readLayout ?: return@detectTapGestures
+                                                        val offset = layout.getOffsetForPosition(pos)
+                                                        val name = backlinkAt(cleanText, offset)
+                                                        if (name != null) scope.launch { openBacklink(name) }
+                                                    }
+                                                }
                                         )
                                     }
                                     }
@@ -4211,7 +4268,7 @@ fun NoteEntryScreen(
                                         },
                                     verticalAlignment = Alignment.Top
                                 ) {
-                                    if (block.bullet) {
+                                    if (block.bullet && linkListLinks(block.value.text) == null) {
                                         Text(
                                             "•",
                                             color = subtextColor,
