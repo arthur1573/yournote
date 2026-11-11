@@ -40,7 +40,19 @@ class ManualTagFlowTest {
         idle(2000)
 
         val dao = AppDatabase.getDatabase(app).noteDao()
-        val saved = runBlocking { dao.getActiveNotesOnce() }.firstOrNull { it.title == "标签测试" }
+        // Autosave is delay(500) on the main dispatcher, then a Room write on a
+        // worker thread. Advancing the virtual clock alone returns before that
+        // worker finishes, so on a loaded CI box the row is simply not there
+        // yet and the assertion loses the race. Poll instead, with a ceiling
+        // that still fails loudly if autosave is genuinely broken.
+        var saved: Note? = null
+        val deadline = System.currentTimeMillis() + 8_000
+        while (System.currentTimeMillis() < deadline) {
+            idle(100)
+            Thread.sleep(5)
+            saved = runBlocking { dao.getActiveNotesOnce() }.firstOrNull { it.title == "标签测试" }
+            if (saved != null) break
+        }
         assertTrue("note should have been saved", saved != null)
         assertEquals("tags column", "工作 灵感", saved!!.tags)
         assertTrue("tag lines must leave the body", !saved.content.contains("#工作"))
