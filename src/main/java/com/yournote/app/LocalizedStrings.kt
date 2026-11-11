@@ -851,7 +851,7 @@ val EnglishStrings = Strings().apply {
         "Every line you write matters to exactly one person."
     debugSection = "Debug"
     debugMode = "Debug mode"
-    debugModeDesc = "Records crashes, auto-save and backup/upload results to a log in the Downloads folder"
+    debugModeDesc = "Records every tap (page + position only, never note text), keyboard show/hide, crashes and backup/upload results to a log in Downloads"
     debugOnToast = "Debug on: logs will auto-save to Downloads"
     debugOffToast = { n -> "Debug off: log saved $n" }
     noLog = "(no log)"
@@ -1335,7 +1335,7 @@ val ChineseStrings = Strings().apply {
         "你写下的每一条，只对你自己有意义。"
     debugSection = "调试"
     debugMode = "调试模式"
-    debugModeDesc = "开启后记录崩溃、自动保存与备份/上传结果，日志自动保存到手机下载目录，无需手动生成"
+    debugModeDesc = "开启后记录每一次点击（只记页面与坐标，不记笔记内容）、键盘显隐、崩溃与备份/上传结果，日志自动保存到手机下载目录"
     debugOnToast = "调试已开启，日志将自动保存到下载目录"
     debugOffToast = { n -> "调试已关闭，日志已保存：$n" }
     noLog = "（无日志）"

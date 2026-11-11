@@ -416,7 +416,14 @@ class MainActivity : ComponentActivity() {
                     NavHost(
                         navController = navController,
                         startDestination = "list",
-                        modifier = Modifier.background(bgColor)
+                        modifier = Modifier
+                            .background(bgColor)
+                            // Debug mode: log every tap with its page route and
+                            // position. Observes only — never consumes — and
+                            // never touches note text. See DebugTaps.kt.
+                            .debugTapLog(themeState.debugMode) {
+                                navController.currentDestination?.route ?: "unknown"
+                            }
                     ) {
                     composable("list") {
                         NotesScreen(viewModel, navController, themeState, settingsManager)
@@ -2411,13 +2418,21 @@ fun NoteEntryScreen(
         val rootView = LocalView.current
         DisposableEffect(rootView) {
             var lastShown = false
+            val threshold = with(density) { 120.dp.toPx().toInt() }
             val listener = ViewTreeObserver.OnGlobalLayoutListener {
                 val rect = Rect()
                 rootView.getWindowVisibleDisplayFrame(rect)
                 val diff = rootView.height - rect.bottom
-                val shown = diff > with(density) { 120.dp.toPx().toInt() }
+                val shown = diff > threshold
                 if (shown != lastShown) {
                     lastShown = shown
+                    // This block used to compute the state and throw it away,
+                    // so "keyboard shown/hidden" never reached the log. Record
+                    // it: keyboard bugs are the reason this debug switch exists.
+                    DebugLog.log(
+                        "ime",
+                        "shown=$shown diff=${diff}px height=${rootView.height}px threshold=${threshold}px"
+                    )
                 }
             }
             rootView.viewTreeObserver.addOnGlobalLayoutListener(listener)

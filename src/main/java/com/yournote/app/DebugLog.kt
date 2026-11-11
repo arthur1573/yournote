@@ -86,6 +86,11 @@ object DebugLog {
             enabled = true
             autoCtx = context.applicationContext
             lastFlushAt = 0L // force an immediate initial file
+            // A new session starts a new count, so "#N" in the log always
+            // matches the taps of this run only.
+            tapCount = 0
+            lastTapKey = ""
+            lastTapAt = 0L
         }
         flushToDisk()
     }
@@ -112,6 +117,49 @@ object DebugLog {
             buffer.delete(0, 150_000)
             buffer.insert(0, "...(truncated)...\n")
         }
+    }
+
+    /** Number of taps recorded since [start]; handy for a quick sanity check. */
+    @Volatile
+    var tapCount: Int = 0
+        private set
+
+    private var lastTapKey = ""
+    private var lastTapAt = 0L
+
+    /**
+     * Record one user tap. Only positional/gesture data is written — the
+     * route name, dp coordinates, window size, press duration and max drift.
+     * No text is ever taken from the UI, so note bodies, note titles, search
+     * input and clipboard content cannot end up in the log.
+     */
+    fun tap(
+        route: String,
+        xDp: Int,
+        yDp: Int,
+        widthDp: Int,
+        heightDp: Int,
+        durationMs: Long,
+        moveDp: Int
+    ) {
+        if (!enabled) return
+        val key = "$route/$xDp/$yDp"
+        synchronized(lock) {
+            if (!enabled) return
+            val now = System.currentTimeMillis()
+            // Compose can report the same gesture twice on fast double-taps;
+            // collapse exact repeats within the same 80ms window.
+            if (key == lastTapKey && now - lastTapAt < 80) return
+            lastTapKey = key
+            lastTapAt = now
+            tapCount += 1
+            appendLineInternal(
+                "tap",
+                "route=$route x=${xDp}dp y=${yDp}dp size=${widthDp}x${heightDp}dp " +
+                    "dur=${durationMs}ms move=${moveDp}dp #$tapCount"
+            )
+        }
+        maybeAutoFlush()
     }
 
     fun text(): String = synchronized(lock) { buffer.toString() }
