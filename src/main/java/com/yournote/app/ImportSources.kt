@@ -132,17 +132,12 @@ object ImportSources {
     }
 
     /** Builds the TOC note body: a clickable [[link]] per chapter. */
-    fun buildTocBody(chapters: List<Chapter>, sourceUrl: String?, syncLine: String? = null): String {
+    fun buildTocBody(chapters: List<Chapter>, sourceUrl: String?): String {
         val sb = StringBuilder()
-        sb.append("高性价比人生指南 · 完整版（${chapters.size} 章）\n")
-        if (!syncLine.isNullOrBlank()) sb.append(syncLine).append("\n")
-        // One bare link per line, no numbering: the chapter note title already
-        // carries "01", and repeating a number here printed "1. 01 …" while the
-        // row renderer strips list prefixes anyway. See repairTocBody.
-        sb.append("\n")
-        chapters.forEach { ch ->
-            sb.append("[[").append(chapterNoteTitle(ch)).append("]]\n")
-        }
+        sb.append("高性价比人生指南 · 完整版（${chapters.size} 章）\n\n")
+        // One bare link per chapter with a blank line between each; the sync
+        // status lives outside the note body (rendered as a chip).
+        sb.append(chapters.map { "[[" + chapterNoteTitle(it) + "]]" }.joinToString("\n\n"))
         if (!sourceUrl.isNullOrBlank()) {
             sb.append("\n\n---\n来源（Source）：").append(sourceUrl)
         }
@@ -269,17 +264,13 @@ object ImportSources {
             .toList()
         if (links.size < 2) return null
         val source = Regex("来源（Source）：([^\\n]+)").find(content)?.groupValues?.get(1)?.trim()
-        // Preserve the machine-managed sync status line added by the sync feature.
-        val syncLine = Regex("(?m)^(?:同步状态：|Sync: )[^\\n]*$").find(content)?.value
+        // The sync status line is deliberately dropped: it is rendered as a
+        // chip under the tags now, so a copy inside the body would show twice
+        // and indent the first chapter link.
         val sb = StringBuilder()
-        sb.append("高性价比人生指南 · 完整版（").append(links.size).append(" 章）\n")
-        if (!syncLine.isNullOrBlank()) sb.append(syncLine).append("\n")
-        // One bare link per line: the row renderer prints the short chapter
-        // name and keeps these rows tight, so the index reads as a list of
-        // chapters instead of a stack of repeated book titles.
-        sb.append("\n")
-        links.forEach { t -> sb.append("[[").append(t).append("]]\n") }
-        if (!source.isNullOrBlank()) sb.append("\n---\n来源（Source）：").append(source)
+        sb.append("高性价比人生指南 · 完整版（").append(links.size).append(" 章）\n\n")
+        sb.append(links.map { "[[" + it + "]]" }.joinToString("\n\n"))
+        if (!source.isNullOrBlank()) sb.append("\n\n---\n来源（Source）：").append(source)
         return sb.toString()
     }
 
@@ -350,7 +341,7 @@ object ImportSources {
                 state = STATE_UP_TO_DATE,
                 chapterHashes = hashes
             )
-            val tocBody = buildTocBody(chapters, source.sourceUrl, tocStatusLine(meta, true))
+            val tocBody = buildTocBody(chapters, source.sourceUrl)
             val toc = byTitle[GUIDE_TOC_TITLE]
             if (toc != null) {
                 dao.updateNote(
@@ -537,7 +528,6 @@ object ImportSources {
             chapterHashes = hashes
         )
         writeSyncMeta(context, meta)
-        refreshTocStatus(dao, GUIDE_TOC_TITLE, meta, zh)
         runCatching { NoteWidgetProvider.notifyChanged(context) }
         return if (updated + added > 0) {
             SyncOutcome.Done(updated, added, chapters.size)

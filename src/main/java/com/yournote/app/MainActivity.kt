@@ -1642,6 +1642,22 @@ private sealed interface Block {
 // Editor snapshot for undo/redo (title + content blocks).
 private data class EditorSnapshot(val title: String, val blocks: List<Block>, val indents: String)
 
+/** How one editable line renders: markdown heading level, list item, quote.
+ *  Derived from the text itself on every write, so a caret-only change cannot
+ *  silently demote a heading to body text or drop a bullet. */
+internal data class LineRole(val heading: Int, val bullet: Boolean, val quote: Boolean)
+
+internal fun markdownLineRole(text: String): LineRole {
+    if (text.indexOf('\n') >= 0) return LineRole(0, false, false)
+    val heading = HEADING_LINE_REGEX.find(text)?.groupValues?.get(1)?.length ?: 0
+    if (heading > 0) return LineRole(heading, false, false)
+    return LineRole(
+        heading = 0,
+        bullet = BULLET_LINE_REGEX.containsMatchIn(text),
+        quote = text.startsWith("> ")
+    )
+}
+
 private fun normalizeTextFieldValue(v: TextFieldValue): TextFieldValue {
     val fixed = normalizeLineBreaks(v.text)
     if (fixed === v.text) return v
@@ -2561,12 +2577,9 @@ fun NoteEntryScreen(
                 // the same motion as the keys.
                 val target = (scrollState.value + below)
                     .coerceIn(0, scrollState.maxValue)
-                scope.launch {
-                    scrollState.animateScrollTo(
-                        target,
-                        tween(durationMillis = 90, easing = LinearEasing)
-                    )
-                }
+                // Jump straight to the target: the 90ms tween retargeted on
+                // every IME inset frame and read as "keyboard is slow".
+                scope.launch { scrollState.scrollTo(target) }
             }
         } catch (e: Exception) {
             DebugLog.log("caret", "err idx=$index ${e.javaClass.simpleName}: ${e.message}")
@@ -2776,8 +2789,21 @@ fun NoteEntryScreen(
             }
         }
         if (value != old) pushHistory()
+        // Re-derive the line role from the new text instead of dropping it to
+        // the defaults. A tap only moves the caret, but writing the block back
+        // with heading=0/bullet=false made a heading shrink to body text and a
+        // "- " item lose its bullet right under the finger.
+        val prev = blocks.getOrNull(index) as? Block.Text
+        val role = markdownLineRole(value.text)
         blocks = blocks.toMutableList().apply {
-            this[index] = Block.Text(value, todoDone = (blocks[index] as? Block.Text)?.todoDone)
+            this[index] = Block.Text(
+                value,
+                todoDone = prev?.todoDone,
+                heading = role.heading,
+                bullet = role.bullet,
+                quote = role.quote,
+                divider = prev?.divider == true && value.text.isEmpty()
+            )
         }
         focusIndex = index
         lastTextIndex = index
@@ -4187,6 +4213,42 @@ fun NoteEntryScreen(
                         }
                         Spacer(Modifier.height(2.dp))
                     }
+                    // The guide index carries a sync state. It used to be a
+                    // plain "同步状态：…" line inside the body, which looked
+                    // like note content; render it as a chip under the tags.
+                    if (title.trim() == ImportSources.GUIDE_TOC_TITLE) {
+                        val meta = remember(title) {
+                            ImportSources.readSyncMeta(context, "guide-full")
+                        }
+                        val synced = meta.lastSyncAt > 0L
+                        Spacer(Modifier.height(8.dp))
+                        Surface(
+                            color = (if (synced) primary else subtextColor).copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(50),
+                            contentColor = if (synced) primary else subtextColor
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(if (synced) primary else subtextColor)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    if (synced) {
+                                        strings.importSyncLast.format(ImportSources.formatTime(meta.lastSyncAt))
+                                    } else {
+                                        strings.importSyncNever
+                                    },
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
+                        }
+                    }
                 }
             }
             Column(
@@ -4444,10 +4506,15 @@ fun NoteEntryScreen(
                                             val pressedAt = System.currentTimeMillis()
                                             var lifted = false
                                             while (true) {
-                                                val event = awaitPointerEvent(PointerEventPass.Final)
+                                                val event = awaitPointerEvent(PointerEventPass.Initial)
                                                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
                                                 if (!change.pressed) {
                                                     lifted = true
+                                                    // Consume the lift at the earliest pass so the
+                                                    // text field never places a caret: doing it
+                                                    // later let the field run its own tap gesture,
+                                                    // which shifted the row and rewrote the block.
+                                                    change.consume()
                                                     break
                                                 }
                                                 if ((change.position - down.position).getDistance() > slop) break
@@ -4483,7 +4550,11 @@ fun NoteEntryScreen(
                                             blocks = blocks.toMutableList().apply {
                                                 this[index] = Block.Text(
                                                     TextFieldValue(newAnn, selection = TextRange(start + INDENT_SPACES)),
-                                                    todoDone = block.todoDone
+                                                    todoDone = block.todoDone,
+                                                    heading = block.heading,
+                                                    bullet = block.bullet,
+                                                    quote = block.quote,
+                                                    divider = block.divider
                                                 )
                                             }
                                             true
@@ -4491,28 +4562,12 @@ fun NoteEntryScreen(
                                             false
                                         }
                                     }
-                                    // Tap detection for [[backlinks]] and #tags:
-                                    // the tapped character is resolved through
-                                    // the text layout and handled here (link
-                                    // annotations proved unreliable in this
-                                    // TextField setup). Taps outside a
-                                    // link/tag are left untouched so caret
-                                    // placement keeps working.
-                                    .pointerInput(styledValue.text) {
-                                        detectTapGestures { pos ->
-                                            val layout = blockLayouts[index]
-                                            val text = styledValue.text
-                                            if (layout != null && text.isNotEmpty()) {
-                                                val offset = layout.getOffsetForPosition(pos)
-                                                if (offset in 0 until text.length) {
-                                                    val name = backlinkAt(text, offset)
-                                                    if (name != null) {
-                                                        scope.launch { openBacklink(name) }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    },
+                                    // NOTE: a second detectTapGestures handler used to
+                                    // live here and resolved [[links]] again, so one
+                                    // tap fired openBacklink twice (two DB lookups, two
+                                    // navigations). The link tap is handled by the
+                                    // awaitEachGesture above only.
+                                    ,
                                 textStyle = when (block.heading) {
                                     1 -> MaterialTheme.typography.headlineSmall.copy(
                                         color = textColor,

@@ -35,10 +35,16 @@ class GuideTocTest {
         // 每章只出现一次，且不再有 "1. [[…]] 1. …" 这种重复
         assertTrue(text.contains("章节1"))
         assertEquals(1, Regex("章节1").findAll(text).count())
-        assertTrue(text.contains("同步状态："))
         assertTrue(text.contains("来源（Source）："))
+        // 同步状态改为标签下方的一枚 chip 渲染，正文里不再有这一行
+        assertTrue(!text.contains("同步状态："))
         // 目录里不再有列表编号：编号是章节名自带的
         assertTrue(!Regex("^(\\d+)\\. \\[\\[").containsMatchIn(text))
+        // 每章之间空一行，不要挤成一段
+        val lines = text.lines()
+        val linkTops = lines.withIndex().filter { it.value.startsWith("[[") }.map { it.index }
+        assertEquals(5, linkTops.size)
+        assertTrue(linkTops.zipWithNext().all { (a, b) -> b == a + 2 })
     }
 
     @Test
