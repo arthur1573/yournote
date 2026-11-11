@@ -6094,21 +6094,25 @@ fun SettingsScreen(
                         )
                     }
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
-                    // Subscribed feeds: visible list, each removable.
+                    // Subscribed feeds: visible list, each removable. The header
+                    // and rows share the same 16dp gutter as every other row, and
+                    // the last row skips its divider so the group does not end on
+                    // a stray line.
                     Text(
                         strings.feedsTitle,
                         style = MaterialTheme.typography.labelLarge,
                         color = primary,
-                        modifier = Modifier.padding(top = 6.dp)
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 2.dp)
                     )
                     if (feeds.isEmpty()) {
                         Text(
                             strings.feedsEmpty,
                             color = subtextColor,
-                            style = MaterialTheme.typography.bodySmall
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                         )
                     } else {
-                        feeds.forEach { feed ->
+                        feeds.forEachIndexed { index, feed ->
                             SettingsRow(
                                 title = feed.title,
                                 subtitle = feed.url,
@@ -6129,7 +6133,9 @@ fun SettingsScreen(
                                     Text(strings.importDelete, color = Color.Red)
                                 }
                             }
-                            HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                            if (index != feeds.lastIndex) {
+                                HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                            }
                         }
                     }
                 }
@@ -6897,6 +6903,57 @@ fun SettingsScreen(
             val sources = importSources
             val zh = resolveStrings(themeState.language) === ChineseStrings
 
+            // One import action, shared by the row body and its trailing button:
+            // the button used to be a no-op TextButton, so tapping the thing that
+            // says "导入" did nothing at all.
+            val startImport: (ImportSources.Source, Boolean) -> Unit = start@{ src, alreadyImported ->
+                if (importingSourceId != null) return@start
+                importingSourceId = src.id
+                importMsg = null
+                importProgressLabel = strings.importProgressFetch
+                importProgressValue = 0f
+                scope.launch {
+                    val result = try {
+                        ImportSources.import(
+                            src, context, zh,
+                            force = alreadyImported,
+                            onProgress = postProgress
+                        )
+                    } catch (e: Exception) {
+                        ImportSources.ImportResult.Failed
+                    } finally {
+                        importingSourceId = null
+                    }
+                    when (result) {
+                        is ImportSources.ImportResult.Ok -> {
+                            importMsg = strings.importDone + " " + src.localizedTitle(zh)
+                            importMsgIsError = false
+                            importRecords = ImportSources.getImportRecords(context)
+                        }
+                        ImportSources.ImportResult.Exists -> {
+                            importMsg = strings.importExists
+                            importMsgIsError = true
+                        }
+                        ImportSources.ImportResult.Failed -> {
+                            importMsg = if (E2eeManager.isLocked(context)) {
+                                strings.importLocked
+                            } else {
+                                strings.importSourceFailed
+                            }
+                            importMsgIsError = true
+                        }
+                    }
+                    importMsg?.let {
+                        Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
+                    }
+                    kotlinx.coroutines.delay(
+                        if (result is ImportSources.ImportResult.Exists) 300L else 900L
+                    )
+                    importProgressLabel = null
+                    importProgressValue = 0f
+                }
+            }
+
             AlertDialog(
                 onDismissRequest = {
                     // A tap whose finger is still down can land on the fresh
@@ -6943,7 +7000,7 @@ fun SettingsScreen(
                         if (sources.isEmpty()) {
                             Text(strings.importContentEmpty, color = subtextColor)
                         } else {
-                            sources.forEach { src ->
+                            sources.forEachIndexed { index, src ->
                                 val busy = importingSourceId == src.id
                                 // Already imported once? Then this tap means
                                 // "bring it up to date", not "add a second copy".
@@ -6952,64 +7009,49 @@ fun SettingsScreen(
                                 // never shows progress.
                                 val alreadyImported = importRecords.any { it.sourceId == src.id } ||
                                     ImportSources.hasImportedOnce(context, src.id)
-                                SettingsRow(
-                                    title = src.localizedTitle(zh) + "  [${src.typeLabel(zh)}]",
-                                    subtitle = src.localizedDesc(zh),
-                                    textColor = textColor,
-                                    subtextColor = subtextColor,
-                                    onClick = {
-                                        if (busy) return@SettingsRow
-                                        importingSourceId = src.id
-                                        importMsg = null
-                                        importProgressLabel = strings.importProgressFetch
-                                        importProgressValue = 0f
-                                        scope.launch {
-                                            val result = try {
-                                                ImportSources.import(
-                                                    src, context, zh,
-                                                    force = alreadyImported,
-                                                    onProgress = postProgress
-                                                )
-                                            } catch (e: Exception) {
-                                                ImportSources.ImportResult.Failed
-                                            } finally {
-                                                importingSourceId = null
-                                            }
-                                            when (result) {
-                                                is ImportSources.ImportResult.Ok -> {
-                                                    importMsg = strings.importDone + " " +
-                                                        src.localizedTitle(zh)
-                                                    importMsgIsError = false
-                                                    importRecords =
-                                                        ImportSources.getImportRecords(context)
-                                                }
-                                                ImportSources.ImportResult.Exists -> {
-                                                    importMsg = strings.importExists
-                                                    importMsgIsError = true
-                                                }
-                                                ImportSources.ImportResult.Failed -> {
-                                                    importMsg = if (E2eeManager.isLocked(context)) {
-                                                        strings.importLocked
-                                                    } else {
-                                                        strings.importSourceFailed
-                                                    }
-                                                    importMsgIsError = true
-                                                }
-                                            }
-                                            importMsg?.let {
-                                                Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
-                                            }
-                                            // Let the finished bar stay readable for a
-                                            // moment, then clear it.
-                                            kotlinx.coroutines.delay(
-                                                if (result is ImportSources.ImportResult.Exists) 300L
-                                                else 900L
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable(enabled = !busy && importingSourceId == null) {
+                                            startImport(src, alreadyImported)
+                                        }
+                                        .padding(end = 4.dp, top = 8.dp, bottom = 8.dp)
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            src.localizedTitle(zh),
+                                            color = textColor,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        Text(
+                                            src.typeLabel(zh),
+                                            color = primary,
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                        // Show where the content actually comes
+                                        // from, so the URL is visible before the
+                                        // tap rather than only in the record.
+                                        src.sourceUrl?.let { url ->
+                                            Text(
+                                                url,
+                                                color = subtextColor,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
-                                            importProgressLabel = null
-                                            importProgressValue = 0f
+                                        }
+                                        if (src.localizedDesc(zh).isNotBlank()) {
+                                            Text(
+                                                src.localizedDesc(zh),
+                                                color = subtextColor,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                maxLines = 3,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
                                         }
                                     }
-                                ) {
                                     if (busy) {
                                         CircularProgressIndicator(
                                             modifier = Modifier.size(18.dp),
@@ -7017,19 +7059,18 @@ fun SettingsScreen(
                                             color = primary
                                         )
                                     } else {
-                                        TextButton(onClick = {}) {
+                                        TextButton(onClick = { startImport(src, alreadyImported) }) {
                                             Text(
-                                                when {
-                                                    busy -> strings.importImporting
-                                                    alreadyImported -> strings.importReimport
-                                                    else -> strings.importContentSource
-                                                },
+                                                if (alreadyImported) strings.importReimport
+                                                else strings.importContentSource,
                                                 color = primary
                                             )
                                         }
                                     }
                                 }
-                                HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                                if (index != sources.lastIndex) {
+                                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                                }
                             }
                         }
                         // Custom import: paste any GitHub repo / article URL right here.
@@ -7145,9 +7186,13 @@ fun SettingsScreen(
                                 val recTitle = importSources
                                     .firstOrNull { it.id == rec.sourceId }
                                     ?.localizedTitle(zh) ?: rec.displayTitle
+                                val recUrl = importSources
+                                    .firstOrNull { it.id == rec.sourceId }
+                                    ?.sourceUrl
                                 SettingsRow(
                                     title = recTitle,
-                                    subtitle = if (synced) "● $subtitle" else subtitle,
+                                    subtitle = (if (synced) "● $subtitle" else subtitle)
+                                        .let { line -> recUrl?.let { "$it\n$line" } ?: line },
                                     textColor = textColor,
                                     subtextColor = subtextColor,
                                     subtitleColor = if (synced) primary else subtextColor,
