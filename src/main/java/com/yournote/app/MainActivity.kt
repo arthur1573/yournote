@@ -2249,7 +2249,13 @@ fun NoteEntryScreen(
     // entry printed its number and title three times on a single line. Only
     // notes that really are a chapter index are rewritten.
     val repairedContent = remember(initialContent) {
-        runCatching { ImportSources.repairTocBody(initialContent) }.getOrNull()
+        runCatching {
+            // Two one-time repairs for notes produced by earlier imports: the
+            // TOC template that repeated every entry, and chapter bodies whose
+            // paragraphs were all wrapped in ** (rendered as solid bold).
+            ImportSources.repairTocBody(initialContent)
+                ?: ImportSources.repairGuideBold(initialContent)
+        }.getOrNull()
     }
     var blocks by remember { mutableStateOf(parseBlocks(repairedContent ?: initialContent)) }
     LaunchedEffect(repairedContent) {
@@ -4212,8 +4218,16 @@ fun NoteEntryScreen(
                                     val linkRow = if (block.heading == 0 && block.todoDone == null && !block.quote) {
                                         linkListLinks(raw)
                                     } else null
+                                    // Imported chapter indexes link to titles like
+                                    // "📚 高性价比人生指南·01 不要早死"; printing that 34
+                                    // times is what made the TOC look bad. Show the
+                                    // short name, keep the full title as the target,
+                                    // and pack the rows together.
+                                    val linkNames = linkRow?.map { shortLinkName(it) }
+                                    val compactLinks = linkRow != null && linkRow.any { shortLinkName(it) != it }
                                     val cleanText = when {
-                                        linkRow != null -> linkRow.joinToString("\n\n")
+                                        linkNames != null ->
+                                            linkNames.joinToString(if (compactLinks) "\n" else "\n\n")
                                         block.heading > 0 ->
                                             raw.replace(Regex("^#{1,3}\\s+"), "")
                                         block.quote ->
@@ -4235,7 +4249,9 @@ fun NoteEntryScreen(
                                                 block.quote -> Modifier.padding(start = 8.dp, top = 4.dp, bottom = 4.dp).background(subtextColor.copy(alpha = 0.08f), RoundedCornerShape(4.dp))
                                                 // Link rows breathe: a blank line's worth of
                                                 // rhythm between one link and the next.
-                                                linkRow != null -> Modifier.padding(vertical = 6.dp)
+                                                // A chapter index (short names) is read as
+                                                // one list, so it stays tight instead.
+                                                linkRow != null -> Modifier.padding(vertical = if (compactLinks) 1.dp else 6.dp)
                                                 else -> Modifier.padding(vertical = 2.dp)
                                             }),
                                         verticalAlignment = Alignment.Top
@@ -4266,7 +4282,15 @@ fun NoteEntryScreen(
                                                         val layout = readLayout ?: return@detectTapGestures
                                                         val offset = layout.getOffsetForPosition(pos)
                                                         val name = backlinkAt(cleanText, offset)
-                                                        if (name != null) scope.launch { openBacklink(name) }
+                                                        if (name != null) {
+                                                            // The row may show a shortened
+                                                            // label; resolve it back to the
+                                                            // real note title before opening.
+                                                            val target = linkRow
+                                                                ?.firstOrNull { shortLinkName(it) == name }
+                                                                ?: name
+                                                            scope.launch { openBacklink(target) }
+                                                        }
                                                     }
                                                 }
                                         )

@@ -136,12 +136,12 @@ object ImportSources {
         val sb = StringBuilder()
         sb.append("高性价比人生指南 · 完整版（${chapters.size} 章）\n")
         if (!syncLine.isNullOrBlank()) sb.append(syncLine).append("\n")
-        sb.append("点击章节名跳转到对应笔记。")
-        chapters.forEachIndexed { i, ch ->
-            // The chapter note title already contains its own number and title
-            // ("📚 高性价比人生指南·01 不要早死"); appending ch.title again printed
-            // each entry three times ("1. 📚 …·01 1. 不要早死 1. 不要早死").
-            sb.append("\n${i + 1}. [[").append(chapterNoteTitle(ch)).append("]]")
+        // One bare link per line, no numbering: the chapter note title already
+        // carries "01", and repeating a number here printed "1. 01 …" while the
+        // row renderer strips list prefixes anyway. See repairTocBody.
+        sb.append("\n")
+        chapters.forEach { ch ->
+            sb.append("[[").append(chapterNoteTitle(ch)).append("]]\n")
         }
         if (!sourceUrl.isNullOrBlank()) {
             sb.append("\n\n---\n来源（Source）：").append(sourceUrl)
@@ -274,17 +274,37 @@ object ImportSources {
         val sb = StringBuilder()
         sb.append("高性价比人生指南 · 完整版（").append(links.size).append(" 章）\n")
         if (!syncLine.isNullOrBlank()) sb.append(syncLine).append("\n")
-        sb.append("点击章节名跳转到对应笔记。")
-        links.forEachIndexed { i, t -> sb.append("\n").append(i + 1).append(". [[").append(t).append("]]") }
-        if (!source.isNullOrBlank()) sb.append("\n\n---\n来源（Source）：").append(source)
+        // One bare link per line: the row renderer prints the short chapter
+        // name and keeps these rows tight, so the index reads as a list of
+        // chapters instead of a stack of repeated book titles.
+        sb.append("\n")
+        links.forEach { t -> sb.append("[[").append(t).append("]]\n") }
+        if (!source.isNullOrBlank()) sb.append("\n---\n来源（Source）：").append(source)
         return sb.toString()
+    }
+
+    /**
+     * Rewrites an already-imported chapter note that still carries `**…**`
+     * around every paragraph. Returns null for anything that is not a guide
+     * chapter (or a chapter that has no markers left), so ordinary notes are
+     * never touched.
+     */
+    fun repairGuideBold(content: String): String? {
+        // A chapter note always opens with the back-link to the TOC note.
+        if (!content.contains(GUIDE_TOC_TITLE)) return null
+        if (!content.contains("**")) return null
+        val stripped = stripBoldMarkers(content)
+        return if (stripped != content) stripped else null
     }
 
     /** One chapter note: back-to-TOC header + raw body + source footer. */
     fun buildChapterBody(ch: Chapter, rawBody: String, sourceUrl: String?): String {
         val sb = StringBuilder()
         sb.append("[[").append(GUIDE_TOC_TITLE).append("]] · 返回目录\n\n")
-        sb.append(rawBody.trim())
+        // The upstream chapters wrap whole paragraphs in **…**, which made the
+        // imported note render as one solid block of bold. The guide is reading
+        // material, not emphasis: keep the text, drop the markers.
+        sb.append(stripBoldMarkers(rawBody).trim())
         if (!sourceUrl.isNullOrBlank()) {
             sb.append("\n\n---\n来源（Source）：").append(sourceUrl)
         }

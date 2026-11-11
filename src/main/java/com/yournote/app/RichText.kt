@@ -119,6 +119,39 @@ fun linkListLinks(rawLine: String): List<String>? {
     return links.map { it.value }
 }
 
+/**
+ * Display name for a link row: strips a long shared category prefix.
+ *
+ * Imported multi-chapter notes are titled "📚 高性价比人生指南·01 不要早死".
+ * Printing that on all 34 rows of the TOC is what made it look like a wall of
+ * repeated book titles; the row only needs "01 不要早死", while the link target
+ * stays the full title. The prefix must be long and end with a separator, so
+ * ordinary names containing "·" are left alone.
+ */
+fun shortLinkName(link: String): String {
+    val sep = link.lastIndexOf('·')
+    if (sep < 8 || sep >= link.length - 1) return link
+    return link.substring(sep + 1).trim().ifEmpty { link }
+}
+
+/**
+ * Drops markdown bold markers, keeping the text inside.
+ *
+ * Imported chapter bodies came wrapped in `**…**` paragraph by paragraph, so
+ * the whole guide rendered bold. Notes are still plain markdown, so the markers
+ * are removed at import/repair time instead of at render time.
+ */
+fun stripBoldMarkers(text: String): String {
+    if (!text.contains("**")) return text
+    var out = text
+    repeat(3) {
+        val next = out.replace(Regex("\\*\\*([^*]+)\\*\\*"), "$1")
+        if (next == out) return out
+        out = next
+    }
+    return out
+}
+
 /** If [offset] lands inside a `[[note name]]`, returns the note name; else null. */
 fun backlinkAt(text: String, offset: Int): String? {
     // A tap on a long paragraph used to scan it for links every time; most
