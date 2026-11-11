@@ -2,7 +2,7 @@
 #
 # Trigger:
 #   - workflow_dispatch (manual)
-#   - push touching docker/Dockerfile on the default branch (0.6)
+#   - push touching docker/Dockerfile on the default branch (0.8)
 #     (docker/README.md, docker-compose.yml etc. do NOT trigger a rebuild)
 #
 # The main workflow (android-build.yml) runs inside this image as a container,
@@ -15,7 +15,7 @@ on:
     paths:
       - 'docker/Dockerfile'
     branches:
-      - '0.6'
+      - '0.8'
 
 permissions:
   contents: read
