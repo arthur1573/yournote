@@ -6,7 +6,11 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.MediaStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 
 /**
  * Image attachments for notes.
@@ -52,6 +56,62 @@ object ImageStore {
         } catch (e: Exception) {
             null
         }
+    }
+
+    /**
+     * Downloads an http(s) image and stores it like a picked photo, so feed
+     * articles keep their pictures offline (and encrypted when E2EE is on).
+     * Returns the new file name, or null when the URL is not an image / fails.
+     */
+    suspend fun saveImageFromUrl(context: Context, url: String, maxDim: Int = 1600): String? =
+        withContext(Dispatchers.IO) {
+            try {
+                val bytes = fetchBytes(url) ?: return@withContext null
+                // 12 MB ceiling: a feed thumbnail that big is not worth the wait.
+                if (bytes.size > 12 * 1024 * 1024) return@withContext null
+                val bitmap = decodeBytesSampled(bytes, maxDim) ?: return@withContext null
+                val fileName = "img_${System.currentTimeMillis()}_${(1000..9999).random()}.jpg"
+                val outFile = imageFile(context, fileName)
+                val plain = File(context.cacheDir, "img_plain_$fileName")
+                plain.outputStream().use { os ->
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 85, os)
+                }
+                bitmap.recycle()
+                if (E2eeManager.isUnlocked()) {
+                    if (E2eeManager.encryptFile(plain, outFile)) plain.delete() else plain.renameTo(outFile)
+                } else {
+                    plain.renameTo(outFile)
+                }
+                fileName
+            } catch (e: Exception) {
+                null
+            }
+        }
+
+    private fun fetchBytes(url: String): ByteArray? {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 10_000
+            readTimeout = 15_000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) YourNote")
+            setRequestProperty("Accept", "image/*")
+        }
+        return try {
+            if (conn.responseCode !in 200..299) return null
+            conn.inputStream.use { it.readBytes() }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun decodeBytesSampled(bytes: ByteArray, maxDim: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (bounds.outWidth / sample > maxDim || bounds.outHeight / sample > maxDim) sample *= 2
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
     }
 
     /**

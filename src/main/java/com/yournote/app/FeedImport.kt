@@ -14,6 +14,49 @@ object FeedImport {
     /** A note body below this length is a title-only stub that never got content. */
     private const val STUB_MAX_CHARS = 600
 
+    /** How many pictures one imported article may pull down. */
+    const val MAX_IMAGES_PER_NOTE = 12
+
+    /** Markdown image emitted by [ArticleExtractor.htmlToText] for `<img src>`. */
+    private val REMOTE_IMAGE = Regex("!\\[\\]\\((https?://[^)\\s]+)\\)")
+
+    /**
+     * Replaces `![](http…)` lines with local image marks so the note renders
+     * the picture offline (and under E2EE) instead of printing a dead URL.
+     * A URL that fails to load is dropped rather than kept as stray text.
+     */
+    internal suspend fun embedRemoteImages(
+        text: String,
+        load: suspend (String) -> String?
+    ): String {
+        if (!text.contains("![")) return text
+        val sb = StringBuilder(text.length)
+        val cache = HashMap<String, String?>()
+        var last = 0
+        var kept = 0
+        for (m in REMOTE_IMAGE.findAll(text)) {
+            sb.append(text, last, m.range.first)
+            last = m.range.last + 1
+            if (kept >= MAX_IMAGES_PER_NOTE) continue
+            val url = m.groupValues[1]
+            if (!cache.containsKey(url)) {
+                cache[url] = try {
+                    load(url)
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            val name = cache[url]
+            if (!name.isNullOrBlank()) {
+                sb.append("[img:").append(name).append(']')
+                kept++
+            }
+        }
+        sb.append(text, last, text.length)
+        // Dropped pictures can leave a run of blank lines behind.
+        return sb.toString().replace(Regex("\n{3,}"), "\n\n")
+    }
+
     /** Stable identity of an article: its link, else its title, else a digest. */
     fun itemKey(article: FeedArticle): String {
         val link = article.link.trim().trimEnd('/')
@@ -47,14 +90,17 @@ object FeedImport {
         feed: Feed,
         articles: List<FeedArticle>,
         limit: Int = PER_FETCH,
-        encrypt: (Note) -> Note = { it }
+        encrypt: (Note) -> Note = { it },
+        loadImage: (suspend (String) -> String?)? = null
     ): Int {
         var added = 0
         val now = System.currentTimeMillis()
         for (a in articles.take(limit)) {
             val key = itemKey(a)
             val title = a.title.trim().ifBlank { a.link.trim() }.ifBlank { "(untitled)" }
-            val body = articleBody(feed, a)
+            val body = articleBody(feed, a).let { text ->
+                if (loadImage != null) embedRemoteImages(text, loadImage) else text
+            }
             val note = Note(title = title, content = body, timestamp = now)
             // The insert is the dedupe gate: a conflict means this article is old.
             val slot = feedDao.insertItem(
@@ -64,6 +110,7 @@ object FeedImport {
                 // Already delivered — but it may have been imported back when the
                 // parser only kept the teaser. Refresh that stale stub in place.
                 backfillStub(noteDao, feedDao, feed, a, key, body, encrypt)
+                if (loadImage != null) backfillImages(noteDao, feedDao, key, feed, loadImage, encrypt)
                 continue
             }
             val noteId = noteDao.insertNote(encrypt(note))
@@ -101,6 +148,31 @@ object FeedImport {
         if (body.length <= note.content.length) return
         noteDao.updateNote(
             encrypt(note.copy(content = body, updatedAt = System.currentTimeMillis()))
+        )
+    }
+
+    /**
+     * Notes imported by a build that kept the remote URL as `![](http…)` text
+     * get their pictures pulled in on the next refresh. Only the picture mark
+     * is swapped, the rest of the note body is untouched.
+     */
+    private suspend fun backfillImages(
+        noteDao: NoteDao,
+        feedDao: FeedDao,
+        key: String,
+        feed: Feed,
+        load: suspend (String) -> String?,
+        encrypt: (Note) -> Note
+    ) {
+        val item = feedDao.findItem(feed.id, key) ?: return
+        if (item.noteId <= 0) return
+        val note = noteDao.getNoteById(item.noteId.toInt()) ?: return
+        if (!note.content.startsWith("Source: ")) return
+        if (!note.content.contains("![")) return
+        val upgraded = embedRemoteImages(note.content, load)
+        if (upgraded == note.content) return
+        noteDao.updateNote(
+            encrypt(note.copy(content = upgraded, updatedAt = System.currentTimeMillis()))
         )
     }
 }

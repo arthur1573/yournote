@@ -358,9 +358,14 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             val stored = feed.copy(id = feedId, title = parsed.title)
             // Fill the notebook straight away: a subscription with no articles
             // in it reads as "adding did nothing".
-            val added = FeedImport.importArticles(dao, feedDao, stored, parsed.articles) {
-                encryptNote(it)
-            }
+            val added = FeedImport.importArticles(
+                dao, feedDao, stored, parsed.articles,
+                encrypt = { encryptNote(it) },
+                // Pictures in the article body are downloaded once and stored
+                // as local (encrypted) image marks, so the note renders them
+                // offline instead of showing a bare URL.
+                loadImage = { url -> ImageStore.saveImageFromUrl(getApplication(), url) }
+            )
             feedDao.touch(feedId, System.currentTimeMillis())
             FeedAddResult(parsed.title, null, added, existing != null)
         } catch (e: FeedFetcher.FeedException) {
@@ -383,9 +388,11 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         for (f in feeds) {
             try {
                 val parsed = FeedFetcher.fetch(f.url)
-                added += FeedImport.importArticles(dao, feedDao, f, parsed.articles) {
-                    encryptNote(it)
-                }
+                added += FeedImport.importArticles(
+                    dao, feedDao, f, parsed.articles,
+                    encrypt = { encryptNote(it) },
+                    loadImage = { url -> ImageStore.saveImageFromUrl(getApplication(), url) }
+                )
                 feedDao.touch(f.id, System.currentTimeMillis())
             } catch (_: Exception) {
             }
