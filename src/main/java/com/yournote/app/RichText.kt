@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -296,6 +297,74 @@ fun parseRichText(text: String): AnnotatedString {
             if (st == SpanStyle()) append(seg.text) else withStyle(st) { append(seg.text) }
         }
     }
+}
+
+/**
+ * Keeps the inline style spans of a block when the text field reports a change.
+ *
+ * [BasicTextField] hands back a plain [TextFieldValue] on every callback - caret
+ * moves included - and its annotated string carries no spans. Storing that
+ * value as-is dropped bold/italic/strike, and because the body is rebuilt with
+ * [serializeRichText] (spans -> `**`/`*`/`~~`), the markers vanished from the
+ * saved note too: tapping the text silently rewrote the content.
+ *
+ * Spans are carried over by a common prefix/suffix diff: text that did not
+ * move keeps its span, text after the edit shifts by the length delta, and a
+ * span spanning the edit is extended.
+ */
+internal fun mergeTextFieldValue(
+    prev: AnnotatedString?,
+    value: TextFieldValue
+): TextFieldValue {
+    val old = prev?.text ?: return value
+    val new = value.text
+    if (old == new) {
+        return TextFieldValue(
+            AnnotatedString(
+                new,
+                spanStyles = prev.spanStyles,
+                paragraphStyles = prev.paragraphStyles
+            ),
+            selection = value.selection,
+            composition = value.composition
+        )
+    }
+    val maxPrefix = minOf(old.length, new.length)
+    var prefix = 0
+    while (prefix < maxPrefix && old[prefix] == new[prefix]) prefix++
+    var suffix = 0
+    val maxSuffix = minOf(old.length - prefix, new.length - prefix)
+    while (suffix < maxSuffix && old[old.length - 1 - suffix] == new[new.length - 1 - suffix]) suffix++
+    val delta = new.length - old.length
+    val oldSuffixStart = old.length - suffix
+    val spans = prev.spanStyles.mapNotNull { span ->
+        val s = span.start.coerceIn(0, old.length)
+        val e = span.end.coerceIn(0, old.length)
+        if (e <= prefix) {
+            span
+        } else if (s >= oldSuffixStart) {
+            // Entirely after the edit: shift by the delta.
+            val ns = (s + delta).coerceIn(0, new.length)
+            val ne = (e + delta).coerceIn(0, new.length)
+            if (ne > ns) AnnotatedString.Range(span.item, ns, ne) else null
+        } else {
+            // Touches the edit: keep the part before, extend over the new text.
+            val ne = (e + delta).coerceIn(0, new.length)
+            if (ne > s) AnnotatedString.Range(span.item, s, ne) else null
+        }
+    }
+    val paragraphs = prev.paragraphStyles.mapNotNull { style ->
+        val s = style.start.coerceIn(0, old.length)
+        val e = style.end.coerceIn(0, old.length)
+        val ns = (s + if (s < prefix) 0 else delta).coerceIn(0, new.length)
+        val ne = (e + if (e <= prefix) 0 else delta).coerceIn(0, new.length)
+        if (ne > ns) AnnotatedString.Range(style.item, ns, ne) else null
+    }
+    return TextFieldValue(
+        AnnotatedString(new, spanStyles = spans, paragraphStyles = paragraphs),
+        selection = value.selection,
+        composition = value.composition
+    )
 }
 
 /** Removes all inline markdown markers, keeping everything else. */

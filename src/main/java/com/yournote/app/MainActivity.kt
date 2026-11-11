@@ -1622,7 +1622,7 @@ fun NoteCard(
 }
 
 // ─── Note content blocks (text + inline images + audio) ─────────
-private sealed interface Block {
+internal sealed interface Block {
     /** [todoDone] == null → plain paragraph; false → "☐ " open to-do;
      *  true → "☑ " checked to-do (rendered as a tappable checkbox).
      *  [heading] 0 = body, 1/2/3 = markdown # / ## / ### size.
@@ -1633,7 +1633,13 @@ private sealed interface Block {
         val heading: Int = 0,
         val bullet: Boolean = false,
         val quote: Boolean = false,
-        val divider: Boolean = false
+        val divider: Boolean = false,
+        /** Exact body substring this block was parsed from; null once edited. */
+        val source: String? = null,
+        /** Text the block held when parsed - a match means it was not edited. */
+        val sourceText: String? = null,
+        /** Separator that followed this block in the body (usually "\n"). */
+        val trail: String = ""
     ) : Block
     data class Image(val fileName: String) : Block
     data class Audio(val fileName: String, val durationSec: Int) : Block
@@ -1666,7 +1672,36 @@ private fun normalizeTextFieldValue(v: TextFieldValue): TextFieldValue {
     return TextFieldValue(fixed, selection = TextRange(start, end))
 }
 
-private fun parseBlocks(rawContent: String): List<Block> {
+/** Identity of a save payload; equal keys mean nothing user-visible changed. */
+private fun saveKey(title: String, content: String, indents: String, tags: String): String =
+    "$title\u0000$content\u0000$indents\u0000$tags"
+
+/**
+ * Builds the note body from blocks.
+ *
+ * A block remembers the exact substring it was parsed from. If its text is
+ * still identical, that substring is written back verbatim - so moving the
+ * caret (or focusing the field to open the keyboard) can never rewrite the
+ * note. Only an actually edited block falls back to marker serialization.
+ */
+internal fun blocksToContent(blocks: List<Block>): String = blocks.joinToString("") { b ->
+    when (b) {
+        is Block.Text -> {
+            val body = b.source?.takeIf { b.sourceText == b.value.text }
+                ?: serializeRichText(b.value.annotatedString)
+            val line = when (b.todoDone) {
+                null -> body
+                true -> TODO_DONE_PREFIX + body
+                false -> TODO_OPEN_PREFIX + body
+            }
+            line + b.trail
+        }
+        is Block.Image -> "[img:${b.fileName}]"
+        is Block.Audio -> "[aud:${b.fileName}|${b.durationSec}]"
+    }
+}
+
+internal fun parseBlocks(rawContent: String): List<Block> {
     // Guard: a malformed imported note must not crash the editor.
     // Raised to 2M chars for long-form imported books (32-chapter guide ~= 480k chars
     // was already near the old 500k cap).
@@ -1732,7 +1767,9 @@ private fun parseRichChunks(text: String): List<Block> {
     val buf = StringBuilder()
     fun flush() {
         if (buf.isNotEmpty()) {
-            out.add(Block.Text(TextFieldValue(parseRichText(buf.toString()))))
+            val src = buf.toString()
+            val parsed = parseRichText(src)
+            out.add(Block.Text(TextFieldValue(parsed), source = src, sourceText = parsed.text))
             buf.setLength(0)
         }
     }
@@ -1751,10 +1788,14 @@ private fun parseRichChunks(text: String): List<Block> {
         val isDivider = headingLevel == 0 && DIVIDER_LINE_REGEX.matches(line)
         if (done != null) {
             flush()
+            val src = line.substring(TODO_OPEN_PREFIX.length)
+            val parsed = parseRichText(src)
             out.add(
                 Block.Text(
-                    TextFieldValue(parseRichText(line.substring(TODO_OPEN_PREFIX.length))),
-                    todoDone = done
+                    TextFieldValue(parsed),
+                    todoDone = done,
+                    source = src,
+                    sourceText = parsed.text
                 )
             )
         } else if (isDivider) {
@@ -1762,12 +1803,15 @@ private fun parseRichChunks(text: String): List<Block> {
             out.add(Block.Text(TextFieldValue(""), divider = true))
         } else if (headingLevel > 0 || isBullet || isQuote) {
             flush()
+            val parsed = parseRichText(line)
             out.add(
                 Block.Text(
-                    TextFieldValue(parseRichText(line)),
+                    TextFieldValue(parsed),
                     heading = headingLevel,
                     bullet = isBullet,
-                    quote = isQuote
+                    quote = isQuote,
+                    source = line,
+                    sourceText = parsed.text
                 )
             )
         } else {
@@ -1776,6 +1820,12 @@ private fun parseRichChunks(text: String): List<Block> {
         }
     }
     flush()
+    // The newlines between consecutive blocks of this run were consumed by
+    // split('\n'); remember them so saving puts the line structure back.
+    for (i in 0 until out.size - 1) {
+        val blk = out[i]
+        if (blk is Block.Text) out[i] = blk.copy(trail = "\n")
+    }
     return out
 }
 
@@ -2623,20 +2673,7 @@ fun NoteEntryScreen(
         }
     }
 
-    fun buildContent(): String = blocks.joinToString("") { b ->
-        when (b) {
-            is Block.Text -> {
-                val body = serializeRichText(b.value.annotatedString)
-                when (b.todoDone) {
-                    null -> body
-                    true -> TODO_DONE_PREFIX + body
-                    false -> TODO_OPEN_PREFIX + body
-                }
-            }
-            is Block.Image -> "[img:${b.fileName}]"
-            is Block.Audio -> "[aud:${b.fileName}|${b.durationSec}]"
-        }
-    }
+    fun buildContent(): String = blocksToContent(blocks)
 
     /** Plain text variant (formatting markers stripped) for PDF export. */
     fun buildPlainContent(): String = blocks.joinToString("") { b ->
@@ -2780,7 +2817,19 @@ fun NoteEntryScreen(
                     val newText = old.text.substring(0, pos) + "\n" + indent + old.text.substring(pos)
                     val newValue = TextFieldValue(newText, selection = TextRange(pos + 1 + indent.length))
                     if (newValue != old) pushHistory()
-                    blocks = blocks.toMutableList().apply { this[index] = Block.Text(newValue) }
+                    blocks = blocks.toMutableList().apply {
+                        val prev = this[index] as? Block.Text
+                        this[index] = Block.Text(
+                            newValue,
+                            todoDone = prev?.todoDone,
+                            heading = prev?.heading ?: 0,
+                            bullet = prev?.bullet == true,
+                            quote = prev?.quote == true,
+                            divider = false,
+                            source = null,
+                            sourceText = null
+                        )
+                    }
                     focusIndex = index
                     lastTextIndex = index
                     if (imeBottomPx > 0) scrollCaretIntoView(index)
@@ -2788,21 +2837,33 @@ fun NoteEntryScreen(
                 }
             }
         }
-        if (value != old) pushHistory()
+        val prev = blocks.getOrNull(index) as? Block.Text
+        // Keep the inline styles the field does not round-trip. Without this a
+        // caret move returned a plain value, the bold/italic spans were lost,
+        // and buildContent() re-serialized the line without ** / * markers -
+        // i.e. tapping the body permanently rewrote the note.
+        val merged = mergeTextFieldValue(prev?.value?.annotatedString, value)
+        // A caret-only change is not an edit: it must not enter undo history.
+        if (merged.text != old?.text) pushHistory()
         // Re-derive the line role from the new text instead of dropping it to
         // the defaults. A tap only moves the caret, but writing the block back
         // with heading=0/bullet=false made a heading shrink to body text and a
         // "- " item lose its bullet right under the finger.
-        val prev = blocks.getOrNull(index) as? Block.Text
-        val role = markdownLineRole(value.text)
+        val role = markdownLineRole(merged.text)
+        // Untouched text keeps its parse-time source, so saving writes the very
+        // same bytes back; only a real edit drops it and goes through markers.
+        val edited = merged.text != prev?.value?.text
         blocks = blocks.toMutableList().apply {
             this[index] = Block.Text(
-                value,
+                merged,
                 todoDone = prev?.todoDone,
                 heading = role.heading,
                 bullet = role.bullet,
                 quote = role.quote,
-                divider = prev?.divider == true && value.text.isEmpty()
+                divider = prev?.divider == true && merged.text.isEmpty(),
+                source = if (edited) null else prev?.source,
+                sourceText = if (edited) null else prev?.sourceText,
+                trail = prev?.trail ?: ""
             )
         }
         focusIndex = index
@@ -3364,8 +3425,20 @@ fun NoteEntryScreen(
 
     val fontScale = themeState.fontSize
 
+    // Only push a save when something really changed. Focusing the body to
+    // raise the keyboard rewrites the block objects (selection moved), and
+    // saving on that path used to touch the note's content.
+    var lastSaved by remember {
+        mutableStateOf(saveKey(title, buildContent(), indents, savedTags.joinToString(" ")))
+    }
     LaunchedEffect(title, blocks, indents, savedTags) {
-        onContentChange(title, buildContent(), indents, savedTags.joinToString(" "))
+        val content = buildContent()
+        val tags = savedTags.joinToString(" ")
+        val key = saveKey(title, content, indents, tags)
+        if (key != lastSaved) {
+            lastSaved = key
+            onContentChange(title, content, indents, tags)
+        }
     }
 
     // Leaving the editor finalizes a version-history checkpoint (if the note
