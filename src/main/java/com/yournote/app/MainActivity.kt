@@ -5,6 +5,7 @@ package com.yournote.app
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
@@ -2714,6 +2715,13 @@ fun NoteEntryScreen(
     // scrolling), and an anchor job for keeping the text still across a
     // view/edit switch.
     var contentTopWindowY by remember { mutableStateOf(0f) }
+    // Bottom edge of the scrolling viewport in window coordinates. This is the
+    // real "visible line" — it already excludes the bottom bar and is above the
+    // keyboard whether the window was resized (adjustResize, API < 35) or padded
+    // by imePadding (edge-to-edge, API 35+). Measuring the caret against it
+    // avoids deriving the keyboard top from insets, which mis-reported on some
+    // devices and made the editor scroll too far and then bounce back.
+    var viewportBottomWindowY by remember { mutableStateOf(0f) }
     // Keyboard height, tracked OUTSIDE composition. Reading WindowInsets.ime in
     // the composable body used to recompose the whole note screen on every
     // frame of the IME animation (each frame re-ran blocks processing and the
@@ -2729,14 +2737,16 @@ fun NoteEntryScreen(
         }
     }
 
-    // Scroll so the caret line of the focused block sits just above the
-    // keyboard. Uses window coordinates (positionInWindow, which already
-    // accounts for scrolling) + the caret's rect inside the text layout, so
-    // the math holds for long single-block notes. No measure/layout writes.
-    // Fully guarded: an unexpected layout edge case must never crash the editor.
-    // Returns how many pixels the caret is still below the keyboard line:
-    // 0 = visible, -1 = not measurable yet (layout/selection still settling).
-    fun scrollCaretIntoView(index: Int, kbBottom: Int = imeBottomPx): Int {
+    // Keeps the caret line of the focused block just above the visible bottom
+    // of the scroll viewport. Uses window coordinates (positionInWindow, which
+    // already accounts for scrolling) + the caret's rect inside the text layout,
+    // so the math holds for long single-block notes. Fully guarded: an
+    // unexpected layout edge case must never crash the editor.
+    // How far (px) the caret line still sits below the visible bottom of the
+    // scrolling viewport. Pure measurement — it never scrolls, so callers can
+    // move the text exactly once instead of nudging it frame by frame.
+    // -1 = not measurable yet (layout/selection still settling).
+    fun caretBelowViewport(index: Int): Int {
         try {
             val layout = blockLayouts.getOrNull(index) ?: return -1
             val tf = (blocks.getOrNull(index) as? Block.Text)?.value ?: return 0
@@ -2747,44 +2757,69 @@ fun NoteEntryScreen(
             if (tf.selection.end > layout.layoutInput.text.length) return -1
             val caretRect = layout.getCursorRect(tf.selection.end)
             val caretWinY = blockWindowY[index] + caretRect.top.toInt()
-            val kbTop = (if (windowHeightPx > 0) windowHeightPx else screenHeight) - kbBottom
-            // A generous buffer (~2 lines): the visible frame already covers the
-            // keyboard, the IME line keeps a bit more, and the user wants to see
-            // at least one full line above the keyboard.
-            val buffer = with(density) { 40.dp.toPx().toInt() }
-            val below = caretWinY + caretRect.height.toInt() - (kbTop - buffer)
-            if (below <= 0) return 0
-            // Apply the offset synchronously instead of launching a
-            // scrollTo coroutine per IME frame: dozens of overlapping
-            // animation jobs were the main source of the stutter, and the
-            // synchronous delta keeps the text rising in the same frame as
-            // the keys.
-            val delta = below.coerceAtMost(scrollState.maxValue - scrollState.value)
-            if (delta > 0) scrollState.dispatchRawDelta(delta.toFloat())
-            return (below - delta).coerceAtLeast(0)
+            if (viewportBottomWindowY <= 0f) return -1
+            // Keep a little air under the caret line. 24dp is roughly half a
+            // body line: enough to read the line you are typing, small enough
+            // that the correction stays under a line height and does not look
+            // like the page jumped.
+            val buffer = with(density) { 24.dp.toPx().toInt() }
+            val below = caretWinY + caretRect.height.toInt() - (viewportBottomWindowY.toInt() - buffer)
+            return below.coerceAtLeast(0)
         } catch (e: Exception) {
             DebugLog.log("caret", "err idx=$index ${e.javaClass.simpleName}: ${e.message}")
             return -1
         }
     }
-    // Tapping near the bottom of a long note often left the caret behind the
-      // keyboard: the tap's scroll ran before the IME inset/layout settled and
-      // scrollState.maxValue was still the pre-keyboard value, so the one-shot
-      // delta got clamped. Retry for a bounded number of frames until the caret
-      // is really above the keyboard (bounded => no coroutine storm).
+    // Viewport settle detector: a plain holder written by one long-lived frame
+    // loop. It is deliberately NOT a snapshot state — writing it every frame
+    // would recompose the note, which is what made the keyboard feel slow before.
+    val layoutTick = remember { object { var bottom = 0f; var stableFrames = 0 } }
+    LaunchedEffect(Unit) {
+        while (true) {
+            withFrameNanos { }
+            val b = viewportBottomWindowY
+            if (kotlin.math.abs(b - layoutTick.bottom) < 1f) {
+                if (layoutTick.stableFrames < 10) layoutTick.stableFrames++
+            } else {
+                layoutTick.bottom = b
+                layoutTick.stableFrames = 0
+            }
+        }
+    }
+
+    // Tapping near the bottom of a long note used to leave the caret behind the
+    // keyboard or make the page jump in two steps: the correction ran frame by
+    // frame (dispatchRawDelta) while the IME was still resizing and the text
+    // field was still running its own bring-into-view animation, so two scroll
+    // owners fought each other. Now the correction waits for the viewport to
+    // settle and moves the text once, with an absolute scroll.
     var caretEnsureJob by remember { mutableStateOf<Job?>(null) }
-    fun ensureCaretIntoView(index: Int, frames: Int = 8) {
+    fun ensureCaretIntoView(index: Int, frames: Int = 45) {
         if (index < 0) return
-        // The IME animation reports a new inset on several frames; cancelling
-        // the previous retry keeps exactly one scroll loop running.
+        // Cancelling the previous retry keeps exactly one scroll owner, even
+        // when a key press and a selection change fire in the same frame.
         caretEnsureJob?.cancel()
         caretEnsureJob = scope.launch {
-            var tries = 0
-            while (tries < frames) {
-                tries++
+            var fixes = 0
+            var waited = 0
+            while (waited < frames) {
+                waited++
                 withFrameNanos { }
-                if (imeBottomPx <= 0) return@launch
-                if (scrollCaretIntoView(index, imeBottomPx) == 0) return@launch
+                // Do not touch the scroll while the viewport is still moving:
+                // correcting mid-animation fought the IME resize and the
+                // field's own bring-into-view, and the two motions were what
+                // the user saw as the page jumping around.
+                if (layoutTick.stableFrames < 2 && fixes == 0) continue
+                val below = caretBelowViewport(index)
+                if (below < 0) continue          // layout not ready
+                if (below == 0) return@launch    // caret already visible
+                if (fixes >= 2) return@launch
+                fixes++
+                // One absolute scroll instead of a per-frame delta: it also
+                // cancels any scroll animation the text field started for the
+                // tap, so there is a single motion, not two.
+                val target = (scrollState.value + below).coerceAtMost(scrollState.maxValue)
+                if (target > scrollState.value) scrollState.scrollTo(target)
             }
         }
     }
@@ -2837,6 +2872,18 @@ fun NoteEntryScreen(
                 }
             }
     }
+    // Geometry trigger, independent of the IME inset. Under adjustResize (API
+    // < 35) the window is resized instead of padded, and some devices report an
+    // IME inset of 0 — the old code then never scrolled and the caret stayed
+    // behind the keyboard. The viewport bottom always moves when the keyboard
+    // opens, so it is the signal that actually fires everywhere.
+    LaunchedEffect(Unit) {
+        snapshotFlow { viewportBottomWindowY }
+            .distinctUntilChanged()
+            .collect { b ->
+                if (b > 0f && focusIndex >= 0) ensureCaretIntoView(focusIndex)
+            }
+    }
     // Also scroll as soon as the caret moves while the keyboard is open: both
     // focus switching to another block and tapping/dragging inside the same
     // block change the selection (snapshotFlow picks up either). Skipped while
@@ -2848,7 +2895,7 @@ fun NoteEntryScreen(
         }
             .distinctUntilChanged()
             .collect {
-                if (focusIndex >= 0 && imeBottomPx > 0) {
+                if (focusIndex >= 0) {
                     delay(20)
                     ensureCaretIntoView(focusIndex)
                 }
@@ -3024,7 +3071,7 @@ fun NoteEntryScreen(
                     }
                     focusIndex = index
                     lastTextIndex = index
-                    if (imeBottomPx > 0) ensureCaretIntoView(index)
+                    ensureCaretIntoView(index)
                     return
                 }
             }
@@ -3062,7 +3109,7 @@ fun NoteEntryScreen(
         lastTextIndex = index
         // While typing, keep the caret line above the keyboard (no-op when the
         // caret is already visible — the cheap check is inside).
-        if (imeBottomPx > 0) ensureCaretIntoView(index)
+        ensureCaretIntoView(index)
     }
 
     /** Replace the `[[` at the caret in block [index] with `[[title]]`. */
@@ -3084,7 +3131,7 @@ fun NoteEntryScreen(
         focusIndex = index
         lastTextIndex = index
         linkPickerOpen = false
-        if (imeBottomPx > 0) ensureCaretIntoView(index)
+        ensureCaretIntoView(index)
     }
 
     fun removeImageBlock(index: Int, fileName: String) {
@@ -4340,7 +4387,12 @@ fun NoteEntryScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .weight(1f)
-                    .onGloballyPositioned { contentTopWindowY = it.positionInWindow().y }
+                    .onGloballyPositioned {
+                        contentTopWindowY = it.positionInWindow().y
+                        // Tracked here, not from insets: this is the edge the
+                        // caret has to stay above.
+                        viewportBottomWindowY = it.boundsInWindow().bottom
+                    }
                     .verticalScroll(scrollState)
             ) {
                 Column(
