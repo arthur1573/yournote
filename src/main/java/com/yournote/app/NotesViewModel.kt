@@ -146,6 +146,9 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                     } else {
                         runCatching { ImportSources.checkForUpdate(ctx, src.id) }
                     }
+                    // Runs queued behind an in-flight import (same mutex), so it
+                    // always judges the final table: keeps one note per title.
+                    runCatching { ImportSources.dedupeGuideNotes(ctx) }
                 }
             }
         }

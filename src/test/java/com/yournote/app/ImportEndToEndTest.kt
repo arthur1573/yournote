@@ -2,6 +2,9 @@ package com.yournote.app
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -137,6 +140,73 @@ class ImportEndToEndTest {
                 .map { it.id to E2eeManager.decryptText(it.title) }
         }
         assertEquals("same note rows are reused, not recreated", firstIds.toSet(), second.toSet())
+    }
+
+    /**
+     * The reported bug: the guide is auto-imported in the background on launch
+     * and the user taps "导入" before that download finishes. Both runs used to
+     * read an empty table and both wrote a TOC note + the same 34 chapters,
+     * so the list showed two identical "人生指南" notes.
+     */
+    @Test
+    fun `a launch import racing a manual import still leaves one copy`() = runTest {
+        val src = guide()
+        val results = coroutineScope {
+            listOf(
+                async { ImportSources.import(src, ctx, zh = true) },
+                async { ImportSources.import(src, ctx, zh = true, force = false) }
+            ).awaitAll()
+        }
+
+        assertTrue(
+            "one run must import, the other must report Exists: $results",
+            results.any { it is ImportSources.ImportResult.Ok } &&
+                results.any { it is ImportSources.ImportResult.Exists }
+        )
+        val titles = titles()
+        assertEquals("exactly one TOC note", 1, titles.count { it == ImportSources.GUIDE_TOC_TITLE })
+        assertEquals(
+            "exactly one note per chapter",
+            34,
+            titles.filter { it.startsWith(ImportSources.CHAPTER_TITLE_PREFIX) }.size
+        )
+        assertEquals("35 notes, no copies", 35, titles.size)
+    }
+
+    /** Installations already hit by the race get repaired, not just prevented. */
+    @Test
+    fun `dedupe folds copied guide notes back into one`() = runTest {
+        val src = guide()
+        ImportSources.import(src, ctx, zh = true)
+        val now = System.currentTimeMillis()
+        repeat(2) {
+            dao.insertNote(
+                Note(
+                    title = E2eeManager.encryptText(ImportSources.GUIDE_TOC_TITLE),
+                    content = E2eeManager.encryptText("copy"),
+                    timestamp = now,
+                    createdAt = now,
+                    updatedAt = now,
+                    uuid = java.util.UUID.randomUUID().toString()
+                )
+            )
+        }
+        assertEquals(
+            "three TOC rows before the repair",
+            3,
+            titles().count { it == ImportSources.GUIDE_TOC_TITLE }
+        )
+
+        ImportSources.dedupeGuideNotes(ctx)
+
+        assertEquals(
+            "one TOC row after the repair",
+            1,
+            titles().count { it == ImportSources.GUIDE_TOC_TITLE }
+        )
+        assertEquals("chapters untouched", 34, titles().count {
+            it.startsWith(ImportSources.CHAPTER_TITLE_PREFIX)
+        })
     }
 
     @Test

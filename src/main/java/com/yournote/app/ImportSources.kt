@@ -3,6 +3,8 @@ package com.yournote.app
 import android.content.Context
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -27,6 +29,17 @@ import java.util.UUID
  * Imported notes go through the E2EE layer like any other note.
  */
 object ImportSources {
+
+    /**
+     * One import at a time. The app auto-imports the guide in the background on
+     * first launch (NotesViewModel), and the user can tap "导入" in Settings
+     * before that download finishes. Two runs used to read the note table
+     * before either wrote it, so both created a TOC note and both created the
+     * same 34 chapters — the user saw two identical "人生指南" notes.
+     * Serialising the writers makes the second run see the first run's rows and
+     * answer "Exists" instead of inserting a copy.
+     */
+    private val importLock = Mutex()
 
     data class Source(
         val id: String,
@@ -325,10 +338,53 @@ object ImportSources {
         return sb.toString()
     }
 
+    /**
+     * Removes duplicate guide notes: two rows carrying the same TOC title, or
+     * two rows carrying the same chapter title. Only note families owned by
+     * this import (the TOC title and the chapter title prefix) are considered,
+     * so user notes with repeating titles are never touched. The oldest row
+     * survives — it is the one the user's links and history already point at —
+     * and the copies go to the trash, not to nowhere.
+     */
+    suspend fun dedupeGuideNotes(context: Context) {
+        if (E2eeManager.isLocked(context)) return
+        withContext(Dispatchers.IO) {
+            val dao = AppDatabase.getDatabase(context).noteDao()
+            val current = dao.getActiveNotesWithHiddenOnce()
+            dedupeGuideNotesInDao(dao, current, System.currentTimeMillis())
+        }
+    }
+
+    private suspend fun dedupeGuideNotesInDao(dao: NoteDao, notes: List<Note>, now: Long) {
+        val byTitle = mutableMapOf<String, MutableList<Note>>()
+        for (n in notes) {
+            val title = runCatching { E2eeManager.decryptText(n.title) }.getOrNull() ?: continue
+            if (title != GUIDE_TOC_TITLE && !title.startsWith(CHAPTER_TITLE_PREFIX)) continue
+            byTitle.getOrPut(title) { mutableListOf() }.add(n)
+        }
+        for ((_, group) in byTitle) {
+            if (group.size < 2) continue
+            val keep = group.minByOrNull { it.id } ?: continue
+            for (dupe in group) {
+                if (dupe.id != keep.id) dao.softDeleteNote(dupe.id, now)
+            }
+            DebugLog.log("import", "dedupe \"${keep.id}\" removed=${group.size - 1}")
+        }
+    }
+
     /** Imports all chapters of a github_multi source: one visible TOC note plus
      *  one hidden note per chapter (each reachable from the TOC via [[links]]).
      *  [force] re-downloads and rewrites an existing import in place. */
     suspend fun importMultiChapters(
+        source: Source,
+        context: Context,
+        force: Boolean = false,
+        onProgress: (ImportProgress) -> Unit = {}
+    ): ImportResult = importLock.withLock {
+        importMultiChaptersLocked(source, context, force, onProgress)
+    }
+
+    private suspend fun importMultiChaptersLocked(
         source: Source,
         context: Context,
         force: Boolean = false,
@@ -430,6 +486,10 @@ object ImportSources {
                     }
                 }
             }
+            // Concurrent runs from older builds may already have left copies
+            // behind; fold them back into one note per title before telling
+            // the UI the import succeeded.
+            runCatching { dedupeGuideNotesInDao(dao, current, now) }
             writeSyncMeta(context, meta)
             runCatching { NoteWidgetProvider.notifyChanged(context) }
             recordImport(context, source.id, GUIDE_TOC_TITLE, "📚 高性价比人生指南")
