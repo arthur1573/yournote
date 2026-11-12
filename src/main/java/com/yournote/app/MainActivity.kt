@@ -2712,15 +2712,17 @@ fun NoteEntryScreen(
     // accounts for scrolling) + the caret's rect inside the text layout, so
     // the math holds for long single-block notes. No measure/layout writes.
     // Fully guarded: an unexpected layout edge case must never crash the editor.
-    fun scrollCaretIntoView(index: Int, kbBottom: Int = imeBottomPx) {
+    // Returns how many pixels the caret is still below the keyboard line:
+    // 0 = visible, -1 = not measurable yet (layout/selection still settling).
+    fun scrollCaretIntoView(index: Int, kbBottom: Int = imeBottomPx): Int {
         try {
-            val layout = blockLayouts.getOrNull(index) ?: return
-            val tf = (blocks.getOrNull(index) as? Block.Text)?.value ?: return
-            if (tf.selection.start != tf.selection.end) return // selection, not caret
+            val layout = blockLayouts.getOrNull(index) ?: return -1
+            val tf = (blocks.getOrNull(index) as? Block.Text)?.value ?: return 0
+            if (tf.selection.start != tf.selection.end) return 0 // selection, not caret
             // The cached layout may lag the latest text/selection for one frame
             // (onTextLayout is async); asking for a cursor outside the layout
-            // throws, so bail out and let the next frame retry.
-            if (tf.selection.end > layout.layoutInput.text.length) return
+            // throws, so report "not measurable" and let the retry loop take it.
+            if (tf.selection.end > layout.layoutInput.text.length) return -1
             val caretRect = layout.getCursorRect(tf.selection.end)
             val caretWinY = blockWindowY[index] + caretRect.top.toInt()
             val kbTop = (if (windowHeightPx > 0) windowHeightPx else screenHeight) - kbBottom
@@ -2729,17 +2731,39 @@ fun NoteEntryScreen(
             // at least one full line above the keyboard.
             val buffer = with(density) { 40.dp.toPx().toInt() }
             val below = caretWinY + caretRect.height.toInt() - (kbTop - buffer)
-            if (below > 0) {
-                // Apply the offset synchronously instead of launching a
-                // scrollTo coroutine per IME frame: dozens of overlapping
-                // animation jobs were the main source of the stutter, and the
-                // synchronous delta keeps the text rising in the same frame as
-                // the keys.
-                val delta = below.coerceAtMost(scrollState.maxValue - scrollState.value)
-                if (delta > 0) scrollState.dispatchRawDelta(delta.toFloat())
-            }
+            if (below <= 0) return 0
+            // Apply the offset synchronously instead of launching a
+            // scrollTo coroutine per IME frame: dozens of overlapping
+            // animation jobs were the main source of the stutter, and the
+            // synchronous delta keeps the text rising in the same frame as
+            // the keys.
+            val delta = below.coerceAtMost(scrollState.maxValue - scrollState.value)
+            if (delta > 0) scrollState.dispatchRawDelta(delta.toFloat())
+            return (below - delta).coerceAtLeast(0)
         } catch (e: Exception) {
             DebugLog.log("caret", "err idx=$index ${e.javaClass.simpleName}: ${e.message}")
+            return -1
+        }
+    }
+    // Tapping near the bottom of a long note often left the caret behind the
+      // keyboard: the tap's scroll ran before the IME inset/layout settled and
+      // scrollState.maxValue was still the pre-keyboard value, so the one-shot
+      // delta got clamped. Retry for a bounded number of frames until the caret
+      // is really above the keyboard (bounded => no coroutine storm).
+    var caretEnsureJob by remember { mutableStateOf<Job?>(null) }
+    fun ensureCaretIntoView(index: Int, frames: Int = 8) {
+        if (index < 0) return
+        // The IME animation reports a new inset on several frames; cancelling
+        // the previous retry keeps exactly one scroll loop running.
+        caretEnsureJob?.cancel()
+        caretEnsureJob = scope.launch {
+            var tries = 0
+            while (tries < frames) {
+                tries++
+                withFrameNanos { }
+                if (imeBottomPx <= 0) return@launch
+                if (scrollCaretIntoView(index, imeBottomPx) == 0) return@launch
+            }
         }
     }
     // One long-lived collector for the IME animation instead of a
@@ -2751,7 +2775,7 @@ fun NoteEntryScreen(
             .collect { px ->
                 imeBottomPx = px
                 if (px > 0 && focusIndex >= 0) {
-                    scrollCaretIntoView(focusIndex, px)
+                    ensureCaretIntoView(focusIndex)
                 }
             }
     }
@@ -2768,7 +2792,7 @@ fun NoteEntryScreen(
             .collect {
                 if (focusIndex >= 0 && imeBottomPx > 0) {
                     delay(20)
-                    scrollCaretIntoView(focusIndex)
+                    ensureCaretIntoView(focusIndex)
                 }
             }
     }
@@ -2942,7 +2966,7 @@ fun NoteEntryScreen(
                     }
                     focusIndex = index
                     lastTextIndex = index
-                    if (imeBottomPx > 0) scrollCaretIntoView(index)
+                    if (imeBottomPx > 0) ensureCaretIntoView(index)
                     return
                 }
             }
@@ -2980,7 +3004,7 @@ fun NoteEntryScreen(
         lastTextIndex = index
         // While typing, keep the caret line above the keyboard (no-op when the
         // caret is already visible — the cheap check is inside).
-        if (imeBottomPx > 0) scrollCaretIntoView(index)
+        if (imeBottomPx > 0) ensureCaretIntoView(index)
     }
 
     /** Replace the `[[` at the caret in block [index] with `[[title]]`. */
@@ -3002,7 +3026,7 @@ fun NoteEntryScreen(
         focusIndex = index
         lastTextIndex = index
         linkPickerOpen = false
-        if (imeBottomPx > 0) scrollCaretIntoView(index)
+        if (imeBottomPx > 0) ensureCaretIntoView(index)
     }
 
     fun removeImageBlock(index: Int, fileName: String) {
@@ -3590,10 +3614,26 @@ fun NoteEntryScreen(
                     }
                 },
                     actions = {
-                        if (readMode) {
-                            TextButton(onClick = { readMode = false }) {
-                                Text(strings.editNote, color = Color.White)
-                            }
+                        // Reading/editing toggle: a jump into a linked chapter
+                        // opens in the rendered view; flipping this switch on
+                        // builds the full editable note (once).
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = if (readMode) strings.viewMode else strings.editMode,
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                            Switch(
+                                checked = !readMode,
+                                onCheckedChange = { editing -> readMode = !editing },
+                                modifier = Modifier.padding(start = 2.dp),
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = primary,
+                                    uncheckedThumbColor = Color.White.copy(alpha = 0.7f),
+                                    uncheckedTrackColor = Color.White.copy(alpha = 0.35f)
+                                )
+                            )
                         }
                         IconButton(
                             onClick = { undo() },
