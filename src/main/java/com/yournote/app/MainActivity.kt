@@ -1046,6 +1046,7 @@ fun NotesScreen(
                 navigationIcon = {
                     if (isSearching) {
                         TextButton(onClick = {
+                            DebugLog.action("list.search-close")
                             isSearching = false
                             searchQuery = ""
                         }) {
@@ -1055,7 +1056,7 @@ fun NotesScreen(
                 },
                 actions = {
                     if (!isSearching) {
-                        IconButton(onClick = { showMenu = !showMenu }) {
+                        IconButton(onClick = { DebugLog.action("list.more"); showMenu = !showMenu }) {
                             Icon(Icons.Default.MoreVert, contentDescription = strings.more, tint = Color.White)
                         }
                         DropdownMenu(
@@ -1571,7 +1572,7 @@ fun NoteCard(
         colors = CardDefaults.cardColors(containerColor = cardBg),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clickable { DebugLog.action("list.note-card"); onClick() }
     ) {
         Row(modifier = Modifier.fillMaxSize()) {
             Box(
@@ -1650,7 +1651,7 @@ fun NoteCard(
                 }
             }
             IconButton(
-                onClick = onDelete,
+                onClick = { DebugLog.action("list.trash-item-delete"); onDelete() },
                 modifier = Modifier.align(Alignment.CenterVertically)
             ) {
                 Icon(
@@ -2162,14 +2163,14 @@ private fun InlineImageBlock(
                     .fillMaxWidth()
                     .aspectRatio(bmp.width.toFloat() / bmp.height.toFloat())
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onOpen)
+                    .clickable { DebugLog.action("editor.image-open"); onOpen() }
             )
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .clip(RoundedCornerShape(8.dp))
                     .background(Color.Black.copy(alpha = 0.6f))
-                    .clickable(onClick = onDelete)
+                    .clickable { DebugLog.action("editor.image-delete"); onDelete() }
                     .padding(4.dp)
             ) {
                 Icon(
@@ -2190,7 +2191,7 @@ private fun InlineImageBlock(
                 .padding(vertical = 6.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .background(Color.Gray.copy(alpha = 0.15f))
-                .clickable(onClick = onDelete)
+                .clickable { DebugLog.action("editor.image-missing-delete"); onDelete() }
                 .height(120.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -2233,7 +2234,7 @@ private fun InlineAudioBlock(
                 modifier = Modifier
                     .clip(CircleShape)
                     .background(primary)
-                    .clickable(onClick = onToggle)
+                    .clickable { DebugLog.action("editor.audio-toggle"); onToggle() }
                     .size(40.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -2262,7 +2263,7 @@ private fun InlineAudioBlock(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onDelete)
+                    .clickable { DebugLog.action("editor.audio-delete"); onDelete() }
                     .padding(6.dp)
             ) {
                 Icon(
@@ -3714,7 +3715,7 @@ fun NoteEntryScreen(
             TopAppBar(
                 title = {},
                 navigationIcon = {
-                    IconButton(onClick = leaveEditor) {
+                    IconButton(onClick = { DebugLog.action("editor.back"); leaveEditor() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White)
                     }
                 },
@@ -3739,6 +3740,7 @@ fun NoteEntryScreen(
                             Switch(
                                 checked = !readMode,
                                 onCheckedChange = { editing ->
+                                    DebugLog.action("editor.mode")
                                     if (editing == readMode) {
                                         val anchor = captureTopAnchor()
                                         readMode = !editing
@@ -3757,7 +3759,7 @@ fun NoteEntryScreen(
                             )
                         }
                         IconButton(
-                            onClick = { undo() },
+                            onClick = { DebugLog.action("editor.undo"); undo() },
                             enabled = undoStack.isNotEmpty()
                         ) {
                             Icon(
@@ -3767,7 +3769,7 @@ fun NoteEntryScreen(
                             )
                         }
                         IconButton(
-                            onClick = { redo() },
+                            onClick = { DebugLog.action("editor.redo"); redo() },
                             enabled = redoStack.isNotEmpty()
                         ) {
                             Icon(
@@ -3777,7 +3779,7 @@ fun NoteEntryScreen(
                             )
                         }
                         Box {
-                            IconButton(onClick = { showEditorMenu = true }) {
+                            IconButton(onClick = { DebugLog.action("editor.more"); showEditorMenu = true }) {
                                 Icon(Icons.Default.MoreVert, contentDescription = strings.more, tint = Color.White)
                             }
                             DropdownMenu(
@@ -3816,6 +3818,7 @@ fun NoteEntryScreen(
                                     DropdownMenuItem(
                                         text = { Text(strings.cancelReminder) },
                                         onClick = {
+                                            DebugLog.action("editor.menu.reminder-cancel")
                                             showEditorMenu = false
                                             reminderAt = null
                                             onReminderChange(null)
@@ -3836,6 +3839,7 @@ fun NoteEntryScreen(
                                                                                                                                 DropdownMenuItem(
                                     text = { Text(strings.relatedNotes) },
                                     onClick = {
+                                        DebugLog.action("editor.menu.related")
                                         showEditorMenu = false
                                         val cur = allNotes.firstOrNull { it.id == noteId }
                                         if (cur != null) {
@@ -3847,6 +3851,7 @@ fun NoteEntryScreen(
                                 DropdownMenuItem(
                                     text = { Text(strings.outline) },
                                     onClick = {
+                                        DebugLog.action("editor.menu.outline")
                                         showEditorMenu = false
                                         showOutline = true
                                     }
@@ -3854,6 +3859,7 @@ fun NoteEntryScreen(
                                 DropdownMenuItem(
                                     text = { Text(strings.saveAsPdf) },
                                     onClick = {
+                                        DebugLog.action("editor.menu.pdf")
                                         showEditorMenu = false
                                         val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
                                         pdfLauncher.launch("yournote_$safeTitle.pdf")
@@ -3882,6 +3888,7 @@ fun NoteEntryScreen(
                                 DropdownMenuItem(
                                     text = { Text(strings.editTags) },
                                     onClick = {
+                                        DebugLog.action("editor.menu.tags")
                                         showEditorMenu = false
                                         showEditTagsDialog = true
                                     }
@@ -3897,6 +3904,7 @@ fun NoteEntryScreen(
                                 DropdownMenuItem(
                                     text = { Text(strings.backlinks) },
                                     onClick = {
+                                        DebugLog.action("editor.menu.backlinks")
                                         showEditorMenu = false
                                         backlinksOpen = true
                                     }
@@ -3904,6 +3912,7 @@ fun NoteEntryScreen(
                                 DropdownMenuItem(
                                     text = { Text(strings.relatedNotes) },
                                     onClick = {
+                                        DebugLog.action("editor.menu.related")
                                         showEditorMenu = false
                                         relatedNotesOpen = true
                                     }
@@ -3911,6 +3920,7 @@ fun NoteEntryScreen(
                                 DropdownMenuItem(
                                     text = { Text(strings.commandPalette) },
                                     onClick = {
+                                        DebugLog.action("editor.menu.palette")
                                         showEditorMenu = false
                                         paletteOpen = true
                                     }
@@ -3918,6 +3928,7 @@ fun NoteEntryScreen(
                                 DropdownMenuItem(
                                     text = { Text(strings.exportMarkdown) },
                                     onClick = {
+                                        DebugLog.action("editor.menu.export-md")
                                         showEditorMenu = false
                                         val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
                                         markdownLauncher.launch("yournote_$safeTitle.md")
@@ -3926,6 +3937,7 @@ fun NoteEntryScreen(
                                 DropdownMenuItem(
                                     text = { Text(strings.exportTxt) },
                                     onClick = {
+                                        DebugLog.action("editor.menu.export-txt")
                                         showEditorMenu = false
                                         val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
                                         txtLauncher.launch("yournote_$safeTitle.txt")
@@ -3934,6 +3946,7 @@ fun NoteEntryScreen(
                                 DropdownMenuItem(
                                     text = { Text(strings.exportHtml) },
                                     onClick = {
+                                        DebugLog.action("editor.menu.export-html")
                                         showEditorMenu = false
                                         val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
                                         htmlLauncher.launch("yournote_$safeTitle.html")
@@ -3967,6 +3980,7 @@ fun NoteEntryScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
+                                    DebugLog.action("editor.related-item")
                                     relatedOpen = false
                                     onOpenNoteById(n.id)
                                 }
@@ -4012,6 +4026,7 @@ fun NoteEntryScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable {
+                                            DebugLog.action("editor.outline-item")
                                             showOutline = false
                                             val y = headingOffsets[idx]
                                             if (y != null) {
@@ -4302,6 +4317,7 @@ fun NoteEntryScreen(
                                     shape = RoundedCornerShape(50),
                                     contentColor = primary,
                                     modifier = Modifier.clickable {
+                                        DebugLog.action("editor.tags")
                                         showEditTagsDialog = true
                                     }
                                 ) {
@@ -4337,6 +4353,7 @@ fun NoteEntryScreen(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
                                 .clickable(enabled = pendingUpdate && !guideBusy) {
+                                    DebugLog.action("editor.toc-sync")
                                     guideBusy = true
                                     scope.launch {
                                         try {
@@ -4919,7 +4936,7 @@ fun NoteEntryScreen(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .background(Color.Black)
-                                .clickable { viewerImage = null },
+                                .clickable { DebugLog.action("editor.image-viewer-close"); viewerImage = null },
                             contentAlignment = Alignment.Center
                         ) {
                             Image(
@@ -5026,7 +5043,12 @@ private fun EditorCommandButton(
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
+            .clickable {
+                // Fixed UI label of this button (record, bold, indent, ...),
+                // never note content: see DebugLog.action.
+                DebugLog.action("editor.cmd:$description")
+                onClick()
+            }
             .padding(horizontal = 9.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -5449,7 +5471,7 @@ fun BacklinksSheet(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onOpen(name) }
+                                .clickable { DebugLog.action("editor.backlink-item"); onOpen(name) }
                                 .padding(vertical = 12.dp)
                         ) {
                             Text(name, color = textColor, style = MaterialTheme.typography.bodyLarge)
@@ -5491,7 +5513,7 @@ fun BacklinksSheet(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onOpen(name) }
+                                .clickable { DebugLog.action("editor.backlink-item"); onOpen(name) }
                                 .padding(vertical = 12.dp)
                         ) {
                             Text(name, color = textColor, style = MaterialTheme.typography.bodyLarge)
@@ -5816,6 +5838,7 @@ private fun CommandPaletteSheet(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
+                                        DebugLog.action("palette.command")
                                         onDismiss()
                                         action()
                                     }
@@ -5852,6 +5875,7 @@ private fun CommandPaletteSheet(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
+                                        DebugLog.action("palette.note")
                                         onDismiss()
                                         onOpenNote(note)
                                     }
@@ -5994,7 +6018,7 @@ fun VersionHistorySheet(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onRestore(v) }
+                                .clickable { DebugLog.action("dialog.version-restore"); onRestore(v) }
                                 .padding(vertical = 12.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -6083,7 +6107,7 @@ fun LinkNotePicker(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onSelect(note.title) }
+                                .clickable { DebugLog.action("dialog.link-pick"); onSelect(note.title) }
                                 .padding(vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -7320,6 +7344,7 @@ fun SettingsScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable(enabled = !busy && importingSourceId == null) {
+                                            DebugLog.action("settings.import-source")
                                             startImport(src, alreadyImported)
                                         }
                                         .padding(end = 4.dp, top = 8.dp, bottom = 8.dp)
@@ -7851,7 +7876,7 @@ fun SettingsRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.clickable { DebugLog.action("settings.row"); onClick() } else Modifier)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -8078,7 +8103,7 @@ private fun AskSheet(
                     color = subtextColor,
                     modifier = Modifier
                         .clip(RoundedCornerShape(24.dp))
-                        .clickable(onClick = onDismiss)
+                        .clickable { DebugLog.action("dialog.close"); onDismiss() }
                         .padding(horizontal = 12.dp, vertical = 2.dp)
                 )
             }
@@ -8173,7 +8198,7 @@ private fun AskSheet(
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(8.dp))
                                             .background(primary.copy(alpha = 0.08f))
-                                            .clickable { onOpenNote(hit.noteId) }
+                                            .clickable { DebugLog.action("ask.source-hit"); onOpenNote(hit.noteId) }
                                             .padding(horizontal = 10.dp, vertical = 8.dp)
                                     ) {
                                         Text(hit.title, color = primary, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -8231,7 +8256,7 @@ private fun TemplateSheet(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
                             .background(cardBg)
-                            .clickable { onPick(t) }
+                            .clickable { DebugLog.action("template.pick"); onPick(t) }
                             .padding(horizontal = 14.dp, vertical = 12.dp)
                     ) {
                         Text(t.name, color = textColor, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
@@ -8301,7 +8326,7 @@ private fun ManageTemplatesSheet(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(cardBg)
-                                .clickable { onEdit(t) }
+                                .clickable { DebugLog.action("template.edit"); onEdit(t) }
                                 .padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {

@@ -109,6 +109,43 @@ class DebugTapLogTest {
         assertTrue(line.contains("y=640dp"))
     }
 
+    /**
+     * A coordinate-only tap line cannot say WHICH button was pressed. The
+     * control names itself with a fixed id while it handles the click, so the
+     * log pairs "tap at x=120 y=640" with "editor.cmd:bold".
+     */
+    @Test
+    fun buttonActivationIsLoggedWithItsFixedId() {
+        var clicked = 0
+        rule.setContent {
+            Box(Modifier.fillMaxSize().debugTapLog(true) { "test-route" }) {
+                Button(
+                    onClick = { DebugLog.action("editor.cmd:bold"); clicked += 1 },
+                    modifier = Modifier.testTag("btn")
+                ) { Text("加粗") }
+            }
+        }
+        rule.onNodeWithTag("btn").performClick()
+        rule.waitForIdle()
+
+        assertEquals(1, clicked)
+        val btnLines = DebugLog.text().lines().filter { it.contains("[btn]") }
+        assertEquals(1, btnLines.size)
+        assertTrue(
+            "expected a stable id, not screen text: ${btnLines.first()}",
+            Regex(""".*\[btn] label=editor\.cmd:bold #\d+""").matches(btnLines.first())
+        )
+        assertEquals(1, DebugLog.actionCount)
+    }
+
+    @Test
+    fun disabledDebugModeLogsNoButtonActivation() {
+        DebugLog.stop()
+        DebugLog.action("editor.more")
+        assertFalse(DebugLog.text().contains("[btn]"))
+        assertEquals(0, DebugLog.actionCount)
+    }
+
     @Test
     fun repeatedSameSpotTapWithinTheThrottleWindowIsCollapsedOnce() {
         repeat(3) {

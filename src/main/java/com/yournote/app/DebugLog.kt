@@ -89,6 +89,7 @@ object DebugLog {
             // A new session starts a new count, so "#N" in the log always
             // matches the taps of this run only.
             tapCount = 0
+            actionCount = 0
             lastTapKey = ""
             lastTapAt = 0L
         }
@@ -158,6 +159,30 @@ object DebugLog {
                 "route=$route x=${xDp}dp y=${yDp}dp size=${widthDp}x${heightDp}dp " +
                     "dur=${durationMs}ms move=${moveDp}dp #$tapCount"
             )
+        }
+        maybeAutoFlush()
+    }
+
+    /** Number of control activations recorded since [start]. */
+    @Volatile
+    var actionCount: Int = 0
+        private set
+
+    /**
+     * Record one control activation: "the user pressed this button".
+     *
+     * Only a fixed, developer-assigned id (e.g. `editor.more`) is written —
+     * never text taken from the screen. A tap log alone says "something at
+     * x=120 y=640 was touched"; with this line the same tap reads as
+     * "editor.cmd:bold was pressed", which is what makes a report like
+     * "the keyboard misbehaves after I press X" traceable.
+     */
+    fun action(label: String) {
+        if (!enabled || label.isEmpty()) return
+        synchronized(lock) {
+            if (!enabled) return
+            actionCount += 1
+            appendLineInternal("btn", "label=$label #$actionCount")
         }
         maybeAutoFlush()
     }
