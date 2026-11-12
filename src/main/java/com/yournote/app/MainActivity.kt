@@ -598,13 +598,16 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onOpenNoteById = { id ->
                                     settingsManager.openNoteAtTop = true
-                                    // Jumping from one note to another is a
-                                    // reading move: open the target rendered
-                                    // instead of composing hundreds of editable
-                                    // fields before the first frame.
-                                    settingsManager.openNoteInReadMode = true
-                                    if (id == 0) navController.navigate("add")
-                                    else navController.navigate("edit/$id")
+                                    if (id == 0) {
+                                        navController.navigate("add")
+                                    } else {
+                                        // Jumping from one note to another is a
+                                        // reading move: open the target rendered
+                                        // instead of composing hundreds of
+                                        // editable fields before the first frame.
+                                        settingsManager.openNoteInReadMode = true
+                                        navController.navigate("edit/$id")
+                                    }
                                 },
                                 viewModel = viewModel,
                                 themeState = themeState
