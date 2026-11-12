@@ -43,7 +43,7 @@ class ImportProgressTest {
 
     @Test
     fun `import reports chapters then write then done`() = runTest {
-        val src = ImportSources.load(ctx).first()
+        val src = BookFixture.source(ctx)
         val events = mutableListOf<ImportSources.ImportProgress>()
         val result = ImportSources.import(src, ctx, zh = true) { events += it }
 
@@ -64,7 +64,7 @@ class ImportProgressTest {
 
     @Test
     fun `hasImportedOnce flips after the first import`() = runTest {
-        val src = ImportSources.load(ctx).first()
+        val src = BookFixture.source(ctx)
         assertFalse(ImportSources.hasImportedOnce(ctx, src.id))
         // force=true: another test method may already have written the notes
         // into the shared Robolectric database, and "exists" would skip the

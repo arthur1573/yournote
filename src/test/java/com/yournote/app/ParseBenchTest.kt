@@ -21,7 +21,7 @@ class ParseBenchTest {
     @Test
     fun parseLongestChapter() {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        val raw = app.assets.open("book/08.md").bufferedReader().use { it.readText() }
+        val raw = java.io.File("content/book/08.md").readText()
         println("BENCH chars=${raw.length} lines=${raw.count { it == '\n' }}")
 
         val m = Class.forName("com.yournote.app.MainActivityKt")

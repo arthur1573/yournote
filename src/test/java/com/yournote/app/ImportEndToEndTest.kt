@@ -52,7 +52,7 @@ class ImportEndToEndTest {
         }
     }
 
-    private fun guide() = ImportSources.load(ctx).first()
+    private fun guide() = BookFixture.source(ctx)
 
     @Test
     fun `fresh import creates the toc and every chapter`() = runTest {

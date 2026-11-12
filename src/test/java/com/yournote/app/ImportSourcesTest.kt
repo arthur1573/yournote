@@ -226,7 +226,9 @@ class GuideFullTest {
         assertEquals(34, chapters.size)
         assertEquals("01", chapters.first().num)
         assertTrue(chapters.first().title.contains("早死"))
-        assertTrue(chapters.first().url.startsWith("asset://book/"))
+        // The chapters are served from the published book, not from the APK.
+        assertTrue(chapters.first().url.startsWith("https://yournote-4v0.pages.dev/book/"))
+        assertNull(ctx.assets.list("book")?.firstOrNull())
     }
 
     @Test

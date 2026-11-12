@@ -130,23 +130,22 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                 NoteTemplates.builtin().forEach { dao.insertTemplate(it) }
             }
         }
-        // Bootstrap the full life-guide: bundled offline in assets/book/,
-        // one note per chapter + a TOC note. Self-heals while the user has
-        // not explicitly removed it; once they delete the import record,
-        // guide_user_removed=true stops re-importing.
+        // Bootstrap the full life-guide (one note per chapter + a TOC note).
+        // The chapters are downloaded from the published book, not shipped in
+        // the APK, so this needs a network on first launch only. Once imported,
+        // a single manifest request tells us whether the upstream moved on and
+        // the badge inside the TOC can say so without a full sync.
         viewModelScope.launch {
             val ctx = getApplication<Application>()
             val prefs = ctx.getSharedPreferences("yournote_imports", Context.MODE_PRIVATE)
             if (!prefs.getBoolean("guide_user_removed", false)) {
                 val src = ImportSources.load(ctx).firstOrNull { it.id == "guide-full" }
                 if (src != null) {
-                    // When a new build ships refreshed chapters, rewrite the
-                    // existing notes instead of reporting "already exists".
-                    val sig = ImportSources.assetSignature(ctx, src)
-                    val lastSig = prefs.getString("guide_asset_sig", null)
-                    val force = lastSig != null && sig != null && lastSig != sig
-                    runCatching { ImportSources.importMultiChapters(src, ctx, force = force) }
-                    if (sig != null) prefs.edit().putString("guide_asset_sig", sig).apply()
+                    if (!ImportSources.hasImportedOnce(ctx, src.id)) {
+                        runCatching { ImportSources.importMultiChapters(src, ctx) }
+                    } else {
+                        runCatching { ImportSources.checkForUpdate(ctx, src.id) }
+                    }
                 }
             }
         }

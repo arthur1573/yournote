@@ -75,7 +75,7 @@ class GuideTocTest {
 
     @Test
     fun builtInChapterBodyHasNoBoldMarkers() {
-        val raw = File("assets/book/01.md").readText()
+        val raw = File("content/book/01.md").readText()
         val ch = ImportSources.Chapter("01", "book/01.md", "不要早死", "asset://book/01.md")
         val body = ImportSources.buildChapterBody(ch, raw, "asset://book/index.json")
         assertTrue(body.startsWith("[[${ImportSources.GUIDE_TOC_TITLE}]]"))

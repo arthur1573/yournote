@@ -7,6 +7,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
+import java.io.File
 import java.net.URL
 import java.nio.charset.Charset
 import java.util.UUID
@@ -97,11 +98,15 @@ object ImportSources {
         val lastSyncAt: Long = 0L,
         val state: String = STATE_UNKNOWN,
         /** chapter num -> content hash of the last synced upstream body. */
-        val chapterHashes: Map<String, String> = emptyMap()
+        val chapterHashes: Map<String, String> = emptyMap(),
+        /** chapter num -> HTTP ETag of the last downloaded body. */
+        val chapterEtags: Map<String, String> = emptyMap()
     )
 
     const val STATE_UNKNOWN = "unknown"
     const val STATE_UP_TO_DATE = "up_to_date"
+    /** The remote manifest differs from the chapters on disk. */
+    const val STATE_NEEDS_UPDATE = "needs_update"
 
     /** Prefix of the machine-managed status line kept inside the TOC note. */
     const val TOC_STATUS_PREFIX = "同步状态："
@@ -111,7 +116,13 @@ object ImportSources {
     fun loadChapters(context: Context, source: Source): List<Chapter>? {
         val file = source.chapters ?: return null
         return try {
-            val text = context.assets.open(file).bufferedReader().use { it.readText() }
+            // file:// lets tests (and a future local override) feed chapters
+            // from disk; shipped sources use the app assets.
+            val text = if (file.startsWith("file://")) {
+                File(file.removePrefix("file://")).readText()
+            } else {
+                context.assets.open(file).bufferedReader().use { it.readText() }
+            }
             val arr = JSONObject(text).getJSONArray("chapters")
             val out = mutableListOf<Chapter>()
             for (i in 0 until arr.length()) {
@@ -213,12 +224,21 @@ object ImportSources {
                     hashes[k] = h.optString(k)
                 }
             }
+            val etags = mutableMapOf<String, String>()
+            o.optJSONObject("etags")?.let { e ->
+                val it = e.keys()
+                while (it.hasNext()) {
+                    val k = it.next()
+                    etags[k] = e.optString(k)
+                }
+            }
             SyncMeta(
                 sourceId = sourceId,
                 lastCheckAt = o.optLong("lastCheckAt"),
                 lastSyncAt = o.optLong("lastSyncAt"),
                 state = o.optString("state", STATE_UNKNOWN),
-                chapterHashes = hashes
+                chapterHashes = hashes,
+                chapterEtags = etags
             )
         } catch (e: Exception) {
             SyncMeta(sourceId)
@@ -235,6 +255,8 @@ object ImportSources {
         }
         val hashes = JSONObject()
         meta.chapterHashes.forEach { (k, v) -> hashes.put(k, v) }
+        val etags = JSONObject()
+        meta.chapterEtags.forEach { (k, v) -> etags.put(k, v) }
         root.put(
             meta.sourceId,
             JSONObject()
@@ -242,6 +264,7 @@ object ImportSources {
                 .put("lastSyncAt", meta.lastSyncAt)
                 .put("state", meta.state)
                 .put("hashes", hashes)
+                .put("etags", etags)
         )
         prefs.edit().putString(KEY_SYNC_META, root.toString()).apply()
     }
@@ -325,11 +348,14 @@ object ImportSources {
             }
             val now = System.currentTimeMillis()
             val hashes = mutableMapOf<String, String>()
+            val etags = mutableMapOf<String, String>()
             val bodies = mutableMapOf<String, String>()
             for ((index, ch) in chapters.withIndex()) {
                 onProgress(ImportProgress(Phase.CHAPTERS, index, chapters.size))
-                val raw = readRawChapter(ch, context) ?: continue
+                val res = fetchChapter(ch, context, null)
+                val raw = res.body ?: continue
                 hashes[ch.num] = hashOf(raw)
+                res.etag?.let { etags[ch.num] = it }
                 bodies[ch.num] = buildChapterBody(ch, raw, source.sourceUrl)
             }
             if (hashes.isEmpty()) return@withContext ImportResult.Failed
@@ -339,7 +365,8 @@ object ImportSources {
                 lastCheckAt = now,
                 lastSyncAt = now,
                 state = STATE_UP_TO_DATE,
-                chapterHashes = hashes
+                chapterHashes = hashes,
+                chapterEtags = etags
             )
             val tocBody = buildTocBody(chapters, source.sourceUrl)
             val toc = byTitle[GUIDE_TOC_TITLE]
@@ -412,15 +439,95 @@ object ImportSources {
     }
 
     /** Reads one chapter body: bundled asset or network fetch. */
-    private fun readRawChapter(ch: Chapter, context: Context): String? {
-        return if (ch.url.startsWith("asset://")) {
-            runCatching {
+    private fun readRawChapter(ch: Chapter, context: Context): String? =
+        fetchChapter(ch, context, null).body
+
+    /** Chapter fetch with an optional ETag: a 304 returns [FetchResult.notModified]. */
+    private fun fetchChapter(ch: Chapter, context: Context, etag: String?): FetchResult {
+        if (ch.url.startsWith("file://")) {
+            val body = runCatching { File(ch.url.removePrefix("file://")).readText() }.getOrNull()
+            return FetchResult(body, null, false)
+        }
+        if (ch.url.startsWith("asset://")) {
+            val body = runCatching {
                 context.assets.open(ch.url.removePrefix("asset://"))
                     .bufferedReader().use { it.readText() }
             }.getOrNull()
-        } else {
-            runCatching { httpGet(ch.url) }.getOrNull()
+            return FetchResult(body, null, false)
         }
+        return runCatching { httpFetch(ch.url, etag) }
+            .getOrElse { FetchResult(null, null, false) }
+    }
+
+    // ─── Remote manifest: one tiny request answers "is there an update?" ───
+
+    /** URL of the book manifest next to the chapter files, null for asset://. */
+    fun manifestUrl(context: Context, source: Source): String? {
+        val chapters = loadChapters(context, source) ?: return null
+        val first = chapters.firstOrNull()?.url ?: return null
+        if (first.startsWith("asset://")) return null
+        return first.substringBeforeLast('/') + "/manifest.json"
+    }
+
+    /** chapter num -> sha256 of the upstream body, as published in the manifest. */
+    fun parseManifest(json: String): Map<String, String>? {
+        return try {
+            val obj = JSONObject(json).optJSONObject("chapters") ?: return null
+            val out = mutableMapOf<String, String>()
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val v = obj.optString(k)
+                if (v.isNotBlank()) out[k] = v
+            }
+            if (out.isEmpty()) null else out
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** True when any upstream chapter differs from what is stored locally. */
+    fun isUpdatePending(stored: Map<String, String>, manifest: Map<String, String>): Boolean {
+        if (manifest.isEmpty()) return false
+        if (stored.isEmpty()) return true
+        for ((num, hash) in manifest) {
+            val old = stored[num] ?: return true
+            if (old != hash) return true
+        }
+        return false
+    }
+
+    /**
+     * Checks the published manifest and records the result in [SyncMeta.state],
+     * so the note screen can show "an update is available" without the user
+     * having to run a full sync first. Throttled to one network hit per [minGapMs].
+     */
+    suspend fun checkForUpdate(
+        context: Context,
+        sourceId: String,
+        minGapMs: Long = 6 * 60 * 60 * 1000L
+    ): Boolean = withContext(Dispatchers.IO) {
+        val source = load(context).firstOrNull { it.id == sourceId }
+            ?: return@withContext false
+        val meta = readSyncMeta(context, sourceId)
+        if (meta.chapterHashes.isEmpty()) return@withContext false
+        val now = System.currentTimeMillis()
+        if (now - meta.lastCheckAt in 0 until minGapMs) {
+            return@withContext meta.state == STATE_NEEDS_UPDATE
+        }
+        val url = manifestUrl(context, source) ?: return@withContext false
+        val body = runCatching { httpGet(url) }.getOrNull()
+            ?: return@withContext (meta.state == STATE_NEEDS_UPDATE)
+        val manifest = parseManifest(body) ?: return@withContext false
+        val pending = isUpdatePending(meta.chapterHashes, manifest)
+        writeSyncMeta(
+            context,
+            meta.copy(
+                lastCheckAt = now,
+                state = if (pending) STATE_NEEDS_UPDATE else STATE_UP_TO_DATE
+            )
+        )
+        pending
     }
 
     sealed class SyncOutcome {
@@ -472,16 +579,33 @@ object ImportSources {
         var added = 0
         var fetched = 0
         val hashes = mutableMapOf<String, String>()
+        val etags = mutableMapOf<String, String>()
         for (ch in chapters) {
-            val raw = readRawChapter(ch, context)
+            val title0 = chapterNoteTitle(ch)
+            var res = fetchChapter(ch, context, prev.chapterEtags[ch.num])
+            // A 304 only proves the upstream is unchanged; if the local note is
+            // gone (cascade-deleted) we still need the body to restore it.
+            if (res.notModified && byTitle[title0] == null) {
+                res = fetchChapter(ch, context, null)
+            }
+            if (res.notModified) {
+                // Unchanged upstream: no download, no hash work, note untouched.
+                prev.chapterHashes[ch.num]?.let { hashes[ch.num] = it }
+                (res.etag ?: prev.chapterEtags[ch.num])?.let { etags[ch.num] = it }
+                fetched++
+                continue
+            }
+            val raw = res.body
             if (raw.isNullOrBlank()) {
                 // Keep the last known hash so a transient network failure does
                 // not make every chapter look "changed" on the next sync.
                 prev.chapterHashes[ch.num]?.let { hashes[ch.num] = it }
+                prev.chapterEtags[ch.num]?.let { etags[ch.num] = it }
                 continue
             }
             fetched++
             hashes[ch.num] = hashOf(raw)
+            res.etag?.let { etags[ch.num] = it }
             val title = chapterNoteTitle(ch)
             val body = buildChapterBody(ch, raw, source.sourceUrl)
             val existing = byTitle[title]
@@ -525,7 +649,8 @@ object ImportSources {
             lastCheckAt = now,
             lastSyncAt = now,
             state = STATE_UP_TO_DATE,
-            chapterHashes = hashes
+            chapterHashes = hashes,
+            chapterEtags = etags
         )
         writeSyncMeta(context, meta)
         runCatching { NoteWidgetProvider.notifyChanged(context) }
@@ -679,7 +804,17 @@ object ImportSources {
         return content.trimEnd() + "\n\n---\n来源（Source）：$sourceUrl"
     }
 
-    private fun httpGet(urlStr: String): String {
+    /**
+     * One conditional HTTP GET. [etag] is sent as If-None-Match, so an
+     * unchanged file costs a 304 with no body instead of the whole chapter.
+     */
+    internal data class FetchResult(
+        val body: String?,
+        val etag: String?,
+        val notModified: Boolean
+    )
+
+    private fun httpFetch(urlStr: String, etag: String? = null): FetchResult {
         // Percent-encode non-ASCII path segments (中文文件名 GitHub 400 问题).
         val encoded = runCatching {
             val u = URL(urlStr)
@@ -702,18 +837,31 @@ object ImportSources {
             "text/html,application/xhtml+xml,application/xml;q=0.9,text/plain;q=0.8,*/*;q=0.7"
         )
         conn.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
+        if (!etag.isNullOrBlank()) conn.setRequestProperty("If-None-Match", etag)
         conn.requestMethod = "GET"
         val code = conn.responseCode
+        if (code == HttpURLConnection.HTTP_NOT_MODIFIED) {
+            val still = conn.getHeaderField("ETag") ?: etag
+            conn.disconnect()
+            return FetchResult(null, still, true)
+        }
         if (code !in 200..299) {
             conn.disconnect()
             throw IllegalStateException("HTTP $code")
         }
         val bytes = conn.inputStream.use { it.readBytes() }
+        val newEtag = conn.getHeaderField("ETag")
         conn.disconnect()
         val utf8 = String(bytes, Charsets.UTF_8)
         // Prefer UTF-8 when it decodes cleanly; fall back to GBK for
         // legacy Chinese files.
-        return if (!utf8.contains('\uFFFD')) utf8 else String(bytes, Charset.forName("GBK"))
+        val body = if (!utf8.contains('\uFFFD')) utf8 else String(bytes, Charset.forName("GBK"))
+        return FetchResult(body, newEtag, false)
+    }
+
+    private fun httpGet(urlStr: String): String {
+        val res = httpFetch(urlStr)
+        return res.body ?: throw IllegalStateException("empty body")
     }
 
     /**

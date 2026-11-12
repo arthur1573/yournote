@@ -4272,15 +4272,42 @@ fun NoteEntryScreen(
                     // plain "同步状态：…" line inside the body, which looked
                     // like note content; render it as a chip under the tags.
                     if (title.trim() == ImportSources.GUIDE_TOC_TITLE) {
-                        val meta = remember(title) {
-                            ImportSources.readSyncMeta(context, "guide-full")
+                        // State, not a one-shot read: the chip turns into
+                        // "update available" once checkForUpdate sees a newer
+                        // manifest, and a tap on it syncs right there.
+                        var meta by remember(title) {
+                            mutableStateOf(ImportSources.readSyncMeta(context, "guide-full"))
                         }
+                        var guideBusy by remember(title) { mutableStateOf(false) }
+                        val pendingUpdate = meta.state == ImportSources.STATE_NEEDS_UPDATE
                         val synced = meta.lastSyncAt > 0L
+                        val highlight = synced || pendingUpdate
                         Spacer(Modifier.height(8.dp))
                         Surface(
-                            color = (if (synced) primary else subtextColor).copy(alpha = 0.14f),
+                            color = (if (highlight) primary else subtextColor).copy(alpha = 0.14f),
                             shape = RoundedCornerShape(50),
-                            contentColor = if (synced) primary else subtextColor
+                            contentColor = if (highlight) primary else subtextColor,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable(enabled = pendingUpdate && !guideBusy) {
+                                    guideBusy = true
+                                    scope.launch {
+                                        try {
+                                            val rec = ImportSources.getImportRecords(context)
+                                                .firstOrNull { it.sourceId == "guide-full" }
+                                            if (rec != null) {
+                                                val zh = resolveStrings(themeState.language) === ChineseStrings
+                                                ImportSources.syncImport(context, rec, zh)
+                                            }
+                                        } catch (e: Exception) {
+                                            // Keep the chip honest: a failed sync
+                                            // leaves the pending state untouched.
+                                        } finally {
+                                            meta = ImportSources.readSyncMeta(context, "guide-full")
+                                            guideBusy = false
+                                        }
+                                    }
+                                }
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -4290,14 +4317,17 @@ fun NoteEntryScreen(
                                     modifier = Modifier
                                         .size(7.dp)
                                         .clip(CircleShape)
-                                        .background(if (synced) primary else subtextColor)
+                                        .background(if (highlight) primary else subtextColor)
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    if (synced) {
-                                        strings.importSyncLast.format(ImportSources.formatTime(meta.lastSyncAt))
-                                    } else {
-                                        strings.importSyncNever
+                                    when {
+                                        guideBusy -> strings.importSyncing
+                                        pendingUpdate -> strings.importSyncPending
+                                        synced -> strings.importSyncLast.format(
+                                            ImportSources.formatTime(meta.lastSyncAt)
+                                        )
+                                        else -> strings.importSyncNever
                                     },
                                     style = MaterialTheme.typography.labelMedium
                                 )
