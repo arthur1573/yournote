@@ -384,9 +384,6 @@ class MainActivity : ComponentActivity() {
         // re-rendered automatically after an app update, and this makes sure
         // an installed widget always shows the current notes.
         runCatching { NoteWidgetProvider.notifyChanged(this) }
-        // Warm up the on-device LLM (copy model from assets + load) in the
-        // background so the chat is ready when the user opens it.
-        LocalLlm.warmUp(applicationContext)
 
         setContent {
             val theme = themeColorOf(themeState.themeColor)
@@ -2473,17 +2470,8 @@ fun NoteEntryScreen(
     var lastTextIndex by remember { mutableIntStateOf(0) }
     var viewerImage by remember { mutableStateOf<String?>(null) }
     var showEditorMenu by remember { mutableStateOf(false) }
-    // Auto-tag (on-device LLM): suggested #tags appended to the note content.
-    var showAutoTagDialog by remember { mutableStateOf(false) }
-    var autoTags by remember { mutableStateOf<List<String>>(emptyList()) }
-    var autoTagBusy by remember { mutableStateOf(false) }
     // Manual tag editor: the dialog itself owns the working copy of the tags.
     var showEditTagsDialog by remember { mutableStateOf(false) }
-    // One-tap summary (on-device LLM): condensed bullets of the note content.
-    var showSummaryDialog by remember { mutableStateOf(false) }
-    var summaryText by remember { mutableStateOf("") }
-    var summaryBusy by remember { mutableStateOf(false) }
-    val llmState by LocalLlm.state.collectAsStateWithLifecycle()
     // Undo/redo stacks for the editor (title + content blocks).
     var undoStack by remember { mutableStateOf<List<EditorSnapshot>>(emptyList()) }
     var redoStack by remember { mutableStateOf<List<EditorSnapshot>>(emptyList()) }
@@ -2505,11 +2493,6 @@ fun NoteEntryScreen(
     val headingOffsets = remember { mutableStateMapOf<Int, Float>() }
     var showOutline by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    // Auto-tagging needs the on-device model on disk; without it the entry is
-    // hidden rather than offered and then failing.
-    val modelDownloaded = remember(llmState, context) {
-        LocalLlm.downloaded(context).isNotEmpty() || llmState is LocalLlm.State.Ready
-    }
     val strings = resolveStrings(themeState.language)
     val primary = themeColorOf(themeState.themeColor).primary
     // #tag accent: a teal distinct from the theme primary, readable in both modes.
@@ -2669,9 +2652,12 @@ fun NoteEntryScreen(
     // viewport while the caret line stays hidden under the keyboard.
     val blockLayouts = remember(blocks.size) { arrayOfNulls<androidx.compose.ui.text.TextLayoutResult>(blocks.size) }
     val blockWindowY = remember(blocks.size) { IntArray(blocks.size) }
-    // Current IME insets bottom (keyboard height). Read-only here — no state is
-    // written from layout callbacks, so no measure/layout loop is possible.
-    val imeBottomPx = WindowInsets.ime.getBottom(density)
+    // Keyboard height, tracked OUTSIDE composition. Reading WindowInsets.ime in
+    // the composable body used to recompose the whole note screen on every
+    // frame of the IME animation (each frame re-ran blocks processing and the
+    // editor measure), which is what felt like a slow keyboard and produced a
+    // short blank band. The value is only consumed by focus/scroll callbacks.
+    var imeBottomPx by remember { mutableStateOf(0) }
 
     // Auto-open the keyboard only when creating a brand-new note.
     LaunchedEffect(autoFocusKeyboard) {
@@ -2704,29 +2690,30 @@ fun NoteEntryScreen(
             val buffer = with(density) { 40.dp.toPx().toInt() }
             val below = caretWinY + caretRect.height.toInt() - (kbTop - buffer)
             if (below > 0) {
-                // Follow the keyboard instead of jumping after it: the inset
-                // animation restarts this effect every frame, and a short tween
-                // retargets from the current offset, so the text slides up in
-                // the same motion as the keys.
-                val target = (scrollState.value + below)
-                    .coerceIn(0, scrollState.maxValue)
-                // Jump straight to the target: the 90ms tween retargeted on
-                // every IME inset frame and read as "keyboard is slow".
-                scope.launch { scrollState.scrollTo(target) }
+                // Apply the offset synchronously instead of launching a
+                // scrollTo coroutine per IME frame: dozens of overlapping
+                // animation jobs were the main source of the stutter, and the
+                // synchronous delta keeps the text rising in the same frame as
+                // the keys.
+                val delta = below.coerceAtMost(scrollState.maxValue - scrollState.value)
+                if (delta > 0) scrollState.dispatchRawDelta(delta.toFloat())
             }
         } catch (e: Exception) {
             DebugLog.log("caret", "err idx=$index ${e.javaClass.simpleName}: ${e.message}")
         }
     }
-    // When the keyboard pops up after a block already has focus, scroll the
-    // caret line above it. Key is the IME inset: every animation frame restarts
-    // this effect, so the last frame wins — no loop. A short delay (20ms)
-    // scrolls as early as the keyboard is visibly up; the final animation frame
-    // re-runs afterwards for a precise final position.
-    LaunchedEffect(imeBottomPx) {
-        if (imeBottomPx > 0 && focusIndex >= 0) {
-            scrollCaretIntoView(focusIndex)
-        }
+    // One long-lived collector for the IME animation instead of a
+    // LaunchedEffect keyed on the inset (that restarted, cancelled and re-launched
+    // a scroll coroutine on every animation frame).
+    LaunchedEffect(Unit) {
+        snapshotFlow { imeInsetsNow.getBottom(density) }
+            .distinctUntilChanged()
+            .collect { px ->
+                imeBottomPx = px
+                if (px > 0 && focusIndex >= 0) {
+                    scrollCaretIntoView(focusIndex, px)
+                }
+            }
     }
     // Also scroll as soon as the caret moves while the keyboard is open: both
     // focus switching to another block and tapping/dragging inside the same
@@ -3639,84 +3626,7 @@ fun NoteEntryScreen(
                                         onTogglePin?.invoke()
                                     }
                                 )
-                                DropdownMenuItem(
-                                    text = { Text(strings.autoTitle) },
-                                    onClick = {
-                                        showEditorMenu = false
-                                        if (title.isNotBlank()) {
-                                            Toast.makeText(context, strings.toastTitleExists, Toast.LENGTH_SHORT).show()
-                                            return@DropdownMenuItem
-                                        }
-                                        val body = plainTextForTts(strings)
-                                        if (body.isBlank()) {
-                                            Toast.makeText(context, strings.toastNoteEmpty, Toast.LENGTH_SHORT).show()
-                                            return@DropdownMenuItem
-                                        }
-                                        if (LocalLlm.downloaded(context).isEmpty()) {
-                                            Toast.makeText(context, strings.toastModelNeeded, Toast.LENGTH_LONG).show()
-                                            return@DropdownMenuItem
-                                        }
-                                        scope.launch {
-                                            LocalLlm.ensureReady()
-                                            val t = LocalLlm.suggestTitle(body)
-                                            if (t != null) title = t
-                                            else Toast.makeText(context, strings.toastModelNotReady, Toast.LENGTH_LONG).show()
-                                        }
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("AI 一键总结 / Summarize") },
-                                    onClick = {
-                                        showEditorMenu = false
-                                        val body = plainTextForTts(strings)
-                                        if (body.isBlank()) {
-                                            Toast.makeText(context, "笔记是空的", Toast.LENGTH_SHORT).show()
-                                            return@DropdownMenuItem
-                                        }
-                                        if (LocalLlm.downloaded(context).isEmpty()) {
-                                            Toast.makeText(context, "请先在设置里下载本地模型", Toast.LENGTH_LONG).show()
-                                            return@DropdownMenuItem
-                                        }
-                                        scope.launch {
-                                            LocalLlm.ensureReady()
-                                            val prompt = LocalLlm.buildSummaryPrompt(body)
-                                            val summary = if (prompt.isNotBlank()) LocalLlm.generateOnce(prompt, 224) else null
-                                            if (!summary.isNullOrBlank()) {
-                                                appendText("\n---\n🤖 AI 总结：\n" + summary)
-                                            } else {
-                                                Toast.makeText(context, "模型未就绪", Toast.LENGTH_LONG).show()
-                                            }
-                                        }
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("AI 提取待办 / Action items") },
-                                    onClick = {
-                                        showEditorMenu = false
-                                        val body = plainTextForTts(strings)
-                                        if (body.isBlank()) {
-                                            Toast.makeText(context, "笔记是空的", Toast.LENGTH_SHORT).show()
-                                            return@DropdownMenuItem
-                                        }
-                                        if (LocalLlm.downloaded(context).isEmpty()) {
-                                            Toast.makeText(context, "请先在设置里下载本地模型", Toast.LENGTH_LONG).show()
-                                            return@DropdownMenuItem
-                                        }
-                                        scope.launch {
-                                            LocalLlm.ensureReady()
-                                            val prompt = LocalLlm.buildActionItemsPrompt(body)
-                                            val items = if (prompt.isNotBlank()) LocalLlm.generateOnce(prompt, 224) else null
-                                            val parsed = LocalLlm.parseActionItems(items)
-                                            // “- （无）” means nothing to do; do not append it.
-                                            if (parsed.isNotEmpty()) {
-                                                appendText("\n---\n✅ AI 提取的待办：\n" + parsed.joinToString("\n") { "- $it" })
-                                            } else {
-                                                Toast.makeText(context, "没有提取到待办", Toast.LENGTH_LONG).show()
-                                            }
-                                        }
-                                    }
-                                )
-                                DropdownMenuItem(
+                                                                                                                                DropdownMenuItem(
                                     text = { Text("相关笔记 / Related notes") },
                                     onClick = {
                                         showEditorMenu = false
@@ -3760,30 +3670,6 @@ fun NoteEntryScreen(
                                         }
                                     }
                                 )
-                                // One-tap summary (on-device LLM): condense the
-                                // note into a few bullets, insert or copy.
-                                DropdownMenuItem(
-                                    text = { Text(strings.summarizeNote) },
-                                    onClick = {
-                                        showEditorMenu = false
-                                        summaryText = ""
-                                        summaryBusy = false
-                                        showSummaryDialog = true
-                                    }
-                                )
-                                // Auto-tag (on-device LLM): suggests #tags from the
-                                // note content and appends them on confirmation.
-                                if (modelDownloaded) {
-                                    DropdownMenuItem(
-                                        text = { Text(strings.autoTag) },
-                                        onClick = {
-                                            showEditorMenu = false
-                                            autoTags = emptyList()
-                                            autoTagBusy = false
-                                            showAutoTagDialog = true
-                                        }
-                                    )
-                                }
                                 // Manual tag editor: add / remove #tags on this
                                 // note directly (independent of auto-tag).
                                 DropdownMenuItem(
@@ -4075,154 +3961,6 @@ fun NoteEntryScreen(
                 onOpenNote = { note -> onOpenNoteById(note.id) },
                 strings = strings,
                 themeState = themeState
-            )
-        }
-
-        // Auto-tag dialog: on-device LLM suggests #tags, user applies or cancels.
-        if (showAutoTagDialog) {
-            LaunchedEffect(llmState) {
-                if (showAutoTagDialog &&
-                    llmState is LocalLlm.State.Ready &&
-                    !autoTagBusy && autoTags.isEmpty()
-                ) {
-                    autoTagBusy = true
-                    autoTags = LocalLlm.suggestTags(buildContent())
-                    autoTagBusy = false
-                }
-            }
-            AlertDialog(
-                onDismissRequest = { showAutoTagDialog = false },
-                title = { Text(strings.autoTag) },
-                text = {
-                    Column {
-                        when {
-                            llmState !is LocalLlm.State.Ready ->
-                                Text(strings.autoTagNeedLlm, color = textColor)
-                            autoTagBusy -> Text(strings.autoTagGenerating, color = textColor)
-                            autoTags.isEmpty() -> Text(strings.autoTagNone, color = textColor)
-                            else -> {
-                                Text(strings.autoTagPick, style = MaterialTheme.typography.bodySmall, color = subtextColor)
-                                Spacer(Modifier.height(10.dp))
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    autoTags.forEach { tag ->
-                                        Surface(
-                                            color = primary.copy(alpha = 0.14f),
-                                            shape = RoundedCornerShape(50),
-                                            contentColor = primary
-                                        ) {
-                                            Text(
-                                                "#$tag",
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                                style = MaterialTheme.typography.bodyMedium
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                },
-                confirmButton = {
-                    if (llmState is LocalLlm.State.Ready && !autoTagBusy && autoTags.isNotEmpty()) {
-                        TextButton(
-                            onClick = {
-                                // Suggested tags go into the tags column; the
-                                // note body is left exactly as the user typed it.
-                                val merged = (savedTags + autoTags).distinct()
-                                savedTags = merged
-                                if (noteId > 0) viewModel.setNoteTags(noteId, merged.joinToString(" "))
-                                showAutoTagDialog = false
-                                Toast.makeText(
-                                    context,
-                                    strings.autoTagApplied,
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        ) {
-                            Text(strings.autoTagApply)
-                        }
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showAutoTagDialog = false }) { Text(strings.cancel) }
-                }
-            )
-        }
-
-        // One-tap summary: condense the note with the on-device LLM.
-        if (showSummaryDialog) {
-            LaunchedEffect(llmState) {
-                if (showSummaryDialog &&
-                    llmState is LocalLlm.State.Ready &&
-                    !summaryBusy && summaryText.isEmpty()
-                ) {
-                    summaryBusy = true
-                    val body = buildPlainContent()
-                        .replace(Regex("\\[img:[^]]+\\]"), "")
-                        .replace(Regex("\\[录音:[^]]+\\]"), "（录音）")
-                        .replace(Regex("\\s+"), " ").trim().take(3000)
-                    summaryText = if (body.isBlank()) {
-                        strings.summaryFailed
-                    } else {
-                        LocalLlm.generateOnce(LocalLlm.buildSummaryPrompt(body), 256) ?: strings.summaryFailed
-                    }
-                    summaryBusy = false
-                }
-            }
-            AlertDialog(
-                onDismissRequest = { showSummaryDialog = false },
-                title = { Text(strings.summarizeNote) },
-                text = {
-                    Column {
-                        when {
-                            llmState !is LocalLlm.State.Ready ->
-                                Text(strings.summaryNeedLlm, color = textColor)
-                            summaryBusy -> Text(strings.summaryGenerating, color = textColor)
-                            summaryText.isEmpty() -> Text(strings.summaryGenerating, color = textColor)
-                            else -> Text(
-                                summaryText,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = textColor
-                            )
-                        }
-                    }
-                },
-                confirmButton = {
-                    if (llmState is LocalLlm.State.Ready && !summaryBusy && summaryText.isNotEmpty()) {
-                        TextButton(
-                            onClick = {
-                                pushHistory()
-                                blocks = parseBlocks(buildContent().trimEnd() + "\n\n" + summaryText)
-                                showSummaryDialog = false
-                                Toast.makeText(context, strings.summaryInserted, Toast.LENGTH_SHORT).show()
-                            }
-                        ) {
-                            Text(strings.summaryInsert)
-                        }
-                    }
-                },
-                dismissButton = {
-                    Row {
-                        if (llmState is LocalLlm.State.Ready && !summaryBusy && summaryText.isNotEmpty()) {
-                            TextButton(
-                                onClick = {
-                                    runCatching {
-                                        val cb = context.getSystemService(Context.CLIPBOARD_SERVICE)
-                                                as android.content.ClipboardManager
-                                        cb.setPrimaryClip(android.content.ClipData.newPlainText("summary", summaryText))
-                                    }
-                                    Toast.makeText(context, strings.summaryCopied, Toast.LENGTH_SHORT).show()
-                                }
-                            ) {
-                                Text(strings.summaryCopy)
-                            }
-                        }
-                        TextButton(onClick = { showSummaryDialog = false }) { Text(strings.cancel) }
-                    }
-                }
             )
         }
 
@@ -4614,8 +4352,8 @@ fun NoteEntryScreen(
                                     // the text field must scroll the note instead
                                     // of being swallowed by the field's caret
                                     // gesture. Taps are untouched (no down consume).
-                                    .pointerInput(imeBottomPx) {
-                                        if (imeBottomPx > 0) {
+                                    .pointerInput(imeOpen) {
+                                        if (imeOpen) {
                                             try {
                                                 detectVerticalDragGestures { change, dragAmount ->
                                                     change.consume()
@@ -7987,14 +7725,10 @@ private fun AskSheet(
     val cardBg = if (themeState.darkMode) DarkCard else LightCard
     var messages by remember { mutableStateOf(listOf<AskChatMsg>()) }
     var input by remember { mutableStateOf("") }
-    var showModelMenu by remember { mutableStateOf(false) }
     var generateJob by remember { mutableStateOf<Job?>(null) }
     val pickerCtx = LocalContext.current
-    var pickerSelectedId by remember { mutableStateOf(LocalLlm.selectedModel(pickerCtx).id) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    val llmState by LocalLlm.state.collectAsStateWithLifecycle()
-    val llmReady = llmState is LocalLlm.State.Ready
 
     /**
      * Collapses consecutive duplicate sentences from the streamed answer.
@@ -8044,94 +7778,20 @@ private fun AskSheet(
         messages = messages + AskChatMsg(isUser = true, text = q)
         messages = messages + AskChatMsg(isUser = false, text = "", generating = true)
         generateJob = scope.launch {
-            if (llmReady) {
-                // RAG: retrieve context from the local index, then let the
-                // on-device model generate the answer from it.
-                val answer = LocalAnswerEngine.answer(q, notes)
-                val notesById = notes.associateBy { it.id }
-                val prompt = LocalLlm.buildRagPrompt(q, answer.notes, notesById)
-                val flow = LocalLlm.generate(prompt)
-                val sb = StringBuilder()
-                if (flow != null) {
-                    flow.collect { token ->
-                        sb.append(token)
-                        updateLastBot(sb.toString(), generating = true)
-                    }
-                    val finalText = sb.toString().ifBlank { strings.askNoMatch }
-                    updateLastBot(finalText, hits = answer.notes)
-
-                    // ── Autonomous agent loop ─────────────────────────────
-                    // The model can emit action blocks ([搜索:…], [创建笔记:…]).
-                    // Create is parsed and executed below (existing behavior).
-                    // A search action triggers retrieval; if the model only
-                    // emitted the action (no prose answer), we run a second
-                    // generation over the retrieved context so the reply is
-                    // actually grounded in the notes.
-                    val searchKw = LocalNoteActions.parseSearch(finalText)
-                    if (searchKw != null) {
-                        val searchAnswer = LocalAnswerEngine.answer(searchKw, notes)
-                        val ctx = LocalNoteActions.buildSearchContext(
-                            searchKw, searchAnswer.notes, notes.associateBy { it.id }
-                        )
-                        val prose = LocalNoteActions.stripActions(finalText)
-                        if (prose.length < 20) {
-                            val followPrompt =
-                                ctx + "\n请根据以上检索到的笔记内容，直接回答用户问题（不要输出任何动作标记）：" + q
-                            val follow = LocalLlm.generateOnce(followPrompt, 384)?.ifBlank { null }
-                            updateLastBot(
-                                follow ?: strings.askNoMatch,
-                                hits = searchAnswer.notes
-                            )
-                        } else {
-                            updateLastBot(prose, hits = searchAnswer.notes)
-                        }
-                    }
-                    // In-chat note action: the model can ask to create a note
-                    // by emitting [创建笔记: 标题]…[笔记结束]; parse and insert.
-                    LocalNoteActions.parseCreate(finalText)?.let { (title, body) ->
-                        val created = LocalNoteActions.create(pickerCtx, title, body)
-                        val confirm = if (created != null) {
-                            AskChatMsg(
-                                isUser = false,
-                                text = strings.askNoteCreated(title),
-                                hits = listOf(
-                                    LocalAnswerEngine.Hit(created.id, title, "", 100)
-                                )
-                            )
-                        } else {
-                            AskChatMsg(
-                                isUser = false,
-                                text = if (E2eeManager.isLocked(pickerCtx)) {
-                                    strings.askNoteCreateLocked
-                                } else {
-                                    strings.askNoteCreateFailed
-                                }
-                            )
-                        }
-                        messages = messages + confirm
-                        scope.launch {
-                            runCatching { listState.scrollToItem(messages.lastIndex) }
-                        }
-                    }
-                } else {
-                    updateLastBot(strings.askNoMatch, hits = emptyList())
-                }
+            // Fully offline: keyword retrieval over the local note index.
+            val answer = LocalAnswerEngine.answer(q, notes)
+            val body = if (answer.totalHits == 0) {
+                strings.askNoMatch
             } else {
-                // Fallback: rule-based retrieval summary (always available).
-                val answer = LocalAnswerEngine.answer(q, notes)
-                val body = if (answer.totalHits == 0) {
-                    strings.askNoMatch
-                } else {
-                    buildString {
-                        append(strings.askIntro(answer.totalHits, answer.notes.size))
-                        if (answer.points.isNotEmpty()) {
-                            append("\n\n")
-                            answer.points.forEach { append("• ").append(it).append("\n") }
-                        }
-                    }.trim()
-                }
-                updateLastBot(body, hits = answer.notes)
+                buildString {
+                    append(strings.askIntro(answer.totalHits, answer.notes.size))
+                    if (answer.points.isNotEmpty()) {
+                        append("\n\n")
+                        answer.points.forEach { append("• ").append(it).append("\n") }
+                    }
+                }.trim()
             }
+            updateLastBot(body, hits = answer.notes)
             scope.launch { listState.animateScrollToItem(messages.lastIndex) }
         }
     }
@@ -8155,12 +7815,7 @@ private fun AskSheet(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.askMyNotes, style = MaterialTheme.typography.titleMedium, color = textColor)
                 Spacer(Modifier.weight(1f))
-                val badge = when (llmState) {
-                    is LocalLlm.State.Ready -> strings.llmReadyBadge
-                    is LocalLlm.State.Error -> strings.llmError
-                    LocalLlm.State.NeedDownload, LocalLlm.State.Downloading, LocalLlm.State.LoadingModel -> strings.llmLoading
-                    else -> strings.askOffline
-                }
+                val badge = strings.askOffline
                 Text(
                     badge,
                     style = MaterialTheme.typography.labelSmall,
@@ -8182,75 +7837,6 @@ private fun AskSheet(
                 )
             }
             Spacer(Modifier.height(10.dp))
-
-            // Compact model lifecycle strip: shown while the model is not
-            // ready — download progress + cancel, load status, error detail,
-            // or a hint to pick a model via the button next to the input box.
-            val context = LocalContext.current
-            val selectedDef = LocalLlm.CATALOG.find { it.id == pickerSelectedId } ?: LocalLlm.CATALOG.first()
-            val downloadedIds = LocalLlm.downloaded(context).map { it.id }.toSet()
-            val downloading = llmState is LocalLlm.State.Downloading
-            val progress by LocalLlm.progressBytes.collectAsStateWithLifecycle()
-            when (llmState) {
-                is LocalLlm.State.Error -> {
-                    Surface(
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            (llmState as LocalLlm.State.Error).message,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                        )
-                    }
-                    Spacer(Modifier.height(6.dp))
-                }
-                LocalLlm.State.Downloading -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(primary.copy(alpha = 0.08f))
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                "${selectedDef.label} · ${progress / 1024 / 1024} / ${selectedDef.approxBytes / 1024 / 1024} MB",
-                                color = textColor,
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                strings.llmCancel,
-                                color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable { LocalLlm.cancelDownload() }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        LinearProgressIndicator(
-                            progress = { if (selectedDef.approxBytes > 0) (progress.toFloat() / selectedDef.approxBytes).coerceIn(0f, 1f) else 0f },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    Spacer(Modifier.height(6.dp))
-                }
-                LocalLlm.State.LoadingModel -> {
-                    Text(strings.llmLoading, color = subtextColor, style = MaterialTheme.typography.bodySmall)
-                    Spacer(Modifier.height(6.dp))
-                }
-                LocalLlm.State.NeedDownload -> {
-                    Text(strings.llmNeedDownloadTip, color = subtextColor, style = MaterialTheme.typography.bodySmall)
-                    Spacer(Modifier.height(6.dp))
-                }
-                else -> {}
-            }
-            Spacer(Modifier.height(4.dp))
 
             Spacer(Modifier.height(10.dp))
             Column {
@@ -8289,137 +7875,6 @@ private fun AskSheet(
                 }
                 }
                 Spacer(Modifier.height(10.dp))
-            // Model selector (ChatGPT-style): a compact button next to the
-            // input box; opens a dropdown with every tier + its state.
-            Box {
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = primary.copy(alpha = 0.10f),
-                    contentColor = primary,
-                    onClick = { showModelMenu = true }
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
-                    ) {
-                        Text(
-                            when (llmState) {
-                                is LocalLlm.State.Ready -> selectedDef.label
-                                is LocalLlm.State.Error -> strings.llmModelRedownload
-                                LocalLlm.State.LoadingModel -> strings.llmLoading
-                                else -> strings.llmPickModel
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text("▾", style = MaterialTheme.typography.labelMedium)
-                    }
-                }
-                DropdownMenu(
-                    expanded = showModelMenu,
-                    onDismissRequest = { showModelMenu = false }
-                ) {
-                    LocalLlm.CATALOG.forEach { def ->
-                        val isSelected = def.id == selectedDef.id
-                        val isDownloaded = def.id in downloadedIds
-                        val isDownloading = downloading && isSelected
-                        DropdownMenuItem(
-                            text = {
-                                Column {
-                                    Text(
-                                        (if (isSelected) "● " else "○ ") + def.label,
-                                        color = if (isSelected) primary else textColor,
-                                        style = MaterialTheme.typography.bodyMedium
-                                    )
-                                    Text(
-                                        "${def.tagline} · ${LocalLlm.formatSize(def.approxBytes)}",
-                                        color = subtextColor,
-                                        style = MaterialTheme.typography.labelSmall
-                                    )
-                                }
-                            },
-                            trailingIcon = {
-                                when {
-                                    isDownloading -> Text(
-                                        "${progress / 1024 / 1024} MB",
-                                        color = subtextColor,
-                                        style = MaterialTheme.typography.labelSmall
-                                    )
-                                    isDownloaded && isSelected && llmState is LocalLlm.State.Error -> Text(
-                                        strings.llmModelRedownload,
-                                        color = primary,
-                                        style = MaterialTheme.typography.labelSmall
-                                    )
-                                    isDownloaded && isSelected -> Text(
-                                        strings.llmModelUse,
-                                        color = primary,
-                                        style = MaterialTheme.typography.labelSmall
-                                    )
-                                    isDownloaded -> Text(
-                                        strings.llmModelDownloaded,
-                                        color = primary,
-                                        style = MaterialTheme.typography.labelSmall
-                                    )
-                                    else -> Text(
-                                        strings.llmDownload,
-                                        color = primary,
-                                        style = MaterialTheme.typography.labelSmall
-                                    )
-                                }
-                            },
-                            onClick = {
-                                when {
-                                    llmState is LocalLlm.State.Downloading -> {
-                                        // Already downloading — ignore repeat taps.
-                                    }
-                                    !isSelected -> {
-                                        // Select the tier; if it is not
-                                        // downloaded yet, start downloading
-                                        // right away (one tap to get going).
-                                        scope.launch {
-                                            LocalLlm.switchToDownloaded(context, def.id)
-                                            pickerSelectedId = def.id
-                                            if (!isDownloaded) {
-                                                LocalLlm.downloadModel(def)
-                                                if (LocalLlm.state.value is LocalLlm.State.Ready) showModelMenu = false
-                                            }
-                                        }
-                                    }
-                                    !isDownloaded -> {
-                                        // Selected but not downloaded yet: tapping the
-                                        // selected row starts the download.
-                                        scope.launch {
-                                            LocalLlm.downloadModel(def)
-                                            if (LocalLlm.state.value is LocalLlm.State.Ready) showModelMenu = false
-                                        }
-                                    }
-                                    isDownloaded && (llmState is LocalLlm.State.NeedDownload || llmState is LocalLlm.State.Error) -> {
-                                        // Download again: on Error the existing
-                                        // file is corrupt and gets replaced.
-                                        scope.launch {
-                                            LocalLlm.downloadModel(def)
-                                            if (LocalLlm.state.value is LocalLlm.State.Ready) showModelMenu = false
-                                        }
-                                    }
-                                    llmReady -> {
-                                        showModelMenu = false
-                                    }
-                                    else -> {
-                                        // Selected, not downloaded, not
-                                        // downloading — start the download.
-                                        scope.launch {
-                                            LocalLlm.downloadModel(def)
-                                            if (LocalLlm.state.value is LocalLlm.State.Ready) showModelMenu = false
-                                        }
-                                    }
-                                }
-                            }
-                        )
-                    }
-                }
-            }
             }
 
             LazyColumn(state = listState, modifier = Modifier.weight(1f)) {

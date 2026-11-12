@@ -59,23 +59,6 @@ android {
         applicationId "com.yournote.app"
         minSdk 24
         targetSdk 37
-        ndk {
-            abiFilters += ['arm64-v8a']
-        }
-        externalNativeBuild {
-            cmake {
-                arguments.addAll([
-                    "-DCMAKE_BUILD_TYPE=Release",
-                    "-DBUILD_SHARED_LIBS=OFF",
-                    "-DLLAMA_BUILD_APP=OFF",
-                    "-DLLAMA_BUILD_COMMON=ON",
-                    "-DLLAMA_OPENSSL=OFF",
-                    "-DGGML_NATIVE=OFF",
-                    "-DGGML_BACKEND_DL=OFF",
-                    "-DGGML_LLAMAFILE=OFF"
-                ])
-            }
-        }
         versionCode gitVersionCode()
         versionName gitBranch()
     }
@@ -102,10 +85,6 @@ android {
         }
         debug {
             minifyEnabled false
-            // Include x86_64 for emulator testing; release keeps arm64 only (smaller APK).
-            ndk {
-                abiFilters += ['arm64-v8a', 'x86_64']
-            }
             // Use the release keystore for debug builds too (when present) so a
             // locally built APK can install over the CI release APK (same signature).
             if (keystorePropertiesFile.exists()) {
@@ -131,12 +110,6 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
-    externalNativeBuild {
-        cmake {
-            path 'src/main/cpp/CMakeLists.txt'
-            version '3.31.5'
-        }
-    }
 }
 
 dependencies {
