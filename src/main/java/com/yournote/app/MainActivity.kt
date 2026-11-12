@@ -3638,7 +3638,7 @@ fun NoteEntryScreen(
                                     }
                                 )
                                                                                                                                 DropdownMenuItem(
-                                    text = { Text("相关笔记 / Related notes") },
+                                    text = { Text(strings.relatedNotes) },
                                     onClick = {
                                         showEditorMenu = false
                                         val cur = allNotes.firstOrNull { it.id == noteId }
@@ -3649,7 +3649,7 @@ fun NoteEntryScreen(
                                     }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("长文导航 / Outline") },
+                                    text = { Text(strings.outline) },
                                     onClick = {
                                         showEditorMenu = false
                                         showOutline = true
@@ -3758,10 +3758,10 @@ fun NoteEntryScreen(
         if (relatedOpen) {
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = { relatedOpen = false },
-                title = { Text("相关笔记") },
+                title = { Text(strings.relatedNotes) },
                 text = {
                     if (relatedList.isEmpty()) {
-                        Text("没有找到内容相近的笔记。多写一些 #标签 和正文后再试试。")
+                        Text(strings.relatedEmpty)
                     } else {
                         androidx.compose.foundation.lazy.LazyColumn {
                             items(relatedList.size) { i ->
@@ -3776,8 +3776,8 @@ fun NoteEntryScreen(
                                 }
                                 .padding(vertical = 8.dp)
                         ) {
-                            Text(t.ifBlank { "(无标题)" }, color = textColor)
-                            Text("相关度 " + "%.0f".format(score * 100) + "%", fontSize = 12.sp, color = subtextColor)
+                            Text(t.ifBlank { strings.untitledNote }, color = textColor)
+                            Text(strings.relatedScore + " " + "%.0f".format(score * 100) + "%", fontSize = 12.sp, color = subtextColor)
                         }
                             }
                         }
@@ -3785,7 +3785,7 @@ fun NoteEntryScreen(
                 },
                 confirmButton = {
                     androidx.compose.material3.TextButton(onClick = { relatedOpen = false }) {
-                        Text("关闭")
+                        Text(strings.close)
                     }
                 }
             )
@@ -3801,10 +3801,10 @@ fun NoteEntryScreen(
             }
             AlertDialog(
                 onDismissRequest = { showOutline = false },
-                title = { Text("长文导航（${headings.size} 个标题）") },
+                title = { Text(strings.outlineTitle.format(headings.size)) },
                 text = {
                     if (headings.isEmpty()) {
-                        Text("没有标题。用 # 空格 开头可设为标题。", color = subtextColor)
+                        Text(strings.outlineEmpty, color = subtextColor)
                     } else {
                         Column(
                             modifier = Modifier
@@ -3840,7 +3840,7 @@ fun NoteEntryScreen(
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = { showOutline = false }) { Text("关闭") }
+                    TextButton(onClick = { showOutline = false }) { Text(strings.close) }
                 }
             )
         }
