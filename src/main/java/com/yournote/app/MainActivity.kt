@@ -2548,11 +2548,15 @@ fun NoteEntryScreen(
     }
     LaunchedEffect(scrollState) {
         snapshotFlow { scrollState.value }.collect { v ->
-            // Do not collapse/reveal the title while the keyboard is animating:
-            // the visibility change re-measures the whole body in the same
-            // frames the IME inset animation is using, which reads as jank and
-            // leaves a blank band above the keys.
-            if (imeOpen) {
+            // Do not collapse/reveal the title while editing. The title flip
+            // re-measures the whole note. When a block is focused, the caret
+            // scroll runs BEFORE the IME inset reports > 0 (Compose brings the
+            // field into view on focus), so keying only on imeOpen still let
+            // the title collapse first and everything shift a second time when
+            // the keyboard arrived — that was the "two-stage" keyboard. While
+            // editing the header now stays put; it collapses again on normal
+            // scroll after the keyboard is dismissed.
+            if (imeOpen || focusIndex >= 0) {
                 if (Math.abs(v - savedScroll) >= 24) {
                     savedScroll = v
                     onScrollChange(v)
@@ -2619,6 +2623,12 @@ fun NoteEntryScreen(
     // computed the wrong scroll amount after the keyboard popped up, leaving
     // the caret line hidden under the keyboard (blank area above it).
     val screenHeight = with(density) { LocalConfiguration.current.screenHeightDp.dp.toPx().toInt() }
+    // Exact editor window height, measured from layout. screenHeightDp comes
+    // from the configuration and excludes (or mis-reports) system bars, so the
+    // keyboard top derived from it could be a few dozen px off — the caret
+    // scroll then overshot during the inset animation and got pulled back once
+    // layout settled, which looked like the keyboard opening in two steps.
+    var windowHeightPx by remember { mutableIntStateOf(0) }
 
     if (themeState.debugMode) {
         val rootView = LocalView.current
@@ -2683,7 +2693,7 @@ fun NoteEntryScreen(
             if (tf.selection.end > layout.layoutInput.text.length) return
             val caretRect = layout.getCursorRect(tf.selection.end)
             val caretWinY = blockWindowY[index] + caretRect.top.toInt()
-            val kbTop = screenHeight - kbBottom
+            val kbTop = (if (windowHeightPx > 0) windowHeightPx else screenHeight) - kbBottom
             // A generous buffer (~2 lines): the visible frame already covers the
             // keyboard, the IME line keeps a bit more, and the user wants to see
             // at least one full line above the keyboard.
@@ -3537,6 +3547,7 @@ fun NoteEntryScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .onSizeChanged { windowHeightPx = it.height }
             .then(if (Build.VERSION.SDK_INT >= 35) Modifier.imePadding() else Modifier)
     ) {
     Scaffold(
