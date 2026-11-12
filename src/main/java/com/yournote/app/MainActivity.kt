@@ -3617,21 +3617,30 @@ fun NoteEntryScreen(
                         // Reading/editing toggle: a jump into a linked chapter
                         // opens in the rendered view; flipping this switch on
                         // builds the full editable note (once).
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(end = 4.dp)
+                        ) {
                             Text(
                                 text = if (readMode) strings.viewMode else strings.editMode,
                                 color = Color.White,
-                                style = MaterialTheme.typography.labelMedium
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
                             )
+                            Spacer(Modifier.width(6.dp))
+                            // The bar itself is the theme primary colour, so a
+                            // track in primary was invisible. Filled white track
+                            // = editing; hollow white track = reading.
                             Switch(
                                 checked = !readMode,
                                 onCheckedChange = { editing -> readMode = !editing },
-                                modifier = Modifier.padding(start = 2.dp),
                                 colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = primary,
-                                    uncheckedThumbColor = Color.White.copy(alpha = 0.7f),
-                                    uncheckedTrackColor = Color.White.copy(alpha = 0.35f)
+                                    checkedThumbColor = primary,
+                                    checkedTrackColor = Color.White,
+                                    checkedBorderColor = Color.White,
+                                    uncheckedThumbColor = Color.White,
+                                    uncheckedTrackColor = Color.White.copy(alpha = 0.18f),
+                                    uncheckedBorderColor = Color.White.copy(alpha = 0.85f)
                                 )
                             )
                         }
