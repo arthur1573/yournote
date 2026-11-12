@@ -6160,6 +6160,9 @@ fun SettingsScreen(
     var customImporting by remember { mutableStateOf(false) }
     // Import management: list + cascade delete.
     var importRecords by remember { mutableStateOf(ImportSources.getImportRecords(context)) }
+    // Default on: the guide is the app's own content. The switch exists so a
+    // user who does not want it can stop the launch bootstrap for good.
+    var autoImportGuide by remember { mutableStateOf(ImportSources.isAutoImportEnabled(context)) }
     var confirmDeleteImportId by remember { mutableStateOf<String?>(null) }
     var deletingImport by remember { mutableStateOf(false) }
     // Import sync: which source is currently re-pulling its upstream content.
@@ -6719,6 +6722,56 @@ fun SettingsScreen(
                             Icons.Filled.KeyboardArrowRight,
                             contentDescription = null,
                             tint = subtextColor
+                        )
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    SettingsRow(
+                        title = strings.autoImportGuide,
+                        subtitle = strings.autoImportGuideDesc,
+                        textColor = textColor,
+                        subtextColor = subtextColor
+                    ) {
+                        Switch(
+                            checked = autoImportGuide,
+                            onCheckedChange = { on ->
+                                DebugLog.action("settings.auto-import-guide")
+                                autoImportGuide = on
+                                ImportSources.setAutoImportEnabled(context, on)
+                                // Turning it back on while the guide is missing
+                                // should deliver it now, not at some later launch.
+                                if (on) {
+                                    val src = ImportSources.load(context)
+                                        .firstOrNull { it.id == "guide-full" }
+                                    if (src != null && !ImportSources.hasImportedOnce(context, src.id)) {
+                                        importingSourceId = src.id
+                                        importProgressLabel = strings.importProgressFetch
+                                        importProgressValue = 0f
+                                        scope.launch {
+                                            val result = runCatching {
+                                                ImportSources.importMultiChapters(
+                                                    src, context, force = false, onProgress = postProgress
+                                                )
+                                            }.getOrNull()
+                                            importingSourceId = null
+                                            importProgressLabel = null
+                                            importProgressValue = 0f
+                                            importRecords = ImportSources.getImportRecords(context)
+                                            val msg = if (result is ImportSources.ImportResult.Ok) {
+                                                strings.importDone
+                                            } else {
+                                                strings.importSourceFailed
+                                            }
+                                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                }
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = primary,
+                                uncheckedThumbColor = subtextColor,
+                                uncheckedTrackColor = subtextColor.copy(alpha = 0.2f)
+                            )
                         )
                     }
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))

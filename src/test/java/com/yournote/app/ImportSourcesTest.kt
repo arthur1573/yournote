@@ -136,6 +136,48 @@ class ImportSourcesTest {
         )
         assertNull(ImportSources.fetchContent(s, ctx))
     }
+    /**
+     * "默认导入人生指南": the guide is the app's own content, so a fresh install
+     * must end up with it without the user tapping 导入. An older build wrote
+     * `guide_user_removed` when the guide was deleted and then skipped the
+     * bootstrap forever — the guide "never came back".
+     */
+    @Test
+    fun `guide import is on by default`() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        ctx.getSharedPreferences("yournote_imports", Context.MODE_PRIVATE).edit().clear().commit()
+
+        assertTrue(ImportSources.isAutoImportEnabled(ctx))
+    }
+
+    @Test
+    fun `a legacy user-removed flag no longer blocks the bootstrap`() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        ctx.getSharedPreferences("yournote_imports", Context.MODE_PRIVATE).edit().clear().commit()
+        ctx.getSharedPreferences("yournote_imports", Context.MODE_PRIVATE).edit()
+            .putBoolean("guide_user_removed", true)
+            .commit()
+
+        assertTrue("deleting the guide is not a permanent opt-out", ImportSources.isAutoImportEnabled(ctx))
+        assertFalse(
+            "the retired flag must not survive the migration",
+            ctx.getSharedPreferences("yournote_imports", Context.MODE_PRIVATE)
+                .contains("guide_user_removed")
+        )
+    }
+
+    @Test
+    fun `turning the switch off survives a relaunch`() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        ctx.getSharedPreferences("yournote_imports", Context.MODE_PRIVATE).edit().clear().commit()
+
+        ImportSources.setAutoImportEnabled(ctx, false)
+        assertFalse(ImportSources.isAutoImportEnabled(ctx))
+
+        ImportSources.setAutoImportEnabled(ctx, true)
+        assertTrue(ImportSources.isAutoImportEnabled(ctx))
+    }
+
 }
 
 // ── Custom import: arbitrary user input ───────────────────────────
@@ -301,4 +343,5 @@ class ImportRecordsTest {
         assertFalse(titles.any { it.startsWith("📚 高性价比人生指南") })
         assertTrue(ImportSources.getImportRecords(ctx).none { it.sourceId == "guide-full" })
     }
+
 }

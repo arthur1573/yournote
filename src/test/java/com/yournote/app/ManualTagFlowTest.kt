@@ -31,6 +31,8 @@ class ManualTagFlowTest {
     @Test
     fun `manual tags persist in the column while the body keeps its hashes`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
+        // The launch bootstrap would download the guide into this test DB.
+        ImportSources.setAutoImportEnabled(app, false)
         val vm = NotesViewModel(app)
 
         // What the editor posts after the user added two tags via the dialog:

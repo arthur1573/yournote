@@ -221,6 +221,35 @@ object ImportSources {
 
     /** True when this source has already written its notes at least once —
      *  either by a manual import or by the launch-time bundled seed. */
+    /**
+     * Whether the guide is brought in automatically at launch. Default: on —
+     * the guide is the app's own content, so a fresh install and a reinstall
+     * should both end up with it without the user hunting for "导入" in
+     * Settings. A device that deleted it used to be blocked forever by an
+     * older `guide_user_removed` flag, which is why the guide "never came
+     * back" until it was imported by hand; that flag is retired here and
+     * replaced by an explicit switch.
+     */
+    const val KEY_AUTO_IMPORT = "auto_import_guide"
+
+    fun isAutoImportEnabled(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (!prefs.contains(KEY_AUTO_IMPORT)) {
+            prefs.edit()
+                .putBoolean(KEY_AUTO_IMPORT, true)
+                .remove("guide_user_removed")
+                .apply()
+        }
+        return prefs.getBoolean(KEY_AUTO_IMPORT, true)
+    }
+
+    fun setAutoImportEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_AUTO_IMPORT, enabled)
+            .apply()
+    }
+
     fun hasImportedOnce(context: Context, sourceId: String): Boolean =
         readSyncMeta(context, sourceId).chapterHashes.isNotEmpty()
 
@@ -1164,11 +1193,9 @@ object ImportSources {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val rest = getImportRecords(context).filterNot { it.sourceId == record.sourceId }
             prefs.edit().putString(KEY_RECORDS, recordsToJson(rest)).apply()
-            // If the user removed the bundled guide, remember it so the
-            // auto-bootstrap on next launch does not re-import it.
-            if (record.sourceId == "guide-full") {
-                prefs.edit().putBoolean("guide_user_removed", true).apply()
-            }
+            // Deleting the guide is a delete, not an opt-out: while
+            // "import the guide on launch" is on, the next launch restores it.
+            // Turning that switch off in Settings is the way to keep it away.
             // Forget the sync state of the deleted import.
             runCatching {
                 val root = JSONObject(prefs.getString(KEY_SYNC_META, null) ?: "{}")

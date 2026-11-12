@@ -54,9 +54,9 @@ class SettingsToolsSectionUiTest {
     @Before
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
-        // Keep the bundled guide import out of this test database.
-        app.getSharedPreferences("yournote_imports", Context.MODE_PRIVATE)
-            .edit().putBoolean("guide_user_removed", true).commit()
+        // Keep the guide import out of this test database (the switch the
+        // bootstrap reads — `guide_user_removed` is retired).
+        ImportSources.setAutoImportEnabled(app, false)
         vm = NotesViewModel(app)
         settingsManager = SettingsManager(app)
         settingsManager.dailyNoteEnabled = true

@@ -137,8 +137,9 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         // the badge inside the TOC can say so without a full sync.
         viewModelScope.launch {
             val ctx = getApplication<Application>()
-            val prefs = ctx.getSharedPreferences("yournote_imports", Context.MODE_PRIVATE)
-            if (!prefs.getBoolean("guide_user_removed", false)) {
+            // Default on: the guide is the app's own content, so it should be
+            // there on a fresh install without a manual "导入".
+            if (ImportSources.isAutoImportEnabled(ctx)) {
                 val src = ImportSources.load(ctx).firstOrNull { it.id == "guide-full" }
                 if (src != null) {
                     if (!ImportSources.hasImportedOnce(ctx, src.id)) {
