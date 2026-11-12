@@ -94,27 +94,6 @@ jobs:
           keyPassword=$KEY_PASSWORD
           EOF
 
-      # Native (llama.cpp) source is intentionally NOT committed to the repo
-      # (see .gitignore) — CI fetches the exact commit the local build uses
-      # into third_party/, which CMakeLists.txt picks up automatically.
-      - name: Fetch llama.cpp native source
-        run: |
-          set -euo pipefail
-          LLAMA_SHA=0a8b29a607604625b4351760a849a96140464abe
-          # CMakeLists.txt looks at src/main/cpp/../../third_party/llama.cpp,
-          # i.e. src/third_party/llama.cpp — NOT the repo root.
-          if [ ! -d src/third_party/llama.cpp/.git ]; then
-            mkdir -p src/third_party/llama.cpp
-            cd src/third_party/llama.cpp
-            git init -q
-            git remote add origin https://github.com/ggml-org/llama.cpp
-            git fetch --depth 1 origin "$LLAMA_SHA"
-            git checkout -q FETCH_HEAD
-            echo "llama.cpp fetched at $LLAMA_SHA"
-          else
-            echo "llama.cpp already present, skipped"
-          fi
-
       - name: Run unit tests
         run: |
           chmod +x ./gradlew
