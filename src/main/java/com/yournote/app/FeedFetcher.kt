@@ -97,7 +97,9 @@ object FeedFetcher {
                 // A site page usually answers these with HTML too; only a
                 // real feed parse is accepted.
                 val candidateBody = try {
-                    request(candidate).text
+                    // These are guesses, not the user's URL: fail fast instead
+                    // of stacking nine full-length timeouts on adding a feed.
+                    request(candidate, timeoutMs = 6000).text
                 } catch (_: Exception) {
                     continue
                 }
@@ -112,7 +114,12 @@ object FeedFetcher {
 
     private data class HttpBody(val text: String, val finalUrl: String)
 
-    private fun request(url: String, depth: Int = 0, method: String = "GET"): HttpBody {
+    private fun request(
+        url: String,
+        depth: Int = 0,
+        method: String = "GET",
+        timeoutMs: Int = 15000
+    ): HttpBody {
         if (depth > 5) throw FeedException("重定向次数过多")
         val conn = try {
             URL(url).openConnection() as HttpURLConnection
@@ -120,8 +127,8 @@ object FeedFetcher {
             throw FeedException("地址格式不正确：$url")
         }
         conn.instanceFollowRedirects = false
-        conn.connectTimeout = 15000
-        conn.readTimeout = 15000
+        conn.connectTimeout = timeoutMs
+        conn.readTimeout = timeoutMs
         conn.requestMethod = method
         conn.setRequestProperty("User-Agent", USER_AGENT)
         conn.setRequestProperty("Accept", ACCEPT)
@@ -134,7 +141,7 @@ object FeedFetcher {
                     ?: throw FeedException("服务器要求跳转但没有给出目标（HTTP $code）")
                 val next = resolve(url, location)
                 conn.disconnect()
-                return request(next, depth + 1)
+                return request(next, depth + 1, timeoutMs = timeoutMs)
             }
             if (code >= 400) {
                 throw FeedException(

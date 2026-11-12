@@ -1324,22 +1324,26 @@ fun NotesScreen(
                             return@TextButton
                         }
                         showAddFeedDialog = false
+                        // Immediate acknowledgement: the fetch can take a few
+                        // seconds and the article import runs on afterwards.
+                        feedMessage = strings.feedAdding
                         if (url.isNotEmpty()) {
                             scope.launch {
                                 val result = viewModel.addFeedResult(url)
-                                feedMessage = if (result.title != null) {
-                                    if (result.existed) {
+                                feedMessage = when {
+                                    result.title == null ->
+                                        strings.feedAddFailed.format(result.error ?: "")
+                                    result.added < 0 ->
+                                        strings.feedAddedImporting.format(result.title)
+                                    result.existed ->
                                         strings.feedAddedExisting.format(result.title, result.added)
-                                    } else {
+                                    else ->
                                         strings.feedAdded.format(result.title, result.added)
-                                    }
-                                } else {
-                                    strings.feedAddFailed.format(result.error ?: "")
                                 }
                             }
                         }
-                    }) { Text("OK") }
-                    TextButton(onClick = { showAddFeedDialog = false }) { Text("Cancel") }
+                    }) { Text(strings.ok) }
+                    TextButton(onClick = { showAddFeedDialog = false }) { Text(strings.cancel) }
                 },
                 title = { Text(strings.addRssFeed) },
                 text = {

@@ -356,18 +356,28 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             val feed = existing ?: Feed(url = normalized, title = parsed.title)
             val feedId = if (existing != null) existing.id else feedDao.insert(feed)
             val stored = feed.copy(id = feedId, title = parsed.title)
-            // Fill the notebook straight away: a subscription with no articles
-            // in it reads as "adding did nothing".
-            val added = FeedImport.importArticles(
-                dao, feedDao, stored, parsed.articles,
-                encrypt = { encryptNote(it) },
-                // Pictures in the article body are downloaded once and stored
-                // as local (encrypted) image marks, so the note renders them
-                // offline instead of showing a bare URL.
-                loadImage = { url -> ImageStore.saveImageFromUrl(getApplication(), url) }
-            )
             feedDao.touch(feedId, System.currentTimeMillis())
-            FeedAddResult(parsed.title, null, added, existing != null)
+            // Import in the background. A feed can carry dozens of articles and
+            // every article body image is downloaded and encrypted before the
+            // note is stored, which used to keep the "added" message waiting for
+            // tens of seconds. The subscription row is already committed, so the
+            // list shows it at once and the notes stream in behind it.
+            viewModelScope.launch(Dispatchers.IO) {
+                runCatching {
+                    FeedImport.importArticles(
+                        dao, feedDao, stored, parsed.articles,
+                        encrypt = { encryptNote(it) },
+                        // Pictures in the article body are downloaded once and
+                        // stored as local (encrypted) image marks, so the note
+                        // renders them offline instead of showing a bare URL.
+                        loadImage = { url -> ImageStore.saveImageFromUrl(getApplication(), url) }
+                    )
+                }.onSuccess {
+                    feedDao.touch(feedId, System.currentTimeMillis())
+                }
+            }
+            // added = -1: articles are still importing; the UI shows that state.
+            FeedAddResult(parsed.title, null, -1, existing != null)
         } catch (e: FeedFetcher.FeedException) {
             FeedAddResult(null, e.message ?: "无法读取该订阅源")
         } catch (e: Exception) {
