@@ -332,6 +332,18 @@ class SettingsManager(context: Context) {
         get() = prefs.getBoolean("open_note_read_mode", false)
         set(value) = prefs.edit().putBoolean("open_note_read_mode", value).apply()
 
+    /** View/edit choice remembered per note; null when the user never chose. */
+    fun storedReadMode(noteId: Int): Boolean? {
+        if (noteId <= 0) return null
+        val key = "note_read_mode_$noteId"
+        return if (prefs.contains(key)) prefs.getBoolean(key, false) else null
+    }
+
+    fun storeReadMode(noteId: Int, readMode: Boolean) {
+        if (noteId <= 0) return
+        prefs.edit().putBoolean("note_read_mode_$noteId", readMode).apply()
+    }
+
 }
 
 // ─── App Theme State ─────────────────────────────────────────
@@ -547,10 +559,14 @@ class MainActivity : ComponentActivity() {
                         }
                         // Consumed once per entry: a jump opens rendered, a
                         // normal open (list, restore) stays fully editable.
+                        // Per-note memory wins; otherwise a link jump opens
+                        // rendered and a normal open stays editable. The jump
+                        // flag is always consumed so it can never leak.
                         val startInReadMode = remember(noteId) {
-                            settingsManager.openNoteInReadMode.also {
+                            val fromLink = settingsManager.openNoteInReadMode.also {
                                 settingsManager.openNoteInReadMode = false
                             }
+                            settingsManager.storedReadMode(noteId) ?: fromLink
                         }
                         note?.let { n ->
                             val reminderContext = LocalContext.current
@@ -573,6 +589,7 @@ class MainActivity : ComponentActivity() {
                                     viewModel.autoSaveNote(title, content, indents, tags)
                                 },
                                 initialScroll = initialScrollForNote,
+                                onReadModeChange = { read -> settingsManager.storeReadMode(noteId, read) },
                                 onScrollChange = { v ->
                                     settingsManager.editScroll = v
                                     settingsManager.editScrollNoteId = noteId.toLong()
@@ -2413,6 +2430,7 @@ fun NoteEntryScreen(
     autoFocusKeyboard: Boolean = false,
     startInReadMode: Boolean = false,
     initialScroll: Int = 0,
+    onReadModeChange: (Boolean) -> Unit = {},
     onScrollChange: (Int) -> Unit = {}
 ) {
     var title by remember { mutableStateOf(initialTitle) }
@@ -2692,6 +2710,10 @@ fun NoteEntryScreen(
     // viewport while the caret line stays hidden under the keyboard.
     val blockLayouts = remember(blocks.size) { arrayOfNulls<androidx.compose.ui.text.TextLayoutResult>(blocks.size) }
     val blockWindowY = remember(blocks.size) { IntArray(blocks.size) }
+    // Top of the scrolling viewport in window coordinates (does not move while
+    // scrolling), and an anchor job for keeping the text still across a
+    // view/edit switch.
+    var contentTopWindowY by remember { mutableStateOf(0f) }
     // Keyboard height, tracked OUTSIDE composition. Reading WindowInsets.ime in
     // the composable body used to recompose the whole note screen on every
     // frame of the IME animation (each frame re-ran blocks processing and the
@@ -2763,6 +2785,42 @@ fun NoteEntryScreen(
                 withFrameNanos { }
                 if (imeBottomPx <= 0) return@launch
                 if (scrollCaretIntoView(index, imeBottomPx) == 0) return@launch
+            }
+        }
+    }
+    // Switching between the rendered and the editable body rebuilds every
+    // paragraph, which changes line heights (markers are hidden in the
+    // rendered copy), so the same scroll offset lands on different text. Keep
+    // the block that sits at the top of the viewport pinned where it was.
+    var anchorJob by remember { mutableStateOf<Job?>(null) }
+    fun captureTopAnchor(): Pair<Int, Float>? {
+        if (blocks.isEmpty()) return null
+        val top = contentTopWindowY
+        var bestIndex = -1
+        var bestOffset = Float.MAX_VALUE
+        for (i in blockWindowY.indices) {
+            val y = blockWindowY[i].toFloat()
+            if (y <= 0f) continue // not laid out yet
+            val offset = y - top
+            if (offset < -4f) continue // above the viewport
+            if (offset > (windowHeightPx.toFloat() * 0.8f)) continue
+            if (offset < bestOffset) {
+                bestOffset = offset
+                bestIndex = i
+            }
+        }
+        return if (bestIndex >= 0) bestIndex to bestOffset else null
+    }
+    fun pinAnchor(index: Int, offset: Float) {
+        anchorJob?.cancel()
+        anchorJob = scope.launch {
+            repeat(12) {
+                withFrameNanos { }
+                val y = blockWindowY[index].toFloat()
+                if (y <= 0f) return@repeat
+                val delta = (y - contentTopWindowY) - offset
+                if (delta > -1f && delta < 1f) return@launch
+                scrollState.dispatchRawDelta(delta)
             }
         }
     }
@@ -3633,7 +3691,14 @@ fun NoteEntryScreen(
                             // = editing; hollow white track = reading.
                             Switch(
                                 checked = !readMode,
-                                onCheckedChange = { editing -> readMode = !editing },
+                                onCheckedChange = { editing ->
+                                    if (editing == readMode) {
+                                        val anchor = captureTopAnchor()
+                                        readMode = !editing
+                                        anchor?.let { (index, offset) -> pinAnchor(index, offset) }
+                                        onReadModeChange(!editing)
+                                    }
+                                },
                                 colors = SwitchDefaults.colors(
                                     checkedThumbColor = primary,
                                     checkedTrackColor = Color.White,
@@ -4245,6 +4310,7 @@ fun NoteEntryScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .weight(1f)
+                    .onGloballyPositioned { contentTopWindowY = it.positionInWindow().y }
                     .verticalScroll(scrollState)
             ) {
                 Column(
@@ -4305,7 +4371,10 @@ fun NoteEntryScreen(
                                                 // one list, so it stays tight instead.
                                                 linkRow != null -> Modifier.padding(vertical = if (compactLinks) 1.dp else 6.dp)
                                                 else -> Modifier.padding(vertical = 2.dp)
-                                            }),
+                                            })
+                                            .onGloballyPositioned {
+                                                blockWindowY[index] = it.positionInWindow().y.toInt()
+                                            },
                                         verticalAlignment = Alignment.Top
                                     ) {
                                         if (block.todoDone != null) {
