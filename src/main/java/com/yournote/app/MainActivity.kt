@@ -325,6 +325,13 @@ class SettingsManager(context: Context) {
         get() = prefs.getBoolean("open_note_at_top", false)
         set(value) = prefs.edit().putBoolean("open_note_at_top", value).apply()
 
+    /** Set right before an in-note jump ([[link]]): the target note opens in
+     *  the lightweight rendered view. Building one editable text field per
+     *  paragraph (370+ on imported chapters) is what made link jumps stall. */
+    var openNoteInReadMode: Boolean
+        get() = prefs.getBoolean("open_note_read_mode", false)
+        set(value) = prefs.edit().putBoolean("open_note_read_mode", value).apply()
+
 }
 
 // ─── App Theme State ─────────────────────────────────────────
@@ -538,10 +545,18 @@ class MainActivity : ComponentActivity() {
                                 settingsManager.editScroll
                             } else 0
                         }
+                        // Consumed once per entry: a jump opens rendered, a
+                        // normal open (list, restore) stays fully editable.
+                        val startInReadMode = remember(noteId) {
+                            settingsManager.openNoteInReadMode.also {
+                                settingsManager.openNoteInReadMode = false
+                            }
+                        }
                         note?.let { n ->
                             val reminderContext = LocalContext.current
                             NoteEntryScreen(
                                 noteId = noteId,
+                                startInReadMode = startInReadMode,
                                 initialTitle = n.title,
                                 initialContent = n.content,
                                 initialTimestamp = n.timestamp,
@@ -583,6 +598,11 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onOpenNoteById = { id ->
                                     settingsManager.openNoteAtTop = true
+                                    // Jumping from one note to another is a
+                                    // reading move: open the target rendered
+                                    // instead of composing hundreds of editable
+                                    // fields before the first frame.
+                                    settingsManager.openNoteInReadMode = true
                                     if (id == 0) navController.navigate("add")
                                     else navController.navigate("edit/$id")
                                 },
@@ -2388,6 +2408,7 @@ fun NoteEntryScreen(
     viewModel: NotesViewModel,
     themeState: AppThemeState,
     autoFocusKeyboard: Boolean = false,
+    startInReadMode: Boolean = false,
     initialScroll: Int = 0,
     onScrollChange: (Int) -> Unit = {}
 ) {
@@ -2418,9 +2439,11 @@ fun NoteEntryScreen(
         }
         blocks = newBlocks
     }
-    // Read mode disabled by user request: notes always open in editable
-    // mode (markdown headings still render larger inside the text).
-    val readMode = false
+    // Notes reached through a [[link]] open rendered: every paragraph is a
+    // plain Text, so the first frame costs a fraction of what one editable
+    // field per paragraph cost. The pencil in the top bar switches this note
+    // back to full editing.
+    var readMode by remember { mutableStateOf(startInReadMode) }
     // Tags displayed under the title: tags still being edited in the content
     // win; otherwise the tags saved for this note show. Kept in state (not read
     // straight from initialTags) so removing a tag hides it immediately.
@@ -3564,6 +3587,11 @@ fun NoteEntryScreen(
                     }
                 },
                     actions = {
+                        if (readMode) {
+                            TextButton(onClick = { readMode = false }) {
+                                Text(strings.editNote, color = Color.White)
+                            }
+                        }
                         IconButton(
                             onClick = { undo() },
                             enabled = undoStack.isNotEmpty()
