@@ -2893,7 +2893,24 @@ fun NoteEntryScreen(
                 bestIndex = i
             }
         }
-        return if (bestIndex >= 0) bestIndex to bestOffset else null
+        if (bestIndex >= 0) return bestIndex to bestOffset
+        // Bottom of the note: every visible block starts above the viewport
+        // top, so the loop above rejected them all and the switch ran with no
+        // anchor. Fall back to the block closest to the top edge (the last one
+        // that has been laid out) so the correction still runs down there.
+        var lastIndex = -1
+        var lastOffset = -Float.MAX_VALUE
+        for (i in blockWindowY.indices) {
+            val y = blockWindowY[i].toFloat()
+            if (y <= 0f) continue
+            val offset = y - top
+            if (offset < -(windowHeightPx.toFloat() * 2f)) continue
+            if (offset > lastOffset) {
+                lastOffset = offset
+                lastIndex = i
+            }
+        }
+        return if (lastIndex >= 0) lastIndex to lastOffset else null
     }
     fun pinAnchor(index: Int, offset: Float) {
         anchorJob?.cancel()
@@ -2910,7 +2927,11 @@ fun NoteEntryScreen(
                 var sawNewLayout = false
                 repeat(90) {
                     withFrameNanos { }
-                    if (scrollState.isScrollInProgress) return@launch
+                    // A switch made right after a flick used to bail out here
+                    // because the fling was still running, so the note jumped
+                    // and the correction never happened. Skip the frame and keep
+                    // waiting for a settled one instead.
+                    if (scrollState.isScrollInProgress) return@repeat
                     val y = blockWindowY[index].toFloat()
                     if (y <= 0f) {
                         stableFrames = 0
@@ -4503,48 +4524,30 @@ fun NoteEntryScreen(
                                 // enter edit mode.
                                 if (readMode) {
                                     val raw = block.value.text
-                                    if (block.divider) {
-                                        HorizontalDivider(color = subtextColor.copy(alpha = 0.4f), modifier = Modifier.padding(vertical = 8.dp))
-                                    } else {
-                                    // A line that is only [[links]] is a link
-                                    // list, not prose: short names, tight rows.
+                                    // The rendered view now keeps the editor's
+                                    // exact characters and metrics. Three things
+                                    // used to differ and each one changed the total
+                                    // height: markdown prefixes were DELETED here
+                                    // (the editor only tints them transparent), TOC
+                                    // link rows were shortened to bare titles, and
+                                    // a divider was drawn where the editor shows the
+                                    // literal "---" line. Any height change shows up
+                                    // as the note sliding under the reader when the
+                                    // switch flips, most visibly at the bottom of a
+                                    // chapter index.
                                     val linkRow = if (block.heading == 0 && block.todoDone == null && !block.quote) {
                                         linkListLinks(raw)
                                     } else null
-                                    // Imported chapter indexes link to titles like
-                                    // "📚 高性价比人生指南·01 不要早死"; printing that 34
-                                    // times is what made the TOC look bad. Show the
-                                    // short name, keep the full title as the target.
-                                    val linkNames = linkRow?.map { shortLinkName(it) }
-                                    val compactLinks = linkRow != null && linkRow.any { shortLinkName(it) != it }
-                                    // The rendered view now keeps EXACTLY the same
-                                    // characters as the editor: markdown prefixes
-                                    // (# , - , > ) are drawn transparent instead of
-                                    // being deleted. Deleting them changed the line
-                                    // widths, so every paragraph wrapped differently
-                                    // and the page reflowed under the reader's eyes
-                                    // when the mode switch flipped. Same text, same
-                                    // metrics, no jump.
-                                    val compressed = linkNames?.joinToString(if (compactLinks) "\n" else "\n\n")
-                                    val display: AnnotatedString = if (compressed != null) {
-                                        buildAnnotatedString { append(compressed) }
-                                    } else {
-                                        // Same indents as the editor: a paragraph
-                                        // indent narrows the first line, so leaving
-                                        // it out here would wrap differently.
-                                        applyParagraphIndents(
-                                            withMarkdownDisplay(
-                                                withBacklinks(block.value.annotatedString, primary),
-                                                primary
-                                            ),
-                                            indents
-                                        )
-                                    }
+                                    val display: AnnotatedString = applyParagraphIndents(
+                                        withMarkdownDisplay(
+                                            withBacklinks(block.value.annotatedString, primary),
+                                            primary
+                                        ),
+                                        indents
+                                    )
                                     // Metrics are the editor's metrics, value for
                                     // value: heading sizes, bold weight, 16sp body
                                     // on a 28dp line box, and the same row padding.
-                                    // Anything different here shows up as the body
-                                    // moving when the switch is flipped.
                                     val readStyle = when (block.heading) {
                                         1 -> MaterialTheme.typography.headlineSmall.copy(
                                             color = textColor,
@@ -4585,8 +4588,6 @@ fun NoteEntryScreen(
                                             },
                                         verticalAlignment = Alignment.Top
                                     ) {
-                                        // Same bullet glyph and the same 4/6dp gaps
-                                        // as the editor's leading "•".
                                         if (block.bullet && linkRow == null) {
                                             Text(
                                                 "•",
@@ -4594,10 +4595,6 @@ fun NoteEntryScreen(
                                                 modifier = Modifier.padding(start = 4.dp, end = 6.dp, top = 4.dp)
                                             )
                                         }
-                                        // A to-do shows the same 48dp checkbox as in
-                                        // edit mode (tapping it still toggles the
-                                        // state), so a checklist row does not shrink
-                                        // by half when the view flips.
                                         if (block.todoDone != null) {
                                             Box(
                                                 modifier = Modifier.padding(top = 2.dp),
@@ -4621,10 +4618,9 @@ fun NoteEntryScreen(
                                             modifier = Modifier
                                                 .weight(1f)
                                                 // Quote tint is painted behind the
-                                                // text instead of being added as
-                                                // padding + background: the editor has
-                                                // no such inset, and any inset here
-                                                // is a height the two modes disagree on.
+                                                // text: the editor has no such inset,
+                                                // and any inset here is a height the
+                                                // two modes disagree on.
                                                 .then(
                                                     if (block.quote) {
                                                         Modifier.drawBehind {
@@ -4632,30 +4628,19 @@ fun NoteEntryScreen(
                                                         }
                                                     } else Modifier
                                                 )
-                                                // Reading view is where links are
-                                                // actually read: a tap on [[x]]
-                                                // opens the note directly.
-                                                .pointerInput(raw, compressed) {
+                                                .pointerInput(raw) {
                                                     detectTapGestures { pos ->
                                                         val layout = readLayout ?: return@detectTapGestures
                                                         val offset = layout.getOffsetForPosition(pos)
-                                                        val probe = compressed ?: raw
-                                                        val name = backlinkAt(probe, offset)
+                                                        val name = backlinkAt(raw, offset)
                                                         if (name != null) {
-                                                            // The row may show a shortened
-                                                            // label; resolve it back to the
-                                                            // real note title before opening.
-                                                            val target = linkRow
-                                                                ?.firstOrNull { shortLinkName(it) == name }
-                                                                ?: name
-                                                            scope.launch { openBacklink(target) }
+                                                            scope.launch { openBacklink(name) }
                                                         }
                                                     }
                                                 }
                                         )
                                     }
-                                    }
-                                } else {
+                                                                } else {
                                 // To-do blocks: the ☐/☑ prefix is lifted out of
                                 // the editable text into a tappable checkbox on
                                 // the leading edge (OneNote-style checklist).
