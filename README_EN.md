@@ -144,7 +144,7 @@ Signed release builds are produced automatically by GitHub Actions. The CI uses 
 - Cloudflare R2: <https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-0.8.apk>
 - [GitHub Releases](https://github.com/arthur1573/yournote2/releases) (private repo; direct links require signing in to GitHub)
 
-> **Mirror status**: Pages / R2 now serve 0.8 (CI green end to end across all 16 steps; signed APK 3,230,632 B, versionCode 812). Every link above resolves to the same build.
+> **Mirror status**: Pages / R2 now serve 0.8 (CI green end to end across all 16 steps; signed APK 3,230,632 B; the versionCode tracks the commit count, so check the package in Releases). Every link above resolves to the same build.
 
 > Tip: check the file size after downloading — the complete APK is about 3.2 MB (release build). Local AI models are **not bundled** in the APK; they are downloaded on demand the first time you use auto-tagging (the 0.3B tier is about 346 MB; larger tiers 0.4–3 GB, selectable). If the size differs, the download was interrupted; delete and download again.
 
