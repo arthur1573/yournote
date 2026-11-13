@@ -261,7 +261,10 @@ jobs:
           # "fetch first". Rewrite the links on top of the newest branch and
           # retry instead of leaving the run red.
           apply_and_push() {
-            bash scripts/sync_readme.sh
+            # Pin the hash-named Pages link to the commit this run built.
+            # A retry resets HEAD onto the newest branch tip, and deriving the
+            # short sha from HEAD then points at an APK that was never deployed.
+            bash scripts/sync_readme.sh "$VERSION" "${GITHUB_SHA:0:7}" 
             git add README.md README_EN.md
             git commit -m "docs: update download link to v${VERSION} [skip ci]" || true
             git push origin HEAD:${GITHUB_REF_NAME}
