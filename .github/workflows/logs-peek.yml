@@ -102,10 +102,24 @@ jobs:
           PY
           n=${BODIES:-0}
           [ "$n" -gt 0 ] 2>/dev/null || exit 0
-          ids=$(python3 -c "import json;d=json.load(open('fb.json'));print('\n'.join(x['id'] for x in d[:$n]))")
-          for id in $ids; do
-            echo "=== feedback/$id ==="
-            curl -sS --max-time 20 "https://yournote-4v0.pages.dev/api/feedback/$id?token=$ADMIN_TOKEN" -o fb-$id.txt || true
-            head -c 3000 "fb-$id.txt" || true
+          python3 -c "
+import json
+d = json.load(open('fb.json'))
+for x in d[:$n]:
+    print(x['id'], x.get('p') or '0')
+" > fbids.txt || exit 0
+          while read -r id p; do
+            echo "=== feedback/$id (private=$p) ==="
+            # Legacy items live at feedback/<id>, newer ones under
+            # feedback/public|private/<id>; try both before giving up.
+            tries="$id"
+            if [ "$p" = "1" ]; then tries="$id private/$id"; else tries="$id public/$id"; fi
+            body="not found"
+            for t in $tries; do
+              code=$(curl -sS --max-time 20 -o fbbody.txt -w "%{http_code}" \
+                "https://yournote-4v0.pages.dev/api/feedback/$t?token=$ADMIN_TOKEN" || echo 000)
+              if [ "$code" = "200" ]; then body=$(cat fbbody.txt); break; fi
+            done
+            printf '%s\n' "$body" | head -c 3000 || true
             echo
-          done
+          done < fbids.txt
