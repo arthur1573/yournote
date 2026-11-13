@@ -5,7 +5,7 @@
 
 **Download**:
 - Windows: [yournote-windows-x64-v62.exe](https://github.com/arthur1573/yournote2/releases/download/desktop-v62/yournote-windows-x64-v62.exe) (48 MB, portable, no install)
-- Android: [yournote-0.8.apk](https://github.com/arthur1573/yournote2/releases/download/v0.8/yournote-0.8.apk) (12 MB)
+- Android: [yournote-0.8.apk](https://github.com/arthur1573/yournote2/releases/download/v0.8/yournote-0.8.apk) (3.2 MB)
 
 A **local-first** Android notes app built with Kotlin + Jetpack Compose + Room.
 All data stays on your device; no cloud service is required. Optional
@@ -40,8 +40,9 @@ demand, and the **RSS feeds** you choose to subscribe to.
 - Export a single note to **PDF** (paginated A4)
 - Export **Markdown** / **TXT** / **HTML** (rich text → bold/italic/strikethrough tags)
 - **Share to yournote**: share text / links / images from other apps straight into a note
+- **Read / edit modes**: one slide switch at the top. Both modes draw the **same characters with the same metrics**, so flipping it leaves the text exactly where it was. Each note remembers the mode it was last opened in; bodies over 12,000 characters start in reading mode (picture first, then editing).
 - Encrypted backup: export/import `.yournote` files, encrypted with your own password (PBKDF2 + AES-GCM)
-- **External import & sync**: import chapters from a source (GitHub repo / bundled offline library); one table-of-contents note becomes the single entry point and each chapter is stored as a hidden note (out of the list and the trash, reachable through `[[links]]`). After the source changes, one tap in Settings re-syncs and the TOC line shows the last sync time and status
+- **External import & sync**: import chapters from a source (GitHub repo / bundled offline library); one table-of-contents note becomes the single entry point and each chapter is stored as a hidden note (out of the list and the trash, reachable through `[[links]]`). After the source changes, re-sync from Settings or from the **sync badge** under the TOC title: it is tappable in every state, checks the published manifest immediately (bypassing the six-hour cache throttle), pulls chapters only when something actually changed, and reports back with "already up to date" or "N chapters updated"
 
 ### RSS Feeds
 - Settings lists every **subscribed feed** (title + URL), each removable on its own; removing a feed keeps the notes it already imported
@@ -94,6 +95,11 @@ Home screen: empty state shown when there are no notes (centered).
 
 ## What's new in 0.8
 
+- **Mode switches no longer move the text**: third pass at this request. The first two aligned type sizes, line heights, row padding and to-do height, but the reading view still *rewrote the text itself* — markdown prefixes (`# `, `- `, `> `) were deleted instead of being tinted transparent as the editor does, TOC titles were shortened to bare names, and a divider was drawn where the editor shows a literal `---`. Each of those changed the **total height**, the difference peaks at the bottom of a long note, and the switch looked like a jump. The reading view now keeps the editor's characters and metrics character for character. Two edge cases came with it: the anchor was lost at the bottom of a note (every laid-out block starts above the viewport top), and a switch made while a fling was still running discarded the whole correction.
+- **Per-note mode memory**: every note remembers whether it was last read or edited; bodies over 12,000 characters open in reading mode first.
+- **Faster open**: an opening breadcrumb (`open … firstFrameMs=`) plus a 90 ms page transition.
+- **Tappable sync badge**: the badge under the TOC title used to respond only when an update was already known. It now responds in every state, checks for updates on tap, and reports the result.
+- **A 3.2 MB APK**: the 34-chapter library ships inside; on-device models still do not. The release build is down from 14.8 MB.
 - **RSS done properly**: (1) Settings finally shows the subscribed feeds, each deletable; (2) adding a feed imports its latest 10 articles right away instead of storing a URL and nothing else; (3) refresh de-duplicates by article link through a new `feed_items` ledger (unique index on `(feedId, itemKey)`), so the same article is imported once and repeated refreshes add nothing. Database bumped to v19 with an explicit migration, so existing notes stay intact.
 - **Import rework**: the bundled library now holds only the "cost-effective life guide" (full, 34 chapters); the awesome list and this repository's README — half-finished sources — are gone. Imports run on tap with per-chapter progress reporting, deleting an import no longer wedges the import button, and the source list plus last-sync time refresh live.
 - **Performance**: note decryption moved off the main thread and is memoised by (id, updatedAt), so only notes that actually changed are decrypted again; cold start decrypts in parallel across cores. Scrolling and search stay smooth on large notebooks.
@@ -136,9 +142,9 @@ Signed release builds are produced automatically by GitHub Actions. The CI uses 
 - Cloudflare R2: <https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-0.8.apk>
 - [GitHub Releases](https://github.com/arthur1573/yournote2/releases) (private repo; direct links require signing in to GitHub)
 
-> **Mirror status**: Pages / R2 now serve 0.8 (CI green end to end across all 16 steps; signed APK 12,713,456 B, versionCode 675). Every link above resolves to the same build.
+> **Mirror status**: Pages / R2 now serve 0.8 (CI green end to end across all 16 steps; signed APK 3,230,632 B, versionCode 809). Every link above resolves to the same build.
 
-> Tip: check the file size after downloading — the complete APK is about 11 MB (release build). Local AI models are **not bundled** in the APK; they are downloaded on demand the first time you use "Ask my notes" / auto-tagging (the 0.3B tier is about 346 MB; larger tiers 0.4–3 GB, selectable). If the size differs, the download was interrupted; delete and download again.
+> Tip: check the file size after downloading — the complete APK is about 3.2 MB (release build). Local AI models are **not bundled** in the APK; they are downloaded on demand the first time you use "Ask my notes" / auto-tagging (the 0.3B tier is about 346 MB; larger tiers 0.4–3 GB, selectable). If the size differs, the download was interrupted; delete and download again.
 
 ## License
 
