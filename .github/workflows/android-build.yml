@@ -124,7 +124,21 @@ jobs:
         run: |
           set -euo pipefail
           APK=build/outputs/apk/release/yournote-release.apk
-          BT=$(ls -d "${ANDROID_HOME}"/build-tools/* 2>/dev/null | sort -V | tail -1)
+          # The runner image does not always export ANDROID_HOME, so probe the
+          # usual locations and fall back to whatever aapt2 lives on disk.
+          BT=""
+          for root in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" /opt/android-sdk /usr/lib/android-sdk "$HOME/Android/Sdk"; do
+            [ -n "$root" ] || continue
+            if [ -d "$root/build-tools" ]; then
+              BT=$(ls -d "$root"/build-tools/* | sort -V | tail -1)
+              break
+            fi
+          done
+          if [ -z "$BT" ]; then
+            A2=$(find /opt /usr /root -maxdepth 6 -type f -name aapt2 2>/dev/null | head -1)
+            BT=$(dirname "$A2")
+          fi
+          [ -x "$BT/aapt2" ] || { echo "::error::aapt2 not found; cannot verify the APK"; exit 1; }
           BADGE=$("$BT/aapt2" dump badging "$APK" | head -1)
           PKG=$(printf '%s' "$BADGE" | sed -E "s/.*name='([^']*)'.*/\1/")
           VC=$(printf '%s' "$BADGE" | sed -E "s/.*versionCode='([^']*)'.*/\1/")
