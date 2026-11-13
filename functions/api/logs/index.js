@@ -1,15 +1,53 @@
-// Pages Function: list the stored debug logs.
-// GET /api/logs  -> JSON { count, logs: [{ key, size, uploaded }] }
-// Keys only — bodies stay behind /api/logs/<name>, so this endpoint adds
-// discoverability, not new access. Feedback objects live under feedback/ and
-// are deliberately not listed here.
+// Pages Function: list the stored debug logs (keys only, never bodies).
+//
+//   GET /api/logs?token=<admin token>        -> { count, logs: [...] }
+//   GET /api/logs  + header X-Admin-Token    -> same
+//
+// The token is the Pages secret LOGS_ADMIN_TOKEN when one is configured, else
+// the FEEDBACK_ADMIN_TOKEN the feedback admin endpoint already uses. With
+// neither configured the endpoint fails closed (403) rather than listing to the
+// world — an unset secret must never mean "public".
+//
+// Only keys/sizes/timestamps are returned; bodies stay behind /api/logs/<name>.
+// Feedback objects live under feedback/ and are deliberately not listed here.
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, OPTIONS",
+  "Access-Control-Allow-Headers": "X-Admin-Token",
+  "Cache-Control": "no-store",
+};
+
+function configuredToken(env) {
+  return env.LOGS_ADMIN_TOKEN || env.FEEDBACK_ADMIN_TOKEN || "";
+}
+
+function presentedToken(request) {
+  const url = new URL(request.url);
+  const fromQuery = url.searchParams.get("token") || "";
+  const fromHeader = request.headers.get("X-Admin-Token") || "";
+  return fromQuery || fromHeader;
+}
+
+// Byte-wise compare so a wrong guess cannot be narrowed by response timing.
+function tokensMatch(a, b) {
+  if (typeof a !== "string" || typeof b !== "string") return false;
+  if (a.length === 0 || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+function deny(reason) {
+  return new Response(reason, { status: 403, headers: CORS });
+}
+
 export async function onRequestGet(context) {
-  const { env } = context;
-  const cors = {
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "GET, OPTIONS",
-    "Cache-Control": "no-store",
-  };
+  const { request, env } = context;
+  const expected = configuredToken(env);
+  if (!expected) return deny("forbidden: no admin token configured");
+  if (!tokensMatch(presentedToken(request), expected)) return deny("forbidden");
+
   try {
     const logs = [];
     let cursor;
@@ -34,19 +72,13 @@ export async function onRequestGet(context) {
     logs.sort((a, b) => (b.uploaded || "").localeCompare(a.uploaded || ""));
     return new Response(JSON.stringify({ count: logs.length, logs }), {
       status: 200,
-      headers: { "Content-Type": "application/json; charset=utf-8", ...cors },
+      headers: { "Content-Type": "application/json; charset=utf-8", ...CORS },
     });
   } catch (e) {
-    return new Response("list failed: " + e.message, { status: 500, headers: cors });
+    return new Response("list failed: " + e.message, { status: 500, headers: CORS });
   }
 }
 
 export async function onRequestOptions() {
-  return new Response(null, {
-    headers: {
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "GET, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type",
-    },
-  });
+  return new Response(null, { headers: CORS });
 }
