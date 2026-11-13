@@ -2597,6 +2597,10 @@ fun NoteEntryScreen(
     // show it again when scrolling back near the top (with hysteresis).
     var titleHidden by remember { mutableStateOf(false) }
     var savedScroll by remember { mutableStateOf(-1) }
+    // True while the reading/editing switch re-pins the top block. Pinning
+    // nudges the scroll offset on purpose, so those frames must not collapse
+    // the title area or be persisted as the user's position.
+    var anchorPinning by remember { mutableStateOf(false) }
     // True while the keyboard is up. Read through derivedState so the editor
     // only recomposes when the flag flips, not on every animation frame.
     val imeDensityEarly = LocalDensity.current
@@ -2606,6 +2610,7 @@ fun NoteEntryScreen(
     }
     LaunchedEffect(scrollState) {
         snapshotFlow { scrollState.value }.collect { v ->
+            if (anchorPinning) return@collect
             // Do not collapse/reveal the title while editing. The title flip
             // re-measures the whole note. When a block is focused, the caret
             // scroll runs BEFORE the IME inset reports > 0 (Compose brings the
@@ -2858,13 +2863,38 @@ fun NoteEntryScreen(
     fun pinAnchor(index: Int, offset: Float) {
         anchorJob?.cancel()
         anchorJob = scope.launch {
-            repeat(12) {
-                withFrameNanos { }
-                val y = blockWindowY[index].toFloat()
-                if (y <= 0f) return@repeat
-                val delta = (y - contentTopWindowY) - offset
-                if (delta > -1f && delta < 1f) return@launch
-                scrollState.dispatchRawDelta(delta)
+            // The measurements in `blockWindowY` still hold the pre-switch
+            // layout for the first frame(s), so "delta is already 0" there
+            // does NOT mean the anchor is in place — the old loop returned on
+            // that frame and never corrected the real re-layout. Only trust an
+            // aligned reading once the new layout has been seen to move, then
+            // wait for it to settle for two frames.
+            anchorPinning = true
+            try {
+                var stableFrames = 0
+                var sawNewLayout = false
+                repeat(90) {
+                    withFrameNanos { }
+                    if (scrollState.isScrollInProgress) return@launch
+                    val y = blockWindowY[index].toFloat()
+                    if (y <= 0f) {
+                        stableFrames = 0
+                        return@repeat
+                    }
+                    val delta = (y - contentTopWindowY) - offset
+                    if (delta > -1.5f && delta < 1.5f) {
+                        stableFrames++
+                        if (sawNewLayout && stableFrames >= 2) return@launch
+                        // Layout never changed at all: nothing to correct.
+                        if (!sawNewLayout && stableFrames >= 8) return@launch
+                    } else {
+                        sawNewLayout = true
+                        stableFrames = 0
+                        scrollState.dispatchRawDelta(delta)
+                    }
+                }
+            } finally {
+                anchorPinning = false
             }
         }
     }
