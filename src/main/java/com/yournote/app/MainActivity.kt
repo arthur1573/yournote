@@ -110,6 +110,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.draw.drawBehind
@@ -291,6 +292,13 @@ class SettingsManager(context: Context) {
         get() = prefs.getBoolean("daily_note_enabled", false)
         set(value) = prefs.edit().putBoolean("daily_note_enabled", value).apply()
 
+    // Voice-to-text for recordings. Off by default: transcription binds the
+    // system speech recognizer every time a recording stops, so it stays out
+    // of the way unless the user asks for it.
+    var voiceTranscribeEnabled: Boolean
+        get() = prefs.getBoolean("voice_transcribe_enabled", false)
+        set(value) = prefs.edit().putBoolean("voice_transcribe_enabled", value).apply()
+
     // Last upload links, persisted so the Settings page keeps showing them.
     var lastLogLink: String?
         get() = prefs.getString("last_log_link", null)
@@ -368,6 +376,7 @@ class AppThemeState(settings: SettingsManager) {
     var debugMode by mutableStateOf(settings.debugMode)
     var quickNoteEnabled by mutableStateOf(settings.quickNoteEnabled)
     var dailyNoteEnabled by mutableStateOf(settings.dailyNoteEnabled)
+    var voiceTranscribeEnabled by mutableStateOf(settings.voiceTranscribeEnabled)
     var appLockEnabled by mutableStateOf(settings.appLockEnabled)
 }
 
@@ -1338,7 +1347,11 @@ fun NotesScreen(
                 )
             }
             CommandPaletteSheet(
-                commands = paletteCommands,
+                // Hidden, not disabled: with the switch off the daily note
+                // entry should not appear at all.
+                commands = paletteCommands.filter {
+                    themeState.dailyNoteEnabled || it.first != strings.cpDailyNote
+                },
                 notes = notes,
                 onDismiss = { paletteOpen = false },
                 onOpenNote = { note ->
@@ -3650,7 +3663,10 @@ fun NoteEntryScreen(
             // Transcribe the fresh recording (Android 13+): on success append the
             // transcript as a text block right after the audio block; on failure
             // keep the voice note alone (recording itself stays safe).
-            if (Transcriber.supported(context)) {
+            // Opt-in only. With the switch off (the default) nothing here
+            // touches SpeechRecognizer: no recogniser service is bound, no
+            // recognition work runs after a recording.
+            if (themeState.voiceTranscribeEnabled && Transcriber.supported(context)) {
                 val audioFile = AudioStore.audioFile(context, name)
                 Transcriber.transcribe(context, audioFile) { text ->
                     scope.launch {
@@ -4267,7 +4283,9 @@ fun NoteEntryScreen(
                 )
             }
             CommandPaletteSheet(
-                commands = editorCommands,
+                commands = editorCommands.filter {
+                    themeState.dailyNoteEnabled || it.first != strings.cpDailyNote
+                },
                 notes = allNotes,
                 onDismiss = { paletteOpen = false },
                 onOpenNote = { note -> onOpenNoteById(note.id) },
@@ -6515,21 +6533,41 @@ fun SettingsScreen(
             // view model because those sheets are owned by the list screen).
             item {
                 SettingsSectionCard(title = strings.toolsSection, cardBg = cardBg, textColor = textColor) {
-                    // Daily note moved here from the home menu.
+                    // Daily note is an opt-in switch now. The setting already
+                    // existed but nothing read it, so the dated-note command
+                    // showed up for everyone. Off by default, and the palette
+                    // entry disappears with it instead of merely doing nothing.
                     SettingsRow(
                         title = strings.dailyNote,
                         subtitle = strings.dailyNoteDesc,
                         textColor = textColor,
-                        subtextColor = subtextColor,
-                        onClick = {
-                            viewModel.requestTool("daily")
-                            onNavigateUp()
-                        }
+                        subtextColor = subtextColor
                     ) {
-                        Icon(
-                            Icons.Filled.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = subtextColor
+                        Switch(
+                            checked = themeState.dailyNoteEnabled,
+                            onCheckedChange = { enable ->
+                                themeState.dailyNoteEnabled = enable
+                                settingsManager.dailyNoteEnabled = enable
+                            },
+                            modifier = Modifier.testTag("switch_daily_note")
+                        )
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    // Voice to text: opt-in. Off means a recording is saved as
+                    // audio only, with no recogniser work behind it.
+                    SettingsRow(
+                        title = strings.voiceTranscribe,
+                        subtitle = strings.voiceTranscribeDesc,
+                        textColor = textColor,
+                        subtextColor = subtextColor
+                    ) {
+                        Switch(
+                            checked = themeState.voiceTranscribeEnabled,
+                            onCheckedChange = { enable ->
+                                themeState.voiceTranscribeEnabled = enable
+                                settingsManager.voiceTranscribeEnabled = enable
+                            },
+                            modifier = Modifier.testTag("switch_voice_transcribe")
                         )
                     }
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
@@ -6591,23 +6629,6 @@ fun SettingsScreen(
                         subtextColor = subtextColor,
                         onClick = {
                             viewModel.requestTool("stats")
-                            onNavigateUp()
-                        }
-                    ) {
-                        Icon(
-                            Icons.Filled.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = subtextColor
-                        )
-                    }
-                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
-                    SettingsRow(
-                        title = strings.askMyNotes,
-                        subtitle = strings.askDesc,
-                        textColor = textColor,
-                        subtextColor = subtextColor,
-                        onClick = {
-                            viewModel.requestTool("ask")
                             onNavigateUp()
                         }
                     ) {

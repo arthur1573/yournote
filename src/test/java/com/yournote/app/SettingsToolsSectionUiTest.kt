@@ -4,6 +4,9 @@ import android.app.Application
 import android.content.Context
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -97,17 +100,19 @@ class SettingsToolsSectionUiTest {
         compose.onNodeWithText(strings.toolsSection).assertIsDisplayed()
         for (title in listOf(
             strings.dailyNote,
+            strings.voiceTranscribe,
             strings.tasks,
             strings.commandPalette,
             strings.graphMenu,
             strings.stats,
-            strings.askMyNotes,
             strings.addRssFeed,
             strings.refreshFeeds
         )) {
             scrollTo(title)
             compose.onNodeWithText(title).assertExists()
         }
+        // "Ask my notes" is a model feature and is no longer offered here.
+        assertEquals(0, compose.onAllNodesWithText(strings.askMyNotes).fetchSemanticsNodes().size)
     }
 
     @Test
@@ -115,9 +120,35 @@ class SettingsToolsSectionUiTest {
         showSettings()
 
         compose.onNodeWithText(strings.toolsSection).assertIsDisplayed()
-        // The old on/off switch row is gone, so exactly one node carries it.
         assertEquals(1, compose.onAllNodesWithText(strings.dailyNote).fetchSemanticsNodes().size)
         compose.onNodeWithText(strings.tasks).assertIsDisplayed()
+    }
+
+    @Test
+    fun `daily note is a switch that reflects and persists its state`() {
+        showSettings()
+
+        // setUp enables it, so the switch must render on.
+        compose.onNodeWithTag("switch_daily_note").assertIsOn()
+        compose.onNodeWithTag("switch_daily_note").performClick()
+        compose.onNodeWithTag("switch_daily_note").assertIsOff()
+        assertEquals(false, themeState.dailyNoteEnabled)
+        assertEquals(false, SettingsManager(app).dailyNoteEnabled)
+    }
+
+    @Test
+    fun `voice to text is off by default and switches on demand`() {
+        // Fresh installs must not transcribe: the recogniser is only bound
+        // when the user turns this on.
+        settingsManager.voiceTranscribeEnabled = false
+        themeState.voiceTranscribeEnabled = false
+        showSettings()
+
+        compose.onNodeWithTag("switch_voice_transcribe").assertIsOff()
+        compose.onNodeWithTag("switch_voice_transcribe").performClick()
+        compose.onNodeWithTag("switch_voice_transcribe").assertIsOn()
+        assertEquals(true, themeState.voiceTranscribeEnabled)
+        assertEquals(true, SettingsManager(app).voiceTranscribeEnabled)
     }
 
     @Test
@@ -135,15 +166,8 @@ class SettingsToolsSectionUiTest {
         assertEquals("palette", requestFromTap(strings.commandPalette))
         assertEquals("graph", requestFromTap(strings.graphMenu))
         assertEquals("stats", requestFromTap(strings.stats))
-        assertEquals("ask", requestFromTap(strings.askMyNotes))
         assertEquals("addFeed", requestFromTap(strings.addRssFeed))
         assertEquals("refreshFeeds", requestFromTap(strings.refreshFeeds))
-    }
-
-    @Test
-    fun `daily note row requests the dated note`() {
-        showSettings()
-        assertEquals("daily", requestFromTap(strings.dailyNote))
     }
 
     @Test
