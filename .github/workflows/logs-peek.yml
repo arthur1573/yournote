@@ -1,0 +1,67 @@
+name: Logs Peek
+
+# Manual, read-only helper: lists what is actually stored in the yournote-logs
+# bucket and prints one object's body. Uses the repo secrets that CI already
+# has (FEEDBACK_ADMIN_TOKEN for the HTTP endpoint, CF_API_TOKEN for R2), so
+# nobody has to paste a token into a chat.
+#
+# Run it from Actions -> Logs Peek -> Run workflow.
+
+on:
+  workflow_dispatch:
+    inputs:
+      usage_key:
+        description: "Object under logs/ to print (leave as-is for today's usage report)"
+        required: false
+        default: "yournote-usage-20261113.json"
+
+jobs:
+  peek:
+    runs-on: ubuntu-latest
+    steps:
+      - name: List stored logs
+        env:
+          ADMIN_TOKEN: ${{ secrets.FEEDBACK_ADMIN_TOKEN }}
+        run: |
+          set -uo pipefail
+          if [ -z "${ADMIN_TOKEN:-}" ]; then
+            echo "::warning::FEEDBACK_ADMIN_TOKEN is not configured"
+            exit 0
+          fi
+          code=$(curl -sS --max-time 30 -o logs.json -w "%{http_code}" \
+            -H "X-Admin-Token: $ADMIN_TOKEN" \
+            https://yournote-4v0.pages.dev/api/logs)
+          echo "HTTP=$code"
+          if [ "$code" != "200" ]; then
+            echo "::error::list endpoint returned $code"
+            head -c 300 logs.json || true
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json
+          d = json.load(open("logs.json"))
+          print("count =", d.get("count"))
+          for x in d.get("logs", []):
+              print(f"{x['uploaded']}  {x['size']:>6}B  {x['key']}")
+          PY
+
+      - name: Print one object
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          KEY: ${{ inputs.usage_key }}
+        run: |
+          set -uo pipefail
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            echo "::warning::CF_API_TOKEN is not configured"
+            exit 0
+          fi
+          [ -z "$KEY" ] && { echo "no key given, skipping"; exit 0; }
+          if wrangler r2 object get "yournote-logs/logs/$KEY" --remote --file body.txt 2>err.txt; then
+            echo "=== logs/$KEY ==="
+            cat body.txt
+            echo
+          else
+            echo "not found or read failed:"
+            tail -3 err.txt
+            exit 0
+          fi
