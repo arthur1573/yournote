@@ -102,6 +102,7 @@ class SettingsToolsSectionUiTest {
             strings.dailyNote,
             strings.voiceTranscribe,
             strings.quickNote,
+            strings.usageStats,
             strings.tasks,
             strings.commandPalette,
             strings.graphMenu,
@@ -114,6 +115,37 @@ class SettingsToolsSectionUiTest {
         }
         // "Ask my notes" is a model feature and is no longer offered here.
         assertEquals(0, compose.onAllNodesWithText(strings.askMyNotes).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun `improvement program is off by default and clears counters when turned off`() {
+        settingsManager.usageStatsEnabled = false
+        themeState.usageStatsEnabled = false
+        showSettings()
+
+        // Opt-in: a fresh install sends nothing.
+        compose.onNodeWithTag("switch_usage_stats").assertIsOff()
+
+        compose.onNodeWithTag("switch_usage_stats").performClick()
+        compose.onNodeWithTag("switch_usage_stats").assertIsOn()
+        assertEquals(true, themeState.usageStatsEnabled)
+        assertEquals(true, SettingsManager(app).usageStatsEnabled)
+        // Opting in starts the local counter that the daily summary reports.
+        assertEquals(
+            1L,
+            app.getSharedPreferences("yournote_usage", Context.MODE_PRIVATE)
+                .getLong("launches", 0L)
+        )
+
+        compose.onNodeWithTag("switch_usage_stats").performClick()
+        compose.onNodeWithTag("switch_usage_stats").assertIsOff()
+        assertEquals(false, SettingsManager(app).usageStatsEnabled)
+        // Opting out wipes what was collected so far.
+        assertEquals(
+            0L,
+            app.getSharedPreferences("yournote_usage", Context.MODE_PRIVATE)
+                .getLong("launches", 0L)
+        )
     }
 
     @Test

@@ -299,6 +299,13 @@ class SettingsManager(context: Context) {
         get() = prefs.getBoolean("voice_transcribe_enabled", false)
         set(value) = prefs.edit().putBoolean("voice_transcribe_enabled", value).apply()
 
+    // Improvement program: opt-in anonymous usage summary, once a day. Off by
+    // default — nothing is sent until the user turns this on, and turning it
+    // off wipes the local counters.
+    var usageStatsEnabled: Boolean
+        get() = prefs.getBoolean("usage_stats_enabled", false)
+        set(value) = prefs.edit().putBoolean("usage_stats_enabled", value).apply()
+
     // Last upload links, persisted so the Settings page keeps showing them.
     var lastLogLink: String?
         get() = prefs.getString("last_log_link", null)
@@ -377,6 +384,7 @@ class AppThemeState(settings: SettingsManager) {
     var quickNoteEnabled by mutableStateOf(settings.quickNoteEnabled)
     var dailyNoteEnabled by mutableStateOf(settings.dailyNoteEnabled)
     var voiceTranscribeEnabled by mutableStateOf(settings.voiceTranscribeEnabled)
+    var usageStatsEnabled by mutableStateOf(settings.usageStatsEnabled)
     var appLockEnabled by mutableStateOf(settings.appLockEnabled)
 }
 
@@ -415,6 +423,17 @@ class MainActivity : ComponentActivity() {
         }
         // Quick note: keep the persistent notification in sync with the toggle.
         QuickNoteManager.sync(this, settingsManager.quickNoteEnabled)
+        // Improvement program (opt-in): count the cold start and post the
+        // anonymous daily summary. Nothing happens while the switch is off.
+        if (settingsManager.usageStatsEnabled) {
+            UsageStats.onLaunch(this)
+            lifecycleScope.launch(Dispatchers.IO) {
+                val count = runCatching {
+                    AppDatabase.getDatabase(this@MainActivity).noteDao().countActiveNotes()
+                }.getOrDefault(0L)
+                runCatching { UsageStats.reportIfDue(this@MainActivity, settingsManager, count) }
+            }
+        }
         // First run: seed the vault with the README note and the usage guide.
         lifecycleScope.launch {
             SeedNotes.seedIfEmpty(this@MainActivity)
@@ -6622,6 +6641,35 @@ fun SettingsScreen(
                                 ).show()
                             },
                             modifier = Modifier.testTag("switch_quick_note")
+                        )
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    // Improvement program: opt-in, off by default. One
+                    // anonymous summary a day (version, model, note count,
+                    // which switches are on); never any note content.
+                    SettingsRow(
+                        title = strings.usageStats,
+                        subtitle = strings.usageStatsDesc,
+                        textColor = textColor,
+                        subtextColor = subtextColor
+                    ) {
+                        Switch(
+                            checked = themeState.usageStatsEnabled,
+                            onCheckedChange = { enable ->
+                                themeState.usageStatsEnabled = enable
+                                settingsManager.usageStatsEnabled = enable
+                                if (enable) {
+                                    UsageStats.onLaunch(context)
+                                } else {
+                                    UsageStats.clear(context)
+                                }
+                                Toast.makeText(
+                                    context,
+                                    if (enable) strings.usageStatsOnToast else strings.usageStatsOffToast,
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            },
+                            modifier = Modifier.testTag("switch_usage_stats")
                         )
                     }
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
