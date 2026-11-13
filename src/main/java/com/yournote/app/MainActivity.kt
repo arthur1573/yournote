@@ -76,6 +76,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 // Core material icons only. Icons that are not in the core set live in
 // AppIcons.kt, so the ~37 MB material-icons-extended artifact stays out of
 // the R8 input and every build gets faster.
@@ -958,16 +960,34 @@ fun NotesScreen(
     val theme = themeColorOf(themeState.themeColor)
     val primary = theme.primary
 
+    // Search. The list flow only carries visible notes, so a query that hits
+    // nothing but a hidden chapter body (the guide's chapters are hidden = 1)
+    // used to return an empty screen. [deepResults] is the one-shot query over
+    // the whole table; it is debounced and the fast in-memory filter keeps
+    // results on screen until it lands.
+    var deepResults by remember { mutableStateOf<List<Note>?>(null) }
+    LaunchedEffect(searchQuery) {
+        val q = searchQuery.trim()
+        deepResults = null
+        if (q.isEmpty()) return@LaunchedEffect
+        delay(180)
+        deepResults = try {
+            viewModel.searchAllNotes(q)
+        } catch (e: Exception) {
+            null
+        }
+    }
     // Filter notes by search query. Memoised: this scans every note body, and
     // it used to re-run on every recomposition (not just on each keystroke),
     // which is measurable once the notebook has a few hundred notes.
-    val filteredNotes = remember(notes, searchQuery) {
+    val filteredNotes = remember(notes, searchQuery, deepResults) {
         if (searchQuery.isBlank()) {
             notes
         } else {
-            notes.filter {
-                it.title.contains(searchQuery, ignoreCase = true) ||
-                it.content.contains(searchQuery, ignoreCase = true)
+            val q = searchQuery
+            deepResults ?: notes.filter {
+                it.title.contains(q, ignoreCase = true) ||
+                it.content.contains(q, ignoreCase = true)
             }
         }
     }
@@ -2607,6 +2627,26 @@ fun NoteEntryScreen(
     val blockFocusRequesters = remember(blocks.size) { List(blocks.size) { FocusRequester() } }
     // When set to a block index, that block gains focus after the next layout pass.
     var pendingFocus by remember { mutableIntStateOf(-1) }
+    // In-note find. The list screen searches notes from the outside; a 90k-char
+    // chapter body has to be searchable from the page the user is reading.
+    // Hits are (block index, range inside that block), in reading order.
+    var findOpen by remember { mutableStateOf(false) }
+    var findQuery by remember { mutableStateOf("") }
+    var findCursor by remember { mutableIntStateOf(0) }
+    val findHits = remember(blocks, findQuery) {
+        if (findQuery.isBlank()) {
+            emptyList()
+        } else {
+            buildList {
+                blocks.forEachIndexed { index, block ->
+                    val text = (block as? Block.Text)?.value?.text
+                    if (text != null) {
+                        findMatches(text, findQuery).forEach { add(index to it) }
+                    }
+                }
+            }
+        }
+    }
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val scrollState = rememberScrollState()
@@ -2904,6 +2944,55 @@ fun NoteEntryScreen(
             }
         }
     }
+    // Scrolls the page so the k-th in-note hit sits just under the find bar.
+    // In edit mode the hit is also selected -- a selection is the only highlight
+    // a BasicTextField gives us without rewriting every block's AnnotatedString
+    // (which would fight the IME). In read mode only the scroll moves.
+    fun revealFindHit(k: Int) {
+        val hit = findHits.getOrNull(k) ?: return
+        val blockIndex = hit.first
+        val range = hit.second
+        if (blockIndex !in blocks.indices) return
+        if (!readMode) {
+            val block = blocks[blockIndex] as? Block.Text
+            if (block != null) {
+                val len = block.value.text.length
+                if (range.first <= len) {
+                    val sel = TextRange(range.first, (range.last + 1).coerceAtMost(len))
+                    blocks = blocks.toMutableList().also {
+                        it[blockIndex] = block.copy(value = block.value.copy(selection = sel))
+                    }
+                    focusIndex = blockIndex
+                    pendingFocus = blockIndex
+                }
+            }
+        }
+        scope.launch {
+            // Two frames: the block re-lays out with the new selection before
+            // the caret rect means anything (onTextLayout is async).
+            repeat(3) { withFrameNanos { } }
+            val blockTop = blockWindowY.getOrNull(blockIndex) ?: 0
+            val inside = if (!readMode) {
+                try {
+                    val layout = blockLayouts.getOrNull(blockIndex)
+                    val len = (blocks.getOrNull(blockIndex) as? Block.Text)?.value?.text?.length ?: 0
+                    if (layout != null && range.first <= len) {
+                        layout.getCursorRect(range.first).top.toInt()
+                    } else {
+                        0
+                    }
+                } catch (e: Exception) {
+                    0
+                }
+            } else {
+                0
+            }
+            val target = (scrollState.value + (blockTop + inside) - contentTopWindowY.toInt() - 96)
+                .coerceIn(0, scrollState.maxValue)
+            scrollState.animateScrollTo(target)
+        }
+    }
+
     // Switching between the rendered and the editable body rebuilds every
     // paragraph, which changes line heights (markers are hidden in the
     // rendered copy), so the same scroll offset lands on different text. Keep
@@ -3883,6 +3972,20 @@ fun NoteEntryScreen(
                                 stateLabel = if (readMode) strings.viewMode else strings.editMode
                             )
                         }
+                        IconButton(onClick = {
+                            DebugLog.action("editor.find")
+                            findOpen = !findOpen
+                            if (!findOpen) {
+                                findQuery = ""
+                                findCursor = 0
+                            }
+                        }) {
+                            Icon(
+                                Icons.Default.Search,
+                                contentDescription = strings.findInNote,
+                                tint = if (findOpen) Color.White else Color.White.copy(alpha = 0.85f)
+                            )
+                        }
                         IconButton(
                             onClick = { DebugLog.action("editor.undo"); undo() },
                             enabled = undoStack.isNotEmpty()
@@ -4384,6 +4487,82 @@ fun NoteEntryScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
+            // In-note find bar: input, hit counter, previous/next, close. It
+            // sits above the title so the title's hide-on-scroll behaviour is
+            // untouched. Hits are found over the parsed blocks, so the search
+            // sees exactly what is rendered (markdown markers included).
+            if (findOpen) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 2.dp, top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = findQuery,
+                        onValueChange = {
+                            findQuery = it
+                            findCursor = 0
+                        },
+                        singleLine = true,
+                        placeholder = {
+                            Text(
+                                strings.findInNote,
+                                color = subtextColor,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        },
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = textColor),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "${if (findHits.isEmpty()) 0 else findCursor + 1}/${findHits.size}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (findHits.isEmpty()) subtextColor else primary,
+                        modifier = Modifier.padding(horizontal = 8.dp)
+                    )
+                    IconButton(
+                        enabled = findHits.isNotEmpty(),
+                        onClick = {
+                            val n = findHits.size
+                            if (n > 0) {
+                                findCursor = (findCursor - 1 + n) % n
+                                revealFindHit(findCursor)
+                            }
+                        }
+                    ) {
+                        Icon(
+                            Icons.Default.KeyboardArrowUp,
+                            contentDescription = strings.prev,
+                            tint = if (findHits.isEmpty()) subtextColor.copy(alpha = 0.4f) else subtextColor
+                        )
+                    }
+                    IconButton(
+                        enabled = findHits.isNotEmpty(),
+                        onClick = {
+                            val n = findHits.size
+                            if (n > 0) {
+                                findCursor = (findCursor + 1) % n
+                                revealFindHit(findCursor)
+                            }
+                        }
+                    ) {
+                        Icon(
+                            Icons.Default.KeyboardArrowDown,
+                            contentDescription = strings.next,
+                            tint = if (findHits.isEmpty()) subtextColor.copy(alpha = 0.4f) else subtextColor
+                        )
+                    }
+                    IconButton(onClick = {
+                        findOpen = false
+                        findQuery = ""
+                        findCursor = 0
+                    }) {
+                        Icon(Icons.Default.Close, contentDescription = strings.close, tint = subtextColor)
+                    }
+                }
+            }
             // Title area: hidden while scrolling down through the note body,
             // revealed again when scrolling back near the top.
             AnimatedVisibility(visible = !titleHidden) {
@@ -6586,6 +6765,7 @@ fun SettingsScreen(
                         Switch(
                             checked = themeState.dailyNoteEnabled,
                             onCheckedChange = { enable ->
+                                DebugLog.action("settings.daily-note")
                                 themeState.dailyNoteEnabled = enable
                                 settingsManager.dailyNoteEnabled = enable
                             },
@@ -6604,6 +6784,7 @@ fun SettingsScreen(
                         Switch(
                             checked = themeState.voiceTranscribeEnabled,
                             onCheckedChange = { enable ->
+                                DebugLog.action("settings.voice-transcribe")
                                 themeState.voiceTranscribeEnabled = enable
                                 settingsManager.voiceTranscribeEnabled = enable
                             },
@@ -6631,6 +6812,7 @@ fun SettingsScreen(
                                     quickNotePermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                     return@Switch
                                 }
+                                DebugLog.action("settings.quick-note")
                                 themeState.quickNoteEnabled = enable
                                 settingsManager.quickNoteEnabled = enable
                                 QuickNoteManager.sync(context, enable)
@@ -6656,6 +6838,7 @@ fun SettingsScreen(
                         Switch(
                             checked = themeState.usageStatsEnabled,
                             onCheckedChange = { enable ->
+                                DebugLog.action("settings.usage-stats")
                                 themeState.usageStatsEnabled = enable
                                 settingsManager.usageStatsEnabled = enable
                                 if (enable) {
@@ -6835,6 +7018,7 @@ fun SettingsScreen(
                         Switch(
                             checked = themeState.darkMode,
                             onCheckedChange = {
+                                DebugLog.action("settings.dark-mode")
                                 themeState.darkMode = it
                                 settingsManager.darkMode = it
                             }
@@ -7031,7 +7215,10 @@ fun SettingsScreen(
                         subtitle = strings.restoreNotesDesc,
                         textColor = textColor,
                         subtextColor = subtextColor,
-                        onClick = { importLauncher.launch("*/*") }
+                        onClick = {
+                            DebugLog.action("settings.restore")
+                            importLauncher.launch("*/*")
+                        }
                     ) {
                         Icon(
                             Icons.Filled.KeyboardArrowRight,
@@ -7129,7 +7316,10 @@ fun SettingsScreen(
                         textColor = Color.Red,
                         subtextColor = subtextColor
                     ) {
-                        TextButton(onClick = { showClearDialog = true }) {
+                        TextButton(onClick = {
+                            DebugLog.action("settings.clear-all")
+                            showClearDialog = true
+                        }) {
                             Text(strings.clear, color = Color.Red)
                         }
                     }
@@ -7169,6 +7359,7 @@ fun SettingsScreen(
                         Switch(
                             checked = themeState.debugMode,
                             onCheckedChange = {
+                                DebugLog.action("settings.debug-mode")
                                 themeState.debugMode = it
                                 settingsManager.debugMode = it
                                 if (it) {
@@ -7238,7 +7429,10 @@ fun SettingsScreen(
                         subtextColor = subtextColor
                     ) {
                         TextButton(
-                            onClick = { showLogViewer = true }
+                            onClick = {
+                            DebugLog.action("settings.log-viewer")
+                            showLogViewer = true
+                        }
                         ) {
                             Text(strings.viewLog, color = primary)
                         }
@@ -7312,7 +7506,10 @@ fun SettingsScreen(
                     ) {
                         TextButton(
                             enabled = !feedbackBusy,
-                            onClick = { showFeedbackDialog = true }
+                            onClick = {
+                            DebugLog.action("settings.feedback")
+                            showFeedbackDialog = true
+                        }
                         ) {
                             Text(if (feedbackBusy) strings.processing else strings.feedbackSubmit, color = primary)
                         }
@@ -7520,7 +7717,10 @@ fun SettingsScreen(
                         subtitle = strings.version(DebugLog.appVersion(context).ifBlank { "0.0.6" }),
                         textColor = textColor,
                         subtextColor = subtextColor,
-                        onClick = { showAboutDialog = true }
+                        onClick = {
+                            DebugLog.action("settings.about")
+                            showAboutDialog = true
+                        }
                     ) {
                         Icon(
                             Icons.Filled.KeyboardArrowRight,

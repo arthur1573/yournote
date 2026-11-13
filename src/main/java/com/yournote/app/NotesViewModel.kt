@@ -87,6 +87,29 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     val notes: StateFlow<List<Note>> = _notes
 
+    /**
+     * Deep search over the whole live table, imported chapter notes included.
+     *
+     * [notes] only carries `hidden = 0` rows on purpose (the guide's 34 chapters
+     * would flood the list), so a query whose only hits live inside a chapter
+     * body came back empty -- that is the "can't search the guide" report. The
+     * one-shot read below is the only search path allowed to see hidden rows;
+     * it is debounced by the caller and decrypts on a worker thread, because
+     * chapter bodies are ~1 MB together and AES-GCM per field is real work.
+     */
+    suspend fun searchAllNotes(query: String): List<Note> = withContext(Dispatchers.Default) {
+        val q = query.trim()
+        if (q.isEmpty()) {
+            emptyList()
+        } else {
+            decryptAll(dao.getActiveNotesWithHiddenOnce())
+                .filter {
+                    it.title.contains(q, ignoreCase = true) ||
+                        it.content.contains(q, ignoreCase = true)
+                }
+        }
+    }
+
     private val _trashNotes = dao.getTrashNotes()
         .conflate()
         .map { list -> decryptAll(list) }
