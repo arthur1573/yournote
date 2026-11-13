@@ -253,12 +253,30 @@ jobs:
           fi
           VERSION=$(git rev-parse --abbrev-ref HEAD)
           export VERSION
-          bash scripts/sync_readme.sh
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-          git add README.md README_EN.md
-          git commit -m "docs: update download link to v${VERSION} [skip ci]" || echo "no change to commit"
-          git push origin HEAD:${GITHUB_REF_NAME}
+
+          # The branch can move while this run is in flight (follow-up commits
+          # are pushed from the dev box), and a plain push then dies with
+          # "fetch first". Rewrite the links on top of the newest branch and
+          # retry instead of leaving the run red.
+          apply_and_push() {
+            bash scripts/sync_readme.sh
+            git add README.md README_EN.md
+            git commit -m "docs: update download link to v${VERSION} [skip ci]" || true
+            git push origin HEAD:${GITHUB_REF_NAME}
+          }
+
+          for attempt in 1 2 3; do
+            if apply_and_push; then
+              exit 0
+            fi
+            echo "::warning::push rejected (attempt ${attempt}), rebasing onto the newest ${GITHUB_REF_NAME}"
+            git fetch origin "${GITHUB_REF_NAME}"
+            git reset --hard "origin/${GITHUB_REF_NAME}"
+          done
+          echo "::error::README link push rejected after 3 attempts"
+          exit 1
 
       - name: Upload APK to Cloudflare R2 (backup link)
         if: github.event_name != 'pull_request'
