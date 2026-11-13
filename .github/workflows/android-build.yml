@@ -117,6 +117,27 @@ jobs:
           # also disabled globally via android.lint.checkReleaseBuilds=false.
           ./gradlew assembleRelease --build-cache --parallel -x lintVitalRelease -x lintVitalAnalyzeRelease -x lintVitalReportRelease
 
+      # 覆盖安装闸门：包名、签名、versionCode 三者任一变了，用户就必须先卸载
+      # 再装（数据全丢）。这几个值都是发布契约的一部分，所以构建期直接拦住，
+      # 不要等用户手机上装不上才发现。
+      - name: Verify the APK installs over the previous build
+        run: |
+          set -euo pipefail
+          APK=build/outputs/apk/release/yournote-release.apk
+          BT=$(ls -d "${ANDROID_HOME}"/build-tools/* 2>/dev/null | sort -V | tail -1)
+          BADGE=$("$BT/aapt2" dump badging "$APK" | head -1)
+          PKG=$(printf '%s' "$BADGE" | sed -E "s/.*name='([^']*)'.*/\1/")
+          VC=$(printf '%s' "$BADGE" | sed -E "s/.*versionCode='([^']*)'.*/\1/")
+          CERT=$("$BT/apksigner" verify --print-certs "$APK" \
+            | grep -i 'certificate SHA-256' | head -1 | awk '{print $NF}')
+          EXPECT_VC=$(git rev-list --count HEAD)
+          echo "package=$PKG versionCode=$VC (commit count $EXPECT_VC)"
+          echo "signer=$CERT"
+          [ "$PKG" = "com.yournote.app" ] || { echo "::error::package name changed ($PKG) — old installs can no longer be updated"; exit 1; }
+          [ "$CERT" = "3885714d34cfb524e0993c4a7f6f11f305bb91e05ab1855fc36c4e69e03162d0" ] \
+            || { echo "::error::signing key changed — users would have to uninstall first"; exit 1; }
+          [ "$VC" = "$EXPECT_VC" ] || { echo "::error::versionCode $VC does not match commit count $EXPECT_VC"; exit 1; }
+
       - name: Create or update GitHub Release
         if: github.event_name != 'pull_request'
         env:
