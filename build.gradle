@@ -88,6 +88,10 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
         debug {
+            // Keep debug unminified on purpose: R8 refuses to shrink a
+            // debuggable build (AGP warns and keeps the whole graph), so
+            // enabling it here costs 2 minutes per build and saves nothing.
+            // The user-facing APK is assembleRelease, which does shrink.
             minifyEnabled false
             // Use the release keystore for debug builds too (when present) so a
             // locally built APK can install over the CI release APK (same signature).
@@ -95,6 +99,12 @@ android {
                 signingConfig signingConfigs.release
             }
         }
+    }
+
+    // Third-party license/notice files are pure metadata: they carry no
+    // runtime value and cost ~20 KB in the APK.
+    packagingOptions {
+        resources.excludes += ['META-INF/LICENSE*', 'META-INF/NOTICE*', 'META-INF/*.version']
     }
 
     buildFeatures {
