@@ -37,6 +37,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateDpAsState
@@ -520,7 +522,13 @@ class MainActivity : ComponentActivity() {
                     }
                     composable(
                         "edit/{noteId}",
-                        arguments = listOf(navArgument("noteId") { type = NavType.IntType })
+                        arguments = listOf(navArgument("noteId") { type = NavType.IntType }),
+                        // Opening a note is the most frequent navigation here;
+                        // the default 220 ms fade reads as part of the load.
+                        // Keep a short fade so the switch still looks animated
+                        // but the content is on screen ~130 ms sooner.
+                        enterTransition = { fadeIn(tween(90)) },
+                        exitTransition = { fadeOut(tween(90)) }
                     ) { backStackEntry ->
                         val noteId = backStackEntry.arguments?.getInt("noteId") ?: 0
                         var note by remember { mutableStateOf<Note?>(null) }
@@ -571,13 +579,18 @@ class MainActivity : ComponentActivity() {
                         // Per-note memory wins; otherwise a link jump opens
                         // rendered and a normal open stays editable. The jump
                         // flag is always consumed so it can never leak.
-                        val startInReadMode = remember(noteId) {
-                            val fromLink = settingsManager.openNoteInReadMode.also {
-                                settingsManager.openNoteInReadMode = false
-                            }
-                            settingsManager.storedReadMode(noteId) ?: fromLink
-                        }
                         note?.let { n ->
+                            // A long body opens rendered: 390 editable fields
+                            // cost most of the first frame, while the same
+                            // paragraphs as plain Text paint far faster. The
+                            // top-bar switch still flips it to editing.
+                            val startInReadMode = remember(noteId, n.content.length) {
+                                val fromLink = settingsManager.openNoteInReadMode.also {
+                                    settingsManager.openNoteInReadMode = false
+                                }
+                                settingsManager.storedReadMode(noteId)
+                                    ?: (fromLink || n.content.length >= LONG_NOTE_RENDER_CHARS)
+                            }
                             val reminderContext = LocalContext.current
                             NoteEntryScreen(
                                 noteId = noteId,
@@ -2418,6 +2431,16 @@ private fun RequestHighRefreshRate() {
     }
 }
 
+/**
+ * Character count above which a note opens in render (read) mode instead of
+ * edit mode. Every paragraph in edit mode is its own BasicTextField, so a
+ * 390-paragraph imported chapter spends most of the first frame creating
+ * fields and text layouts; the identical paragraphs as plain Text are an order
+ * of magnitude cheaper. 12k characters keeps ordinary notes fully editable on
+ * open while long chapters appear instantly.
+ */
+private const val LONG_NOTE_RENDER_CHARS = 12_000
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 @android.annotation.SuppressLint("NewApi")
@@ -2475,6 +2498,17 @@ fun NoteEntryScreen(
     // field per paragraph cost. The pencil in the top bar switches this note
     // back to full editing.
     var readMode by remember { mutableStateOf(startInReadMode) }
+    // Open-latency probe: same debug log as the tap lines, so a slow open on a
+    // device can be split into setup (parse + state) and first frame (layout).
+    val openStartedAt = remember(noteId) { System.nanoTime() }
+    var openFirstFrameAt by remember(noteId) { mutableLongStateOf(0L) }
+    LaunchedEffect(noteId, blocks.size) {
+        DebugLog.log(
+            "open",
+            "note=$noteId chars=${initialContent.length} blocks=${blocks.size} " +
+                "read=$readMode setupMs=${(System.nanoTime() - openStartedAt) / 1_000_000}"
+        )
+    }
     // Tags displayed under the title: tags still being edited in the content
     // win; otherwise the tags saved for this note show. Kept in state (not read
     // straight from initialTags) so removing a tag hides it immediately.
@@ -4439,6 +4473,14 @@ fun NoteEntryScreen(
                     .fillMaxSize()
                     .weight(1f)
                     .onGloballyPositioned {
+                        if (openFirstFrameAt == 0L) {
+                            openFirstFrameAt = System.nanoTime()
+                            DebugLog.log(
+                                "open",
+                                "note=$noteId blocks=${blocks.size} read=$readMode " +
+                                    "firstFrameMs=${(openFirstFrameAt - openStartedAt) / 1_000_000}"
+                            )
+                        }
                         contentTopWindowY = it.positionInWindow().y
                         // Tracked here, not from insets: this is the edge the
                         // caret has to stay above.
