@@ -21,7 +21,7 @@ demand, and the **RSS feeds** you choose to subscribe to.
 ### Writing & Editing
 - Create, edit, and auto-save; full-text search with multi-match highlighting and jump-to-any-match
 - Rich text: bold / italic / strikethrough / to-do list / lists
-- Insert images (centered, screen-adaptive, tap for full screen, camera capture straight into the note); voice notes (m4a — play/pause preview, delete; app-private storage, no storage permission)
+- Insert images (centered, screen-adaptive, tap for full screen, camera capture straight into the note); voice notes (m4a — play/pause preview, delete; app-private storage, no storage permission); recording-to-text is an opt-in switch, off by default
 - **Paragraph indent**: indent / outdent the whole paragraph at the caret (Python-style; auto-wrapping preserved, later input keeps the indent)
 - Toast feedback on text copy/cut
 
@@ -33,7 +33,7 @@ demand, and the **RSS feeds** you choose to subscribe to.
 - **Auto-tagging**: the on-device LLM reads the note and suggests tags — apply with one tap
 - **Tasks overview**: aggregate every ☐/☑ todo across all notes — open first, done after, tap to jump
 - **Statistics**: vault-wide counts — notes, characters, tags, open/done todos, links, images, recordings
-- **Command palette + global search + quick switcher**: one input filters commands and notes at once (new / daily note / theme switch / backup-restore, …)
+- **Command palette + global search + quick switcher**: one input filters commands and notes at once (new / daily note / theme switch / backup-restore, …; the daily-note entry only shows once its switch in Settings is on)
 - Pin notes (editor menu)
 
 ### Export & Share
@@ -56,7 +56,6 @@ demand, and the **RSS feeds** you choose to subscribe to.
 - Trash: deleted notes are permanently removed after 30 days; select mode supports batch restore / batch permanent delete
 
 ### Local AI (fully offline)
-- **Ask my notes**: the on-device LLM (llama.cpp) answers questions based on your whole vault — data never leaves the device
 - **Two small models**: Llama 3.2 1B (English all-rounder, ~770 MB) and DeepSeek-R1 1.5B (reasoning, ~1.04 GB); downloaded on demand (HuggingFace direct + hf-mirror fallback), never bundled into the APK
 - **Read aloud**: the editor menu reads the whole note with the system TTS (offline)
 
@@ -94,6 +93,9 @@ Home screen: empty state shown when there are no notes (centered).
 - minSdk 24 / targetSdk 37
 
 ## What's new in 0.8
+
+- **Daily note and voice-to-text are switches now, both off by default**: the two rows in Settings are the switches themselves instead of links to somewhere else. With the daily-note switch off, its command disappears from the palette as well; with voice-to-text off, a recording is saved as audio only — no recogniser is created and no speech service is queried, so a recording costs less work.
+- **"Ask my notes" entry removed**: it is an on-device-model feature and no longer takes a row in the tools section.
 
 - **Mode switches no longer move the text**: third pass at this request. The first two aligned type sizes, line heights, row padding and to-do height, but the reading view still *rewrote the text itself* — markdown prefixes (`# `, `- `, `> `) were deleted instead of being tinted transparent as the editor does, TOC titles were shortened to bare names, and a divider was drawn where the editor shows a literal `---`. Each of those changed the **total height**, the difference peaks at the bottom of a long note, and the switch looked like a jump. The reading view now keeps the editor's characters and metrics character for character. Two edge cases came with it: the anchor was lost at the bottom of a note (every laid-out block starts above the viewport top), and a switch made while a fling was still running discarded the whole correction.
 - **Per-note mode memory**: every note remembers whether it was last read or edited; bodies over 12,000 characters open in reading mode first.
