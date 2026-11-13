@@ -102,12 +102,13 @@ jobs:
           PY
           n=${BODIES:-0}
           [ "$n" -gt 0 ] 2>/dev/null || exit 0
-          python3 -c "
-import json
-d = json.load(open('fb.json'))
-for x in d[:$n]:
-    print(x['id'], x.get('p') or '0')
-" > fbids.txt || exit 0
+          python3 - "$n" > fbids.txt <<'PY'
+          import sys, json
+          n = int(sys.argv[1])
+          d = json.load(open("fb.json"))
+          for x in d[:n]:
+              print(x["id"], x.get("p") or "0")
+          PY
           while read -r id p; do
             echo "=== feedback/$id (private=$p) ==="
             # Legacy items live at feedback/<id>, newer ones under
