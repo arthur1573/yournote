@@ -56,7 +56,8 @@ jobs:
             exit 0
           fi
           [ -z "$KEY" ] && { echo "no key given, skipping"; exit 0; }
-          if wrangler r2 object get "yournote-logs/logs/$KEY" --remote --file body.txt 2>err.txt; then
+          # The runner image does not ship wrangler; npx fetches the CLI on the spot.
+          if npx --yes wrangler@4 r2 object get "yournote-logs/logs/$KEY" --remote --file body.txt 2>err.txt; then
             echo "=== logs/$KEY ==="
             cat body.txt
             echo
