@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -268,9 +269,21 @@ class GuideFullTest {
         assertEquals(34, chapters.size)
         assertEquals("01", chapters.first().num)
         assertTrue(chapters.first().title.contains("早死"))
-        // The chapters are served from the published book, not from the APK.
-        assertTrue(chapters.first().url.startsWith("https://yournote-4v0.pages.dev/book/"))
-        assertNull(ctx.assets.list("book")?.firstOrNull())
+        // The chapters ship inside the APK again (content/ merged into assets):
+        // a fresh install must have the guide without any network.
+        assertTrue(chapters.all { it.url.startsWith("asset://book/") })
+        assertNotNull(ctx.assets.list("book")?.firstOrNull())
+    }
+
+    @Test
+    fun `every bundled chapter is readable from the apk`() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val chapters = ImportSources.loadChapters(ctx, guideFullSource())!!
+        assertEquals(34, chapters.size)
+        val empty = chapters.filter { ch ->
+            ctx.assets.open(ch.url.removePrefix("asset://")).use { it.readBytes().size < 100 }
+        }
+        assertTrue("empty chapters: ${empty.map { it.num }}", empty.isEmpty())
     }
 
     @Test

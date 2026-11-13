@@ -42,7 +42,11 @@ android {
     // are visible to Robolectric unit tests.
     sourceSets {
         main {
-            assets.srcDirs += ['assets']
+            // content/book is the authored copy of the guide; merging it in
+            // means the 34 chapters ride along in the APK, so a fresh install
+            // has the guide before the first frame instead of after a 2.5 MB
+            // download.
+            assets.srcDirs += ['assets', 'content']
         }
     }
 

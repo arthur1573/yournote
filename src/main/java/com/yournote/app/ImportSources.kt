@@ -55,7 +55,10 @@ object ImportSources {
         val path: String? = null,
         val url: String? = null,
         val sourceUrl: String? = null,
-        val chapters: String? = null
+        val chapters: String? = null,
+        /** Remote manifest to diff against when the body itself ships in the
+         *  APK — lets a bundled guide still notice upstream edits. */
+        val manifest: String? = null
     ) {
         fun localizedTitle(zh: Boolean) = if (zh) title else titleEn
         fun localizedDesc(zh: Boolean) = if (zh) desc else descEn
@@ -552,6 +555,10 @@ object ImportSources {
 
     /** URL of the book manifest next to the chapter files, null for asset://. */
     fun manifestUrl(context: Context, source: Source): String? {
+        // A bundled source declares its manifest explicitly: the chapters are
+        // asset:// so they carry no URL to derive one from, but the published
+        // manifest still tells us whether upstream has moved on.
+        source.manifest?.let { return it }
         val chapters = loadChapters(context, source) ?: return null
         val first = chapters.firstOrNull()?.url ?: return null
         if (first.startsWith("asset://")) return null
@@ -853,7 +860,8 @@ object ImportSources {
                         path = o.optString("path").ifBlank { null },
                         url = o.optString("url").ifBlank { null },
                         sourceUrl = o.optString("source_url").ifBlank { null },
-                        chapters = o.optString("chapters").ifBlank { null }
+                        chapters = o.optString("chapters").ifBlank { null },
+                        manifest = o.optString("manifest").ifBlank { null }
                     )
                 )
             }

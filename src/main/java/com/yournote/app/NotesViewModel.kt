@@ -131,10 +131,11 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         // Bootstrap the full life-guide (one note per chapter + a TOC note).
-        // The chapters are downloaded from the published book, not shipped in
-        // the APK, so this needs a network on first launch only. Once imported,
-        // a single manifest request tells us whether the upstream moved on and
-        // the badge inside the TOC can say so without a full sync.
+        // The 34 chapters ship inside the APK (content/ is merged into assets),
+        // so a fresh, offline install gets them from local reads and a few
+        // inserts instead of a 2.5 MB download. Once imported, a single
+        // manifest request tells us whether upstream moved on, so the bundled
+        // copy can still be refreshed without a full sync.
         viewModelScope.launch {
             val ctx = getApplication<Application>()
             // Default on: the guide is the app's own content, so it should be
