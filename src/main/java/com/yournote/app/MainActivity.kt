@@ -112,6 +112,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -4506,78 +4507,140 @@ fun NoteEntryScreen(
                                         HorizontalDivider(color = subtextColor.copy(alpha = 0.4f), modifier = Modifier.padding(vertical = 8.dp))
                                     } else {
                                     // A line that is only [[links]] is a link
-                                    // list, not prose: no bullet dot, one link
-                                    // per line, a blank line between them.
+                                    // list, not prose: short names, tight rows.
                                     val linkRow = if (block.heading == 0 && block.todoDone == null && !block.quote) {
                                         linkListLinks(raw)
                                     } else null
                                     // Imported chapter indexes link to titles like
                                     // "📚 高性价比人生指南·01 不要早死"; printing that 34
                                     // times is what made the TOC look bad. Show the
-                                    // short name, keep the full title as the target,
-                                    // and pack the rows together.
+                                    // short name, keep the full title as the target.
                                     val linkNames = linkRow?.map { shortLinkName(it) }
                                     val compactLinks = linkRow != null && linkRow.any { shortLinkName(it) != it }
-                                    val cleanText = when {
-                                        linkNames != null ->
-                                            linkNames.joinToString(if (compactLinks) "\n" else "\n\n")
-                                        block.heading > 0 ->
-                                            raw.replace(Regex("^#{1,3}\\s+"), "")
-                                        block.quote ->
-                                            raw.replace(Regex("^>\\s?"), "")
-                                        block.bullet ->
-                                            Regex("^(?:[-*]\\s|\\d+\\.\\s)")
-                                                .replaceFirst(raw, "• ")
-                                        else -> raw
+                                    // The rendered view now keeps EXACTLY the same
+                                    // characters as the editor: markdown prefixes
+                                    // (# , - , > ) are drawn transparent instead of
+                                    // being deleted. Deleting them changed the line
+                                    // widths, so every paragraph wrapped differently
+                                    // and the page reflowed under the reader's eyes
+                                    // when the mode switch flipped. Same text, same
+                                    // metrics, no jump.
+                                    val compressed = linkNames?.joinToString(if (compactLinks) "\n" else "\n\n")
+                                    val display: AnnotatedString = if (compressed != null) {
+                                        buildAnnotatedString { append(compressed) }
+                                    } else {
+                                        // Same indents as the editor: a paragraph
+                                        // indent narrows the first line, so leaving
+                                        // it out here would wrap differently.
+                                        applyParagraphIndents(
+                                            withMarkdownDisplay(
+                                                withBacklinks(block.value.annotatedString, primary),
+                                                primary
+                                            ),
+                                            indents
+                                        )
                                     }
-                                    // Render exactly what was typed: # is plain
-                                    // text in the body, only links are styled.
-                                    val rendered = withBacklinks(parseRichText(cleanText), primary)
+                                    // Metrics are the editor's metrics, value for
+                                    // value: heading sizes, bold weight, 16sp body
+                                    // on a 28dp line box, and the same row padding.
+                                    // Anything different here shows up as the body
+                                    // moving when the switch is flipped.
+                                    val readStyle = when (block.heading) {
+                                        1 -> MaterialTheme.typography.headlineSmall.copy(
+                                            color = textColor,
+                                            fontWeight = FontWeight.Bold,
+                                            lineHeight = (32 * fontScale).sp
+                                        )
+                                        2 -> MaterialTheme.typography.titleLarge.copy(
+                                            color = textColor,
+                                            fontWeight = FontWeight.Bold,
+                                            lineHeight = (30 * fontScale).sp
+                                        )
+                                        3 -> MaterialTheme.typography.titleMedium.copy(
+                                            color = textColor,
+                                            fontWeight = FontWeight.Bold,
+                                            lineHeight = (28 * fontScale).sp
+                                        )
+                                        else -> MaterialTheme.typography.bodyLarge.copy(
+                                            color = textColor,
+                                            fontSize = (16 * fontScale).sp,
+                                            lineHeight = (28 * fontScale).sp
+                                        )
+                                    }
                                     var readLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .then(when {
-                                                block.heading > 0 -> Modifier.padding(top = 12.dp, bottom = 6.dp)
-                                                block.quote -> Modifier.padding(start = 8.dp, top = 4.dp, bottom = 4.dp).background(subtextColor.copy(alpha = 0.08f), RoundedCornerShape(4.dp))
-                                                // Link rows breathe: a blank line's worth of
-                                                // rhythm between one link and the next.
-                                                // A chapter index (short names) is read as
-                                                // one list, so it stays tight instead.
-                                                linkRow != null -> Modifier.padding(vertical = if (compactLinks) 1.dp else 6.dp)
-                                                else -> Modifier.padding(vertical = 2.dp)
-                                            })
+                                            .then(
+                                                when {
+                                                    block.heading > 0 ->
+                                                        Modifier.padding(top = 10.dp, bottom = 4.dp)
+                                                    block.bullet ->
+                                                        Modifier.padding(start = 16.dp)
+                                                    else -> Modifier
+                                                }
+                                            )
                                             .onGloballyPositioned {
                                                 blockWindowY[index] = it.positionInWindow().y.toInt()
                                             },
                                         verticalAlignment = Alignment.Top
                                     ) {
-                                        if (block.todoDone != null) {
+                                        // Same bullet glyph and the same 4/6dp gaps
+                                        // as the editor's leading "•".
+                                        if (block.bullet && linkRow == null) {
                                             Text(
-                                                if (block.todoDone) "☑" else "☐",
+                                                "•",
                                                 color = subtextColor,
-                                                modifier = Modifier.padding(top = 2.dp, end = 4.dp)
+                                                modifier = Modifier.padding(start = 4.dp, end = 6.dp, top = 4.dp)
                                             )
                                         }
+                                        // A to-do shows the same 48dp checkbox as in
+                                        // edit mode (tapping it still toggles the
+                                        // state), so a checklist row does not shrink
+                                        // by half when the view flips.
+                                        if (block.todoDone != null) {
+                                            Box(
+                                                modifier = Modifier.padding(top = 2.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Checkbox(
+                                                    checked = block.todoDone!!,
+                                                    onCheckedChange = { toggleTodo(index, it) },
+                                                    colors = CheckboxDefaults.colors(
+                                                        checkedColor = primary,
+                                                        uncheckedColor = subtextColor
+                                                    )
+                                                )
+                                            }
+                                            Spacer(Modifier.width(2.dp))
+                                        }
                                         Text(
-                                            text = rendered,
-                                            style = when (block.heading) {
-                                                1 -> MaterialTheme.typography.headlineSmall
-                                                2 -> MaterialTheme.typography.titleLarge
-                                                3 -> MaterialTheme.typography.titleMedium
-                                                else -> MaterialTheme.typography.bodyLarge
-                                            }.copy(color = textColor, lineHeight = (26 * fontScale).sp),
+                                            text = display,
+                                            style = readStyle,
                                             onTextLayout = { readLayout = it },
                                             modifier = Modifier
                                                 .weight(1f)
+                                                // Quote tint is painted behind the
+                                                // text instead of being added as
+                                                // padding + background: the editor has
+                                                // no such inset, and any inset here
+                                                // is a height the two modes disagree on.
+                                                .then(
+                                                    if (block.quote) {
+                                                        Modifier.drawBehind {
+                                                            drawRect(subtextColor.copy(alpha = 0.08f))
+                                                        }
+                                                    } else Modifier
+                                                )
                                                 // Reading view is where links are
                                                 // actually read: a tap on [[x]]
                                                 // opens the note directly.
-                                                .pointerInput(cleanText) {
+                                                .pointerInput(raw, compressed) {
                                                     detectTapGestures { pos ->
                                                         val layout = readLayout ?: return@detectTapGestures
                                                         val offset = layout.getOffsetForPosition(pos)
-                                                        val name = backlinkAt(cleanText, offset)
+                                                        val probe = compressed ?: raw
+                                                        val name = backlinkAt(probe, offset)
                                                         if (name != null) {
                                                             // The row may show a shortened
                                                             // label; resolve it back to the
