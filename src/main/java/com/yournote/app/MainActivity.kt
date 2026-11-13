@@ -5025,12 +5025,18 @@ fun NoteEntryScreen(
                     .padding(horizontal = 4.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                EditorCommandButton(
-                    icon = AppIcons.Mic,
-                    description = strings.recordNote,
-                    tint = if (recorder.isRecording) Color.Red else primary,
-                    onClick = { if (recorder.isRecording) stopRecordingAndInsert() else onRecordClick() }
-                )
+                // The mic hides together with the voice-to-text switch: with it
+                // off, recording only produces an audio block nobody asked to
+                // transcribe, so the button is not worth its slot. Keep it while
+                // a recording is already running, otherwise it could not be stopped.
+                if (themeState.voiceTranscribeEnabled || recorder.isRecording) {
+                    EditorCommandButton(
+                        icon = AppIcons.Mic,
+                        description = strings.recordNote,
+                        tint = if (recorder.isRecording) Color.Red else primary,
+                        onClick = { if (recorder.isRecording) stopRecordingAndInsert() else onRecordClick() }
+                    )
+                }
                 EditorCommandButton(
                     icon = AppIcons.Camera,
                     description = strings.takePhoto,
