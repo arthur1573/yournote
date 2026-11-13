@@ -14,6 +14,10 @@ on:
         description: "Object under logs/ to print (leave as-is for today's usage report)"
         required: false
         default: "yournote-usage-20261113.json"
+      feedback_bodies:
+        description: "How many recent feedback items to print (0 = list only)"
+        required: false
+        default: "3"
 
 jobs:
   peek:
@@ -66,3 +70,42 @@ jobs:
             tail -3 err.txt
             exit 0
           fi
+
+      # Feedback lives under the `feedback/` prefix, which /api/logs never
+      # lists, so it needs its own pass. /api/feedback/all is the admin
+      # listing; bodies come back through /api/feedback/<id>.
+      - name: List and print feedback
+        env:
+          ADMIN_TOKEN: ${{ secrets.FEEDBACK_ADMIN_TOKEN }}
+          BODIES: ${{ inputs.feedback_bodies }}
+        run: |
+          set -uo pipefail
+          if [ -z "${ADMIN_TOKEN:-}" ]; then
+            echo "::warning::FEEDBACK_ADMIN_TOKEN is not configured"
+            exit 0
+          fi
+          code=$(curl -sS --max-time 30 -o fb.json -w "%{http_code}" \
+            "https://yournote-4v0.pages.dev/api/feedback/all?token=$ADMIN_TOKEN")
+          echo "feedback list HTTP=$code"
+          if [ "$code" != "200" ]; then
+            head -c 300 fb.json || true
+            exit 0
+          fi
+          python3 - <<'PY'
+          import json, datetime
+          d = json.load(open("fb.json"))
+          print("feedback count =", len(d))
+          for x in d[:15]:
+              t = (datetime.datetime.utcfromtimestamp(x["t"] / 1000).strftime("%Y-%m-%dT%H:%M:%SZ")
+                   if x.get("t") else "?")
+              print(t, "private" if x.get("p") == "1" else "public", x["id"])
+          PY
+          n=${BODIES:-0}
+          [ "$n" -gt 0 ] 2>/dev/null || exit 0
+          ids=$(python3 -c "import json;d=json.load(open('fb.json'));print('\n'.join(x['id'] for x in d[:$n]))")
+          for id in $ids; do
+            echo "=== feedback/$id ==="
+            curl -sS --max-time 20 "https://yournote-4v0.pages.dev/api/feedback/$id?token=$ADMIN_TOKEN" -o fb-$id.txt || true
+            head -c 3000 "fb-$id.txt" || true
+            echo
+          done
