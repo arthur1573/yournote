@@ -285,6 +285,14 @@ jobs:
           printf '/book/*\n  Cache-Control: no-cache\n' >> cf-deploy/_headers
           python3 tools/gen_book_manifest.py content/book
           cp -r content/book cf-deploy/book
+          # Machine-readable build info the app's "check for updates" reads.
+          # versionCode is the same number Gradle bakes into the APK
+          # (git rev-list --count HEAD), so comparing it is exact.
+          VC=$(git rev-list --count HEAD)
+          printf '{"versionCode":%s,"versionName":"%s","sha":"%s","apk":"yournote-%s-%s.apk","time":"%s"}\n' \
+            "$VC" "${VERSION}" "${SHORTSHA}" "${VERSION}" "${SHORTSHA}" \
+            "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > cf-deploy/version.json
+          cat cf-deploy/version.json
           # Pages Functions (log upload) ship inside the deploy dir; the root
           # wrangler.toml provides the R2 binding for the functions.
           cp -r functions cf-deploy/

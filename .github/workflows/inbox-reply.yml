@@ -1,0 +1,52 @@
+name: Inbox Reply
+
+# Send a developer reply into one device's in-app inbox.
+#
+# Run it from the Actions tab (Run workflow) with:
+#   install      -> the install id that the feedback list prints for an item
+#   feedback_id  -> optional, the feedback id the reply belongs to
+#   text         -> the reply body shown in Settings → 站内信
+#
+# The reply is written through POST /api/inbox/reply, which requires
+# FEEDBACK_ADMIN_TOKEN; the secret never leaves this runner.
+on:
+  workflow_dispatch:
+    inputs:
+      install:
+        description: "Install id from /api/feedback/all (field i)"
+        required: true
+      feedback_id:
+        description: "Feedback id this replies to (optional)"
+        required: false
+        default: ""
+      text:
+        description: "Reply text"
+        required: true
+
+jobs:
+  reply:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Post the reply
+        env:
+          TOKEN: ${{ secrets.FEEDBACK_ADMIN_TOKEN }}
+          INSTALL: ${{ inputs.install }}
+          FBID: ${{ inputs.feedback_id }}
+          TEXT: ${{ inputs.text }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TOKEN:-}" ]; then
+            echo "::error::FEEDBACK_ADMIN_TOKEN is not set"
+            exit 1
+          fi
+          jq -n --arg i "$INSTALL" --arg f "$FBID" --arg t "$TEXT" \
+            '{install:$i, feedbackId:$f, text:$t}' > body.json
+          code=$(curl -sS -o resp.txt -w '%{http_code}' -X POST \
+            "https://yournote-4v0.pages.dev/api/inbox/reply?token=${TOKEN}" \
+            -H 'Content-Type: application/json' --data @body.json)
+          echo "HTTP $code"
+          cat resp.txt
+          if [ "$code" != "200" ]; then
+            echo "::error::reply rejected (HTTP $code)"
+            exit 1
+          fi

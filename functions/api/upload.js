@@ -39,7 +39,15 @@ export async function onRequestPost(context) {
       // Timestamps come from the object's upload time (obj.uploaded).
       const id = crypto.randomUUID();
       const vis = isPublic ? "public" : "private";
-      key = `feedback/${vis}/${id}`;
+      // A random per-install id, sent by the app as X-Install. It carries no
+      // hardware or account information -- it only lets the inbox route a
+      // developer reply back to the device that filed the feedback. Older
+      // clients send nothing and land under "anon".
+      const install = (request.headers.get("X-Install") || "")
+        .trim()
+        .replace(/[^a-zA-Z0-9_-]/g, "")
+        .slice(0, 40) || "anon";
+      key = `feedback/${vis}/${install}/${id}`;
       publicUrl = `${new URL(request.url).origin}/api/feedback/${vis}/${id}`;
     } else {
       const safe = filename.replace(/[^a-zA-Z0-9._-]/g, "_");
@@ -54,7 +62,7 @@ export async function onRequestPost(context) {
       headers: {
         "Access-Control-Allow-Origin": "*",
         "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-        "Access-Control-Allow-Headers": "Content-Type, X-Filename, X-Kind, X-Version, X-Public",
+        "Access-Control-Allow-Headers": "Content-Type, X-Filename, X-Kind, X-Version, X-Public, X-Install",
       },
     });
   } catch (e) {
@@ -67,7 +75,7 @@ export async function onRequestOptions() {
     headers: {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, X-Filename, X-Kind, X-Version, X-Public",
+      "Access-Control-Allow-Headers": "Content-Type, X-Filename, X-Kind, X-Version, X-Public, X-Install",
     },
   });
 }

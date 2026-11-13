@@ -501,7 +501,13 @@ object DebugLog {
             if (kind == "feedback") {
                 conn.setRequestProperty("X-Public", if (public) "true" else "false")
                 val ctx = autoCtx
-                if (ctx != null) conn.setRequestProperty("X-Version", appVersion(ctx))
+                if (ctx != null) {
+                    conn.setRequestProperty("X-Version", appVersion(ctx))
+                    // Random per-install id: lets a reply find its way back to
+                    // this device, and lets two reports be recognised as coming
+                    // from the same device (see InstallId).
+                    conn.setRequestProperty("X-Install", InstallId.get(ctx))
+                }
             }
             conn.outputStream.use { out -> out.write(text.toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode

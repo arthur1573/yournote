@@ -11,11 +11,26 @@ export async function onRequestGet(context) {
   let obj = await env.YOURNOTE_LOGS.get(`feedback/${id}`);
   if (!obj) obj = await env.YOURNOTE_LOGS.get(`feedback/public/${id}`);
   if (!obj) obj = await env.YOURNOTE_LOGS.get(`feedback/private/${id}`);
+  // Current layout puts the per-install id in the path
+  // (feedback/<vis>/<install>/<uuid>), so the id alone no longer addresses the
+  // object. Listing the prefix is cheap here -- feedback volume is tens of
+  // objects, not thousands.
+  let key = obj ? obj.key : "";
+  if (!obj) {
+    const listed = await env.YOURNOTE_LOGS.list({ prefix: "feedback/", limit: 200 });
+    const found = (listed.objects || []).find((o) => o.key.endsWith("/" + id));
+    if (found) {
+      key = found.key;
+      obj = await env.YOURNOTE_LOGS.get(key);
+    }
+  }
   if (!obj) return new Response("not found", { status: 404 });
 
   const m = obj.customMetadata || {};
   const isPrivate =
-    m.p === "1" || String(obj.key || "").startsWith("feedback/private/");
+    m.p === "1" ||
+    String(key || obj.key || "").startsWith("feedback/private/") ||
+    (String(key || obj.key || "").split("/")[1] === "private");
   if (isPrivate) {
     const adminToken = env.FEEDBACK_ADMIN_TOKEN;
     const token = new URL(request.url).searchParams.get("token");

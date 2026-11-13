@@ -6598,6 +6598,16 @@ fun SettingsScreen(
     // Live import progress (label + 0..1 fraction) shown inside the dialog.
     var importProgressLabel by remember { mutableStateOf<String?>(null) }
     var importProgressValue by remember { mutableStateOf(0f) }
+    // Inbox (developer replies) + update check. The inbox is pulled once per
+    // Settings visit; messages are tiny, so one GET is enough.
+    var inboxItems by remember { mutableStateOf<List<Inbox.Message>>(emptyList()) }
+    var inboxLoaded by remember { mutableStateOf(false) }
+    var showInboxDialog by remember { mutableStateOf(false) }
+    var updateBusy by remember { mutableStateOf(false) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
+    var updateBody by remember { mutableStateOf("") }
+    var updateHasNew by remember { mutableStateOf(false) }
+    var updateNewLabel by remember { mutableStateOf("") }
     var importMsg by remember { mutableStateOf<String?>(null) }
     var importMsgIsError by remember { mutableStateOf(false) }
     // Custom import (arbitrary GitHub repo / article URL).
@@ -6624,6 +6634,11 @@ fun SettingsScreen(
     var passwordInput by remember { mutableStateOf("") }
     var passwordDialogMode by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) {
+        val fetched = withContext(Dispatchers.IO) { Inbox.fetch(context) }
+        inboxItems = fetched
+        inboxLoaded = true
+    }
     // One-shot cleanup: the built-in "awesome" library entry was retired, so
     // also drop any note the user who imported it earlier still has.
     LaunchedEffect(Unit) {
@@ -7513,6 +7528,132 @@ fun SettingsScreen(
                         ) {
                             Text(if (feedbackBusy) strings.processing else strings.feedbackSubmit, color = primary)
                         }
+                    }
+                    // In-app inbox: developer replies to feedback filed from
+                    // this device. The count is recomputed from the read-set,
+                    // so opening the dialog clears the badge immediately.
+                    val inboxUnreadCount =
+                        if (inboxLoaded) Inbox.unreadCount(context, inboxItems) else 0
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    SettingsRow(
+                        title = strings.inbox,
+                        subtitle = if (inboxUnreadCount > 0) strings.inboxUnread(inboxUnreadCount) else strings.inboxDesc,
+                        textColor = textColor,
+                        subtextColor = subtextColor,
+                        onClick = {
+                            DebugLog.action("settings.inbox")
+                            showInboxDialog = true
+                        }
+                    ) {
+                        Icon(
+                            Icons.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = if (inboxUnreadCount > 0) primary else subtextColor
+                        )
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    SettingsRow(
+                        title = strings.checkUpdate,
+                        subtitle = if (updateBusy) strings.updateChecking else strings.checkUpdateDesc,
+                        textColor = textColor,
+                        subtextColor = subtextColor,
+                        onClick = {
+                            DebugLog.action("settings.check-update")
+                            if (!updateBusy) {
+                                updateBusy = true
+                                scope.launch {
+                                    val info = withContext(Dispatchers.IO) { UpdateCheck.fetch() }
+                                    val installed = UpdateCheck.currentVersionCode(context)
+                                    updateBusy = false
+                                    if (info == null || info.versionCode <= 0) {
+                                        updateHasNew = false
+                                        updateBody = strings.updateFailed
+                                    } else if (info.versionCode > installed) {
+                                        updateHasNew = true
+                                        updateNewLabel = "${info.versionName} (${info.versionCode})"
+                                        updateBody = strings.updateAvailable(updateNewLabel)
+                                    } else {
+                                        updateHasNew = false
+                                        updateBody = strings.updateLatest
+                                    }
+                                    showUpdateDialog = true
+                                }
+                            }
+                        }
+                    ) {
+                        Icon(Icons.Filled.KeyboardArrowRight, contentDescription = null, tint = subtextColor)
+                    }
+                    if (showInboxDialog) {
+                        // Opening the dialog consumes the unread badge.
+                        Inbox.markRead(context, inboxItems.map { it.id })
+                        AlertDialog(
+                            onDismissRequest = { showInboxDialog = false },
+                            title = { Text(strings.inbox) },
+                            text = {
+                                if (inboxItems.isEmpty()) {
+                                    Text(strings.inboxEmpty, color = subtextColor)
+                                } else {
+                                    Column(
+                                        modifier = Modifier
+                                            .heightIn(max = 420.dp)
+                                            .verticalScroll(rememberScrollState())
+                                    ) {
+                                        inboxItems.forEach { msg ->
+                                            Text(
+                                                SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
+                                                    .format(Date(msg.t)),
+                                                color = subtextColor,
+                                                style = MaterialTheme.typography.labelSmall
+                                            )
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            Text(
+                                                msg.text,
+                                                color = textColor,
+                                                style = MaterialTheme.typography.bodyMedium
+                                            )
+                                            Spacer(modifier = Modifier.height(14.dp))
+                                        }
+                                    }
+                                }
+                            },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    Inbox.markRead(context, inboxItems.map { it.id })
+                                    showInboxDialog = false
+                                }) {
+                                    Text(strings.close, color = primary)
+                                }
+                            }
+                        )
+                    }
+                    if (showUpdateDialog) {
+                        AlertDialog(
+                            onDismissRequest = { showUpdateDialog = false },
+                            title = { Text(strings.checkUpdate) },
+                            text = { Text(updateBody, color = textColor) },
+                            confirmButton = {
+                                if (updateHasNew) {
+                                    TextButton(onClick = {
+                                        DebugLog.action("settings.update-download")
+                                        showUpdateDialog = false
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(
+                                                    Intent.ACTION_VIEW,
+                                                    Uri.parse(UpdateCheck.downloadUrl())
+                                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            )
+                                        }
+                                    }) {
+                                        Text(strings.updateDownload, color = primary)
+                                    }
+                                } else {
+                                    TextButton(onClick = { showUpdateDialog = false }) {
+                                        Text(strings.close, color = primary)
+                                    }
+                                }
+                            }
+                        )
                     }
                     if (showFeedbackDialog) {
                         AlertDialog(
