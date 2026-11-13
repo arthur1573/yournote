@@ -4442,23 +4442,52 @@ fun NoteEntryScreen(
                             contentColor = if (highlight) primary else subtextColor,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
-                                .clickable(enabled = pendingUpdate && !guideBusy) {
-                                    DebugLog.action("editor.toc-sync")
+                                // Always tappable: a tap is "check now", not
+                                // "sync only when I already toldyou there is an
+                                // update". The old enabled=pendingUpdate guard
+                                // made the chip dead in the common case.
+                                .clickable(enabled = !guideBusy) {
+                                    DebugLog.action("editor.toc-check")
                                     guideBusy = true
                                     scope.launch {
+                                        var msg = ""
                                         try {
+                                            val zh = resolveStrings(themeState.language) === ChineseStrings
                                             val rec = ImportSources.getImportRecords(context)
                                                 .firstOrNull { it.sourceId == "guide-full" }
-                                            if (rec != null) {
-                                                val zh = resolveStrings(themeState.language) === ChineseStrings
-                                                ImportSources.syncImport(context, rec, zh)
+                                            // First tap on a never-synced install has
+                                            // no chapter hashes to compare, so go
+                                            // straight to the pull.
+                                            val hasUpdate = if (meta.chapterHashes.isEmpty()) {
+                                                true
+                                            } else {
+                                                // minGap = 0 forces a real manifest
+                                                // hit; the default six-hour
+                                                // throttle would answer from cache
+                                                // and look like nothing happened.
+                                                ImportSources.checkForUpdate(
+                                                    context, "guide-full", minGapMs = 0L
+                                                )
+                                            }
+                                            msg = when {
+                                                rec == null -> strings.importSyncFailed
+                                                !hasUpdate -> strings.importSyncUpToDate
+                                                else -> when (val out = ImportSources.syncImport(context, rec, zh)) {
+                                                    is ImportSources.SyncOutcome.Done ->
+                                                        if (out.added > 0) strings.importSyncAdded.format(out.added)
+                                                        else strings.importSyncDone.format(out.updated)
+                                                    ImportSources.SyncOutcome.UpToDate -> strings.importSyncUpToDate
+                                                    else -> strings.importSyncFailed
+                                                }
                                             }
                                         } catch (e: Exception) {
-                                            // Keep the chip honest: a failed sync
-                                            // leaves the pending state untouched.
+                                            msg = strings.importSyncFailed
                                         } finally {
                                             meta = ImportSources.readSyncMeta(context, "guide-full")
                                             guideBusy = false
+                                            if (msg.isNotEmpty()) {
+                                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                            }
                                         }
                                     }
                                 }
@@ -4476,7 +4505,7 @@ fun NoteEntryScreen(
                                 Spacer(Modifier.width(6.dp))
                                 Text(
                                     when {
-                                        guideBusy -> strings.importSyncing
+                                        guideBusy -> strings.importChecking
                                         pendingUpdate -> strings.importSyncPending
                                         synced -> strings.importSyncLast.format(
                                             ImportSources.formatTime(meta.lastSyncAt)
@@ -4485,6 +4514,15 @@ fun NoteEntryScreen(
                                     },
                                     style = MaterialTheme.typography.labelMedium
                                 )
+                                // Affordance: without a trailing chevron the chip
+                                // reads as a status label, not a button.
+                                if (!guideBusy) {
+                                    Icon(
+                                        Icons.Filled.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
                             }
                         }
                     }
