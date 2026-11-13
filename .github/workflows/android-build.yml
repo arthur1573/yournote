@@ -122,29 +122,46 @@ jobs:
       # 不要等用户手机上装不上才发现。
       - name: Verify the APK installs over the previous build
         run: |
-          set -euo pipefail
+          set -eu
           APK=build/outputs/apk/release/yournote-release.apk
           # The runner image does not always export ANDROID_HOME, so probe the
-          # usual locations and fall back to whatever aapt2 lives on disk.
+          # usual locations first and fall back to whatever aapt2 is on disk.
           BT=""
-          for root in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" /opt/android-sdk /usr/lib/android-sdk "$HOME/Android/Sdk"; do
-            [ -n "$root" ] || continue
-            if [ -d "$root/build-tools" ]; then
-              BT=$(ls -d "$root"/build-tools/* | sort -V | tail -1)
-              break
-            fi
-          done
+          if command -v aapt2 >/dev/null 2>&1 && command -v apksigner >/dev/null 2>&1; then
+            BT=$(dirname "$(command -v aapt2)")
+          fi
           if [ -z "$BT" ]; then
-            A2=$(find /opt /usr /root -maxdepth 6 -type f -name aapt2 2>/dev/null | head -1)
+            for root in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" /opt/android-sdk /usr/lib/android-sdk "$HOME/Android/Sdk"; do
+              [ -n "$root" ] || continue
+              if [ -d "$root/build-tools" ]; then
+                BT=$(ls -d "$root"/build-tools/* | sort -V | tail -1)
+                break
+              fi
+            done
+          fi
+          if [ -z "$BT" ]; then
+            A2=$(find /opt /usr /root -maxdepth 6 -type f -name aapt2 -print -quit 2>/dev/null)
             BT=$(dirname "$A2")
           fi
           [ -x "$BT/aapt2" ] || { echo "::error::aapt2 not found; cannot verify the APK"; exit 1; }
-          BADGE=$("$BT/aapt2" dump badging "$APK" | head -1)
-          PKG=$(printf '%s' "$BADGE" | sed -E "s/.*name='([^']*)'.*/\1/")
-          VC=$(printf '%s' "$BADGE" | sed -E "s/.*versionCode='([^']*)'.*/\1/")
-          CERT=$("$BT/apksigner" verify --print-certs "$APK" \
-            | grep -i 'certificate SHA-256' | head -1 | awk '{print $NF}')
+
+          # No pipes here: run steps default to `pipefail`, and aapt2/apksigner
+          # write more than we consume, so `| head -1` raises SIGPIPE (141)
+          # and kills the step before any assertion runs.
+          BADGE=$("$BT/aapt2" dump badging "$APK" 2>/dev/null)
+          FIRST=${BADGE%%$'\n'*}
+          PKG=""; VC=""
+          if [[ "$FIRST" =~ name=\'([^\']+)\' ]]; then PKG="${BASH_REMATCH[1]}"; fi
+          if [[ "$FIRST" =~ versionCode=\'([^\']+)\' ]]; then VC="${BASH_REMATCH[1]}"; fi
+          CERTS=$("$BT/apksigner" verify --print-certs "$APK" 2>/dev/null || true)
+          CERT=""
+          while IFS= read -r line; do
+            case "$line" in
+              *"certificate SHA-256"*) CERT="${line##* }"; break ;;
+            esac
+          done <<< "$CERTS"
           EXPECT_VC=$(git rev-list --count HEAD)
+
           echo "package=$PKG versionCode=$VC (commit count $EXPECT_VC)"
           echo "signer=$CERT"
           [ "$PKG" = "com.yournote.app" ] || { echo "::error::package name changed ($PKG) — old installs can no longer be updated"; exit 1; }
