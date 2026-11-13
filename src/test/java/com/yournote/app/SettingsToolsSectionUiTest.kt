@@ -101,6 +101,7 @@ class SettingsToolsSectionUiTest {
         for (title in listOf(
             strings.dailyNote,
             strings.voiceTranscribe,
+            strings.quickNote,
             strings.tasks,
             strings.commandPalette,
             strings.graphMenu,
@@ -113,6 +114,17 @@ class SettingsToolsSectionUiTest {
         }
         // "Ask my notes" is a model feature and is no longer offered here.
         assertEquals(0, compose.onAllNodesWithText(strings.askMyNotes).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun `quick note moved into the tools section and is offered once`() {
+        showSettings()
+
+        compose.onNodeWithText(strings.toolsSection).assertIsDisplayed()
+        // The switch used to live at the bottom of the Debug card; it now
+        // belongs to the switches at the top of Tools and appears exactly once.
+        assertEquals(1, compose.onAllNodesWithText(strings.quickNote).fetchSemanticsNodes().size)
+        compose.onNodeWithTag("switch_quick_note").assertExists()
     }
 
     @Test

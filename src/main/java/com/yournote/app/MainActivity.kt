@@ -6539,6 +6539,21 @@ fun SettingsScreen(
             // view model because those sheets are owned by the list screen).
             item {
                 SettingsSectionCard(title = strings.toolsSection, cardBg = cardBg, textColor = textColor) {
+                    val quickNotePermLauncher = rememberLauncherForActivityResult(
+                        ActivityResultContracts.RequestPermission()
+                    ) { granted ->
+                        if (granted) {
+                            themeState.quickNoteEnabled = true
+                            settingsManager.quickNoteEnabled = true
+                            QuickNoteManager.sync(context, true)
+                            Toast.makeText(context, strings.quickNoteOnToast, Toast.LENGTH_SHORT).show()
+                        } else {
+                            themeState.quickNoteEnabled = false
+                            settingsManager.quickNoteEnabled = false
+                            Toast.makeText(context, strings.quickNotePermDenied, Toast.LENGTH_SHORT).show()
+                        }
+                    }
+
                     // Daily note is an opt-in switch now. The setting already
                     // existed but nothing read it, so the dated-note command
                     // showed up for everyone. Off by default, and the palette
@@ -6574,6 +6589,39 @@ fun SettingsScreen(
                                 settingsManager.voiceTranscribeEnabled = enable
                             },
                             modifier = Modifier.testTag("switch_voice_transcribe")
+                        )
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    // Quick note: a persistent notification you can jot into from
+                    // anywhere, through remote input. Off by default.
+                    SettingsRow(
+                        title = strings.quickNote,
+                        subtitle = strings.quickNoteDesc,
+                        textColor = textColor,
+                        subtextColor = subtextColor
+                    ) {
+                        Switch(
+                            checked = themeState.quickNoteEnabled,
+                            onCheckedChange = {
+                                val enable = it
+                                if (enable && Build.VERSION.SDK_INT >= 33 &&
+                                    ContextCompat.checkSelfPermission(
+                                        context, Manifest.permission.POST_NOTIFICATIONS
+                                    ) != PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    quickNotePermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    return@Switch
+                                }
+                                themeState.quickNoteEnabled = enable
+                                settingsManager.quickNoteEnabled = enable
+                                QuickNoteManager.sync(context, enable)
+                                Toast.makeText(
+                                    context,
+                                    if (enable) strings.quickNoteOnToast else strings.quickNoteOffToast,
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            },
+                            modifier = Modifier.testTag("switch_quick_note")
                         )
                     }
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
@@ -7108,20 +7156,6 @@ fun SettingsScreen(
                     val storagePermLauncher = rememberLauncherForActivityResult(
                         ActivityResultContracts.RequestPermission()
                     ) { /* granted -> the next save writes to public Downloads */ }
-                    val notifPermLauncher = rememberLauncherForActivityResult(
-                        ActivityResultContracts.RequestPermission()
-                    ) { granted ->
-                        if (granted) {
-                            themeState.quickNoteEnabled = true
-                            settingsManager.quickNoteEnabled = true
-                            QuickNoteManager.sync(context, true)
-                            Toast.makeText(context, strings.quickNoteOnToast, Toast.LENGTH_SHORT).show()
-                        } else {
-                            themeState.quickNoteEnabled = false
-                            settingsManager.quickNoteEnabled = false
-                            Toast.makeText(context, strings.quickNotePermDenied, Toast.LENGTH_SHORT).show()
-                        }
-                    }
                     fun needStoragePerm(): Boolean =
                         Build.VERSION.SDK_INT <= 28 &&
                         androidx.core.content.ContextCompat.checkSelfPermission(
@@ -7220,38 +7254,6 @@ fun SettingsScreen(
                         subtextColor = subtextColor,
                         primary = primary
                     )
-                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
-                    // Quick note: persistent notification with remote input, so
-                    // the user can jot a note from anywhere. Off by default.
-                    SettingsRow(
-                        title = strings.quickNote,
-                        subtitle = strings.quickNoteDesc,
-                        textColor = textColor,
-                        subtextColor = subtextColor
-                    ) {
-                        Switch(
-                            checked = themeState.quickNoteEnabled,
-                            onCheckedChange = {
-                                val enable = it
-                                if (enable && Build.VERSION.SDK_INT >= 33 &&
-                                    ContextCompat.checkSelfPermission(
-                                        context, Manifest.permission.POST_NOTIFICATIONS
-                                    ) != PackageManager.PERMISSION_GRANTED
-                                ) {
-                                    notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                    return@Switch
-                                }
-                                themeState.quickNoteEnabled = enable
-                                settingsManager.quickNoteEnabled = enable
-                                QuickNoteManager.sync(context, enable)
-                                Toast.makeText(
-                                    context,
-                                    if (enable) strings.quickNoteOnToast else strings.quickNoteOffToast,
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        )
-                    }
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                     // Feedback: collect ratings/ideas/bugs, upload to R2, keep the link.
                     SettingsRow(
