@@ -4,11 +4,12 @@
 // Requires ?token=<FEEDBACK_ADMIN_TOKEN>.
 //   GET /api/feedback/all?token=xxx
 //     -> JSON array: [{ id, t (epoch ms), v, p (0|1) }, ...]  newest first
+import { requireAdmin } from "../_admin.js";
+
 export async function onRequestGet(context) {
   const { request, env } = context;
-  const adminToken = env.FEEDBACK_ADMIN_TOKEN;
-  const token = new URL(request.url).searchParams.get("token");
-  if (!adminToken || !token || token !== adminToken) {
+  // Accepts ?adminraw token (automation) or ?session= (browser console).
+  if (!(await requireAdmin(request, env))) {
     return new Response("forbidden", { status: 403 });
   }
 

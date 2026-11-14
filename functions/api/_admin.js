@@ -1,0 +1,165 @@
+// Shared admin helpers: TOTP (RFC 6238) + short-lived session tokens.
+//
+// Two factors guard the console page:
+//   1. FEEDBACK_ADMIN_TOKEN — the long secret you type once.
+//   2. A 6-digit TOTP from an authenticator app, checked server-side.
+//
+// The TOTP secret lives in R2 (admin/totp.json, private bucket) so it never
+// ships in the repo. Automation (.github workflows) may still call the API with
+// the bare token; the browser console only ever gets a signed session.
+
+const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+function base32Decode(input) {
+  const clean = String(input || "")
+    .toUpperCase()
+    .replace(/[=\s-]/g, "");
+  let bits = 0;
+  let value = 0;
+  const out = [];
+  for (const ch of clean) {
+    const idx = B32.indexOf(ch);
+    if (idx < 0) continue;
+    value = (value << 5) | idx;
+    bits += 5;
+    if (bits >= 8) {
+      bits -= 8;
+      out.push((value >>> bits) & 0xff);
+    }
+  }
+  return new Uint8Array(out);
+}
+
+function hex(bytes) {
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+/** Constant-time-ish compare for equal-length hex strings. */
+function sameHex(a, b) {
+  const x = String(a || "");
+  const y = String(b || "");
+  if (x.length !== y.length) return false;
+  let diff = 0;
+  for (let i = 0; i < x.length; i++) diff |= x.charCodeAt(i) ^ y.charCodeAt(i);
+  return diff === 0;
+}
+
+async function hmacKey(text, hash) {
+  return crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(text),
+    { name: "HMAC", hash },
+    false,
+    ["sign"]
+  );
+}
+
+/** One TOTP value for a given 30-second counter. */
+async function totpAt(secretBase32, counter) {
+  // Raw key bytes must go straight into importKey: hmacKey() expects a string
+  // and would encode a Uint8Array as "[object Uint8Array]".
+  const key = await crypto.subtle.importKey(
+    "raw",
+    base32Decode(secretBase32),
+    { name: "HMAC", hash: "SHA-1" },
+    false,
+    ["sign"]
+  );
+  const msg = new ArrayBuffer(8);
+  const view = new DataView(msg);
+  view.setUint32(0, Math.floor(counter / 0x100000000));
+  view.setUint32(4, counter >>> 0);
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, msg));
+  const off = sig[sig.length - 1] & 0x0f;
+  const value =
+    ((sig[off] & 0x7f) << 24) |
+    (sig[off + 1] << 16) |
+    (sig[off + 2] << 8) |
+    sig[off + 3];
+  return String(value % 1000000).padStart(6, "0");
+}
+
+/** Accept the current window plus one step either side (clock drift). */
+export async function verifyTotp(secretBase32, code) {
+  const clean = String(code || "").replace(/\D/g, "");
+  if (clean.length !== 6) return false;
+  const step = 30;
+  const now = Math.floor(Date.now() / 1000 / step);
+  for (const c of [now - 1, now, now + 1]) {
+    if (clean === (await totpAt(secretBase32, c))) return true;
+  }
+  return false;
+}
+
+export function newTotpSecret() {
+  const bytes = new Uint8Array(20);
+  crypto.getRandomValues(bytes);
+  let out = "";
+  let bits = 0;
+  let value = 0;
+  for (const b of bytes) {
+    value = (value << 8) | b;
+    bits += 8;
+    while (bits >= 5) {
+      bits -= 5;
+      out += B32[(value >>> bits) & 31];
+    }
+  }
+  if (bits > 0) out += B32[(value << (5 - bits)) & 31];
+  return out;
+}
+
+export function otpauthUri(secret, label) {
+  const name = encodeURIComponent(`yournote:${label || "admin"}`);
+  return `otpauth://totp/${name}?secret=${secret}&issuer=yournote&period=30&digits=6`;
+}
+
+export async function signSession(env, expMs) {
+  const key = await hmacKey(String(env.FEEDBACK_ADMIN_TOKEN || ""), "SHA-256");
+  const msg = `yn-admin:${expMs}`;
+  const sig = new Uint8Array(
+    await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(msg))
+  );
+  return `${expMs}.${hex(sig)}`;
+}
+
+export async function validSession(env, value) {
+  const raw = String(value || "");
+  const dot = raw.indexOf(".");
+  if (dot <= 0) return false;
+  const exp = Number(raw.slice(0, dot));
+  if (!Number.isFinite(exp) || exp < Date.now()) return false;
+  const expected = await signSession(env, exp);
+  return sameHex(raw, expected);
+}
+
+/**
+ * True when the request carries a live session (browser) or the raw admin
+ * token (automation). Callers only need a yes/no.
+ */
+export async function requireAdmin(request, env) {
+  const url = new URL(request.url);
+  const session = url.searchParams.get("session");
+  if (session && (await validSession(env, session))) return true;
+  const token =
+    url.searchParams.get("token") || request.headers.get("X-Admin-Token");
+  const adminToken = env.FEEDBACK_ADMIN_TOKEN;
+  return Boolean(adminToken && token && token === adminToken);
+}
+
+export const TOTP_KEY = "admin/totp.json";
+
+export async function readTotpSecret(env) {
+  try {
+    const obj = await env.YOURNOTE_LOGS.get(TOTP_KEY);
+    if (!obj) return null;
+    const data = JSON.parse(await obj.text());
+    return typeof data.secret === "string" && data.secret.length >= 16
+      ? data.secret
+      : null;
+  } catch (e) {
+    return null;
+  }
+}

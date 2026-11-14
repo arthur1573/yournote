@@ -294,7 +294,9 @@ jobs:
             "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > cf-deploy/version.json
           cat cf-deploy/version.json
           # Author console for reading feedback and replying to it.
-          if [ -f admin.html ]; then cp admin.html cf-deploy/admin.html; fi
+          # Ops console ships under a non-guessable name so scanners looking for
+          # /admin.html or /admin.php get a 404.
+          if [ -f ops-9m4k7.html ]; then cp ops-9m4k7.html cf-deploy/ops-9m4k7.html; fi
           # Pages Functions (log upload) ship inside the deploy dir; the root
           # wrangler.toml provides the R2 binding for the functions.
           cp -r functions cf-deploy/

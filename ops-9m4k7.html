@@ -81,6 +81,11 @@
   .msg.err { color: var(--danger); }
   .empty-state { color: var(--muted); text-align: center; padding: 40px 0; }
   .hint { font-size: 12px; color: var(--muted); margin-top: 10px; }
+  .setup-card { border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin: 18px 0; }
+  .setup-title { font-weight: 600; margin-bottom: 4px; }
+  .setup-card button { margin-top: 12px; }
+  .secret { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 15px; letter-spacing: 1px;
+            word-break: break-all; background: var(--chip); padding: 10px; border-radius: 8px; margin-top: 8px; }
 </style>
 </head>
 <body>
@@ -89,10 +94,28 @@
   <div class="sub">在这里看用户反馈，直接回复，回复会落到对方的「站内信」。</div>
 
   <div class="login" id="login">
-    <input type="password" id="token" placeholder="FEEDBACK_ADMIN_TOKEN" autocomplete="off">
-    <button id="connect">连接</button>
+    <input type="password" id="token" placeholder="第一步：管理口令" autocomplete="off">
+    <input type="text" id="code" placeholder="第二步：验证器 6 位码" autocomplete="one-time-code"
+           inputmode="numeric" maxlength="6" style="max-width:190px;font-family:ui-monospace,Menlo,Consolas,monospace">
+    <button id="connect">验证</button>
     <button class="ghost" id="forget">清除</button>
-    <div class="hint" style="flex:1 1 100%">口令只保存在这台电脑的 localStorage，不会发到别的地方。</div>
+    <div class="msg" id="loginmsg" style="flex:1 1 100%"></div>
+    <div class="hint" style="flex:1 1 100%">两步验证：管理口令 + 验证器动态码。登录后只在本标签页保留 2 小时会话，口令不落地。</div>
+  </div>
+
+  <div id="setup" hidden>
+    <div class="setup-card">
+      <div class="setup-title">这台控制台还没启用两步验证</div>
+      <div class="hint">现在只校验口令一层。启用后，除口令外还要输入验证器里的 6 位动态码。</div>
+      <button id="enroll">启用两步验证</button>
+      <div id="secret-box" hidden>
+        <div class="hint">在验证器（Google Authenticator / 1Password / 微软 Authenticator）里「手动添加」,把下面这串密钥粘进去，账户名填 yournote。</div>
+        <div class="secret" id="secret"></div>
+        <button class="ghost" id="copysc">复制密钥</button>
+        <div class="hint">加好之后，在上面的输入框里填一次验证器显示的 6 位码，再点「验证」。绑定成功前不要关掉这一页。</div>
+      </div>
+      <div class="msg" id="setupmsg"></div>
+    </div>
   </div>
 
   <div id="panel" hidden>
@@ -102,13 +125,21 @@
       <span class="count" id="count"></span>
     </div>
     <div id="list"></div>
+    <div class="hint" style="text-align:right">
+      <a href="#" id="resetfa" style="color: var(--muted)">验证器丢了？重置两步验证</a>
+    </div>
+    <div class="msg" id="resetmsg" style="text-align:right"></div>
   </div>
 </div>
 
 <script>
 const $ = (id) => document.getElementById(id);
-const KEY = "yournote.admin.token";
-let token = "";
+// The page never keeps the admin token: it swaps it for a 2-hour signed
+// session, stored in sessionStorage so closing the tab forgets it.
+const SKEY = "yournote.admin.session";
+let session = "";
+let totpOn = false;
+const authq = () => (session ? `session=${encodeURIComponent(session)}` : "blank=1");
 let items = [];
 let bodyCache = new Map();
 
@@ -133,14 +164,16 @@ function setMsg(el, text, kind) {
 async function loadAll() {
   const list = $("list");
   list.innerHTML = '<div class="empty-state">读取中…</div>';
-  const { ok, status, text } = await call(`/api/feedback/all?token=${encodeURIComponent(token)}`);
+  const { ok, status, text } = await call(`/api/feedback/all?${authq()}`);
   if (!ok) {
     list.innerHTML = "";
     const d = document.createElement("div");
     d.className = "empty-state";
-    d.textContent = status === 403 || status === 401
-      ? "口令不对，或者服务器没配 FEEDBACK_ADMIN_TOKEN。"
-      : "读取失败（HTTP " + status + "）";
+    if (status === 403 || status === 401) {
+      requireLogin("会话过期了，重新验证一次");
+      return;
+    }
+    d.textContent = "读取失败（HTTP " + status + "）";
     list.appendChild(d);
     $("count").textContent = "";
     return;
@@ -234,7 +267,7 @@ function render() {
       }
       readBtn.disabled = true;
       body.textContent = "读取中…";
-      const { ok, status, text } = await call(`/api/feedback/${encodeURIComponent(it.id)}?token=${encodeURIComponent(token)}`);
+      const { ok, status, text } = await call(`/api/feedback/${encodeURIComponent(it.id)}?${authq()}`);
       readBtn.disabled = false;
       if (ok) {
         bodyCache.set(it.id, text);
@@ -267,7 +300,7 @@ function render() {
       }
       send.disabled = true;
       setMsg(m, "发送中…");
-      const r = await call(`/api/inbox/reply?token=${encodeURIComponent(token)}`, {
+      const r = await call(`/api/inbox/reply?${authq()}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ install: device, feedbackId: it.id, text }),
@@ -289,34 +322,107 @@ function render() {
   }
 }
 
-$("connect").onclick = () => {
+async function doLogin() {
   const v = $("token").value.trim();
-  if (!v) return;
-  token = v;
-  localStorage.setItem(KEY, v);
+  const c = $("code").value.trim();
+  if (!v) { setMsg($("loginmsg"), "先填管理口令", "err"); return; }
+  setMsg($("loginmsg"), "验证中…", "");
+  const r = await call("/api/admin/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token: v, code: c }),
+  });
+  let d = {};
+  try { d = JSON.parse(r.text); } catch (e) {}
+  if (!r.ok) {
+    setMsg($("loginmsg"), d.reason === "code"
+      ? "动态码不对或已过期，看下手机验证器再试"
+      : d.reason === "token" ? "管理口令不对" : `登录失败 (HTTP ${r.status})`, "err");
+    return;
+  }
+  session = d.session || "";
+  totpOn = Boolean(d.totp);
+  sessionStorage.setItem(SKEY, session);
+  setMsg($("loginmsg"), "");
+  $("token").value = "";
+  $("code").value = "";
   $("login").hidden = true;
+  // No enrolled secret yet -> offer to turn the second factor on.
+  $("setup").hidden = totpOn;
   $("panel").hidden = false;
   loadAll();
-};
+}
 
-$("forget").onclick = () => {
-  token = "";
-  localStorage.removeItem(KEY);
-  $("token").value = "";
+function requireLogin(reason) {
+  session = "";
+  sessionStorage.removeItem(SKEY);
   $("login").hidden = false;
   $("panel").hidden = true;
+  $("setup").hidden = true;
+  if (reason) setMsg($("loginmsg"), reason, "err");
+}
+
+$("connect").onclick = doLogin;
+$("code").addEventListener("keydown", (e) => { if (e.key === "Enter") doLogin(); });
+$("token").addEventListener("keydown", (e) => { if (e.key === "Enter") $("code").focus(); });
+
+$("forget").onclick = () => {
+  requireLogin("");
+  $("token").value = "";
+  $("code").value = "";
   items = [];
   bodyCache.clear();
+  $("list").innerHTML = "";
+};
+
+$("enroll").onclick = async () => {
+  setMsg($("setupmsg"), "正在生成密钥…", "");
+  const r = await call(`/api/admin/enroll?${authq()}`, { method: "POST" });
+  let d = {};
+  try { d = JSON.parse(r.text); } catch (e) {}
+  if (!r.ok || !d.secret) {
+    setMsg($("setupmsg"), d.existed
+      ? "两步验证已经启用过了，直接在上面填动态码登录"
+      : `启用失败 (HTTP ${r.status})`, "err");
+    return;
+  }
+  $("secret").textContent = d.secret;
+  $("secret-box").hidden = false;
+  setMsg($("setupmsg"), "密钥只显示这一次，先加到验证器里", "");
+};
+
+$("copysc").onclick = async () => {
+  const t = $("secret").textContent || "";
+  try {
+    await navigator.clipboard.writeText(t);
+    setMsg($("setupmsg"), "密钥已复制", "ok");
+  } catch (e) {
+    // clipboard is blocked on http / some browsers; the text is still visible
+    setMsg($("setupmsg"), "复制被浏览器拦了，手动选中上面的密钥", "err");
+  }
+};
+
+$("resetfa").onclick = async (e) => {
+  e.preventDefault();
+  const answer = window.prompt("真的重置两步验证？输入 RESET-2FA 确认。重置后只靠口令登录，记得马上重新启用。");
+  if (!answer) return;
+  const r = await call(`/api/admin/reset?${authq()}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ confirm: answer.trim() }),
+  });
+  setMsg($("resetmsg"), r.ok ? "已重置，请刷新页面重新启用两步验证" : `重置失败 (HTTP ${r.status})`,
+    r.ok ? "ok" : "err");
+  if (r.ok) totpOn = false;
 };
 
 $("reload").onclick = loadAll;
 $("filter").oninput = () => render();
 
 (function boot() {
-  const saved = localStorage.getItem(KEY);
+  const saved = sessionStorage.getItem(SKEY);
   if (saved) {
-    token = saved;
-    $("token").value = saved;
+    session = saved;
     $("login").hidden = true;
     $("panel").hidden = false;
     loadAll();

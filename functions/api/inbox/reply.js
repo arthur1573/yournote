@@ -5,6 +5,8 @@
 //   The reply lands at inbox/<install>/<uuid>.json, which the app pulls with
 //   GET /api/inbox?install=<installId>.
 // Admin only: writing here is the developer speaking, so it needs the token.
+import { requireAdmin } from "../_admin.js";
+
 export async function onRequestPost(context) {
   const { request, env } = context;
   const cors = {
@@ -13,9 +15,7 @@ export async function onRequestPost(context) {
     "Access-Control-Allow-Headers": "Content-Type",
     "Cache-Control": "no-store",
   };
-  const adminToken = env.FEEDBACK_ADMIN_TOKEN;
-  const token = new URL(request.url).searchParams.get("token");
-  if (!adminToken || !token || token !== adminToken) {
+  if (!(await requireAdmin(request, env))) {
     return new Response("forbidden", { status: 403, headers: cors });
   }
 

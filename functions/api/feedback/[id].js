@@ -4,6 +4,8 @@
 // unreachable even with the admin token.
 //   GET /api/feedback/<id>              (public items)
 //   GET /api/feedback/<id>?token=xxx    (also unlocks private items)
+import { requireAdmin } from "../_admin.js";
+
 export async function onRequestGet(context) {
   const { request, env } = context;
   const id = context.params.id;
@@ -32,9 +34,7 @@ export async function onRequestGet(context) {
     String(key || obj.key || "").startsWith("feedback/private/") ||
     (String(key || obj.key || "").split("/")[1] === "private");
   if (isPrivate) {
-    const adminToken = env.FEEDBACK_ADMIN_TOKEN;
-    const token = new URL(request.url).searchParams.get("token");
-    if (!adminToken || !token || token !== adminToken) {
+    if (!(await requireAdmin(request, env))) {
       return new Response("forbidden", { status: 403 });
     }
   }
