@@ -7490,6 +7490,9 @@ fun SettingsScreen(
                     var notesSyncMsg by remember { mutableStateOf<String?>(null) }
                     var notesSyncCode by remember { mutableStateOf<String?>(null) }
                     var showNotesSyncDialog by remember { mutableStateOf(false) }
+                    // Verification page of the current device-code request, so the
+                    // dialog can offer "open again" when the browser never came up.
+                    var notesSyncUrl by remember { mutableStateOf<String?>(null) }
                     // Storage permission for saving logs on Android 9 (API 28)
                     // and below; Android 10+ writes via MediaStore without it.
                     val storagePermLauncher = rememberLauncherForActivityResult(
@@ -7797,12 +7800,49 @@ fun SettingsScreen(
                                     )
                                     Spacer(Modifier.height(10.dp))
                                     if (session == null) {
-                                        Text(
-                                            if (notesSyncCode != null) "${strings.feedbackGithubCode} ${notesSyncCode}"
-                                            else strings.feedbackGithubWaiting,
-                                            fontSize = 12.sp,
-                                            color = if (notesSyncCode != null) primary else subtextColor
-                                        )
+                                        val clipboard = LocalClipboardManager.current
+                                        if (notesSyncCode == null) {
+                                            Text(
+                                                if (notesSyncBusy) strings.feedbackGithubWaiting
+                                                else strings.notesLoginPrompt,
+                                                fontSize = 12.sp,
+                                                color = subtextColor
+                                            )
+                                        } else {
+                                            Text(
+                                                strings.notesCodeHint,
+                                                fontSize = 12.sp,
+                                                color = subtextColor
+                                            )
+                                            Spacer(Modifier.height(10.dp))
+                                            Text(
+                                                notesSyncCode.orEmpty(),
+                                                fontSize = 22.sp,
+                                                color = primary,
+                                                fontWeight = FontWeight.Bold,
+                                                fontFamily = FontFamily.Monospace,
+                                                modifier = Modifier.clickable {
+                                                    clipboard.setText(AnnotatedString(notesSyncCode.orEmpty()))
+                                                }
+                                            )
+                                            Spacer(Modifier.height(6.dp))
+                                            Text(
+                                                "github.com/login/device",
+                                                fontSize = 12.sp,
+                                                color = primary,
+                                                modifier = Modifier.clickable {
+                                                    notesSyncUrl?.let { GitHubAuth.openVerification(context, it) }
+                                                }
+                                            )
+                                            Row {
+                                                TextButton(onClick = {
+                                                    clipboard.setText(AnnotatedString(notesSyncCode.orEmpty()))
+                                                }) { Text(strings.notesCopy, fontSize = 12.sp) }
+                                                TextButton(onClick = {
+                                                    notesSyncUrl?.let { GitHubAuth.openVerification(context, it) }
+                                                }) { Text(strings.notesOpenPage, fontSize = 12.sp) }
+                                            }
+                                        }
                                     } else {
                                         Text("@${session.login}", fontSize = 13.sp, color = primary)
                                         Text(
@@ -7830,6 +7870,8 @@ fun SettingsScreen(
                                         onClick = {
                                             notesSyncBusy = true
                                             notesSyncMsg = null
+                                            notesSyncCode = null
+                                            notesSyncUrl = null
                                             scope.launch {
                                                 // repo scope: this token must be able to create
                                                 // and write the repository, unlike the feedback one.
@@ -7838,10 +7880,13 @@ fun SettingsScreen(
                                                 }
                                                 if (device == null) {
                                                     notesSyncBusy = false
-                                                    notesSyncMsg = strings.updateFailed
+                                                    notesSyncMsg = strings.notesLoginFailed
                                                     return@launch
                                                 }
                                                 notesSyncCode = device.userCode
+                                                notesSyncUrl = device.verifyUrl
+                                                // The browser may refuse the intent; the dialog
+                                                // then keeps the code and a tappable link up.
                                                 GitHubAuth.openVerification(context, device.verifyUrl)
                                                 val approved = withContext(Dispatchers.IO) {
                                                     GitHubAuth.awaitSession(device)
@@ -7849,7 +7894,7 @@ fun SettingsScreen(
                                                 notesSyncCode = null
                                                 if (approved == null) {
                                                     notesSyncBusy = false
-                                                    notesSyncMsg = strings.feedbackGithubWaiting
+                                                    notesSyncMsg = strings.notesLoginFailed
                                                     return@launch
                                                 }
                                                 GitHubAuth.saveNotesSession(context, approved)

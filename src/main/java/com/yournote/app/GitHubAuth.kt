@@ -158,14 +158,15 @@ object GitHubAuth {
     fun awaitLogin(device: DeviceCode, timeoutMillis: Long = 15 * 60 * 1000L): String? =
         awaitSession(device, timeoutMillis)?.login
 
-    /** Opens GitHub's verification page in whatever browser the user has. */
-    fun openVerification(context: Context, url: String) {
-        runCatching {
-            context.startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-        }
+    /** Opens GitHub's verification page. False when no browser accepted it. */
+    fun openVerification(context: Context, url: String): Boolean = try {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+        true
+    } catch (e: Exception) {
+        false
     }
 
     private fun fetchLogin(token: String): String? = try {
