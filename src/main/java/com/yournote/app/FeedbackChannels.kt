@@ -8,6 +8,7 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
@@ -44,6 +45,15 @@ object Inbox {
     private const val BASE = "https://yournote-4v0.pages.dev/api/inbox"
     private const val PREFS = "yournote_inbox"
     private const val KEY_READ = "read_ids"
+    private const val KEY_CACHE = "cache_json"
+    private const val KEY_LAST = "last_check"
+
+    /**
+     * How long a fetched inbox stays good for. Opening the app and Settings
+     * several times an hour should not turn into several requests to the
+     * server; a developer reply being a few hours late is harmless.
+     */
+    private const val INTERVAL_MS = 6L * 60 * 60 * 1000
 
     data class Message(
         val id: String,
@@ -57,7 +67,36 @@ object Inbox {
      * list on any failure so the Settings screen never shows an error page
      * just because the network hiccuped.
      */
-    fun fetch(context: Context): List<Message> {
+    fun fetch(context: Context): List<Message> = fetchRaw(context) ?: emptyList()
+
+    /**
+     * Inbox for display: served from disk unless the cache is older than
+     * [INTERVAL_MS]. Call from a background dispatcher.
+     *
+     * A failed request never replaces the cache — otherwise a subway ride
+     * would erase replies the user has not read yet.
+     */
+    fun cached(context: Context, force: Boolean = false): List<Message> {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        val last = prefs.getLong(KEY_LAST, 0L)
+        val stored = decode(prefs.getString(KEY_CACHE, null))
+
+        if (!force && stored != null && now - last < INTERVAL_MS) return stored
+
+        val fresh = fetchRaw(context)
+        if (fresh != null) {
+            prefs.edit()
+                .putString(KEY_CACHE, encode(fresh))
+                .putLong(KEY_LAST, now)
+                .apply()
+            return fresh
+        }
+        return stored ?: emptyList()
+    }
+
+    /** Null means the request failed; an empty list means "no replies yet". */
+    private fun fetchRaw(context: Context): List<Message>? {
         return try {
             val install = InstallId.get(context)
             val conn = URL("$BASE?install=$install").openConnection() as HttpURLConnection
@@ -65,9 +104,9 @@ object Inbox {
             conn.connectTimeout = 15_000
             conn.readTimeout = 25_000
             val code = conn.responseCode
-            if (code !in 200..299) return emptyList()
+            if (code !in 200..299) return null
             val body = (conn.inputStream ?: conn.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
-            if (body.isBlank()) return emptyList()
+            if (body.isBlank()) return null
             val root = JSONObject(body)
             val items = root.optJSONArray("items") ?: return emptyList()
             val out = ArrayList<Message>(items.length())
@@ -84,8 +123,38 @@ object Inbox {
             }
             out
         } catch (e: Exception) {
-            emptyList()
+            null
         }
+    }
+
+    private fun decode(json: String?): List<Message>? {
+        if (json.isNullOrBlank()) return null
+        return runCatching {
+            val arr = JSONArray(json)
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                Message(
+                    id = o.optString("id"),
+                    t = o.optLong("t"),
+                    text = o.optString("text"),
+                    feedbackId = o.optString("feedbackId"),
+                )
+            }
+        }.getOrNull()
+    }
+
+    private fun encode(list: List<Message>): String {
+        val arr = JSONArray()
+        for (m in list) {
+            arr.put(
+                JSONObject()
+                    .put("id", m.id)
+                    .put("t", m.t)
+                    .put("text", m.text)
+                    .put("feedbackId", m.feedbackId)
+            )
+        }
+        return arr.toString()
     }
 
     fun readIds(context: Context): Set<String> =

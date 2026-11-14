@@ -912,7 +912,7 @@ fun NotesScreen(
     var homeInboxLoaded by remember { mutableStateOf(false) }
     var showHomeInbox by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        val fetched = withContext(Dispatchers.IO) { Inbox.fetch(appContext) }
+        val fetched = withContext(Dispatchers.IO) { Inbox.cached(appContext) }
         homeInbox = fetched
         homeInboxLoaded = true
     }
@@ -6633,8 +6633,9 @@ fun SettingsScreen(
     // Live import progress (label + 0..1 fraction) shown inside the dialog.
     var importProgressLabel by remember { mutableStateOf<String?>(null) }
     var importProgressValue by remember { mutableStateOf(0f) }
-    // Inbox (developer replies) + update check. The inbox is pulled once per
-    // Settings visit; messages are tiny, so one GET is enough.
+    // Inbox (developer replies) + update check. The inbox is read from a
+    // six-hour disk cache, so opening Settings repeatedly does not hit the
+    // network each time.
     var inboxItems by remember { mutableStateOf<List<Inbox.Message>>(emptyList()) }
     var inboxLoaded by remember { mutableStateOf(false) }
     var showInboxDialog by remember { mutableStateOf(false) }
@@ -6708,7 +6709,7 @@ fun SettingsScreen(
     var passwordDialogMode by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
-        val fetched = withContext(Dispatchers.IO) { Inbox.fetch(context) }
+        val fetched = withContext(Dispatchers.IO) { Inbox.cached(context) }
         inboxItems = fetched
         inboxLoaded = true
     }
