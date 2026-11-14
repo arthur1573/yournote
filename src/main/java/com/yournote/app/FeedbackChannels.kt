@@ -69,6 +69,51 @@ object Inbox {
      */
     fun fetch(context: Context): List<Message> = fetchRaw(context) ?: emptyList()
 
+    /** Cap on stored history. Older entries fall off; this is a message list, not an archive. */
+    private const val MAX_HISTORY = 100
+
+    /**
+     * Local copy only, no network — returns in microseconds so the settings
+     * list can paint before anything is fetched. This is what makes opening
+     * the inbox instant instead of waiting on a request.
+     */
+    fun history(context: Context): List<Message> {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return decode(prefs.getString(KEY_CACHE, null)) ?: emptyList()
+    }
+
+    /**
+     * Fetch and *merge* into the stored history instead of replacing it.
+     *
+     * The server only serves what it still keeps; replacing the cache meant
+     * any message it stopped returning disappeared from the phone too. Merging
+     * by id turns the local copy into the archive, so history survives no
+     * matter what the server prunes. Returns the merged list (the stored copy
+     * unchanged when the request fails).
+     */
+    fun refresh(context: Context, force: Boolean = false): List<Message> {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val stored = decode(prefs.getString(KEY_CACHE, null)) ?: emptyList()
+        val last = prefs.getLong(KEY_LAST, 0L)
+        // Same six-hour window as before: reopening the app several times an
+        // hour must not turn into several requests. History is shown in the
+        // meantime, so nothing looks stale while the window is open.
+        if (!force && stored.isNotEmpty() && System.currentTimeMillis() - last < INTERVAL_MS) {
+            return stored
+        }
+        val fresh = fetchRaw(context) ?: return stored
+        val merged = (stored + fresh)
+            .groupBy { it.id }
+            .mapNotNull { (_, v) -> v.maxByOrNull { it.t } }
+            .sortedByDescending { it.t }
+            .take(MAX_HISTORY)
+        prefs.edit()
+            .putString(KEY_CACHE, encode(merged))
+            .putLong(KEY_LAST, System.currentTimeMillis())
+            .apply()
+        return merged
+    }
+
     /**
      * Inbox for display: served from disk unless the cache is older than
      * [INTERVAL_MS]. Call from a background dispatcher.

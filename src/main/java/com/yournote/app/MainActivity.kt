@@ -6603,7 +6603,10 @@ fun SettingsScreen(
     // network each time.
     var inboxItems by remember { mutableStateOf<List<Inbox.Message>>(emptyList()) }
     var inboxLoaded by remember { mutableStateOf(false) }
-    var showInboxDialog by remember { mutableStateOf(false) }
+    // Inline expand rather than a dialog: the list opens inside the settings
+    // card, so it never covers the screen and a long history scrolls with the
+    // page instead of being trapped in a fixed-height box.
+    var inboxExpanded by remember { mutableStateOf(false) }
     var updateBusy by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
     var updateBody by remember { mutableStateOf("") }
@@ -6674,9 +6677,12 @@ fun SettingsScreen(
     var passwordDialogMode by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
-        val fetched = withContext(Dispatchers.IO) { Inbox.cached(context) }
-        inboxItems = fetched
+        // Paint from disk first: history() reads SharedPreferences only, never
+        // the network, so the list is already populated the moment the user
+        // expands it. The refresh then merges new messages in from behind.
+        inboxItems = Inbox.history(context)
         inboxLoaded = true
+        inboxItems = withContext(Dispatchers.IO) { Inbox.refresh(context) }
     }
     // One-shot cleanup: the built-in "awesome" library entry was retired, so
     // also drop any note the user who imported it earlier still has.
@@ -6803,13 +6809,26 @@ fun SettingsScreen(
                             subtextColor = subtextColor,
                             onClick = {
                                 DebugLog.action("settings.inbox")
-                                showInboxDialog = true
+                                inboxExpanded = !inboxExpanded
+                                // Opening the list consumes the unread badge.
+                                if (inboxExpanded) Inbox.markRead(context, inboxItems.map { it.id })
                             }
                         ) {
                             Icon(
-                                Icons.Filled.KeyboardArrowRight,
+                                if (inboxExpanded) Icons.Filled.KeyboardArrowDown
+                                else Icons.Filled.KeyboardArrowRight,
                                 contentDescription = null,
                                 tint = if (unread > 0) primary else subtextColor
+                            )
+                        }
+                        if (inboxExpanded) {
+                            InboxHistory(
+                                messages = inboxItems,
+                                readIds = Inbox.readIds(context),
+                                empty = strings.inboxEmpty,
+                                textColor = textColor,
+                                subtextColor = subtextColor,
+                                accent = primary
                             )
                         }
                     }
@@ -7668,19 +7687,6 @@ fun SettingsScreen(
                         }
                     ) {
                         Icon(Icons.Filled.KeyboardArrowRight, contentDescription = null, tint = subtextColor)
-                    }
-                    if (showInboxDialog) {
-                        // Opening the list consumes the unread badge.
-                        Inbox.markRead(context, inboxItems.map { it.id })
-                        InboxDialog(
-                            messages = inboxItems,
-                            strings = strings,
-                            loaded = inboxLoaded,
-                            onClose = {
-                                Inbox.markRead(context, inboxItems.map { it.id })
-                                showInboxDialog = false
-                            }
-                        )
                     }
                     if (showUpdateDialog) {
                         AlertDialog(
