@@ -1,0 +1,39 @@
+name: Inbox Broadcast
+
+# Send one message into every install's in-app inbox (Settings → 站内信).
+#
+# Run it from the Actions tab (Run workflow) with:
+#   text -> the message body shown to all users
+#
+# The message is written to inbox/_all/ through POST /api/inbox/broadcast,
+# which requires FEEDBACK_ADMIN_TOKEN; the secret never leaves this runner.
+# No install id is needed: /api/inbox merges the broadcast prefix into every
+# device's list at read time.
+on:
+  workflow_dispatch:
+    inputs:
+      text:
+        description: "Message text shown to all users"
+        required: true
+
+jobs:
+  broadcast:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Post the broadcast
+        env:
+          TOKEN: ${{ secrets.FEEDBACK_ADMIN_TOKEN }}
+          TEXT: ${{ inputs.text }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TOKEN:-}" ]; then
+            echo "::error::FEEDBACK_ADMIN_TOKEN is not set"
+            exit 1
+          fi
+          jq -n --arg t "$TEXT" '{text:$t}' > body.json
+          code=$(curl -sS -o resp.txt -w '%{http_code}' -X POST \
+            "https://yournote-4v0.pages.dev/api/inbox/broadcast?token=${TOKEN}" \
+            -H 'Content-Type: application/json' --data @body.json)
+          echo "http ${code}"
+          cat resp.txt
+          test "$code" = "200"

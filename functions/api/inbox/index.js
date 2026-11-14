@@ -43,6 +43,32 @@ export async function onRequestGet(context) {
         // A half-written object should never break the whole inbox.
       }
     }
+    // Broadcast: one object under inbox/_all/ reaches every install, including
+    // devices this server has never heard from. Merged in at read time so no
+    // fan-out write per device is needed.
+    try {
+      const broad = await env.YOURNOTE_LOGS.list({ prefix: "inbox/_all/", limit: 50 });
+      for (const o of broad.objects || []) {
+        if (!o.key.endsWith(".json")) continue;
+        const obj = await env.YOURNOTE_LOGS.get(o.key);
+        if (!obj) continue;
+        try {
+          const j = JSON.parse(await obj.text());
+          items.push({
+            id: (o.key.split("/").pop() || "").replace(/\.json$/, ""),
+            t: typeof j.t === "number" ? j.t : null,
+            text: typeof j.text === "string" ? j.text : "",
+            feedbackId: "",
+            from: typeof j.from === "string" ? j.from : "dev",
+            broadcast: true,
+          });
+        } catch (e) {
+          // Same rule as per-install messages: one bad object is skipped.
+        }
+      }
+    } catch (e) {
+      // A broadcast read failure must not hide the device's own messages.
+    }
     items.sort((a, b) => (b.t || 0) - (a.t || 0));
     return new Response(JSON.stringify({ count: items.length, items }), {
       headers: { ...cors, "Content-Type": "application/json; charset=utf-8" },
