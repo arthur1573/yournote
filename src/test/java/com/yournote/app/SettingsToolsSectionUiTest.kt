@@ -80,11 +80,18 @@ class SettingsToolsSectionUiTest {
         }
     }
 
-    /** LazyColumn only composes visible rows, so scroll the row in first. */
+    /**
+     * LazyColumn only composes visible rows, so scroll the row in first.
+     *
+     * Scroll unconditionally: a row can already be composed but still sit
+     * outside the viewport, and a click on it then does nothing. Skipping the
+     * scroll whenever the node merely "exists" made this test depend on the
+     * settings page's total height — adding one row broke it.
+     */
     private fun scrollTo(title: String) {
-        if (compose.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty()) return
-        compose.onNode(hasScrollToNodeAction())
-            .performScrollToNode(hasText(title))
+        runCatching {
+            compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(title))
+        }
     }
 
     private fun requestFromTap(title: String): String {
