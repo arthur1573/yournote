@@ -905,6 +905,17 @@ fun NotesScreen(
     var noteToDelete by remember { mutableStateOf<Note?>(null) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
+    // Inbox entry point on the home screen: one small GET when the list first
+    // appears, so the menu can show an unread count without opening Settings.
+    val appContext = LocalContext.current
+    var homeInbox by remember { mutableStateOf<List<Inbox.Message>>(emptyList()) }
+    var homeInboxLoaded by remember { mutableStateOf(false) }
+    var showHomeInbox by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        val fetched = withContext(Dispatchers.IO) { Inbox.fetch(appContext) }
+        homeInbox = fetched
+        homeInboxLoaded = true
+    }
     var tasksOpen by remember { mutableStateOf(false) }
     var paletteOpen by remember { mutableStateOf(false) }
     var graphOpen by remember { mutableStateOf(false) }
@@ -1143,6 +1154,19 @@ fun NotesScreen(
                                     showMenu = false
                                     isSearching = true
                                     searchAutoFocusPending = true
+                                }
+                            )
+                            // Replies to this device's feedback, reachable
+                            // without digging into Settings.
+                            DropdownMenuItem(
+                                text = {
+                                    val unread = if (homeInboxLoaded) Inbox.unreadCount(appContext, homeInbox) else 0
+                                    Text(if (unread > 0) "${strings.inbox} ($unread)" else strings.inbox)
+                                },
+                                onClick = {
+                                    showMenu = false
+                                    Inbox.markRead(appContext, homeInbox.map { it.id })
+                                    showHomeInbox = true
                                 }
                             )
                             DropdownMenuItem(
@@ -1613,6 +1637,17 @@ fun NotesScreen(
                 }
             )
         }
+    }
+    if (showHomeInbox) {
+        InboxDialog(
+            messages = homeInbox,
+            strings = strings,
+            loaded = homeInboxLoaded,
+            onClose = {
+                Inbox.markRead(appContext, homeInbox.map { it.id })
+                showHomeInbox = false
+            }
+        )
     }
 }
 
@@ -7584,45 +7619,15 @@ fun SettingsScreen(
                         Icon(Icons.Filled.KeyboardArrowRight, contentDescription = null, tint = subtextColor)
                     }
                     if (showInboxDialog) {
-                        // Opening the dialog consumes the unread badge.
+                        // Opening the list consumes the unread badge.
                         Inbox.markRead(context, inboxItems.map { it.id })
-                        AlertDialog(
-                            onDismissRequest = { showInboxDialog = false },
-                            title = { Text(strings.inbox) },
-                            text = {
-                                if (inboxItems.isEmpty()) {
-                                    Text(strings.inboxEmpty, color = subtextColor)
-                                } else {
-                                    Column(
-                                        modifier = Modifier
-                                            .heightIn(max = 420.dp)
-                                            .verticalScroll(rememberScrollState())
-                                    ) {
-                                        inboxItems.forEach { msg ->
-                                            Text(
-                                                SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
-                                                    .format(Date(msg.t)),
-                                                color = subtextColor,
-                                                style = MaterialTheme.typography.labelSmall
-                                            )
-                                            Spacer(modifier = Modifier.height(2.dp))
-                                            Text(
-                                                msg.text,
-                                                color = textColor,
-                                                style = MaterialTheme.typography.bodyMedium
-                                            )
-                                            Spacer(modifier = Modifier.height(14.dp))
-                                        }
-                                    }
-                                }
-                            },
-                            confirmButton = {
-                                TextButton(onClick = {
-                                    Inbox.markRead(context, inboxItems.map { it.id })
-                                    showInboxDialog = false
-                                }) {
-                                    Text(strings.close, color = primary)
-                                }
+                        InboxDialog(
+                            messages = inboxItems,
+                            strings = strings,
+                            loaded = inboxLoaded,
+                            onClose = {
+                                Inbox.markRead(context, inboxItems.map { it.id })
+                                showInboxDialog = false
                             }
                         )
                     }

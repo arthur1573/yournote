@@ -293,6 +293,8 @@ jobs:
             "$VC" "${VERSION}" "${SHORTSHA}" "${VERSION}" "${SHORTSHA}" \
             "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > cf-deploy/version.json
           cat cf-deploy/version.json
+          # Author console for reading feedback and replying to it.
+          if [ -f admin.html ]; then cp admin.html cf-deploy/admin.html; fi
           # Pages Functions (log upload) ship inside the deploy dir; the root
           # wrangler.toml provides the R2 binding for the functions.
           cp -r functions cf-deploy/

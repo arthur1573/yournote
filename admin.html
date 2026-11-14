@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>yournote 反馈控制台</title>
+<style>
+  :root {
+    --bg: #f7f7f5;
+    --card: #ffffff;
+    --text: #1c1c1e;
+    --muted: #6b6b70;
+    --line: #e3e3e0;
+    --accent: #2f6b4f;
+    --accent-soft: #e8f1ec;
+    --danger: #a33a35;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141416;
+      --card: #1e1e21;
+      --text: #ececef;
+      --muted: #9b9ba2;
+      --line: #2d2d31;
+      --accent: #6fbf95;
+      --accent-soft: #1f2f27;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 20px 16px 60px;
+    background: var(--bg); color: var(--text);
+    font: 14px/1.6 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; }
+  h1 { font-size: 18px; margin: 0 0 4px; letter-spacing: .3px; }
+  .sub { color: var(--muted); font-size: 12px; margin-bottom: 18px; }
+  .login {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 16px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+  }
+  input[type=password], input[type=text], textarea {
+    background: transparent; color: var(--text);
+    border: 1px solid var(--line); border-radius: 8px;
+    padding: 9px 11px; font: inherit; width: 100%;
+  }
+  input:focus, textarea:focus { outline: 1px solid var(--accent); border-color: var(--accent); }
+  textarea { resize: vertical; min-height: 68px; }
+  button {
+    font: inherit; border: 1px solid var(--accent); background: var(--accent);
+    color: #fff; border-radius: 8px; padding: 8px 14px; cursor: pointer;
+  }
+  button.ghost { background: transparent; color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  .bar { display: flex; gap: 10px; align-items: center; margin: 16px 0 12px; flex-wrap: wrap; }
+  .bar input[type=text] { flex: 1 1 220px; width: auto; }
+  .count { color: var(--muted); font-size: 12px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 14px 16px; margin-bottom: 12px;
+  }
+  .head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .time { font-size: 12px; color: var(--muted); }
+  .dev {
+    font: 12px/1.4 ui-monospace, "SFMono-Regular", Consolas, monospace;
+    background: var(--accent-soft); color: var(--accent);
+    padding: 2px 6px; border-radius: 5px; cursor: pointer;
+  }
+  .tag {
+    font-size: 11px; padding: 2px 7px; border-radius: 999px;
+    border: 1px solid var(--line); color: var(--muted);
+  }
+  .tag.nth { border-color: var(--accent); color: var(--accent); }
+  .tag.bad { border-color: var(--danger); color: var(--danger); }
+  .body { white-space: pre-wrap; word-break: break-word; margin: 10px 0 0; color: var(--text); }
+  .body.empty { color: var(--muted); font-style: italic; }
+  .reply { display: flex; gap: 8px; margin-top: 12px; align-items: flex-start; }
+  .reply textarea { flex: 1; }
+  .msg { font-size: 12px; margin-top: 8px; color: var(--muted); }
+  .msg.ok { color: var(--accent); }
+  .msg.err { color: var(--danger); }
+  .empty-state { color: var(--muted); text-align: center; padding: 40px 0; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>yournote 反馈控制台</h1>
+  <div class="sub">在这里看用户反馈，直接回复，回复会落到对方的「站内信」。</div>
+
+  <div class="login" id="login">
+    <input type="password" id="token" placeholder="FEEDBACK_ADMIN_TOKEN" autocomplete="off">
+    <button id="connect">连接</button>
+    <button class="ghost" id="forget">清除</button>
+    <div class="hint" style="flex:1 1 100%">口令只保存在这台电脑的 localStorage，不会发到别的地方。</div>
+  </div>
+
+  <div id="panel" hidden>
+    <div class="bar">
+      <input type="text" id="filter" placeholder="按设备 id 或反馈 id 过滤">
+      <button class="ghost" id="reload">刷新</button>
+      <span class="count" id="count"></span>
+    </div>
+    <div id="list"></div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const KEY = "yournote.admin.token";
+let token = "";
+let items = [];
+let bodyCache = new Map();
+
+const fmt = (ms) => {
+  if (!ms) return "时间未知";
+  const d = new Date(ms);
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+
+async function call(url, opts) {
+  const r = await fetch(url, opts);
+  const text = await r.text();
+  return { ok: r.ok, status: r.status, text };
+}
+
+function setMsg(el, text, kind) {
+  el.textContent = text;
+  el.className = "msg" + (kind ? " " + kind : "");
+}
+
+async function loadAll() {
+  const list = $("list");
+  list.innerHTML = '<div class="empty-state">读取中…</div>';
+  const { ok, status, text } = await call(`/api/feedback/all?token=${encodeURIComponent(token)}`);
+  if (!ok) {
+    list.innerHTML = "";
+    const d = document.createElement("div");
+    d.className = "empty-state";
+    d.textContent = status === 403 || status === 401
+      ? "口令不对，或者服务器没配 FEEDBACK_ADMIN_TOKEN。"
+      : "读取失败（HTTP " + status + "）";
+    list.appendChild(d);
+    $("count").textContent = "";
+    return;
+  }
+  try {
+    items = JSON.parse(text);
+  } catch (e) {
+    items = [];
+  }
+  if (!Array.isArray(items)) items = [];
+  render();
+}
+
+function render() {
+  const list = $("list");
+  const kw = ($("filter").value || "").trim().toLowerCase();
+  const shown = items.filter((it) => {
+    if (!kw) return true;
+    return String(it.i || "").toLowerCase().includes(kw) || String(it.id || "").toLowerCase().includes(kw);
+  });
+
+  // How many reports each device has filed, and the ordinal of this one.
+  const seen = new Map();
+  const ord = new Map();
+  const ascending = [...items].sort((a, b) => (a.t || 0) - (b.t || 0));
+  for (const it of ascending) {
+    const k = it.i || "anon";
+    seen.set(k, (seen.get(k) || 0) + 1);
+    ord.set(it.id, seen.get(k));
+  }
+
+  $("count").textContent = kw ? `显示 ${shown.length} / 共 ${items.length} 条` : `共 ${items.length} 条`;
+  list.innerHTML = "";
+  if (!shown.length) {
+    const d = document.createElement("div");
+    d.className = "empty-state";
+    d.textContent = items.length ? "没有匹配的条目" : "还没有反馈";
+    list.appendChild(d);
+    return;
+  }
+
+  for (const it of shown) {
+    const device = it.i || "anon";
+    const card = document.createElement("div");
+    card.className = "card";
+
+    const head = document.createElement("div");
+    head.className = "head";
+
+    const time = document.createElement("span");
+    time.className = "time";
+    time.textContent = fmt(it.t);
+    head.appendChild(time);
+
+    const dev = document.createElement("span");
+    dev.className = "dev";
+    dev.textContent = device;
+    dev.title = "点击复制设备 id";
+    dev.onclick = () => navigator.clipboard?.writeText(device);
+    head.appendChild(dev);
+
+    const nth = document.createElement("span");
+    nth.className = "tag" + (ord.get(it.id) > 1 ? " nth" : "");
+    nth.textContent = ord.get(it.id) > 1 ? `这台设备第 ${ord.get(it.id)} 次` : "首次反馈";
+    head.appendChild(nth);
+
+    if (device === "anon") {
+      const bad = document.createElement("span");
+      bad.className = "tag bad";
+      bad.textContent = "老反馈，无设备 id";
+      head.appendChild(bad);
+    }
+    card.appendChild(head);
+
+    const body = document.createElement("div");
+    body.className = "body empty";
+    body.textContent = "点击下方按钮读取正文";
+    card.appendChild(body);
+
+    const tools = document.createElement("div");
+    tools.style.marginTop = "8px";
+    const readBtn = document.createElement("button");
+    readBtn.className = "ghost";
+    readBtn.textContent = "读取正文";
+    readBtn.onclick = async () => {
+      if (bodyCache.has(it.id)) {
+        body.textContent = bodyCache.get(it.id);
+        body.classList.remove("empty");
+        readBtn.textContent = "重新读取";
+        return;
+      }
+      readBtn.disabled = true;
+      body.textContent = "读取中…";
+      const { ok, status, text } = await call(`/api/feedback/${encodeURIComponent(it.id)}?token=${encodeURIComponent(token)}`);
+      readBtn.disabled = false;
+      if (ok) {
+        bodyCache.set(it.id, text);
+        body.textContent = text;
+        body.classList.remove("empty");
+        readBtn.textContent = "重新读取";
+      } else {
+        body.textContent = "读取失败（HTTP " + status + "）";
+      }
+    };
+    tools.appendChild(readBtn);
+    card.appendChild(tools);
+
+    const reply = document.createElement("div");
+    reply.className = "reply";
+    const ta = document.createElement("textarea");
+    ta.placeholder = device === "anon" ? "这条没有设备 id，回复发不到对方" : "写回复，用户会在设置 → 站内信里看到";
+    ta.disabled = device === "anon";
+    const send = document.createElement("button");
+    send.textContent = "发送";
+    send.disabled = device === "anon";
+    const m = document.createElement("div");
+    m.className = "msg";
+
+    send.onclick = async () => {
+      const text = ta.value.trim();
+      if (!text) {
+        setMsg(m, "写点内容再发。", "err");
+        return;
+      }
+      send.disabled = true;
+      setMsg(m, "发送中…");
+      const r = await call(`/api/inbox/reply?token=${encodeURIComponent(token)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ install: device, feedbackId: it.id, text }),
+      });
+      send.disabled = false;
+      if (r.ok) {
+        setMsg(m, "已发送，用户下次打开站内信就能看到。", "ok");
+        ta.value = "";
+      } else {
+        setMsg(m, "失败（HTTP " + r.status + "）：" + r.text, "err");
+      }
+    };
+
+    reply.appendChild(ta);
+    reply.appendChild(send);
+    card.appendChild(reply);
+    card.appendChild(m);
+    list.appendChild(card);
+  }
+}
+
+$("connect").onclick = () => {
+  const v = $("token").value.trim();
+  if (!v) return;
+  token = v;
+  localStorage.setItem(KEY, v);
+  $("login").hidden = true;
+  $("panel").hidden = false;
+  loadAll();
+};
+
+$("forget").onclick = () => {
+  token = "";
+  localStorage.removeItem(KEY);
+  $("token").value = "";
+  $("login").hidden = false;
+  $("panel").hidden = true;
+  items = [];
+  bodyCache.clear();
+};
+
+$("reload").onclick = loadAll;
+$("filter").oninput = () => render();
+
+(function boot() {
+  const saved = localStorage.getItem(KEY);
+  if (saved) {
+    token = saved;
+    $("token").value = saved;
+    $("login").hidden = true;
+    $("panel").hidden = false;
+    loadAll();
+  }
+})();
+</script>
+</body>
+</html>
