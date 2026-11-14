@@ -96,13 +96,20 @@
   <div class="sub">在这里看用户反馈，直接回复，回复会落到对方的「站内信」。</div>
 
   <div class="login" id="login">
-    <input type="password" id="token" placeholder="第一步：管理口令" autocomplete="off">
-    <input type="text" id="code" placeholder="第二步：验证器 6 位码" autocomplete="one-time-code"
-           inputmode="numeric" maxlength="6" style="max-width:190px;font-family:ui-monospace,Menlo,Consolas,monospace">
-    <button id="connect">验证</button>
-    <button class="ghost" id="forget">清除</button>
+    <button id="ghlogin">用 GitHub 登录</button>
     <div class="msg" id="loginmsg" style="flex:1 1 100%"></div>
-    <div class="hint" style="flex:1 1 100%">两步验证：管理口令 + 验证器动态码。登录后只在本标签页保留 2 小时会话，口令不落地。</div>
+    <div class="hint" style="flex:1 1 100%">只放行 arthur1573 这一个 GitHub 账号。登录状态 2 小时，随时可退出。</div>
+    <details style="flex:1 1 100%;margin-top:4px">
+      <summary class="hint" style="cursor:pointer">备用：口令 + 动态码</summary>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+        <input type="password" id="token" placeholder="管理口令" autocomplete="off">
+        <input type="text" id="code" placeholder="验证器 6 位码" autocomplete="one-time-code"
+               inputmode="numeric" maxlength="6" style="max-width:170px;font-family:ui-monospace,Menlo,Consolas,monospace">
+        <button id="connect">验证</button>
+        <button class="ghost" id="forget">清除</button>
+      </div>
+      <div class="hint" style="margin-top:6px">只在 GitHub 登录还没配好时用；口令作废后这条路不再可用。</div>
+    </details>
   </div>
 
   <div id="setup" hidden>
@@ -126,6 +133,7 @@
     <div class="bar">
       <input type="text" id="filter" placeholder="按设备 id 或反馈 id 过滤">
       <button class="ghost" id="reload">刷新</button>
+      <button class="ghost" id="logout">退出</button>
       <span class="count" id="count"></span>
     </div>
     <div id="list"></div>
@@ -2492,6 +2500,8 @@ async function loadAll() {
     items = [];
   }
   if (!Array.isArray(items)) items = [];
+  $("login").hidden = true;
+  $("panel").hidden = false;
   render();
 }
 
@@ -2670,6 +2680,12 @@ function requireLogin(reason) {
   if (reason) setMsg($("loginmsg"), reason, "err");
 }
 
+$("ghlogin").onclick = () => { location.href = "/api/admin/oauth/start"; };
+$("logout").onclick = () => {
+  sessionStorage.removeItem(SKEY);
+  location.href = "/api/admin/oauth/logout";
+};
+
 $("connect").onclick = doLogin;
 $("code").addEventListener("keydown", (e) => { if (e.key === "Enter") doLogin(); });
 $("token").addEventListener("keydown", (e) => { if (e.key === "Enter") $("code").focus(); });
@@ -2755,13 +2771,23 @@ $("reload").onclick = loadAll;
 $("filter").oninput = () => render();
 
 (function boot() {
-  const saved = sessionStorage.getItem(SKEY);
-  if (saved) {
-    session = saved;
-    $("login").hidden = true;
-    $("panel").hidden = false;
-    loadAll();
+  const werr = new URLSearchParams(location.search).get("werr");
+  if (werr) {
+    const map = {
+      config: "服务端还缺 GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET，先翻出下面的备用口令",
+      state: "登录链接过期了，重新点一次",
+      denied: "你取消了 GitHub 授权",
+      exchange: "GitHub 没能换成 token，稍后重试",
+      user: "这个 GitHub 账号不是作者本人，已拒绝",
+    };
+    setMsg($("loginmsg"), map[werr] || "登录失败（" + werr + "）", "err");
+    history.replaceState(null, "", location.pathname);
   }
+  const saved = sessionStorage.getItem(SKEY);
+  if (saved) session = saved;
+  // Ask the API first: a live cookie session opens the panel by itself, and
+  // anything else comes back 403 and flips us to the login card.
+  loadAll();
 })();
 </script>
 </body>

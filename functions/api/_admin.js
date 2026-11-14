@@ -116,13 +116,52 @@ export function otpauthUri(secret, label) {
   return `otpauth://totp/${name}?secret=${secret}&issuer=yournote&period=30&digits=6`;
 }
 
+// Sessions are signed with the GitHub OAuth client secret, so the console no
+// longer needs FEEDBACK_ADMIN_TOKEN to hand out access. The old token stays as
+// a last-resort fallback during migration.
+export function sessionKey(env) {
+  return String(
+    env.ADMIN_SESSION_KEY || env.GITHUB_CLIENT_SECRET || env.FEEDBACK_ADMIN_TOKEN || ""
+  );
+}
+
 export async function signSession(env, expMs) {
-  const key = await hmacKey(String(env.FEEDBACK_ADMIN_TOKEN || ""), "SHA-256");
+  const secret = sessionKey(env);
+  // An empty key would make every signature forgeable, so refuse to sign at
+  // all rather than emit a session nobody can trust.
+  if (secret.length < 16) return "";
+  const key = await hmacKey(secret, "SHA-256");
   const msg = `yn-admin:${expMs}`;
   const sig = new Uint8Array(
     await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(msg))
   );
   return `${expMs}.${hex(sig)}`;
+}
+
+export const SESSION_COOKIE = "yn_admin";
+
+export function getCookie(request, name) {
+  const raw = request.headers.get("Cookie") || "";
+  for (const part of raw.split(";")) {
+    const eq = part.indexOf("=");
+    if (eq < 0) continue;
+    if (part.slice(0, eq).trim() === name) {
+      return decodeURIComponent(part.slice(eq + 1).trim());
+    }
+  }
+  return "";
+}
+
+export function sessionCookie(value, maxAgeSec) {
+  const bits = [
+    `${SESSION_COOKIE}=${encodeURIComponent(value)}`,
+    "Path=/",
+    "HttpOnly",
+    "Secure",
+    "SameSite=Lax",
+  ];
+  if (maxAgeSec != null) bits.push(`Max-Age=${maxAgeSec}`);
+  return bits.join("; ");
 }
 
 export async function validSession(env, value) {
@@ -132,21 +171,25 @@ export async function validSession(env, value) {
   const exp = Number(raw.slice(0, dot));
   if (!Number.isFinite(exp) || exp < Date.now()) return false;
   const expected = await signSession(env, exp);
+  if (!expected) return false;
   return sameHex(raw, expected);
 }
 
 /**
- * True when the request carries a live session (browser) or the raw admin
- * token (automation). Callers only need a yes/no.
+ * True when the request carries a live session (browser cookie or explicit
+ * ?session=), the raw admin token (automation), or a configured automation
+ * token. Callers only need a yes/no.
  */
 export async function requireAdmin(request, env) {
   const url = new URL(request.url);
+  const cookie = getCookie(request, SESSION_COOKIE);
+  if (cookie && (await validSession(env, cookie))) return true;
   const session = url.searchParams.get("session");
   if (session && (await validSession(env, session))) return true;
   const token =
     url.searchParams.get("token") || request.headers.get("X-Admin-Token");
-  const adminToken = env.FEEDBACK_ADMIN_TOKEN;
-  return Boolean(adminToken && token && token === adminToken);
+  const accepted = [env.FEEDBACK_ADMIN_TOKEN, env.AUTOMATION_TOKEN].filter(Boolean);
+  return Boolean(token && accepted.some((t) => t === token));
 }
 
 export const TOTP_KEY = "admin/totp.json";
