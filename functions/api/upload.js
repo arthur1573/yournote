@@ -47,7 +47,16 @@ export async function onRequestPost(context) {
         .trim()
         .replace(/[^a-zA-Z0-9_-]/g, "")
         .slice(0, 40) || "anon";
-      key = `feedback/${vis}/${install}/${id}`;
+      // Optional GitHub login the user linked from the feedback dialog.
+      // installId changes on reinstall, so this is the only durable way to
+      // tell that two reports came from the same person.
+      const github = (request.headers.get("X-Github") || "")
+        .trim()
+        .replace(/[^a-zA-Z0-9_-]/g, "")
+        .slice(0, 39);
+      key = github
+        ? `feedback/${vis}/${install}/${github}/${id}`
+        : `feedback/${vis}/${install}/${id}`;
       publicUrl = `${new URL(request.url).origin}/api/feedback/${vis}/${id}`;
     } else {
       const safe = filename.replace(/[^a-zA-Z0-9._-]/g, "_");
@@ -62,7 +71,7 @@ export async function onRequestPost(context) {
       headers: {
         "Access-Control-Allow-Origin": "*",
         "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-        "Access-Control-Allow-Headers": "Content-Type, X-Filename, X-Kind, X-Version, X-Public, X-Install",
+        "Access-Control-Allow-Headers": "Content-Type, X-Filename, X-Kind, X-Version, X-Public, X-Install, X-Github",
       },
     });
   } catch (e) {

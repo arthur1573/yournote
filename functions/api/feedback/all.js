@@ -23,14 +23,21 @@ export async function onRequestGet(context) {
     const listed = await env.YOURNOTE_LOGS.list({ prefix: "feedback/", limit: 200 });
     const items = [];
     for (const obj of listed.objects) {
-      // feedback/public|private/<install>/<uuid>  (current)
-      // feedback/public|private/<uuid>            (older)
-      // feedback/<uuid>                           (legacy)
+      // feedback/public|private/<install>/<github>/<uuid>  (GitHub-linked)
+      // feedback/public|private/<install>/<uuid>            (current)
+      // feedback/public|private/<uuid>                      (older)
+      // feedback/<uuid>                                     (legacy)
       const parts = obj.key.split("/");
       let vis = "public";
       let install = "anon";
+      let github = null;
       let id = "";
-      if (parts.length >= 4) {
+      if (parts.length >= 5) {
+        vis = parts[1];
+        install = parts[2];
+        github = parts[3];
+        id = parts[4];
+      } else if (parts.length === 4) {
         vis = parts[1];
         install = parts[2];
         id = parts[3];
@@ -48,6 +55,8 @@ export async function onRequestGet(context) {
         // Per-install id: two feedbacks from the same device share this value,
         // which is how a repeat report is recognised. "anon" = older clients.
         i: install,
+        // GitHub login when the user opted in. Survives reinstalls, unlike i.
+        g: github,
       });
     }
     items.sort((a, b) => {

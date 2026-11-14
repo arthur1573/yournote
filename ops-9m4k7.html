@@ -72,6 +72,7 @@
   }
   .tag.nth { border-color: var(--accent); color: var(--accent); }
   .tag.bad { border-color: var(--danger); color: var(--danger); }
+  .tag.gh { border-color: var(--accent); color: #fff; background: var(--accent); }
   .body { white-space: pre-wrap; word-break: break-word; margin: 10px 0 0; color: var(--text); }
   .body.empty { color: var(--muted); font-style: italic; }
   .reply { display: flex; gap: 8px; margin-top: 12px; align-items: flex-start; }
@@ -2510,7 +2511,9 @@ function render() {
   const kw = ($("filter").value || "").trim().toLowerCase();
   const shown = items.filter((it) => {
     if (!kw) return true;
-    return String(it.i || "").toLowerCase().includes(kw) || String(it.id || "").toLowerCase().includes(kw);
+    return String(it.i || "").toLowerCase().includes(kw)
+      || String(it.g || "").toLowerCase().includes(kw)
+      || String(it.id || "").toLowerCase().includes(kw);
   });
 
   // How many reports each device has filed, and the ordinal of this one.
@@ -2518,7 +2521,9 @@ function render() {
   const ord = new Map();
   const ascending = [...items].sort((a, b) => (a.t || 0) - (b.t || 0));
   for (const it of ascending) {
-    const k = it.i || "anon";
+    // GitHub login beats the install id: it is the only key that survives a
+    // reinstall, which is the reason the login exists at all.
+    const k = it.g || it.i || "anon";
     seen.set(k, (seen.get(k) || 0) + 1);
     ord.set(it.id, seen.get(k));
   }
@@ -2555,8 +2560,18 @@ function render() {
 
     const nth = document.createElement("span");
     nth.className = "tag" + (ord.get(it.id) > 1 ? " nth" : "");
-    nth.textContent = ord.get(it.id) > 1 ? `这台设备第 ${ord.get(it.id)} 次` : "首次反馈";
+    const which = it.g ? "这个人" : "这台设备";
+    nth.textContent = ord.get(it.id) > 1 ? `${which}第 ${ord.get(it.id)} 次` : "首次反馈";
     head.appendChild(nth);
+
+    if (it.g) {
+      const gh = document.createElement("span");
+      gh.className = "tag gh";
+      gh.textContent = "@" + it.g;
+      gh.title = "GitHub 账号，重装后仍能认出是同一个人";
+      gh.onclick = () => navigator.clipboard?.writeText("https://github.com/" + it.g);
+      head.appendChild(gh);
+    }
 
     if (device === "anon") {
       const bad = document.createElement("span");

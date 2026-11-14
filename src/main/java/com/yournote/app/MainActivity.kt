@@ -7478,6 +7478,11 @@ fun SettingsScreen(
                     var feedbackText by remember { mutableStateOf("") }
                     var feedbackBusy by remember { mutableStateOf(false) }
                     var lastFeedbackLinkState by remember { mutableStateOf(settingsManager.lastFeedbackLink) }
+                    // Optional GitHub identity for feedback. Off by default;
+                    // the report still submits anonymously if left alone.
+                    var feedbackGithub by remember { mutableStateOf(GitHubAuth.login(context)) }
+                    var feedbackGithubCode by remember { mutableStateOf<String?>(null) }
+                    var feedbackGithubBusy by remember { mutableStateOf(false) }
                     // Storage permission for saving logs on Android 9 (API 28)
                     // and below; Android 10+ writes via MediaStore without it.
                     val storagePermLauncher = rememberLauncherForActivityResult(
@@ -7764,6 +7769,68 @@ fun SettingsScreen(
                                     modifier = Modifier.fillMaxWidth()
                                 )
                                 Spacer(Modifier.height(8.dp))
+                                // Optional GitHub identity. Submitting works
+                                // exactly as before when this is left alone;
+                                // linking just replaces the throwaway installId
+                                // with a name that survives a reinstall.
+                                val linked = feedbackGithub
+                                val code = feedbackGithubCode
+                                if (linked != null) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            "@$linked",
+                                            fontSize = 12.sp,
+                                            color = textColor.copy(alpha = 0.75f)
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        TextButton(onClick = {
+                                            GitHubAuth.logout(context)
+                                            feedbackGithub = null
+                                        }) {
+                                            Text(strings.feedbackGithubLogout, fontSize = 12.sp)
+                                        }
+                                    }
+                                } else if (feedbackGithubBusy) {
+                                    Text(
+                                        if (code != null) "${strings.feedbackGithubCode} $code"
+                                        else strings.feedbackGithubWaiting,
+                                        fontSize = 12.sp,
+                                        color = textColor.copy(alpha = 0.8f)
+                                    )
+                                } else {
+                                    TextButton(onClick = {
+                                        if (feedbackGithubBusy) return@TextButton
+                                        feedbackGithubBusy = true
+                                        scope.launch {
+                                            val device = withContext(Dispatchers.IO) {
+                                                GitHubAuth.requestDeviceCode()
+                                            }
+                                            if (device == null) {
+                                                feedbackGithubBusy = false
+                                                Toast.makeText(context, strings.uploadFailed(""), Toast.LENGTH_SHORT).show()
+                                                return@launch
+                                            }
+                                            feedbackGithubCode = device.userCode
+                                            GitHubAuth.openVerification(context, device.verifyUrl)
+                                            val login = withContext(Dispatchers.IO) {
+                                                GitHubAuth.awaitLogin(device)
+                                            }
+                                            feedbackGithubBusy = false
+                                            feedbackGithubCode = null
+                                            if (login != null) {
+                                                GitHubAuth.save(context, login)
+                                                feedbackGithub = login
+                                            }
+                                        }
+                                    }, enabled = !feedbackGithubBusy) {
+                                        Text(strings.feedbackGithubLogin, fontSize = 12.sp)
+                                    }
+                                    Text(
+                                        strings.feedbackGithubHint,
+                                        fontSize = 11.sp,
+                                        color = textColor.copy(alpha = 0.55f)
+                                    )
+                                }
                             },
                             confirmButton = {
                                 TextButton(onClick = {

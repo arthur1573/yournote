@@ -507,6 +507,10 @@ object DebugLog {
                     // this device, and lets two reports be recognised as coming
                     // from the same device (see InstallId).
                     conn.setRequestProperty("X-Install", InstallId.get(ctx))
+                    // Optional: the GitHub account linked from the feedback
+                    // dialog. installId changes on reinstall, so this is what
+                    // lets one person's reports be recognised after that.
+                    GitHubAuth.login(ctx)?.let { conn.setRequestProperty("X-Github", it) }
                 }
             }
             conn.outputStream.use { out -> out.write(text.toByteArray(Charsets.UTF_8)) }
