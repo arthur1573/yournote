@@ -26,6 +26,16 @@ object GitHubAuth {
 
     private const val PREFS = "yournote_identity"
     private const val KEY_LOGIN = "github_login"
+    // Note sync keeps the token, because it has to create and write a
+    // repository. Feedback never does, so its token is thrown away on use.
+    private const val KEY_NOTES_TOKEN = "github_notes_token"
+    private const val KEY_NOTES_LOGIN = "github_notes_login"
+
+    /** Feedback: the profile name and nothing else. */
+    const val SCOPE_PROFILE = "read:user"
+
+    /** Note sync: create the user's repository and commit notes into it. */
+    const val SCOPE_REPO = "repo"
 
     private const val DEVICE_CODE_URL = "https://github.com/login/device/code"
     private const val TOKEN_URL = "https://github.com/login/oauth/access_token"
@@ -37,6 +47,9 @@ object GitHubAuth {
         val verifyUrl: String,
         val intervalSeconds: Int,
     )
+
+    /** An approved device-flow login plus the token it produced. */
+    data class Session(val token: String, val login: String)
 
     /** The GitHub login already linked on this device, or null. */
     fun login(context: Context): String? =
@@ -54,14 +67,40 @@ object GitHubAuth {
             .edit().remove(KEY_LOGIN).apply()
     }
 
+    /** The note-sync login approved on this device, or null. */
+    fun notesSession(context: Context): Session? {
+        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val token = p.getString(KEY_NOTES_TOKEN, null)?.takeIf { it.isNotBlank() } ?: return null
+        val login = p.getString(KEY_NOTES_LOGIN, null)?.takeIf { it.isNotBlank() } ?: return null
+        return Session(token, login)
+    }
+
+    fun saveNotesSession(context: Context, session: Session) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_NOTES_TOKEN, session.token)
+            .putString(KEY_NOTES_LOGIN, session.login)
+            .apply()
+    }
+
+    fun logoutNotes(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().remove(KEY_NOTES_TOKEN).remove(KEY_NOTES_LOGIN).apply()
+    }
+
     /**
      * Step 1 — ask GitHub for a code pair. Blocking; call from IO.
      * Returns null when the network or the request shape fails.
+     *
+     * `scope` decides what the resulting token can do: feedback only needs the
+     * profile (`read:user`), while note sync must create and write a repository
+     * (`repo`). Asking for `repo` in the feedback dialog would hand a write
+     * token to a feature that never needs one, so the two flows stay separate.
      */
-    fun requestDeviceCode(): DeviceCode? {
+    fun requestDeviceCode(scope: String = SCOPE_PROFILE): DeviceCode? {
         val body = postForm(DEVICE_CODE_URL, mapOf(
             "client_id" to CLIENT_ID,
-            "scope" to "read:user",
+            "scope" to scope,
         )) ?: return null
         return try {
             val o = JSONObject(body)
@@ -82,9 +121,10 @@ object GitHubAuth {
 
     /**
      * Step 2 — poll until the user approves (or the code expires). Blocking;
-     * call from IO. Returns the GitHub login, or null on denial/timeout.
+     * call from IO. Keeps the access token, which the note-sync flow needs in
+     * order to create the repository and push into it.
      */
-    fun awaitLogin(device: DeviceCode, timeoutMillis: Long = 15 * 60 * 1000L): String? {
+    fun awaitSession(device: DeviceCode, timeoutMillis: Long = 15 * 60 * 1000L): Session? {
         val deadline = System.currentTimeMillis() + timeoutMillis
         var interval = device.intervalSeconds.coerceAtLeast(5)
         while (System.currentTimeMillis() < deadline) {
@@ -98,7 +138,8 @@ object GitHubAuth {
             val token = o.optString("access_token")
             if (token.isNotBlank()) {
                 val login = fetchLogin(token) ?: return null
-                return login.ifBlank { null }
+                if (login.isBlank()) return null
+                return Session(token, login)
             }
             when (o.optString("error")) {
                 "authorization_pending" -> Unit
@@ -109,6 +150,13 @@ object GitHubAuth {
         }
         return null
     }
+
+    /**
+     * Feedback-only helper: the login name, token thrown away. Nothing that
+     * files a bug report ever needs repository access.
+     */
+    fun awaitLogin(device: DeviceCode, timeoutMillis: Long = 15 * 60 * 1000L): String? =
+        awaitSession(device, timeoutMillis)?.login
 
     /** Opens GitHub's verification page in whatever browser the user has. */
     fun openVerification(context: Context, url: String) {

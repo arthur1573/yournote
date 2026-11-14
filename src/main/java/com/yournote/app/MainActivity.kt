@@ -7483,6 +7483,12 @@ fun SettingsScreen(
                     var feedbackGithub by remember { mutableStateOf(GitHubAuth.login(context)) }
                     var feedbackGithubCode by remember { mutableStateOf<String?>(null) }
                     var feedbackGithubBusy by remember { mutableStateOf(false) }
+                    // Note mirroring to the user's own GitHub repo.
+                    var notesGh by remember { mutableStateOf(GitHubAuth.notesSession(context)) }
+                    var notesSyncBusy by remember { mutableStateOf(false) }
+                    var notesSyncMsg by remember { mutableStateOf<String?>(null) }
+                    var notesSyncCode by remember { mutableStateOf<String?>(null) }
+                    var showNotesSyncDialog by remember { mutableStateOf(false) }
                     // Storage permission for saving logs on Android 9 (API 28)
                     // and below; Android 10+ writes via MediaStore without it.
                     val storagePermLauncher = rememberLauncherForActivityResult(
@@ -7630,6 +7636,26 @@ fun SettingsScreen(
                         )
                     }
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    // Notes live in the user's own GitHub repo; the row shows
+                    // the linked account once approved.
+                    SettingsRow(
+                        title = strings.notesSync,
+                        subtitle = notesGh?.let { "@${it.login} · ${GitHubNotes.REPO_NAME}" }
+                            ?: strings.notesSyncDesc,
+                        textColor = textColor,
+                        subtextColor = subtextColor,
+                        onClick = {
+                            DebugLog.action("settings.notes-sync")
+                            showNotesSyncDialog = true
+                        }
+                    ) {
+                        Icon(
+                            Icons.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = if (notesGh != null) primary else subtextColor
+                        )
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                     SettingsRow(
                         title = strings.checkUpdate,
                         subtitle = if (updateBusy) strings.updateChecking else strings.checkUpdateDesc,
@@ -7751,6 +7777,175 @@ fun SettingsScreen(
 
                                     else -> TextButton(onClick = { showUpdateDialog = false }) {
                                         Text(strings.close, color = primary)
+                                    }
+                                }
+                            }
+                        )
+                    }
+                    if (showNotesSyncDialog) {
+                        val session = notesGh
+                        AlertDialog(
+                            onDismissRequest = { if (!notesSyncBusy) showNotesSyncDialog = false },
+                            title = { Text(strings.notesSync) },
+                            text = {
+                                Column {
+                                    Text(
+                                        strings.notesSyncHint,
+                                        fontSize = 12.sp,
+                                        color = textColor.copy(alpha = 0.75f)
+                                    )
+                                    Spacer(Modifier.height(10.dp))
+                                    if (session == null) {
+                                        Text(
+                                            if (notesSyncCode != null) "${strings.feedbackGithubCode} ${notesSyncCode}"
+                                            else strings.feedbackGithubWaiting,
+                                            fontSize = 12.sp,
+                                            color = if (notesSyncCode != null) primary else subtextColor
+                                        )
+                                    } else {
+                                        Text("@${session.login}", fontSize = 13.sp, color = primary)
+                                        Text(
+                                            "github.com/${session.login}/${GitHubNotes.REPO_NAME}",
+                                            fontSize = 11.sp,
+                                            color = textColor.copy(alpha = 0.6f)
+                                        )
+                                    }
+                                    notesSyncMsg?.let {
+                                        Spacer(Modifier.height(8.dp))
+                                        Text(it, fontSize = 12.sp, color = textColor.copy(alpha = 0.85f))
+                                    }
+                                }
+                            },
+                            confirmButton = {
+                                TextButton(
+                                    onClick = { showNotesSyncDialog = false },
+                                    enabled = !notesSyncBusy
+                                ) { Text(strings.done) }
+                            },
+                            dismissButton = {
+                                if (session == null) {
+                                    TextButton(
+                                        enabled = !notesSyncBusy,
+                                        onClick = {
+                                            notesSyncBusy = true
+                                            notesSyncMsg = null
+                                            scope.launch {
+                                                // repo scope: this token must be able to create
+                                                // and write the repository, unlike the feedback one.
+                                                val device = withContext(Dispatchers.IO) {
+                                                    GitHubAuth.requestDeviceCode(GitHubAuth.SCOPE_REPO)
+                                                }
+                                                if (device == null) {
+                                                    notesSyncBusy = false
+                                                    notesSyncMsg = strings.updateFailed
+                                                    return@launch
+                                                }
+                                                notesSyncCode = device.userCode
+                                                GitHubAuth.openVerification(context, device.verifyUrl)
+                                                val approved = withContext(Dispatchers.IO) {
+                                                    GitHubAuth.awaitSession(device)
+                                                }
+                                                notesSyncCode = null
+                                                if (approved == null) {
+                                                    notesSyncBusy = false
+                                                    notesSyncMsg = strings.feedbackGithubWaiting
+                                                    return@launch
+                                                }
+                                                GitHubAuth.saveNotesSession(context, approved)
+                                                notesGh = approved
+                                                // First sign-in creates the repo and uploads
+                                                // everything, so the row is useful after one tap.
+                                                val res = withContext(Dispatchers.IO) {
+                                                    val repo = GitHubNotes.ensureRepo(
+                                                        approved.token, approved.login
+                                                    )
+                                                    if (!repo.ok) return@withContext repo to 0
+                                                    val dao = AppDatabase.getDatabase(context).noteDao()
+                                                    val local = dao.getAllNotesRaw().map {
+                                                        it.copy(
+                                                            title = E2eeManager.decryptText(it.title),
+                                                            content = E2eeManager.decryptText(it.content)
+                                                        )
+                                                    }
+                                                    GitHubNotes.push(
+                                                        approved.token, approved.login, local
+                                                    ) to local.size
+                                                }
+                                                notesSyncBusy = false
+                                                notesSyncMsg = if (res.first.ok)
+                                                    strings.notesSyncNow + ": ${res.second}"
+                                                else res.first.message
+                                            }
+                                        }
+                                    ) { Text(strings.notesGithubLogin, fontSize = 12.sp) }
+                                } else {
+                                    Row {
+                                        TextButton(
+                                            enabled = !notesSyncBusy,
+                                            onClick = {
+                                                notesSyncBusy = true
+                                                notesSyncMsg = null
+                                                scope.launch {
+                                                    // E2EE: the mirror is plain text, so it can
+                                                    // only be built while the data key is in memory.
+                                                    if (E2eeManager.isEnabled(context) &&
+                                                        !E2eeManager.isUnlocked()
+                                                    ) {
+                                                        notesSyncBusy = false
+                                                        notesSyncMsg = strings.notesSyncHint
+                                                        return@launch
+                                                    }
+                                                    val res = withContext(Dispatchers.IO) {
+                                                        val repo = GitHubNotes.ensureRepo(
+                                                            session.token, session.login
+                                                        )
+                                                        if (!repo.ok) return@withContext repo to 0
+                                                        val dao = AppDatabase.getDatabase(context).noteDao()
+                                                        val local = dao.getAllNotesRaw().map {
+                                                            it.copy(
+                                                                title = E2eeManager.decryptText(it.title),
+                                                                content = E2eeManager.decryptText(it.content)
+                                                            )
+                                                        }
+                                                        // Pull first: notes from another device
+                                                        // land here before the merge goes back up.
+                                                        val remote = GitHubNotes.fetch(
+                                                            session.token, session.login
+                                                        ) ?: emptyList()
+                                                        val merged = GitHubNotes.merge(local, remote)
+                                                        val encryptOn = E2eeManager.isEnabled(context)
+                                                        for (n in merged.toLocal) {
+                                                            val stored = if (encryptOn) n.copy(
+                                                                title = E2eeManager.encryptText(n.title),
+                                                                content = E2eeManager.encryptText(n.content)
+                                                            ) else n
+                                                            if (stored.id == 0) dao.insertNote(stored)
+                                                            else dao.updateNote(stored)
+                                                        }
+                                                        GitHubNotes.push(
+                                                            session.token, session.login, merged.upload
+                                                        ) to merged.upload.size
+                                                    }
+                                                    notesSyncBusy = false
+                                                    notesSyncMsg = if (res.first.ok)
+                                                        strings.notesSyncNow + ": ${res.second}"
+                                                    else res.first.message
+                                                }
+                                            }
+                                        ) {
+                                            Text(
+                                                if (notesSyncBusy) strings.processing else strings.notesSyncNow,
+                                                fontSize = 12.sp
+                                            )
+                                        }
+                                        TextButton(
+                                            enabled = !notesSyncBusy,
+                                            onClick = {
+                                                GitHubAuth.logoutNotes(context)
+                                                notesGh = null
+                                                notesSyncMsg = null
+                                            }
+                                        ) { Text(strings.feedbackGithubLogout, fontSize = 12.sp) }
                                     }
                                 }
                             }
