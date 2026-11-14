@@ -301,8 +301,14 @@ jobs:
           # versionCode is the same number Gradle bakes into the APK
           # (git rev-list --count HEAD), so comparing it is exact.
           VC=$(git rev-list --count HEAD)
-          printf '{"versionCode":%s,"versionName":"%s","sha":"%s","apk":"yournote-%s-%s.apk","time":"%s"}\n' \
+          # size + sha256 let the app verify the download end to end: size
+          # catches a truncated stream, sha256 catches a wrong-but-same-size
+          # file (the mirror that answered with something else).
+          APK_SIZE=$(stat -c%s build/outputs/apk/release/yournote-release.apk)
+          APK_SHA=$(sha256sum build/outputs/apk/release/yournote-release.apk | cut -d' ' -f1)
+          printf '{"versionCode":%s,"versionName":"%s","sha":"%s","apk":"yournote-%s-%s.apk","size":%s,"sha256":"%s","time":"%s"}\n' \
             "$VC" "${VERSION}" "${SHORTSHA}" "${VERSION}" "${SHORTSHA}" \
+            "$APK_SIZE" "$APK_SHA" \
             "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > cf-deploy/version.json
           cat cf-deploy/version.json
           # Author console for reading feedback and replying to it.
@@ -371,6 +377,10 @@ jobs:
           VERSION=$(git rev-parse --abbrev-ref HEAD)
           wrangler r2 bucket create yournote-apk >/dev/null 2>&1 && echo "bucket created" || echo "bucket exists or create skipped"
           wrangler r2 object put "yournote-apk/yournote-${VERSION}.apk" --file build/outputs/apk/release/yournote-release.apk --remote
+          # Same hashed name version.json advertises, so the app's third mirror
+          # (R2 public host + info.apk) resolves instead of 404ing.
+          SHORTSHA=$(git rev-parse --short HEAD)
+          wrangler r2 object put "yournote-apk/yournote-${VERSION}-${SHORTSHA}.apk" --file build/outputs/apk/release/yournote-release.apk --remote
           # Fixed-name object: the stable R2 link always serves the newest APK.
           wrangler r2 object put "yournote-apk/yournote-latest.apk" --file build/outputs/apk/release/yournote-release.apk --remote
 

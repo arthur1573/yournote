@@ -178,11 +178,39 @@ object Inbox {
 /** Reads the build info the CI publishes next to the APK and compares versions. */
 object UpdateCheck {
     private const val META_URL = "https://yournote-4v0.pages.dev/version.json"
-    private const val APK_URL = "https://yournote-4v0.pages.dev/yournote-latest.apk"
 
-    data class Info(val versionCode: Int, val versionName: String, val apk: String)
+    // Mirrors, tried in order. The first two live on the Pages deployment (a
+    // direct static file, then a 302 into R2); the third skips Pages entirely.
+    // When the Pages edge truncates the binary — the failure that made
+    // "check for updates" stall — the R2 host is the one that still works.
+    private const val APK_PAGES = "https://yournote-4v0.pages.dev/yournote-latest.apk"
+    private const val APK_PAGES_VIA_R2 = "https://yournote-4v0.pages.dev/api/dl-r2"
+    private const val R2_PUBLIC = "https://pub-a307354ef46d491a977537361a335951.r2.dev"
 
-    fun downloadUrl(): String = "$APK_URL?v=${System.currentTimeMillis()}"
+    data class Info(
+        val versionCode: Int,
+        val versionName: String,
+        val apk: String,
+        val size: Long,
+        val sha256: String
+    )
+
+    /** Last successful check, so the downloader can pick the hashed R2 name. */
+    @Volatile
+    private var lastInfo: Info? = null
+
+    fun downloadUrl(): String = downloadUrls(lastInfo).first()
+
+    /** Ordered mirror list. The timestamp defeats any cached copy on the way. */
+    fun downloadUrls(info: Info?): List<String> {
+        val ts = System.currentTimeMillis()
+        val out = ArrayList<String>(3)
+        out.add("$APK_PAGES?v=$ts")
+        out.add("$APK_PAGES_VIA_R2?v=$ts")
+        val apk = info?.apk.orEmpty()
+        if (apk.isNotBlank()) out.add("$R2_PUBLIC/$apk?v=$ts")
+        return out
+    }
 
     /** Blocking — call from Dispatchers.IO. Null when the check cannot run. */
     fun fetch(): Info? {
@@ -197,11 +225,15 @@ object UpdateCheck {
             val body = (conn.inputStream ?: conn.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (body.isBlank()) return null
             val o = JSONObject(body)
-            Info(
+            val info = Info(
                 versionCode = o.optInt("versionCode", 0),
                 versionName = o.optString("versionName"),
                 apk = o.optString("apk"),
+                size = o.optLong("size", -1),
+                sha256 = o.optString("sha256")
             )
+            lastInfo = info
+            info
         } catch (e: Exception) {
             null
         }
@@ -210,48 +242,23 @@ object UpdateCheck {
     /**
      * Download the APK into the app cache and report progress as it goes.
      *
-     * Runs entirely in-app: no browser hand-off, no DownloadManager, no
-     * notification to tap. Callers get (bytes, total) roughly every 512 KB;
-     * total is -1 when the server sends no Content-Length.
+     * Segmented and resumable: four range requests in parallel, each keeping
+     * its own part file, so a dead connection continues from what already
+     * landed instead of restarting at zero. Mirrors rotate per attempt.
+     * Callers get (bytes, total) roughly every 512 KB.
      */
     suspend fun downloadToCache(
         context: Context,
         onProgress: (Long, Long) -> Unit
-    ): File? = withContext(Dispatchers.IO) {
-        try {
-            val dir = File(context.cacheDir, "update").apply { mkdirs() }
-            val target = File(dir, "yournote-update.apk")
-            val conn = URL(downloadUrl()).openConnection() as HttpURLConnection
-            conn.requestMethod = "GET"
-            conn.connectTimeout = 15_000
-            conn.readTimeout = 60_000
-            conn.instanceFollowRedirects = true
-            val code = conn.responseCode
-            if (code !in 200..299) return@withContext null
-            val total = conn.contentLengthLong
-            conn.inputStream.use { input ->
-                FileOutputStream(target).use { out ->
-                    val buf = ByteArray(256 * 1024)
-                    var read = 0L
-                    var lastEmit = 0L
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        out.write(buf, 0, n)
-                        read += n
-                        if (read - lastEmit >= 512 * 1024) {
-                            lastEmit = read
-                            onProgress(read, total)
-                        }
-                    }
-                    out.flush()
-                    onProgress(read, total)
-                }
-            }
-            target
-        } catch (e: Exception) {
-            null
-        }
+    ): File? {
+        val info = lastInfo
+        return ApkDownloader.download(
+            context = context,
+            urls = downloadUrls(info),
+            expectedSize = info?.size ?: -1L,
+            expectedSha256 = info?.sha256.orEmpty(),
+            onProgress = onProgress
+        )
     }
 
     /** Human-readable byte size for the progress line. */
