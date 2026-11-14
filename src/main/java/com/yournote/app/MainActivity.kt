@@ -905,17 +905,6 @@ fun NotesScreen(
     var noteToDelete by remember { mutableStateOf<Note?>(null) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
-    // Inbox entry point on the home screen: one small GET when the list first
-    // appears, so the menu can show an unread count without opening Settings.
-    val appContext = LocalContext.current
-    var homeInbox by remember { mutableStateOf<List<Inbox.Message>>(emptyList()) }
-    var homeInboxLoaded by remember { mutableStateOf(false) }
-    var showHomeInbox by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        val fetched = withContext(Dispatchers.IO) { Inbox.cached(appContext) }
-        homeInbox = fetched
-        homeInboxLoaded = true
-    }
     var tasksOpen by remember { mutableStateOf(false) }
     var paletteOpen by remember { mutableStateOf(false) }
     var graphOpen by remember { mutableStateOf(false) }
@@ -1154,19 +1143,6 @@ fun NotesScreen(
                                     showMenu = false
                                     isSearching = true
                                     searchAutoFocusPending = true
-                                }
-                            )
-                            // Replies to this device's feedback, reachable
-                            // without digging into Settings.
-                            DropdownMenuItem(
-                                text = {
-                                    val unread = if (homeInboxLoaded) Inbox.unreadCount(appContext, homeInbox) else 0
-                                    Text(if (unread > 0) "${strings.inbox} ($unread)" else strings.inbox)
-                                },
-                                onClick = {
-                                    showMenu = false
-                                    Inbox.markRead(appContext, homeInbox.map { it.id })
-                                    showHomeInbox = true
                                 }
                             )
                             DropdownMenuItem(
@@ -1637,17 +1613,6 @@ fun NotesScreen(
                 }
             )
         }
-    }
-    if (showHomeInbox) {
-        InboxDialog(
-            messages = homeInbox,
-            strings = strings,
-            loaded = homeInboxLoaded,
-            onClose = {
-                Inbox.markRead(appContext, homeInbox.map { it.id })
-                showHomeInbox = false
-            }
-        )
     }
 }
 
@@ -6820,6 +6785,36 @@ fun SettingsScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            // Inbox first: it is the one row whose content actually changes,
+            // and it used to require scrolling past the whole Tools card.
+            item {
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = cardBg),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                ) {
+                    Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                        val unread =
+                            if (inboxLoaded) Inbox.unreadCount(context, inboxItems) else 0
+                        SettingsRow(
+                            title = strings.inbox,
+                            subtitle = if (unread > 0) strings.inboxUnread(unread) else strings.inboxDesc,
+                            textColor = textColor,
+                            subtextColor = subtextColor,
+                            onClick = {
+                                DebugLog.action("settings.inbox")
+                                showInboxDialog = true
+                            }
+                        ) {
+                            Icon(
+                                Icons.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = if (unread > 0) primary else subtextColor
+                            )
+                        }
+                    }
+                }
+            }
             // Tools section: the entries that used to crowd the home three-dot
             // menu live here now. Tapping one leaves Settings and the list
             // screen opens the matching sheet (the request travels through the
@@ -7616,28 +7611,6 @@ fun SettingsScreen(
                         ) {
                             Text(if (feedbackBusy) strings.processing else strings.feedbackSubmit, color = primary)
                         }
-                    }
-                    // In-app inbox: developer replies to feedback filed from
-                    // this device. The count is recomputed from the read-set,
-                    // so opening the dialog clears the badge immediately.
-                    val inboxUnreadCount =
-                        if (inboxLoaded) Inbox.unreadCount(context, inboxItems) else 0
-                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
-                    SettingsRow(
-                        title = strings.inbox,
-                        subtitle = if (inboxUnreadCount > 0) strings.inboxUnread(inboxUnreadCount) else strings.inboxDesc,
-                        textColor = textColor,
-                        subtextColor = subtextColor,
-                        onClick = {
-                            DebugLog.action("settings.inbox")
-                            showInboxDialog = true
-                        }
-                    ) {
-                        Icon(
-                            Icons.Filled.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = if (inboxUnreadCount > 0) primary else subtextColor
-                        )
                     }
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                     // Notes live in the user's own GitHub repo; the row shows
