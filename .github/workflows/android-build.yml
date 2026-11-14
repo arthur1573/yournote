@@ -232,6 +232,8 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
           FEEDBACK_ADMIN_TOKEN: ${{ secrets.FEEDBACK_ADMIN_TOKEN }}
+          GITHUB_CLIENT_ID: ${{ secrets.OAUTH_GITHUB_CLIENT_ID }}
+          GITHUB_CLIENT_SECRET: ${{ secrets.OAUTH_GITHUB_CLIENT_SECRET }}
         run: |
           set -euo pipefail
           if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
@@ -243,10 +245,20 @@ jobs:
           # is intentional when the repo secret is absent (fresh forks).
           if [ -z "${FEEDBACK_ADMIN_TOKEN:-}" ]; then
             echo "::warning::FEEDBACK_ADMIN_TOKEN repo secret is not set; feedback endpoints will return 401"
-            exit 0
+          else
+            printf '%s' "$FEEDBACK_ADMIN_TOKEN" | wrangler pages secret put FEEDBACK_ADMIN_TOKEN --project-name yournote
+            echo "Pages secret FEEDBACK_ADMIN_TOKEN synced"
           fi
-          printf '%s' "$FEEDBACK_ADMIN_TOKEN" | wrangler pages secret put FEEDBACK_ADMIN_TOKEN --project-name yournote
-          echo "Pages secret FEEDBACK_ADMIN_TOKEN synced"
+          # GitHub OAuth for the feedback console. /api/admin/oauth/start
+          # redirects to ?werr=config until both of these exist on Pages, so the
+          # login button is dead in production without them.
+          if [ -n "${GITHUB_CLIENT_ID:-}" ] && [ -n "${GITHUB_CLIENT_SECRET:-}" ]; then
+            printf '%s' "$GITHUB_CLIENT_ID" | wrangler pages secret put GITHUB_CLIENT_ID --project-name yournote
+            printf '%s' "$GITHUB_CLIENT_SECRET" | wrangler pages secret put GITHUB_CLIENT_SECRET --project-name yournote
+            echo "Pages secrets GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET synced"
+          else
+            echo "::warning::OAuth secrets missing; console login will stay on ?werr=config"
+          fi
 
       - name: Guard against committed secrets
         run: |
