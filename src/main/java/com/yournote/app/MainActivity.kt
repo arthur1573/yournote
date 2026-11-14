@@ -6643,6 +6643,44 @@ fun SettingsScreen(
     var updateBody by remember { mutableStateOf("") }
     var updateHasNew by remember { mutableStateOf(false) }
     var updateNewLabel by remember { mutableStateOf("") }
+    // In-app APK download (no browser hand-off): progress + finished file.
+    var downloadBusy by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableStateOf(0f) }
+    var downloadSizeText by remember { mutableStateOf("") }
+    var downloadFailed by remember { mutableStateOf(false) }
+    var downloadedApk by remember { mutableStateOf<java.io.File?>(null) }
+    var downloadJob by remember { mutableStateOf<Job?>(null) }
+
+    // One download routine, reused by the first attempt and by "retry".
+    val updateScope = rememberCoroutineScope()
+    val startUpdateDownload: () -> Unit = {
+        downloadBusy = true
+        downloadFailed = false
+        downloadProgress = 0f
+        downloadSizeText = ""
+        downloadJob = updateScope.launch {
+            val file = UpdateCheck.downloadToCache(context) { read, total ->
+                // Called on the IO thread; hop to main so the bar redraws
+                // at the frame rate instead of racing the compositor.
+                updateScope.launch {
+                    if (total > 0) {
+                        downloadProgress = (read.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                        downloadSizeText =
+                            "${UpdateCheck.sizeText(read)} / ${UpdateCheck.sizeText(total)}"
+                    } else {
+                        downloadSizeText = UpdateCheck.sizeText(read)
+                    }
+                }
+            }
+            downloadBusy = false
+            if (file != null) {
+                downloadProgress = 1f
+                downloadedApk = file
+            } else {
+                downloadFailed = true
+            }
+        }
+    }
     var importMsg by remember { mutableStateOf<String?>(null) }
     var importMsgIsError by remember { mutableStateOf(false) }
     // Custom import (arbitrary GitHub repo / article URL).
@@ -7603,15 +7641,20 @@ fun SettingsScreen(
                                     if (info == null || info.versionCode <= 0) {
                                         updateHasNew = false
                                         updateBody = strings.updateFailed
+                                        showUpdateDialog = true
                                     } else if (info.versionCode > installed) {
                                         updateHasNew = true
                                         updateNewLabel = "${info.versionName} (${info.versionCode})"
                                         updateBody = strings.updateAvailable(updateNewLabel)
+                                        showUpdateDialog = true
+                                        downloadFailed = false
+                                        downloadedApk = null
+                                        startUpdateDownload()
                                     } else {
                                         updateHasNew = false
                                         updateBody = strings.updateLatest
+                                        showUpdateDialog = true
                                     }
-                                    showUpdateDialog = true
                                 }
                             }
                         }
@@ -7633,27 +7676,75 @@ fun SettingsScreen(
                     }
                     if (showUpdateDialog) {
                         AlertDialog(
-                            onDismissRequest = { showUpdateDialog = false },
+                            onDismissRequest = {
+                                if (downloadBusy) {
+                                    downloadJob?.cancel()
+                                    downloadBusy = false
+                                }
+                                showUpdateDialog = false
+                            },
                             title = { Text(strings.checkUpdate) },
-                            text = { Text(updateBody, color = textColor) },
-                            confirmButton = {
-                                if (updateHasNew) {
-                                    TextButton(onClick = {
-                                        DebugLog.action("settings.update-download")
-                                        showUpdateDialog = false
-                                        runCatching {
-                                            context.startActivity(
-                                                Intent(
-                                                    Intent.ACTION_VIEW,
-                                                    Uri.parse(UpdateCheck.downloadUrl())
-                                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            text = {
+                                Column {
+                                    Text(updateBody, color = textColor)
+                                    if (downloadBusy || downloadedApk != null || downloadFailed) {
+                                        Spacer(Modifier.height(12.dp))
+                                    }
+                                    when {
+                                        downloadBusy -> {
+                                            LinearProgressIndicator(
+                                                progress = { downloadProgress },
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                            Spacer(Modifier.height(6.dp))
+                                            Text(
+                                                if (downloadSizeText.isEmpty()) strings.updateDownloading
+                                                else "${strings.updateDownloading} $downloadSizeText",
+                                                color = subtextColor,
+                                                style = MaterialTheme.typography.labelSmall
                                             )
                                         }
-                                    }) {
+                                        downloadFailed -> Text(
+                                            strings.updateFailed,
+                                            color = subtextColor,
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                        downloadedApk != null -> Text(
+                                            strings.updateDownloadDone,
+                                            color = subtextColor,
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    }
+                                }
+                            },
+                            confirmButton = {
+                                when {
+                                    downloadBusy -> TextButton(onClick = {
+                                        downloadJob?.cancel()
+                                        downloadBusy = false
+                                        showUpdateDialog = false
+                                    }) { Text(strings.cancel, color = primary) }
+
+                                    downloadFailed -> TextButton(onClick = { startUpdateDownload() }) {
+                                        Text(strings.updateRetry, color = primary)
+                                    }
+
+                                    downloadedApk != null -> TextButton(onClick = {
+                                        val apk = downloadedApk ?: return@TextButton
+                                        DebugLog.action("settings.update-install")
+                                        if (!UpdateCheck.canInstall(context)) {
+                                            Toast.makeText(context, strings.updateInstallHint, Toast.LENGTH_LONG).show()
+                                            UpdateCheck.openInstallSettings(context)
+                                        } else if (!UpdateCheck.installApk(context, apk)) {
+                                            Toast.makeText(context, strings.updateFailed, Toast.LENGTH_SHORT).show()
+                                        }
+                                    }) { Text(strings.updateInstall, color = primary) }
+
+                                    updateHasNew -> TextButton(onClick = { startUpdateDownload() }) {
                                         Text(strings.updateDownload, color = primary)
                                     }
-                                } else {
-                                    TextButton(onClick = { showUpdateDialog = false }) {
+
+                                    else -> TextButton(onClick = { showUpdateDialog = false }) {
                                         Text(strings.close, color = primary)
                                     }
                                 }

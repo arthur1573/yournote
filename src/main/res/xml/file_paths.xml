@@ -6,4 +6,6 @@
 <paths>
     <cache-path name="camera" path="camera/" />
     <cache-path name="rec" path="." />
+    <!-- Downloaded update APK, handed to the package installer. -->
+    <cache-path name="update" path="update/" />
 </paths>
