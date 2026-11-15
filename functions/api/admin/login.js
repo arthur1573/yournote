@@ -8,9 +8,13 @@
 // and reports totp:false, so the console can prompt you to turn 2FA on.
 import {
   readTotpSecret,
+  sessionCookie,
   signSession,
   verifyTotp,
 } from "../_admin.js";
+
+const SESSION_TTL_MS = 365 * 24 * 60 * 60 * 1000;
+const SESSION_TTL_SEC = 365 * 24 * 60 * 60;
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -19,10 +23,14 @@ const CORS = {
   "Cache-Control": "no-store",
 };
 
-function json(body, status) {
+function json(body, status, extra) {
   return new Response(JSON.stringify(body), {
     status: status || 200,
-    headers: { ...CORS, "Content-Type": "application/json; charset=utf-8" },
+    headers: {
+      ...CORS,
+      "Content-Type": "application/json; charset=utf-8",
+      ...(extra || {}),
+    },
   });
 }
 
@@ -49,9 +57,18 @@ export async function onRequestPost(context) {
     }
   }
 
-  const exp = Date.now() + 2 * 60 * 60 * 1000;
+  // One year, per the owner's request: this console is operated from a
+  // handful of trusted devices, and the second factor still guards any new
+  // device that has to log in from scratch. Rotating ADMIN_SESSION_KEY
+  // invalidates every session instantly if the cookie ever leaks.
+  const exp = Date.now() + SESSION_TTL_MS;
   const session = await signSession(env, exp);
-  return json({ ok: true, session, exp, totp: Boolean(secret) });
+  // Hand the session out as a year-long cookie as well as in the body: the page
+  // keeps its own copy for ?session= calls, but the cookie is what survives a
+  // cleared browser profile and is HttpOnly so scripts can never read it.
+  return json({ ok: true, session, exp, totp: Boolean(secret) }, 200, {
+    "Set-Cookie": sessionCookie(session, SESSION_TTL_SEC),
+  });
 }
 
 export async function onRequestOptions() {

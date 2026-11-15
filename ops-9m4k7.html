@@ -2451,9 +2451,11 @@ var qrcode = function() {
 
 <script>
 const $ = (id) => document.getElementById(id);
-// The page never keeps the admin token: it swaps it for a 2-hour signed
-// session, stored in sessionStorage so closing the tab forgets it.
+// The page never keeps the admin token: it swaps it for a signed session that
+// stays valid for a year, kept in localStorage so a browser restart does not
+// ask for the token and the TOTP again.
 const SKEY = "yournote.admin.session";
+const EKEY = "yournote.admin.exp";
 let session = "";
 let totpOn = false;
 const authq = () => (session ? `session=${encodeURIComponent(session)}` : "blank=1");
@@ -2675,7 +2677,8 @@ async function doLogin() {
   }
   session = d.session || "";
   totpOn = Boolean(d.totp);
-  sessionStorage.setItem(SKEY, session);
+  localStorage.setItem(SKEY, session);
+  if (d.exp) localStorage.setItem(EKEY, String(d.exp));
   setMsg($("loginmsg"), "");
   $("token").value = "";
   $("code").value = "";
@@ -2688,7 +2691,8 @@ async function doLogin() {
 
 function requireLogin(reason) {
   session = "";
-  sessionStorage.removeItem(SKEY);
+  localStorage.removeItem(SKEY);
+  localStorage.removeItem(EKEY);
   $("login").hidden = false;
   $("panel").hidden = true;
   $("setup").hidden = true;
@@ -2697,7 +2701,8 @@ function requireLogin(reason) {
 
 $("ghlogin").onclick = () => { location.href = "/api/admin/oauth/start"; };
 $("logout").onclick = () => {
-  sessionStorage.removeItem(SKEY);
+  localStorage.removeItem(SKEY);
+  localStorage.removeItem(EKEY);
   location.href = "/api/admin/oauth/logout";
 };
 
@@ -2798,8 +2803,16 @@ $("filter").oninput = () => render();
     setMsg($("loginmsg"), map[werr] || "登录失败（" + werr + "）", "err");
     history.replaceState(null, "", location.pathname);
   }
-  const saved = sessionStorage.getItem(SKEY);
-  if (saved) session = saved;
+  // A stale entry from an expired session is dropped here instead of being
+  // replayed to the API just to collect a 403.
+  const savedExp = Number(localStorage.getItem(EKEY) || 0);
+  const saved = localStorage.getItem(SKEY);
+  if (saved && (!savedExp || savedExp > Date.now())) {
+    session = saved;
+  } else if (saved) {
+    localStorage.removeItem(SKEY);
+    localStorage.removeItem(EKEY);
+  }
   // Ask the API first: a live cookie session opens the panel by itself, and
   // anything else comes back 403 and flips us to the login card.
   loadAll();

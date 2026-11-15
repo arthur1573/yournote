@@ -12,7 +12,7 @@ import {
 
 const PAGE = "/ops-9m4k7.html";
 const STATE_COOKIE = "yn_state";
-const SESSION_TTL = 2 * 60 * 60; // seconds
+const SESSION_TTL = 365 * 24 * 60 * 60; // one year, seconds
 const DEFAULT_LOGIN = "arthur1573";
 
 function back(origin, code) {
