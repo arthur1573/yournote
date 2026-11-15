@@ -166,9 +166,15 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             if (ImportSources.isAutoImportEnabled(ctx)) {
                 val src = ImportSources.load(ctx).firstOrNull { it.id == "guide-full" }
                 if (src != null) {
-                    if (!ImportSources.hasImportedOnce(ctx, src.id)) {
-                        runCatching { ImportSources.importMultiChapters(src, ctx) }
-                    } else {
+                    // The guide ships in two editions: an English UI imports the
+                    // English one. Each edition keeps its own import record, so
+                    // switching the UI language later brings in the other
+                    // edition instead of reporting "already imported".
+                    val en = ImportSources.isEnglishUi(SettingsManager(ctx).language)
+                    val key = if (en) src.id + "-en" else src.id
+                    if (!ImportSources.hasImportedOnce(ctx, key)) {
+                        runCatching { ImportSources.importMultiChapters(src, ctx, en = en) }
+                    } else if (!en) {
                         runCatching { ImportSources.checkForUpdate(ctx, src.id) }
                     }
                     // Runs queued behind an in-flight import (same mutex), so it

@@ -56,6 +56,8 @@ object ImportSources {
         val url: String? = null,
         val sourceUrl: String? = null,
         val chapters: String? = null,
+        /** English bundled chapter list (guide_en.json); null = no English edition. */
+        val chaptersEn: String? = null,
         /** Remote manifest to diff against when the body itself ships in the
          *  APK — lets a bundled guide still notice upstream edits. */
         val manifest: String? = null
@@ -102,8 +104,25 @@ object ImportSources {
     /** Title prefix shared by every chapter note of the guide. */
     const val CHAPTER_TITLE_PREFIX = "📚 高性价比人生指南·"
 
+    /** TOC title of the English edition — a separate note family, so the
+     *  Chinese edition and its chapters are never matched by mistake. */
+    const val GUIDE_TOC_TITLE_EN = "📚 Cost-effective Life Guide (full · contents)"
+
+    /** Chapter title prefix of the English edition. */
+    const val CHAPTER_TITLE_PREFIX_EN = "📚 Cost-effective Life Guide·"
+
+    fun guideTocTitle(en: Boolean) = if (en) GUIDE_TOC_TITLE_EN else GUIDE_TOC_TITLE
+
+    /** True when the stored language setting means an English UI. */
+    fun isEnglishUi(language: String): Boolean = when (language) {
+        "en" -> true
+        "zh" -> false
+        else -> !java.util.Locale.getDefault().language.startsWith("zh")
+    }
+
     /** Note title for one chapter: "📚 高性价比人生指南·01 不要早死". */
-    fun chapterNoteTitle(ch: Chapter) = "$CHAPTER_TITLE_PREFIX${ch.num} ${ch.title}"
+    fun chapterNoteTitle(ch: Chapter, en: Boolean = false) =
+        "${if (en) CHAPTER_TITLE_PREFIX_EN else CHAPTER_TITLE_PREFIX}${ch.num} ${ch.title}"
 
     // ─── Sync state ─────────────────────────────────────────────────
 
@@ -129,8 +148,12 @@ object ImportSources {
     private const val TOC_STATUS_PREFIX_EN = "Sync: "
 
     /** Parses the bundled chapter list (assets/<chapters>.json). */
-    fun loadChapters(context: Context, source: Source): List<Chapter>? {
-        val file = source.chapters ?: return null
+    fun loadChapters(context: Context, source: Source, en: Boolean = false): List<Chapter>? {
+        // An English UI imports the English edition. A locale with no English
+        // bundle falls back to the shipped Chinese one rather than importing
+        // nothing at all.
+        val file = (if (en) source.chaptersEn else null)?.takeIf { it.isNotBlank() }
+            ?: source.chapters ?: return null
         return try {
             // file:// lets tests (and a future local override) feed chapters
             // from disk; shipped sources use the app assets.
@@ -159,14 +182,16 @@ object ImportSources {
     }
 
     /** Builds the TOC note body: a clickable [[link]] per chapter. */
-    fun buildTocBody(chapters: List<Chapter>, sourceUrl: String?): String {
+    fun buildTocBody(chapters: List<Chapter>, sourceUrl: String?, en: Boolean = false): String {
         val sb = StringBuilder()
-        sb.append("高性价比人生指南 · 完整版（${chapters.size} 章）\n\n")
+        sb.append(if (en) "Cost-effective Life Guide · full edition (${chapters.size} chapters)\n\n"
+            else "高性价比人生指南 · 完整版（${chapters.size} 章）\n\n")
         // One bare link per chapter with a blank line between each; the sync
         // status lives outside the note body (rendered as a chip).
-        sb.append(chapters.map { "[[" + chapterNoteTitle(it) + "]]" }.joinToString("\n\n"))
+        sb.append(chapters.map { "[[" + chapterNoteTitle(it, en) + "]]" }.joinToString("\n\n"))
         if (!sourceUrl.isNullOrBlank()) {
-            sb.append("\n\n---\n来源（Source）：").append(sourceUrl)
+            sb.append("\n\n---\n").append(if (en) "Source: " else "来源（Source）：")
+                .append(sourceUrl)
         }
         return sb.toString()
     }
@@ -350,22 +375,29 @@ object ImportSources {
      */
     fun repairGuideBold(content: String): String? {
         // A chapter note always opens with the back-link to the TOC note.
-        if (!content.contains(GUIDE_TOC_TITLE)) return null
+        if (!content.contains(GUIDE_TOC_TITLE) && !content.contains(GUIDE_TOC_TITLE_EN)) return null
         if (!content.contains("**")) return null
         val stripped = stripBoldMarkers(content)
         return if (stripped != content) stripped else null
     }
 
     /** One chapter note: back-to-TOC header + raw body + source footer. */
-    fun buildChapterBody(ch: Chapter, rawBody: String, sourceUrl: String?): String {
+    fun buildChapterBody(
+        ch: Chapter,
+        rawBody: String,
+        sourceUrl: String?,
+        en: Boolean = false
+    ): String {
         val sb = StringBuilder()
-        sb.append("[[").append(GUIDE_TOC_TITLE).append("]] · 返回目录\n\n")
+        sb.append("[[").append(guideTocTitle(en)).append("]] · ")
+            .append(if (en) "Back to contents" else "返回目录").append("\n\n")
         // The upstream chapters wrap whole paragraphs in **…**, which made the
         // imported note render as one solid block of bold. The guide is reading
         // material, not emphasis: keep the text, drop the markers.
         sb.append(stripBoldMarkers(rawBody).trim())
         if (!sourceUrl.isNullOrBlank()) {
-            sb.append("\n\n---\n来源（Source）：").append(sourceUrl)
+            sb.append("\n\n---\n").append(if (en) "Source: " else "来源（Source）：")
+                .append(sourceUrl)
         }
         return sb.toString()
     }
@@ -391,7 +423,10 @@ object ImportSources {
         val byTitle = mutableMapOf<String, MutableList<Note>>()
         for (n in notes) {
             val title = runCatching { E2eeManager.decryptText(n.title) }.getOrNull() ?: continue
-            if (title != GUIDE_TOC_TITLE && !title.startsWith(CHAPTER_TITLE_PREFIX)) continue
+            if (title != GUIDE_TOC_TITLE && title != GUIDE_TOC_TITLE_EN &&
+                !title.startsWith(CHAPTER_TITLE_PREFIX) &&
+                !title.startsWith(CHAPTER_TITLE_PREFIX_EN)
+            ) continue
             byTitle.getOrPut(title) { mutableListOf() }.add(n)
         }
         for ((_, group) in byTitle) {
@@ -411,27 +446,30 @@ object ImportSources {
         source: Source,
         context: Context,
         force: Boolean = false,
+        en: Boolean = false,
         onProgress: (ImportProgress) -> Unit = {}
     ): ImportResult = importLock.withLock {
-        importMultiChaptersLocked(source, context, force, onProgress)
+        importMultiChaptersLocked(source, context, force, en, onProgress)
     }
 
     private suspend fun importMultiChaptersLocked(
         source: Source,
         context: Context,
         force: Boolean = false,
+        en: Boolean = false,
         onProgress: (ImportProgress) -> Unit = {}
     ): ImportResult {
+        val tocTitle = guideTocTitle(en)
         return withContext(Dispatchers.IO) {
             if (E2eeManager.isLocked(context)) return@withContext ImportResult.Failed
             val dao = AppDatabase.getDatabase(context).noteDao()
-            val chapters = loadChapters(context, source) ?: return@withContext ImportResult.Failed
+            val chapters = loadChapters(context, source, en) ?: return@withContext ImportResult.Failed
             if (chapters.isEmpty()) return@withContext ImportResult.Failed
             val current = dao.getActiveNotesWithHiddenOnce()
             val byTitle = current.associateBy {
                 runCatching { E2eeManager.decryptText(it.title) }.getOrDefault("")
             }
-            if (byTitle.containsKey(GUIDE_TOC_TITLE) && !force) {
+            if (byTitle.containsKey(tocTitle) && !force) {
                 return@withContext ImportResult.Exists
             }
             val now = System.currentTimeMillis()
@@ -444,20 +482,20 @@ object ImportSources {
                 val raw = res.body ?: continue
                 hashes[ch.num] = hashOf(raw)
                 res.etag?.let { etags[ch.num] = it }
-                bodies[ch.num] = buildChapterBody(ch, raw, source.sourceUrl)
+                bodies[ch.num] = buildChapterBody(ch, raw, source.sourceUrl, en)
             }
             if (hashes.isEmpty()) return@withContext ImportResult.Failed
             onProgress(ImportProgress(Phase.WRITE, chapters.size, chapters.size))
             val meta = SyncMeta(
-                sourceId = source.id,
+                sourceId = if (en) source.id + "-en" else source.id,
                 lastCheckAt = now,
                 lastSyncAt = now,
                 state = STATE_UP_TO_DATE,
                 chapterHashes = hashes,
                 chapterEtags = etags
             )
-            val tocBody = buildTocBody(chapters, source.sourceUrl)
-            val toc = byTitle[GUIDE_TOC_TITLE]
+            val tocBody = buildTocBody(chapters, source.sourceUrl, en)
+            val toc = byTitle[tocTitle]
             if (toc != null) {
                 dao.updateNote(
                     toc.copy(
@@ -469,7 +507,7 @@ object ImportSources {
             } else {
                 dao.insertNote(
                     Note(
-                        title = E2eeManager.encryptText(GUIDE_TOC_TITLE),
+                        title = E2eeManager.encryptText(tocTitle),
                         content = E2eeManager.encryptText(tocBody),
                         timestamp = now,
                         createdAt = now,
@@ -481,7 +519,7 @@ object ImportSources {
             // Chapter notes — stored but hidden from the note list.
             for (ch in chapters) {
                 val body = bodies[ch.num] ?: continue
-                val title = chapterNoteTitle(ch)
+                val title = chapterNoteTitle(ch, en)
                 val old = byTitle[title]
                 if (old != null) {
                     dao.updateNote(
@@ -509,7 +547,7 @@ object ImportSources {
             // renamed files). Old chapter notes would linger as hidden orphans,
             // so retire every chapter note this run did not write.
             if (force) {
-                val keep = chapters.map { chapterNoteTitle(it) }.toHashSet()
+                val keep = chapters.map { chapterNoteTitle(it, en) }.toHashSet()
                 for (note in current) {
                     val title = runCatching { E2eeManager.decryptText(note.title) }
                         .getOrDefault("")
@@ -524,9 +562,14 @@ object ImportSources {
             runCatching { dedupeGuideNotesInDao(dao, current, now) }
             writeSyncMeta(context, meta)
             runCatching { NoteWidgetProvider.notifyChanged(context) }
-            recordImport(context, source.id, GUIDE_TOC_TITLE, "📚 高性价比人生指南")
+            recordImport(
+                context,
+                if (en) source.id + "-en" else source.id,
+                tocTitle,
+                if (en) "📚 Cost-effective Life Guide" else "📚 高性价比人生指南"
+            )
             onProgress(ImportProgress(Phase.DONE, chapters.size, chapters.size))
-            ImportResult.Ok(GUIDE_TOC_TITLE)
+            ImportResult.Ok(tocTitle)
         }
     }
 
@@ -825,7 +868,8 @@ object ImportSources {
     /** Inserts the sync-status line into an existing TOC note that lacks one. */
     private suspend fun ensureTocStatusLine(context: Context, dao: NoteDao) {
         val toc = dao.getActiveNotesWithHiddenOnce().firstOrNull {
-            runCatching { E2eeManager.decryptText(it.title) }.getOrNull() == GUIDE_TOC_TITLE
+            val t = runCatching { E2eeManager.decryptText(it.title) }.getOrNull()
+            t == GUIDE_TOC_TITLE || t == GUIDE_TOC_TITLE_EN
         } ?: return
         val body = runCatching { E2eeManager.decryptText(toc.content) }.getOrNull() ?: return
         if (body.contains(TOC_STATUS_PREFIX) || body.contains(TOC_STATUS_PREFIX_EN)) return
@@ -861,6 +905,7 @@ object ImportSources {
                         url = o.optString("url").ifBlank { null },
                         sourceUrl = o.optString("source_url").ifBlank { null },
                         chapters = o.optString("chapters").ifBlank { null },
+                        chaptersEn = o.optString("chapters_en").ifBlank { null },
                         manifest = o.optString("manifest").ifBlank { null }
                     )
                 )
@@ -973,7 +1018,9 @@ object ImportSources {
         onProgress: (ImportProgress) -> Unit = {}
     ): ImportResult {
         if (source.type == "github_multi") {
-            return importMultiChapters(source, context, force, onProgress)
+            return importMultiChapters(
+                source, context, force, en = !zh, onProgress = onProgress
+            )
         }
         return withContext(Dispatchers.IO) {
             if (E2eeManager.isLocked(context)) return@withContext ImportResult.Failed

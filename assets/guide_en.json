@@ -1,0 +1,210 @@
+{
+ "version": 1,
+ "source": "https://github.com/eternity4719/HowToLiveBetter",
+ "chapters": [
+  {
+   "num": "01",
+   "file": "01.md",
+   "title": "Don't die early",
+   "url": "asset://book_en/01.md"
+  },
+  {
+   "num": "02",
+   "file": "02.md",
+   "title": "Don't die slowly",
+   "url": "asset://book_en/02.md"
+  },
+  {
+   "num": "03",
+   "file": "03.md",
+   "title": "Don't waste energy",
+   "url": "asset://book_en/03.md"
+  },
+  {
+   "num": "04",
+   "file": "04.md",
+   "title": "Don't waste time",
+   "url": "asset://book_en/04.md"
+  },
+  {
+   "num": "05",
+   "file": "05.md",
+   "title": "Don't waste money",
+   "url": "asset://book_en/05.md"
+  },
+  {
+   "num": "06",
+   "file": "06.md",
+   "title": "The reverse list",
+   "url": "asset://book_en/06.md"
+  },
+  {
+   "num": "07",
+   "file": "07.md",
+   "title": "How to live when money runs out",
+   "url": "asset://book_en/07.md"
+  },
+  {
+   "num": "08",
+   "file": "08.md",
+   "title": "Don't ruin yourself: law and property safety",
+   "url": "asset://book_en/08.md"
+  },
+  {
+   "num": "09",
+   "file": "09.md",
+   "title": "Legal red lines ordinary people cross",
+   "url": "asset://book_en/09.md"
+  },
+  {
+   "num": "10",
+   "file": "10.md",
+   "title": "Is love and marriage worth it",
+   "url": "asset://book_en/10.md"
+  },
+  {
+   "num": "11",
+   "file": "11.md",
+   "title": "Red lines programmers and technical people cross",
+   "url": "asset://book_en/11.md"
+  },
+  {
+   "num": "12",
+   "file": "12.md",
+   "title": "Starting a business without losing the family's savings",
+   "url": "asset://book_en/12.md"
+  },
+  {
+   "num": "13",
+   "file": "13.md",
+   "title": "Emergencies: what to do first",
+   "url": "asset://book_en/13.md"
+  },
+  {
+   "num": "14",
+   "file": "14.md",
+   "title": "Accounts and information security",
+   "url": "asset://book_en/14.md"
+  },
+  {
+   "num": "15",
+   "file": "15.md",
+   "title": "Renting and buying a home",
+   "url": "asset://book_en/15.md"
+  },
+  {
+   "num": "16",
+   "file": "16.md",
+   "title": "Living with a chronic illness",
+   "url": "asset://book_en/16.md"
+  },
+  {
+   "num": "17",
+   "file": "17.md",
+   "title": "When there are elderly people at home",
+   "url": "asset://book_en/17.md"
+  },
+  {
+   "num": "18",
+   "file": "18.md",
+   "title": "Is raising a child worth it",
+   "url": "asset://book_en/18.md"
+  },
+  {
+   "num": "19",
+   "file": "19.md",
+   "title": "Employed, leaving, and work injury",
+   "url": "asset://book_en/19.md"
+  },
+  {
+   "num": "20",
+   "file": "20.md",
+   "title": "Looking after a newborn",
+   "url": "asset://book_en/20.md"
+  },
+  {
+   "num": "21",
+   "file": "21.md",
+   "title": "Going abroad, travelling, and safety overseas",
+   "url": "asset://book_en/21.md"
+  },
+  {
+   "num": "22",
+   "file": "22.md",
+   "title": "How to relax: venues and stress relief",
+   "url": "asset://book_en/22.md"
+  },
+  {
+   "num": "23",
+   "file": "23.md",
+   "title": "Which skills are worth learning",
+   "url": "asset://book_en/23.md"
+  },
+  {
+   "num": "24",
+   "file": "24.md",
+   "title": "Getting medical care: less money, fewer detours",
+   "url": "asset://book_en/24.md"
+  },
+  {
+   "num": "25",
+   "file": "25.md",
+   "title": "What to handle after someone dies",
+   "url": "asset://book_en/25.md"
+  },
+  {
+   "num": "26",
+   "file": "26.md",
+   "title": "Building a website or platform: licences, filing, servers",
+   "url": "asset://book_en/26.md"
+  },
+  {
+   "num": "27",
+   "file": "27.md",
+   "title": "Pregnancy and birth: from discovery to discharge",
+   "url": "asset://book_en/27.md"
+  },
+  {
+   "num": "28",
+   "file": "28.md",
+   "title": "Don't wreck your body for looks",
+   "url": "asset://book_en/28.md"
+  },
+  {
+   "num": "29",
+   "file": "29.md",
+   "title": "After a major blow",
+   "url": "asset://book_en/29.md"
+  },
+  {
+   "num": "30",
+   "file": "30.md",
+   "title": "Children after they start school",
+   "url": "asset://book_en/30.md"
+  },
+  {
+   "num": "31",
+   "file": "31.md",
+   "title": "What roads are open after eighteen",
+   "url": "asset://book_en/31.md"
+  },
+  {
+   "num": "32",
+   "file": "32.md",
+   "title": "Studying abroad: status, work, insurance, and credential recognition",
+   "url": "asset://book_en/32.md"
+  },
+  {
+   "num": "33",
+   "file": "33.md",
+   "title": "Living after becoming disabled",
+   "url": "asset://book_en/33.md"
+  },
+  {
+   "num": "34",
+   "file": "34.md",
+   "title": "Don't let the medicine at home hurt someone",
+   "url": "asset://book_en/34.md"
+  }
+ ]
+}

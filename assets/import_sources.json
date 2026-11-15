@@ -1,17 +1,18 @@
 {
-  "version": 1,
-  "sources": [
-    {
-      "source_url": "https://github.com/eternity4719/HowToLiveBetter",
-      "id": "guide-full",
-      "title": "高性价比人生指南（完整版·34 章）",
-      "title_en": "Cost-effective Life Guide (full, 34 chapters)",
-      "desc": "完整版全书 34 章，已内置在安装包里：装好即有 34 条笔记 + 1 条目录，无需联网，可互相跳转。",
-      "desc_en": "All 34 chapters ship inside the APK (34 notes + a TOC note, no network needed).",
-      "type": "github_multi",
-      "chapters": "guide_full.json",
-      "order": 0,
-      "manifest": "https://yournote-4v0.pages.dev/book/manifest.json"
-    }
-  ]
+ "version": 1,
+ "sources": [
+  {
+   "source_url": "https://github.com/eternity4719/HowToLiveBetter",
+   "id": "guide-full",
+   "title": "高性价比人生指南（完整版·34 章）",
+   "title_en": "Cost-effective Life Guide (full, 34 chapters)",
+   "desc": "完整版全书 34 章，已内置在安装包里：装好即有 34 条笔记 + 1 条目录，无需联网，可互相跳转。",
+   "desc_en": "All 34 chapters ship inside the APK (34 notes + a TOC note, no network needed).",
+   "type": "github_multi",
+   "chapters": "guide_full.json",
+   "order": 0,
+   "manifest": "https://yournote-4v0.pages.dev/book/manifest.json",
+   "chapters_en": "guide_en.json"
+  }
+ ]
 }

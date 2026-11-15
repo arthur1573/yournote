@@ -4669,7 +4669,9 @@ fun NoteEntryScreen(
                     // The guide index carries a sync state. It used to be a
                     // plain "同步状态：…" line inside the body, which looked
                     // like note content; render it as a chip under the tags.
-                    if (title.trim() == ImportSources.GUIDE_TOC_TITLE) {
+                    if (title.trim() == ImportSources.GUIDE_TOC_TITLE ||
+                        title.trim() == ImportSources.GUIDE_TOC_TITLE_EN
+                    ) {
                         // State, not a one-shot read: the chip turns into
                         // "update available" once checkForUpdate sees a newer
                         // manifest, and a tap on it syncs right there.
@@ -7610,14 +7612,19 @@ fun SettingsScreen(
                                 if (on) {
                                     val src = ImportSources.load(context)
                                         .firstOrNull { it.id == "guide-full" }
-                                    if (src != null && !ImportSources.hasImportedOnce(context, src.id)) {
+                                    val en = ImportSources.isEnglishUi(
+                                        SettingsManager(context).language
+                                    )
+                                    val key = if (en) src?.id + "-en" else src?.id
+                                    if (src != null && !ImportSources.hasImportedOnce(context, key!!)) {
                                         importingSourceId = src.id
                                         importProgressLabel = strings.importProgressFetch
                                         importProgressValue = 0f
                                         scope.launch {
                                             val result = runCatching {
                                                 ImportSources.importMultiChapters(
-                                                    src, context, force = false, onProgress = postProgress
+                                                    src, context, force = false, en = en,
+                                                    onProgress = postProgress
                                                 )
                                             }.getOrNull()
                                             importingSourceId = null
