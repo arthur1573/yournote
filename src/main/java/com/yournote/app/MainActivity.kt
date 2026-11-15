@@ -3980,74 +3980,6 @@ fun NoteEntryScreen(
                     }
                 },
                     actions = {
-                        // Reading/editing toggle: a jump into a linked chapter
-                        // opens in the rendered view; flipping this switch on
-                        // builds the full editable note (once).
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(end = 2.dp)
-                        ) {
-                            Text(
-                                text = if (readMode) strings.viewMode else strings.editMode,
-                                color = Color.White.copy(alpha = 0.9f),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1
-                            )
-                            // The bar is the theme primary colour, so the track
-                            // cannot be primary either: filled white = editing,
-                            // hollow hairline = reading. Drawn by hand because
-                            // the stock M3 Switch (52x32dp, 20dp thumb) is too
-                            // heavy next to the icon buttons in this bar.
-                            CompactModeSwitch(
-                                checked = !readMode,
-                                onCheckedChange = { editing ->
-                                    DebugLog.action("editor.mode")
-                                    if (editing == readMode) {
-                                        val anchor = captureTopAnchor()
-                                        readMode = !editing
-                                        anchor?.let { (index, offset) -> pinAnchor(index, offset) }
-                                        onReadModeChange(!editing)
-                                    }
-                                },
-                                accent = primary,
-                                stateLabel = if (readMode) strings.viewMode else strings.editMode
-                            )
-                        }
-                        IconButton(onClick = {
-                            DebugLog.action("editor.find")
-                            findOpen = !findOpen
-                            if (!findOpen) {
-                                findQuery = ""
-                                findCursor = 0
-                            }
-                        }) {
-                            Icon(
-                                Icons.Default.Search,
-                                contentDescription = strings.findInNote,
-                                tint = if (findOpen) Color.White else Color.White.copy(alpha = 0.85f)
-                            )
-                        }
-                        IconButton(
-                            onClick = { DebugLog.action("editor.undo"); undo() },
-                            enabled = undoStack.isNotEmpty()
-                        ) {
-                            Icon(
-                                AppIcons.Undo,
-                                contentDescription = strings.undo,
-                                tint = if (undoStack.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.4f)
-                            )
-                        }
-                        IconButton(
-                            onClick = { DebugLog.action("editor.redo"); redo() },
-                            enabled = redoStack.isNotEmpty()
-                        ) {
-                            Icon(
-                                AppIcons.Redo,
-                                contentDescription = strings.redo,
-                                tint = if (redoStack.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.4f)
-                            )
-                        }
                         Box {
                             IconButton(onClick = { DebugLog.action("editor.more"); showEditorMenu = true }) {
                                 Icon(Icons.Default.MoreVert, contentDescription = strings.more, tint = Color.White)
@@ -4056,6 +3988,59 @@ fun NoteEntryScreen(
                                 expanded = showEditorMenu,
                                 onDismissRequest = { showEditorMenu = false }
                             ) {
+                                // The bar used to carry search, the read/edit
+                                // switch and undo/redo as four separate icons.
+                                // They live at the top of this menu now, so the
+                                // bar keeps only back, the note title and this.
+                                DropdownMenuItem(
+                                    text = { Text(strings.findInNote) },
+                                    onClick = {
+                                        DebugLog.action("editor.find")
+                                        showEditorMenu = false
+                                        findOpen = !findOpen
+                                        if (!findOpen) {
+                                            findQuery = ""
+                                            findCursor = 0
+                                        }
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            if (readMode) strings.switchToEditMode
+                                            else strings.switchToReadMode
+                                        )
+                                    },
+                                    onClick = {
+                                        DebugLog.action("editor.mode")
+                                        showEditorMenu = false
+                                        // Same anchor dance as the old switch:
+                                        // the view must not jump to the top
+                                        // when the body is rebuilt.
+                                        val anchor = captureTopAnchor()
+                                        readMode = !readMode
+                                        anchor?.let { (index, offset) -> pinAnchor(index, offset) }
+                                        onReadModeChange(readMode)
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(strings.undo) },
+                                    enabled = undoStack.isNotEmpty(),
+                                    onClick = {
+                                        DebugLog.action("editor.undo")
+                                        showEditorMenu = false
+                                        undo()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(strings.redo) },
+                                    enabled = redoStack.isNotEmpty(),
+                                    onClick = {
+                                        DebugLog.action("editor.redo")
+                                        showEditorMenu = false
+                                        redo()
+                                    }
+                                )
                                 // Reminder (Evernote-style): pick date + time;
                                 // the alarm posts a notification that opens the note.
                                 DropdownMenuItem(
@@ -5461,68 +5446,6 @@ private fun applyParagraphIndents(ann: AnnotatedString, indents: String): Annota
     }
 }
 
-/**
- * Reading/editing toggle for the editor top bar.
- *
- * Deliberately not a Material3 [Switch]: that one is 52x32dp with a 20dp thumb
- * and landed as a bulky white block between 48dp icon buttons on a
- * primary-coloured bar. This draws a 38x22dp fully rounded pill with an 18dp
- * thumb, animating the thumb and the track colour, while keeping a 44dp touch
- * target so the smaller drawing stays easy to hit.
- */
-@Composable
-private fun CompactModeSwitch(
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    accent: Color,
-    stateLabel: String,
-    modifier: Modifier = Modifier
-) {
-    val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 18.dp else 2.dp,
-        animationSpec = tween(durationMillis = 160),
-        label = "modeThumb"
-    )
-    val trackColor = if (checked) Color.White else Color.White.copy(alpha = 0.14f)
-    val borderAlpha by animateFloatAsState(
-        targetValue = if (checked) 0f else 0.7f,
-        label = "modeBorder"
-    )
-    Box(
-        modifier = modifier
-            .size(44.dp)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) { onCheckedChange(!checked) }
-            .semantics {
-                role = Role.Switch
-                stateDescription = stateLabel
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .width(38.dp)
-                .height(22.dp)
-                .clip(RoundedCornerShape(percent = 50))
-                .background(trackColor)
-                .border(
-                    width = 1.dp,
-                    color = Color.White.copy(alpha = borderAlpha),
-                    shape = RoundedCornerShape(percent = 50)
-                )
-        ) {
-            Box(
-                modifier = Modifier
-                    .offset(x = thumbOffset, y = 2.dp)
-                    .size(18.dp)
-                    .clip(CircleShape)
-                    .background(if (checked) accent else Color.White)
-            )
-        }
-    }
-}
 
 /** One compact icon button in the editor's bottom command bar. */
 @Composable
