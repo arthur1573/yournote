@@ -4472,6 +4472,7 @@ fun NoteEntryScreen(
         if (versionHistoryOpen) {
             VersionHistorySheet(
                 versions = versions,
+                currentContent = blocksToContent(blocks),
                 onDismiss = { versionHistoryOpen = false },
                 onRestore = { v ->
                     versionHistoryOpen = false
@@ -6463,11 +6464,15 @@ private fun StatsSheet(
 @Composable
 fun VersionHistorySheet(
     versions: List<NoteVersion>,
+    currentContent: String,
     onDismiss: () -> Unit,
     onRestore: (NoteVersion) -> Unit,
     strings: Strings,
     themeState: AppThemeState
 ) {
+    // Tapping a row opens the diff first: "what did the update change" is the
+    // question a snapshot answers; restoring is one button inside that view.
+    var compareWith by remember { mutableStateOf<NoteVersion?>(null) }
     val textColor = if (themeState.darkMode) DarkText else LightText
     val subtextColor = if (themeState.darkMode) DarkSubtext else LightSubtext
     val primary = themeColorOf(themeState.themeColor).primary
@@ -6496,7 +6501,7 @@ fun VersionHistorySheet(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { DebugLog.action("dialog.version-restore"); onRestore(v) }
+                                .clickable { DebugLog.action("dialog.version-compare"); compareWith = v }
                                 .padding(vertical = 12.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -6528,6 +6533,62 @@ fun VersionHistorySheet(
                         }
                     }
                 }
+            }
+
+            compareWith?.let { v ->
+                val rows = remember(v.id, currentContent) { TextDiff.diff(v.content, currentContent) }
+                val counts = TextDiff.count(rows)
+                AlertDialog(
+                    onDismissRequest = { compareWith = null },
+                    title = { Text(strings.versionCompare) },
+                    text = {
+                        Column(
+                            modifier = Modifier
+                                .heightIn(max = 420.dp)
+                                .verticalScroll(rememberScrollState())
+                        ) {
+                            Text(
+                                strings.versionCompareDesc,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = subtextColor
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "${counts.first} +  |  ${counts.second} -",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = primary
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            rows.take(600).forEach { line ->
+                                val prefix = when (line.kind) {
+                                    TextDiff.Kind.ADDED -> "+ "
+                                    TextDiff.Kind.REMOVED -> "- "
+                                    else -> "  "
+                                }
+                                val color = when (line.kind) {
+                                    TextDiff.Kind.ADDED -> Color(0xFF2E7D32)
+                                    TextDiff.Kind.REMOVED -> Color(0xFFC62828)
+                                    else -> textColor
+                                }
+                                Text(
+                                    prefix + line.text,
+                                    color = color,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            DebugLog.action("dialog.version-restore")
+                            compareWith = null
+                            onRestore(v)
+                        }) { Text(strings.restore) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { compareWith = null }) { Text(strings.close) }
+                    }
+                )
             }
         }
     }

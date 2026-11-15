@@ -766,6 +766,20 @@ object ImportSources {
                 when {
                     current == null -> Unit
                     current != body -> {
+                        // Keep what is about to be replaced: after a guide
+                        // update lands, Version history is the only place the
+                        // user can see the pre-update text and diff it.
+                        runCatching {
+                            dao.insertVersion(
+                                NoteVersion(
+                                    noteId = existing.id,
+                                    title = existing.title,
+                                    content = existing.content,
+                                    indents = existing.indents
+                                )
+                            )
+                            dao.trimVersions(existing.id, 30)
+                        }
                         dao.updateNote(
                             existing.copy(
                                 content = E2eeManager.encryptText(body),
