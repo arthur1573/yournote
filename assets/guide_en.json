@@ -1,209 +1,209 @@
 {
  "version": 1,
- "source": "https://github.com/eternity4719/HowToLiveBetter",
+ "source": "https://github.com/parveen0029/The-Evidence-Based-Life",
  "chapters": [
   {
    "num": "01",
    "file": "01.md",
-   "title": "Don't die early",
+   "title": "Avoiding Premature Death",
    "url": "asset://book_en/01.md"
   },
   {
    "num": "02",
    "file": "02.md",
-   "title": "Don't die slowly",
+   "title": "Preventing Chronic Decline",
    "url": "asset://book_en/02.md"
   },
   {
    "num": "03",
    "file": "03.md",
-   "title": "Don't waste energy",
+   "title": "Protecting Your Mental Energy",
    "url": "asset://book_en/03.md"
   },
   {
    "num": "04",
    "file": "04.md",
-   "title": "Don't waste time",
+   "title": "Stopping Time Wasters",
    "url": "asset://book_en/04.md"
   },
   {
    "num": "05",
    "file": "05.md",
-   "title": "Don't waste money",
+   "title": "Cutting Financial Waste",
    "url": "asset://book_en/05.md"
   },
   {
    "num": "06",
    "file": "06.md",
-   "title": "The reverse list",
+   "title": "The Anti-Checklist",
    "url": "asset://book_en/06.md"
   },
   {
    "num": "07",
    "file": "07.md",
-   "title": "How to live when money runs out",
+   "title": "Surviving Broke",
    "url": "asset://book_en/07.md"
   },
   {
    "num": "08",
    "file": "08.md",
-   "title": "Don't ruin yourself: law and property safety",
+   "title": "Staying Out of Trouble",
    "url": "asset://book_en/08.md"
   },
   {
    "num": "09",
    "file": "09.md",
-   "title": "Legal red lines ordinary people cross",
+   "title": "Everyday Legal Traps",
    "url": "asset://book_en/09.md"
   },
   {
    "num": "10",
    "file": "10.md",
-   "title": "Is love and marriage worth it",
+   "title": "The Economics of Dating and Marriage",
    "url": "asset://book_en/10.md"
   },
   {
    "num": "11",
    "file": "11.md",
-   "title": "Red lines programmers and technical people cross",
+   "title": "Legal Boundaries for Developers",
    "url": "asset://book_en/11.md"
   },
   {
    "num": "12",
    "file": "12.md",
-   "title": "Starting a business without losing the family's savings",
+   "title": "Starting and Running a Business",
    "url": "asset://book_en/12.md"
   },
   {
    "num": "13",
    "file": "13.md",
-   "title": "Emergencies: what to do first",
+   "title": "Handling Emergencies",
    "url": "asset://book_en/13.md"
   },
   {
    "num": "14",
    "file": "14.md",
-   "title": "Accounts and information security",
+   "title": "Digital Security and Privacy",
    "url": "asset://book_en/14.md"
   },
   {
    "num": "15",
    "file": "15.md",
-   "title": "Renting and buying a home",
+   "title": "Renting and Buying a Home",
    "url": "asset://book_en/15.md"
   },
   {
    "num": "16",
    "file": "16.md",
-   "title": "Living with a chronic illness",
+   "title": "Managing Chronic Illness",
    "url": "asset://book_en/16.md"
   },
   {
    "num": "17",
    "file": "17.md",
-   "title": "When there are elderly people at home",
+   "title": "Caring for Aging Parents",
    "url": "asset://book_en/17.md"
   },
   {
    "num": "18",
    "file": "18.md",
-   "title": "Is raising a child worth it",
+   "title": "The True Cost of Raising Kids",
    "url": "asset://book_en/18.md"
   },
   {
    "num": "19",
    "file": "19.md",
-   "title": "Employed, leaving, and work injury",
+   "title": "Workplace Rights and Injuries",
    "url": "asset://book_en/19.md"
   },
   {
    "num": "20",
    "file": "20.md",
-   "title": "Looking after a newborn",
+   "title": "Newborn Survival Guide",
    "url": "asset://book_en/20.md"
   },
   {
    "num": "21",
    "file": "21.md",
-   "title": "Going abroad, travelling, and safety overseas",
+   "title": "International Travel Safety",
    "url": "asset://book_en/21.md"
   },
   {
    "num": "22",
    "file": "22.md",
-   "title": "How to relax: venues and stress relief",
+   "title": "Science-Backed Relaxation",
    "url": "asset://book_en/22.md"
   },
   {
    "num": "23",
    "file": "23.md",
-   "title": "Which skills are worth learning",
+   "title": "High-Leverage Skills to Learn",
    "url": "asset://book_en/23.md"
   },
   {
    "num": "24",
    "file": "24.md",
-   "title": "Getting medical care: less money, fewer detours",
+   "title": "Navigating Healthcare",
    "url": "asset://book_en/24.md"
   },
   {
    "num": "25",
    "file": "25.md",
-   "title": "What to handle after someone dies",
+   "title": "Handling End-of-Life Affairs",
    "url": "asset://book_en/25.md"
   },
   {
    "num": "26",
    "file": "26.md",
-   "title": "Building a website or platform: licences, filing, servers",
+   "title": "Building a Compliant Platform",
    "url": "asset://book_en/26.md"
   },
   {
    "num": "27",
    "file": "27.md",
-   "title": "Pregnancy and birth: from discovery to discharge",
+   "title": "Pregnancy and Childbirth",
    "url": "asset://book_en/27.md"
   },
   {
    "num": "28",
    "file": "28.md",
-   "title": "Don't wreck your body for looks",
+   "title": "Appearance vs. Health",
    "url": "asset://book_en/28.md"
   },
   {
    "num": "29",
    "file": "29.md",
-   "title": "After a major blow",
+   "title": "Recovering from Major Life Blows",
    "url": "asset://book_en/29.md"
   },
   {
    "num": "30",
    "file": "30.md",
-   "title": "Children after they start school",
+   "title": "Raising School-Age Kids",
    "url": "asset://book_en/30.md"
   },
   {
    "num": "31",
    "file": "31.md",
-   "title": "What roads are open after eighteen",
+   "title": "Life Paths After Eighteen",
    "url": "asset://book_en/31.md"
   },
   {
    "num": "32",
    "file": "32.md",
-   "title": "Studying abroad: status, work, insurance, and credential recognition",
+   "title": "Studying Abroad Pragmatically",
    "url": "asset://book_en/32.md"
   },
   {
    "num": "33",
    "file": "33.md",
-   "title": "Living after becoming disabled",
+   "title": "Navigating Life with Disability",
    "url": "asset://book_en/33.md"
   },
   {
    "num": "34",
    "file": "34.md",
-   "title": "Don't let the medicine at home hurt someone",
+   "title": "Safe Home Medication",
    "url": "asset://book_en/34.md"
   }
  ]
