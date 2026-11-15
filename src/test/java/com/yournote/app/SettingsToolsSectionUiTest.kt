@@ -72,6 +72,9 @@ class SettingsToolsSectionUiTest {
             MaterialTheme {
                 SettingsScreen(
                     onNavigateUp = onNavigateUp,
+                    // The inbox moved to its own screen in v919; this test only
+                    // walks the settings rows, so the navigation is a no-op.
+                    onOpenInbox = {},
                     themeState = themeState,
                     settingsManager = settingsManager,
                     viewModel = vm
