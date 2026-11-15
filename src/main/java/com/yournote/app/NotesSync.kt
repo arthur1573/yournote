@@ -12,7 +12,12 @@ import kotlinx.coroutines.withContext
  */
 object NotesSync {
 
-    class Outcome(val ok: Boolean, val message: String, val count: Int = 0)
+    class Outcome(
+        val ok: Boolean,
+        val message: String,
+        val count: Int = 0,
+        val httpCode: Int = 0
+    )
 
     suspend fun run(context: Context, session: GitHubAuth.Session, strings: Strings): Outcome =
         withContext(Dispatchers.IO) {
@@ -22,7 +27,7 @@ object NotesSync {
                 return@withContext Outcome(false, strings.notesSyncHint)
             }
             val repo = GitHubNotes.ensureRepo(session.token, session.login)
-            if (!repo.ok) return@withContext Outcome(false, repo.message)
+            if (!repo.ok) return@withContext Outcome(false, repo.message, 0, repo.httpCode)
 
             val dao = AppDatabase.getDatabase(context).noteDao()
             val local = dao.getAllNotesRaw().map {
@@ -42,7 +47,9 @@ object NotesSync {
                 if (stored.id == 0) dao.insertNote(stored) else dao.updateNote(stored)
             }
             val pushed = GitHubNotes.push(session.token, session.login, merged.upload)
-            if (!pushed.ok) return@withContext Outcome(false, pushed.message, merged.toLocal.size)
+            if (!pushed.ok) {
+                return@withContext Outcome(false, pushed.message, merged.toLocal.size, pushed.httpCode)
+            }
             Outcome(true, "${merged.upload.size} / ${merged.toLocal.size}", merged.toLocal.size)
         }
 }

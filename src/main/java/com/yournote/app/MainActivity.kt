@@ -1214,9 +1214,15 @@ fun NotesScreen(
                     scope.launch {
                         val res = NotesSync.run(context, session, strings)
                         syncBusy = false
+                        val unauthorized = res.httpCode == 401 || res.httpCode == 403
+                        if (unauthorized) GitHubAuth.logoutNotes(context)
                         Toast.makeText(
                             context,
-                            if (res.ok) strings.notesSyncNow + ": " + res.message else res.message,
+                            when {
+                                res.ok -> strings.notesSyncNow + ": " + res.message
+                                unauthorized -> strings.notesSyncAuthExpired
+                                else -> res.message
+                            },
                             Toast.LENGTH_LONG
                         ).show()
                     }
@@ -7103,9 +7109,18 @@ fun SettingsScreen(
                                                     scope.launch {
                                                         val res = NotesSync.run(context, session, strings)
                                                         notesSyncBusy = false
-                                                        notesSyncMsg = if (res.ok)
-                                                            strings.notesSyncNow + ": ${res.message}"
-                                                        else res.message
+                                                        notesSyncMsg = when {
+                                                            res.ok -> strings.notesSyncNow + ": ${res.message}"
+                                                            res.httpCode == 401 || res.httpCode == 403 -> {
+                                                                // The stored token is dead: drop it so the row
+                                                                // falls back to the sign-in button instead of
+                                                                // failing every sync with the same 401.
+                                                                GitHubAuth.logoutNotes(context)
+                                                                notesGh = null
+                                                                strings.notesSyncAuthExpired
+                                                            }
+                                                            else -> res.message
+                                                        }
                                                     }
                                                 }
                                             ) {

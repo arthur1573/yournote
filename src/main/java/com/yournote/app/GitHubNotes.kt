@@ -24,7 +24,13 @@ object GitHubNotes {
     private const val FILE = "notes.json"
     private const val API = "https://api.github.com"
 
-    data class Result(val ok: Boolean, val message: String, val repo: String? = null)
+    /** [httpCode] lets callers tell "not signed in any more" from a real failure. */
+    data class Result(
+        val ok: Boolean,
+        val message: String,
+        val repo: String? = null,
+        val httpCode: Int = 0
+    )
 
     /** Everything a sync needs to change locally, plus the full set to upload. */
     data class Merge(val upload: List<Note>, val toLocal: List<Note>)
@@ -37,8 +43,10 @@ object GitHubNotes {
     fun ensureRepo(token: String, login: String): Result {
         val repo = "$login/$REPO_NAME"
         val (code, _) = request("GET", "$API/repos/$repo", token, null)
-        if (code == 200) return Result(true, "exists", repo)
-        if (code != 404) return Result(false, "lookup failed (HTTP $code)")
+        if (code == 200) return Result(true, "exists", repo, code)
+        // 404 is the normal "no repository yet" answer; anything else is a
+        // real failure, and 401/403 means the stored token is no longer accepted.
+        if (code != 404) return Result(false, "lookup failed (HTTP $code)", repo, code)
 
         val body = JSONObject()
             .put("name", REPO_NAME)
@@ -48,9 +56,9 @@ object GitHubNotes {
             .toString()
         val (created, text) = request("POST", "$API/user/repos", token, body)
         return if (created == 201) {
-            Result(true, "created", repo)
+            Result(true, "created", repo, created)
         } else {
-            Result(false, "create failed (HTTP $created) ${text.take(120)}")
+            Result(false, "create failed (HTTP $created) ${text.take(120)}", repo, created)
         }
     }
 
@@ -77,8 +85,8 @@ object GitHubNotes {
             .toString()
 
         val (put, text) = request("PUT", path, token, payload)
-        return if (put == 200 || put == 201) Result(true, "pushed", repo)
-        else Result(false, "push failed (HTTP $put) ${text.take(120)}")
+        return if (put == 200 || put == 201) Result(true, "pushed", repo, put)
+        else Result(false, "push failed (HTTP $put) ${text.take(120)}", repo, put)
     }
 
     /** Fetch the remote note set, or null when the file does not exist yet. */
