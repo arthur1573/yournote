@@ -93,6 +93,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -473,6 +474,9 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = colorScheme) {
                 val navController = rememberNavController()
                 this@MainActivity.navController = navController
+                // Silent: at most one check a day, download in the background,
+                // prompt only once the APK is already verified on disk.
+                AutoUpdatePrompt(this@MainActivity, resolveStrings(themeState.language))
                 val bgColor = if (themeState.darkMode) DarkBg else LightBg
                 // The DecorView keeps the color from the theme XML (#F5F5F0)
                 // unless we set it. While the IME slides up the window can be
@@ -1196,67 +1200,92 @@ fun NotesScreen(
                 onSelect = { tag -> selectedTag = if (selectedTag == tag) null else tag },
                 onClear = { selectedTag = null }
             )
-        if (sortedNotes.isEmpty()) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Image(
-                        painter = painterResource(R.drawable.app_icon),
-                        contentDescription = null,
-                        modifier = Modifier
-                            .size(80.dp)
-                            .clip(RoundedCornerShape(percent = 22))
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text(
-                        if (searchQuery.isNotBlank()) strings.noNotesMatch(searchQuery) else strings.noNotesYet,
-                        color = subtextColor,
-                        textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.bodyLarge
-                    )
+        var syncBusy by remember { mutableStateOf(false) }
+        // Pull down on the list to run the same two-way sync the Settings row uses.
+        PullToRefreshBox(
+            isRefreshing = syncBusy,
+            onRefresh = {
+                val session = GitHubAuth.notesSession(context)
+                if (session == null) {
+                    Toast.makeText(context, strings.notesSyncDesc, Toast.LENGTH_SHORT).show()
+                } else if (!syncBusy) {
+                    DebugLog.action("home.pull-sync")
+                    syncBusy = true
+                    scope.launch {
+                        val res = NotesSync.run(context, session, strings)
+                        syncBusy = false
+                        Toast.makeText(
+                            context,
+                            if (res.ok) strings.notesSyncNow + ": " + res.message else res.message,
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
                 }
-            }
-        } else {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                items(sortedNotes) { note ->
-                    if (searchQuery.isNotBlank()) {
-                        SearchResultCard(
-                            note = note,
-                            query = searchQuery,
-                            strings = strings,
-                            highlight = SearchMatchColor,
-                            textColor = textColor,
-                            subtextColor = subtextColor,
-                            cardBg = cardBg,
-                            onOpenMatch = { matchIndex ->
-                                focusManager.clearFocus()
-                                keyboardController?.hide()
-                                navController.navigate(
-                                    "search-result/${note.id}?query=${Uri.encode(searchQuery)}&match=$matchIndex"
-                                )
-                            }
+            },
+            modifier = Modifier.fillMaxSize()
+        ) {
+            if (sortedNotes.isEmpty()) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Image(
+                            painter = painterResource(R.drawable.app_icon),
+                            contentDescription = null,
+                            modifier = Modifier
+                                .size(80.dp)
+                                .clip(RoundedCornerShape(percent = 22))
                         )
-                    } else {
-                        NoteCard(
-                            note = note,
-                            strings = strings,
-                            primary = primary,
-                            cardBg = cardBg,
-                            textColor = textColor,
-                            subtextColor = subtextColor,
-                            onClick = { navController.navigate("edit/${note.id}") },
-                            onDelete = {
-                                noteToDelete = note
-                                showDeleteDialog = true
-                            }
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            if (searchQuery.isNotBlank()) strings.noNotesMatch(searchQuery) else strings.noNotesYet,
+                            color = subtextColor,
+                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.bodyLarge
                         )
+                    }
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(sortedNotes) { note ->
+                        if (searchQuery.isNotBlank()) {
+                            SearchResultCard(
+                                note = note,
+                                query = searchQuery,
+                                strings = strings,
+                                highlight = SearchMatchColor,
+                                textColor = textColor,
+                                subtextColor = subtextColor,
+                                cardBg = cardBg,
+                                onOpenMatch = { matchIndex ->
+                                    focusManager.clearFocus()
+                                    keyboardController?.hide()
+                                    navController.navigate(
+                                        "search-result/${note.id}?query=${Uri.encode(searchQuery)}&match=$matchIndex"
+                                    )
+                                }
+                            )
+                        } else {
+                            NoteCard(
+                                note = note,
+                                strings = strings,
+                                primary = primary,
+                                cardBg = cardBg,
+                                textColor = textColor,
+                                subtextColor = subtextColor,
+                                onClick = { navController.navigate("edit/${note.id}") },
+                                onDelete = {
+                                    noteToDelete = note
+                                    showDeleteDialog = true
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -7006,50 +7035,11 @@ fun SettingsScreen(
                                                     notesSyncBusy = true
                                                     notesSyncMsg = null
                                                     scope.launch {
-                                                        // E2EE: the mirror is plain text, so it can
-                                                        // only be built while the data key is in memory.
-                                                        if (E2eeManager.isEnabled(context) &&
-                                                            !E2eeManager.isUnlocked()
-                                                        ) {
-                                                            notesSyncBusy = false
-                                                            notesSyncMsg = strings.notesSyncHint
-                                                            return@launch
-                                                        }
-                                                        val res = withContext(Dispatchers.IO) {
-                                                            val repo = GitHubNotes.ensureRepo(
-                                                                session.token, session.login
-                                                            )
-                                                            if (!repo.ok) return@withContext repo to 0
-                                                            val dao = AppDatabase.getDatabase(context).noteDao()
-                                                            val local = dao.getAllNotesRaw().map {
-                                                                it.copy(
-                                                                    title = E2eeManager.decryptText(it.title),
-                                                                    content = E2eeManager.decryptText(it.content)
-                                                                )
-                                                            }
-                                                            // Pull first: notes from another device
-                                                            // land here before the merge goes back up.
-                                                            val remote = GitHubNotes.fetch(
-                                                                session.token, session.login
-                                                            ) ?: emptyList()
-                                                            val merged = GitHubNotes.merge(local, remote)
-                                                            val encryptOn = E2eeManager.isEnabled(context)
-                                                            for (n in merged.toLocal) {
-                                                                val stored = if (encryptOn) n.copy(
-                                                                    title = E2eeManager.encryptText(n.title),
-                                                                    content = E2eeManager.encryptText(n.content)
-                                                                ) else n
-                                                                if (stored.id == 0) dao.insertNote(stored)
-                                                                else dao.updateNote(stored)
-                                                            }
-                                                            GitHubNotes.push(
-                                                                session.token, session.login, merged.upload
-                                                            ) to merged.upload.size
-                                                        }
+                                                        val res = NotesSync.run(context, session, strings)
                                                         notesSyncBusy = false
-                                                        notesSyncMsg = if (res.first.ok)
-                                                            strings.notesSyncNow + ": ${res.second}"
-                                                        else res.first.message
+                                                        notesSyncMsg = if (res.ok)
+                                                            strings.notesSyncNow + ": ${res.message}"
+                                                        else res.message
                                                     }
                                                 }
                                             ) {
@@ -9499,3 +9489,48 @@ private fun TemplateEditSheet(
 }
 
 /** One row of the feedback board with its lazily fetched body. */
+
+/**
+ * Launch-time update prompt: the check and the download happen silently, and
+ * this only appears once a verified APK is already on disk. Skipping is
+ * remembered per build, so the same version cannot nag twice.
+ */
+@Composable
+private fun AutoUpdatePrompt(activity: MainActivity, strings: Strings) {
+    var pending by remember { mutableStateOf<AutoUpdate.Outcome?>(null) }
+    LaunchedEffect(Unit) {
+        if (!AutoUpdate.shouldCheck(activity)) return@LaunchedEffect
+        val res = AutoUpdate.run(activity)
+        if (res?.file != null) {
+            DebugLog.action("auto.update-ready")
+            pending = res
+        }
+    }
+    val ready = pending ?: return
+    AlertDialog(
+        onDismissRequest = { pending = null },
+        title = { Text(strings.checkUpdate) },
+        text = {
+            Text(
+                strings.updateAvailable("${ready.versionName} (${ready.versionCode})") +
+                    "\n" + strings.updateDownloadDone
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val file = ready.file ?: return@TextButton
+                pending = null
+                DebugLog.action("auto.update-install")
+                if (!UpdateCheck.canInstall(activity)) {
+                    Toast.makeText(activity, strings.updateInstallHint, Toast.LENGTH_LONG).show()
+                    UpdateCheck.openInstallSettings(activity)
+                } else if (!UpdateCheck.installApk(activity, file)) {
+                    Toast.makeText(activity, strings.updateFailed, Toast.LENGTH_SHORT).show()
+                }
+            }) { Text(strings.updateInstall, color = MaterialTheme.colorScheme.primary) }
+        },
+        dismissButton = {
+            TextButton(onClick = { pending = null }) { Text(strings.close) }
+        }
+    )
+}
