@@ -90,7 +90,18 @@ object GitHubNotes {
         if (code != 200) return null
         return runCatching {
             val o = JSONObject(body)
-            val raw = o.optString("content").replace("\n", "")
+            val sha = o.optString("sha")
+            var raw = o.optString("content").replace("\n", "")
+            // Contents API stops inlining at 1 MB: past that it answers with
+            // encoding="none" and an empty content field, which used to decode
+            // to "" and fail the whole sync. The blob endpoint carries the same
+            // base64 payload up to 100 MB, so fall back to it by sha.
+            if (raw.isBlank() && sha.isNotBlank()) {
+                val (bCode, bBody) = request("GET", "$API/repos/$login/$REPO_NAME/git/blobs/$sha", token, null)
+                if (bCode != 200) error("blob read failed (HTTP $bCode)")
+                raw = JSONObject(bBody).optString("content").replace("\n", "")
+            }
+            if (raw.isBlank()) error("empty content")
             val json = String(Base64.decode(raw, Base64.DEFAULT), Charsets.UTF_8)
             fromJson(json)
         }.getOrNull()
@@ -192,7 +203,7 @@ object GitHubNotes {
             val conn = URL(url).openConnection() as HttpURLConnection
             conn.requestMethod = method
             conn.connectTimeout = 20_000
-            conn.readTimeout = 40_000
+            conn.readTimeout = 60_000
             conn.setRequestProperty("Accept", "application/vnd.github+json")
             conn.setRequestProperty("Authorization", "Bearer $token")
             conn.setRequestProperty("User-Agent", "yournote-android")
