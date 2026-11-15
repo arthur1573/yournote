@@ -6650,6 +6650,9 @@ fun SettingsScreen(
     var downloadFailed by remember { mutableStateOf(false) }
     var downloadedApk by remember { mutableStateOf<java.io.File?>(null) }
     var downloadJob by remember { mutableStateOf<Job?>(null) }
+    // Improvement program: the exact payload, shown on demand.
+    var usagePreview by remember { mutableStateOf<String?>(null) }
+    var usageRaw by remember { mutableStateOf("") }
 
     // One download routine, reused by the first attempt and by "retry".
     val updateScope = rememberCoroutineScope()
@@ -7188,6 +7191,36 @@ fun SettingsScreen(
                                 ).show()
                             },
                             modifier = Modifier.testTag("switch_usage_stats")
+                        )
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    // Transparency for the improvement program: the user can
+                    // read every field before choosing to keep it on.
+                    SettingsRow(
+                        title = strings.usageStatsView,
+                        subtitle = strings.usageStatsViewDesc,
+                        textColor = textColor,
+                        subtextColor = subtextColor,
+                        onClick = {
+                            DebugLog.action("settings.usage-stats-view")
+                            updateScope.launch {
+                                val count = runCatching {
+                                    AppDatabase.getDatabase(context).noteDao().countActiveNotes()
+                                }.getOrDefault(0L)
+                                if (settingsManager.usageStatsEnabled) {
+                                    usageRaw = UsageStats.buildSummary(context, settingsManager, count)
+                                    usagePreview = UsageStats.preview(context, settingsManager, count)
+                                } else {
+                                    usageRaw = ""
+                                    usagePreview = strings.usageStatsNotJoined
+                                }
+                            }
+                        }
+                    ) {
+                        Icon(
+                            Icons.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = subtextColor
                         )
                     }
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
@@ -7895,6 +7928,44 @@ fun SettingsScreen(
                         }
                     ) {
                         Icon(Icons.Filled.KeyboardArrowRight, contentDescription = null, tint = subtextColor)
+                    }
+                    usagePreview?.let { body ->
+                        AlertDialog(
+                            onDismissRequest = { usagePreview = null },
+                            title = { Text(strings.usageStatsView) },
+                            text = {
+                                Column(
+                                    modifier = Modifier
+                                        .heightIn(max = 420.dp)
+                                        .verticalScroll(rememberScrollState())
+                                ) {
+                                    if (usageRaw.isNotBlank()) {
+                                        Text(
+                                            usageRaw,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = subtextColor
+                                        )
+                                        Spacer(Modifier.height(10.dp))
+                                    }
+                                    Text(
+                                        body,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = textColor
+                                    )
+                                    Spacer(Modifier.height(10.dp))
+                                    Text(
+                                        strings.usageStatsRawHint,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = subtextColor
+                                    )
+                                }
+                            },
+                            confirmButton = {
+                                TextButton(onClick = { usagePreview = null }) {
+                                    Text(strings.close)
+                                }
+                            }
+                        )
                     }
                     if (showUpdateDialog) {
                         AlertDialog(

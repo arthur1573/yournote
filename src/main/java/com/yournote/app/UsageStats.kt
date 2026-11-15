@@ -73,6 +73,41 @@ object UsageStats {
         value.replace("\\", "\\\\").replace("\"", "\\\"")
             .replace("\n", " ").replace("\r", " ")
 
+    /**
+     * The payload as ordered (key, JSON-value) pairs. Both the uploaded body
+     * and the in-app preview are built from this list, so what the user reads
+     * is literally what would be sent — they cannot drift apart.
+     */
+    private fun summaryFields(
+        context: Context,
+        settings: SettingsManager,
+        noteCount: Long,
+        now: Long
+    ): List<Pair<String, String>> {
+        val p = prefs(context)
+        val first = p.getLong(KEY_FIRST_LAUNCH, 0L)
+        val installDays = if (first == 0L) 0L else (now - first) / (24L * 60 * 60 * 1000)
+        val stamp = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(Date(now))
+        return listOf(
+            "ts" to "\"$stamp\"",
+            "v" to "\"${jsonEscape(DebugLog.appVersion(context))}\"",
+            "vc" to "${versionCode(context)}",
+            "android" to "\"${jsonEscape(Build.VERSION.RELEASE ?: "")}\"",
+            "sdk" to "${Build.VERSION.SDK_INT}",
+            "model" to "\"${jsonEscape(Build.MODEL ?: "")}\"",
+            "lang" to "\"${jsonEscape(settings.language)}\"",
+            "installDays" to "$installDays",
+            "launches" to "${p.getLong(KEY_LAUNCHES, 0L)}",
+            "notes" to "$noteCount",
+            // Switch states explain which code paths get exercised; they are
+            // booleans, never values the user typed.
+            "dailyNote" to "${settings.dailyNoteEnabled}",
+            "voiceTranscribe" to "${settings.voiceTranscribeEnabled}",
+            "quickNote" to "${settings.quickNoteEnabled}",
+            "debugMode" to "${settings.debugMode}"
+        )
+    }
+
     /** Build the payload. Numbers and short identifiers only — no user text. */
     fun buildSummary(
         context: Context,
@@ -80,29 +115,25 @@ object UsageStats {
         noteCount: Long,
         now: Long = System.currentTimeMillis()
     ): String {
-        val p = prefs(context)
-        val first = p.getLong(KEY_FIRST_LAUNCH, 0L)
-        val installDays = if (first == 0L) 0L else (now - first) / (24L * 60 * 60 * 1000)
-        val stamp = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(Date(now))
-        val fields = listOf(
-            "\"ts\":\"$stamp\"",
-            "\"v\":\"${jsonEscape(DebugLog.appVersion(context))}\"",
-            "\"vc\":${versionCode(context)}",
-            "\"android\":\"${jsonEscape(Build.VERSION.RELEASE ?: "")}\"",
-            "\"sdk\":${Build.VERSION.SDK_INT}",
-            "\"model\":\"${jsonEscape(Build.MODEL ?: "")}\"",
-            "\"lang\":\"${jsonEscape(settings.language)}\"",
-            "\"installDays\":$installDays",
-            "\"launches\":${p.getLong(KEY_LAUNCHES, 0L)}",
-            "\"notes\":$noteCount",
-            // Switch states explain which code paths get exercised; they are
-            // booleans, never values the user typed.
-            "\"dailyNote\":${settings.dailyNoteEnabled}",
-            "\"voiceTranscribe\":${settings.voiceTranscribeEnabled}",
-            "\"quickNote\":${settings.quickNoteEnabled}",
-            "\"debugMode\":${settings.debugMode}"
-        )
-        return "{\"kind\":\"usage\",${fields.joinToString(",")}}"
+        val fields = summaryFields(context, settings, noteCount, now)
+        return "{\"kind\":\"usage\"," + fields.joinToString(", ") { "\"${it.first}\":${it.second}" } + "}"
+    }
+
+    /**
+     * What the user sees when they tap "what gets sent": the same fields,
+     * one per line, with the raw JSON underneath. Built from [summaryFields],
+     * so it can never show less than the upload actually contains.
+     */
+    fun preview(
+        context: Context,
+        settings: SettingsManager,
+        noteCount: Long,
+        now: Long = System.currentTimeMillis()
+    ): String {
+        val fields = summaryFields(context, settings, noteCount, now)
+        return fields.joinToString("\n") { (k, v) ->
+            k.padEnd(16) + v.trim('"')
+        }
     }
 
     /**
