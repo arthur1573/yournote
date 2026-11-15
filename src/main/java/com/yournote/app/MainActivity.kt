@@ -251,6 +251,24 @@ val DarkText = Color(0xFFE8E8E8)
 val DarkSubtext = Color(0xFFA0A0A0)
 
 // ─── Settings Manager ────────────────────────────────────────
+/**
+ * Secondary actions of the note page. Each one stays out of the editor's ⋮
+ * menu until the matching switch in Settings is on, so the menu only carries
+ * what the user actually uses.
+ */
+object EditorTools {
+    const val PDF = "pdf"
+    const val HISTORY = "history"
+    const val RELATED = "related"
+    const val OUTLINE = "outline"
+    const val TAGS = "tags"
+    const val READ_ALOUD = "read_aloud"
+    const val BACKLINKS = "backlinks"
+    const val PALETTE = "palette"
+    const val EXPORT = "export"
+    val ALL = listOf(PDF, HISTORY, RELATED, OUTLINE, TAGS, READ_ALOUD, BACKLINKS, PALETTE, EXPORT)
+}
+
 class SettingsManager(context: Context) {
     private val prefs: SharedPreferences =
         context.getSharedPreferences("yournote_settings", Context.MODE_PRIVATE)
@@ -294,6 +312,15 @@ class SettingsManager(context: Context) {
     var dailyNoteEnabled: Boolean
         get() = prefs.getBoolean("daily_note_enabled", false)
         set(value) = prefs.edit().putBoolean("daily_note_enabled", value).apply()
+
+    // Note-page menu switches: one boolean per EditorTools id, all off by
+    // default. Read and written through EditorTools.ALL so the settings rows
+    // and the editor menu can never drift apart.
+    fun editorToolEnabled(id: String): Boolean =
+        prefs.getBoolean("editor_tool_$id", false)
+
+    fun setEditorToolEnabled(id: String, enabled: Boolean) =
+        prefs.edit().putBoolean("editor_tool_$id", enabled).apply()
 
     // Voice-to-text for recordings. Off by default: transcription binds the
     // system speech recognizer every time a recording stops, so it stays out
@@ -389,6 +416,12 @@ class AppThemeState(settings: SettingsManager) {
     var voiceTranscribeEnabled by mutableStateOf(settings.voiceTranscribeEnabled)
     var usageStatsEnabled by mutableStateOf(settings.usageStatsEnabled)
     var appLockEnabled by mutableStateOf(settings.appLockEnabled)
+
+    // Nine switches behind one observable map: flipping any of them recomposes
+    // both the settings row and the editor menu entry that read the same key.
+    val editorTools = mutableStateMapOf<String, Boolean>().apply {
+        EditorTools.ALL.forEach { put(it, settings.editorToolEnabled(it)) }
+    }
 }
 
 // ─── Main Activity ────────────────────────────────────────────
@@ -4091,122 +4124,146 @@ fun NoteEntryScreen(
                                         onTogglePin?.invoke()
                                     }
                                 )
-                                                                                                                                DropdownMenuItem(
-                                    text = { Text(strings.relatedNotes) },
-                                    onClick = {
-                                        DebugLog.action("editor.menu.related")
-                                        showEditorMenu = false
-                                        val cur = allNotes.firstOrNull { it.id == noteId }
-                                        if (cur != null) {
-                                            relatedList = RelatedNotes.suggest(cur, allNotes, 5)
-                                            relatedOpen = true
-                                        }
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(strings.outline) },
-                                    onClick = {
-                                        DebugLog.action("editor.menu.outline")
-                                        showEditorMenu = false
-                                        showOutline = true
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(strings.saveAsPdf) },
-                                    onClick = {
-                                        DebugLog.action("editor.menu.pdf")
-                                        showEditorMenu = false
-                                        val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
-                                        pdfLauncher.launch("yournote_$safeTitle.pdf")
-                                    }
-                                )
-                                // Read the note aloud (on-device TTS, offline).
-                                DropdownMenuItem(
-                                    text = { Text(if (readingNote) strings.stopReading else strings.readNote) },
-                                    enabled = ttsReady,
-                                    onClick = {
-                                        showEditorMenu = false
-                                        if (readingNote) {
-                                            tts.stop()
-                                            readingNote = false
-                                        } else {
-                                            val text = plainTextForTts(strings)
-                                            if (text.isNotBlank()) {
-                                                tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "yournote-read")
-                                                readingNote = true
+                                if (themeState.editorTools[EditorTools.RELATED] == true) {
+                                                                                                                                    DropdownMenuItem(
+                                        text = { Text(strings.relatedNotes) },
+                                        onClick = {
+                                            DebugLog.action("editor.menu.related")
+                                            showEditorMenu = false
+                                            val cur = allNotes.firstOrNull { it.id == noteId }
+                                            if (cur != null) {
+                                                relatedList = RelatedNotes.suggest(cur, allNotes, 5)
+                                                relatedOpen = true
                                             }
                                         }
-                                    }
-                                )
+                                    )
+                                }
+                                if (themeState.editorTools[EditorTools.OUTLINE] == true) {
+                                    DropdownMenuItem(
+                                        text = { Text(strings.outline) },
+                                        onClick = {
+                                            DebugLog.action("editor.menu.outline")
+                                            showEditorMenu = false
+                                            showOutline = true
+                                        }
+                                    )
+                                }
+                                if (themeState.editorTools[EditorTools.PDF] == true) {
+                                    DropdownMenuItem(
+                                        text = { Text(strings.saveAsPdf) },
+                                        onClick = {
+                                            DebugLog.action("editor.menu.pdf")
+                                            showEditorMenu = false
+                                            val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
+                                            pdfLauncher.launch("yournote_$safeTitle.pdf")
+                                        }
+                                    )
+                                }
+                                // Read the note aloud (on-device TTS, offline).
+                                if (themeState.editorTools[EditorTools.READ_ALOUD] == true) {
+                                    DropdownMenuItem(
+                                        text = { Text(if (readingNote) strings.stopReading else strings.readNote) },
+                                        enabled = ttsReady,
+                                        onClick = {
+                                            showEditorMenu = false
+                                            if (readingNote) {
+                                                tts.stop()
+                                                readingNote = false
+                                            } else {
+                                                val text = plainTextForTts(strings)
+                                                if (text.isNotBlank()) {
+                                                    tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "yournote-read")
+                                                    readingNote = true
+                                                }
+                                            }
+                                        }
+                                    )
+                                }
                                 // Manual tag editor: add / remove #tags on this
                                 // note directly (independent of auto-tag).
-                                DropdownMenuItem(
-                                    text = { Text(strings.editTags) },
-                                    onClick = {
-                                        DebugLog.action("editor.menu.tags")
-                                        showEditorMenu = false
-                                        showEditTagsDialog = true
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(strings.versionHistory) },
-                                    enabled = noteId > 0,
-                                    onClick = {
-                                        showEditorMenu = false
-                                        versionHistoryOpen = true
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(strings.backlinks) },
-                                    onClick = {
-                                        DebugLog.action("editor.menu.backlinks")
-                                        showEditorMenu = false
-                                        backlinksOpen = true
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(strings.relatedNotes) },
-                                    onClick = {
-                                        DebugLog.action("editor.menu.related")
-                                        showEditorMenu = false
-                                        relatedNotesOpen = true
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(strings.commandPalette) },
-                                    onClick = {
-                                        DebugLog.action("editor.menu.palette")
-                                        showEditorMenu = false
-                                        paletteOpen = true
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(strings.exportMarkdown) },
-                                    onClick = {
-                                        DebugLog.action("editor.menu.export-md")
-                                        showEditorMenu = false
-                                        val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
-                                        markdownLauncher.launch("yournote_$safeTitle.md")
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(strings.exportTxt) },
-                                    onClick = {
-                                        DebugLog.action("editor.menu.export-txt")
-                                        showEditorMenu = false
-                                        val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
-                                        txtLauncher.launch("yournote_$safeTitle.txt")
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(strings.exportHtml) },
-                                    onClick = {
-                                        DebugLog.action("editor.menu.export-html")
-                                        showEditorMenu = false
-                                        val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
-                                        htmlLauncher.launch("yournote_$safeTitle.html")
-                                    }
-                                )
+                                if (themeState.editorTools[EditorTools.TAGS] == true) {
+                                    DropdownMenuItem(
+                                        text = { Text(strings.editTags) },
+                                        onClick = {
+                                            DebugLog.action("editor.menu.tags")
+                                            showEditorMenu = false
+                                            showEditTagsDialog = true
+                                        }
+                                    )
+                                }
+                                if (themeState.editorTools[EditorTools.HISTORY] == true) {
+                                    DropdownMenuItem(
+                                        text = { Text(strings.versionHistory) },
+                                        enabled = noteId > 0,
+                                        onClick = {
+                                            showEditorMenu = false
+                                            versionHistoryOpen = true
+                                        }
+                                    )
+                                }
+                                if (themeState.editorTools[EditorTools.BACKLINKS] == true) {
+                                    DropdownMenuItem(
+                                        text = { Text(strings.backlinks) },
+                                        onClick = {
+                                            DebugLog.action("editor.menu.backlinks")
+                                            showEditorMenu = false
+                                            backlinksOpen = true
+                                        }
+                                    )
+                                }
+                                if (themeState.editorTools[EditorTools.RELATED] == true) {
+                                    DropdownMenuItem(
+                                        text = { Text(strings.relatedNotes) },
+                                        onClick = {
+                                            DebugLog.action("editor.menu.related")
+                                            showEditorMenu = false
+                                            relatedNotesOpen = true
+                                        }
+                                    )
+                                }
+                                if (themeState.editorTools[EditorTools.PALETTE] == true) {
+                                    DropdownMenuItem(
+                                        text = { Text(strings.commandPalette) },
+                                        onClick = {
+                                            DebugLog.action("editor.menu.palette")
+                                            showEditorMenu = false
+                                            paletteOpen = true
+                                        }
+                                    )
+                                }
+                                if (themeState.editorTools[EditorTools.EXPORT] == true) {
+                                    DropdownMenuItem(
+                                        text = { Text(strings.exportMarkdown) },
+                                        onClick = {
+                                            DebugLog.action("editor.menu.export-md")
+                                            showEditorMenu = false
+                                            val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
+                                            markdownLauncher.launch("yournote_$safeTitle.md")
+                                        }
+                                    )
+                                }
+                                if (themeState.editorTools[EditorTools.EXPORT] == true) {
+                                    DropdownMenuItem(
+                                        text = { Text(strings.exportTxt) },
+                                        onClick = {
+                                            DebugLog.action("editor.menu.export-txt")
+                                            showEditorMenu = false
+                                            val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
+                                            txtLauncher.launch("yournote_$safeTitle.txt")
+                                        }
+                                    )
+                                }
+                                if (themeState.editorTools[EditorTools.EXPORT] == true) {
+                                    DropdownMenuItem(
+                                        text = { Text(strings.exportHtml) },
+                                        onClick = {
+                                            DebugLog.action("editor.menu.export-html")
+                                            showEditorMenu = false
+                                            val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
+                                            htmlLauncher.launch("yournote_$safeTitle.html")
+                                        }
+                                    )
+                                }
                             }
                         }
                     },
@@ -7363,6 +7420,172 @@ fun SettingsScreen(
                                 HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                             }
                         }
+                    }
+                }
+            }
+            // Note-page menu switches: every optional action of the editor ⋮
+            // menu is listed here and off by default, so a fresh install sees
+            // only search / mode / undo / redo / reminder / pin.
+            item {
+                SettingsSectionCard(title = strings.editorMenuSection, cardBg = cardBg, textColor = textColor) {
+                    Text(
+                        strings.editorMenuHint,
+                        color = subtextColor,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    SettingsRow(
+                        title = strings.saveAsPdf,
+                        subtitle = "",
+                        textColor = textColor,
+                        subtextColor = subtextColor
+                    ) {
+                        Switch(
+                            checked = themeState.editorTools[EditorTools.PDF] == true,
+                            onCheckedChange = { enable ->
+                                DebugLog.action("settings.editor-tool.pdf")
+                                themeState.editorTools[EditorTools.PDF] = enable
+                                settingsManager.setEditorToolEnabled(EditorTools.PDF, enable)
+                            },
+                            modifier = Modifier.testTag("switch_tool_pdf")
+                        )
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    SettingsRow(
+                        title = strings.versionHistory,
+                        subtitle = "",
+                        textColor = textColor,
+                        subtextColor = subtextColor
+                    ) {
+                        Switch(
+                            checked = themeState.editorTools[EditorTools.HISTORY] == true,
+                            onCheckedChange = { enable ->
+                                DebugLog.action("settings.editor-tool.history")
+                                themeState.editorTools[EditorTools.HISTORY] = enable
+                                settingsManager.setEditorToolEnabled(EditorTools.HISTORY, enable)
+                            },
+                            modifier = Modifier.testTag("switch_tool_history")
+                        )
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    SettingsRow(
+                        title = strings.relatedNotes,
+                        subtitle = "",
+                        textColor = textColor,
+                        subtextColor = subtextColor
+                    ) {
+                        Switch(
+                            checked = themeState.editorTools[EditorTools.RELATED] == true,
+                            onCheckedChange = { enable ->
+                                DebugLog.action("settings.editor-tool.related")
+                                themeState.editorTools[EditorTools.RELATED] = enable
+                                settingsManager.setEditorToolEnabled(EditorTools.RELATED, enable)
+                            },
+                            modifier = Modifier.testTag("switch_tool_related")
+                        )
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    SettingsRow(
+                        title = strings.outline,
+                        subtitle = "",
+                        textColor = textColor,
+                        subtextColor = subtextColor
+                    ) {
+                        Switch(
+                            checked = themeState.editorTools[EditorTools.OUTLINE] == true,
+                            onCheckedChange = { enable ->
+                                DebugLog.action("settings.editor-tool.outline")
+                                themeState.editorTools[EditorTools.OUTLINE] = enable
+                                settingsManager.setEditorToolEnabled(EditorTools.OUTLINE, enable)
+                            },
+                            modifier = Modifier.testTag("switch_tool_outline")
+                        )
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    SettingsRow(
+                        title = strings.editTags,
+                        subtitle = "",
+                        textColor = textColor,
+                        subtextColor = subtextColor
+                    ) {
+                        Switch(
+                            checked = themeState.editorTools[EditorTools.TAGS] == true,
+                            onCheckedChange = { enable ->
+                                DebugLog.action("settings.editor-tool.tags")
+                                themeState.editorTools[EditorTools.TAGS] = enable
+                                settingsManager.setEditorToolEnabled(EditorTools.TAGS, enable)
+                            },
+                            modifier = Modifier.testTag("switch_tool_tags")
+                        )
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    SettingsRow(
+                        title = strings.readNote,
+                        subtitle = "",
+                        textColor = textColor,
+                        subtextColor = subtextColor
+                    ) {
+                        Switch(
+                            checked = themeState.editorTools[EditorTools.READ_ALOUD] == true,
+                            onCheckedChange = { enable ->
+                                DebugLog.action("settings.editor-tool.read_aloud")
+                                themeState.editorTools[EditorTools.READ_ALOUD] = enable
+                                settingsManager.setEditorToolEnabled(EditorTools.READ_ALOUD, enable)
+                            },
+                            modifier = Modifier.testTag("switch_tool_read_aloud")
+                        )
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    SettingsRow(
+                        title = strings.backlinks,
+                        subtitle = "",
+                        textColor = textColor,
+                        subtextColor = subtextColor
+                    ) {
+                        Switch(
+                            checked = themeState.editorTools[EditorTools.BACKLINKS] == true,
+                            onCheckedChange = { enable ->
+                                DebugLog.action("settings.editor-tool.backlinks")
+                                themeState.editorTools[EditorTools.BACKLINKS] = enable
+                                settingsManager.setEditorToolEnabled(EditorTools.BACKLINKS, enable)
+                            },
+                            modifier = Modifier.testTag("switch_tool_backlinks")
+                        )
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    SettingsRow(
+                        title = strings.commandPaletteMenu,
+                        subtitle = "",
+                        textColor = textColor,
+                        subtextColor = subtextColor
+                    ) {
+                        Switch(
+                            checked = themeState.editorTools[EditorTools.PALETTE] == true,
+                            onCheckedChange = { enable ->
+                                DebugLog.action("settings.editor-tool.palette")
+                                themeState.editorTools[EditorTools.PALETTE] = enable
+                                settingsManager.setEditorToolEnabled(EditorTools.PALETTE, enable)
+                            },
+                            modifier = Modifier.testTag("switch_tool_palette")
+                        )
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    SettingsRow(
+                        title = strings.exportNote,
+                        subtitle = "",
+                        textColor = textColor,
+                        subtextColor = subtextColor
+                    ) {
+                        Switch(
+                            checked = themeState.editorTools[EditorTools.EXPORT] == true,
+                            onCheckedChange = { enable ->
+                                DebugLog.action("settings.editor-tool.export")
+                                themeState.editorTools[EditorTools.EXPORT] = enable
+                                settingsManager.setEditorToolEnabled(EditorTools.EXPORT, enable)
+                            },
+                            modifier = Modifier.testTag("switch_tool_export")
+                        )
                     }
                 }
             }
