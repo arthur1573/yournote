@@ -724,9 +724,16 @@ class MainActivity : ComponentActivity() {
                     composable("settings") {
                         SettingsScreen(
                             onNavigateUp = { navController.navigateUp() },
+                            onOpenInbox = { navController.navigate("inbox") },
                             themeState = themeState,
                             settingsManager = settingsManager,
                             viewModel = viewModel
+                        )
+                    }
+                    composable("inbox") {
+                        InboxScreen(
+                            themeState = themeState,
+                            onNavigateUp = { navController.navigateUp() }
                         )
                     }
                 }
@@ -6682,6 +6689,7 @@ fun LinkNotePicker(
 @Composable
 fun SettingsScreen(
     onNavigateUp: () -> Unit,
+    onOpenInbox: () -> Unit,
     themeState: AppThemeState,
     settingsManager: SettingsManager,
     viewModel: NotesViewModel
@@ -6701,10 +6709,8 @@ fun SettingsScreen(
     // network each time.
     var inboxItems by remember { mutableStateOf<List<Inbox.Message>>(emptyList()) }
     var inboxLoaded by remember { mutableStateOf(false) }
-    // Inline expand rather than a dialog: the list opens inside the settings
-    // card, so it never covers the screen and a long history scrolls with the
-    // page instead of being trapped in a fixed-height box.
-    var inboxExpanded by remember { mutableStateOf(false) }
+    // The inbox itself is a separate page (route "inbox"); Settings only keeps
+    // the cached snapshot around for the unread badge on its entry row.
     var updateBusy by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
     var updateBody by remember { mutableStateOf("") }
@@ -6918,27 +6924,16 @@ fun SettingsScreen(
                             textColor = textColor,
                             subtextColor = subtextColor,
                             onClick = {
+                                // The history lives on its own page now; the row only
+                                // carries the unread count as a shortcut into it.
                                 DebugLog.action("settings.inbox")
-                                inboxExpanded = !inboxExpanded
-                                // Opening the list consumes the unread badge.
-                                if (inboxExpanded) Inbox.markRead(context, inboxItems.map { it.id })
+                                onOpenInbox()
                             }
                         ) {
                             Icon(
-                                if (inboxExpanded) Icons.Filled.KeyboardArrowDown
-                                else Icons.Filled.KeyboardArrowRight,
+                                Icons.Filled.KeyboardArrowRight,
                                 contentDescription = null,
                                 tint = if (unread > 0) primary else subtextColor
-                            )
-                        }
-                        if (inboxExpanded) {
-                            InboxHistory(
-                                messages = inboxItems,
-                                readIds = Inbox.readIds(context),
-                                empty = strings.inboxEmpty,
-                                textColor = textColor,
-                                subtextColor = subtextColor,
-                                accent = primary
                             )
                         }
                         HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
