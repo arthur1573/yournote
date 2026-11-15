@@ -30,6 +30,9 @@ object GitHubAuth {
     // repository. Feedback never does, so its token is thrown away on use.
     private const val KEY_NOTES_TOKEN = "github_notes_token"
     private const val KEY_NOTES_LOGIN = "github_notes_login"
+    // Only present when the OAuth app issues expiring tokens; that is exactly
+    // the case where a stored login would otherwise silently stop working.
+    private const val KEY_NOTES_REFRESH = "github_notes_refresh"
 
     /** Feedback: the profile name and nothing else. */
     const val SCOPE_PROFILE = "read:user"
@@ -49,7 +52,12 @@ object GitHubAuth {
     )
 
     /** An approved device-flow login plus the token it produced. */
-    data class Session(val token: String, val login: String)
+    data class Session(
+        val token: String,
+        val login: String,
+        /** Renews [token] without a new browser round-trip, when GitHub gave us one. */
+        val refreshToken: String? = null
+    )
 
     /** The GitHub login already linked on this device, or null. */
     fun login(context: Context): String? =
@@ -72,7 +80,8 @@ object GitHubAuth {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val token = p.getString(KEY_NOTES_TOKEN, null)?.takeIf { it.isNotBlank() } ?: return null
         val login = p.getString(KEY_NOTES_LOGIN, null)?.takeIf { it.isNotBlank() } ?: return null
-        return Session(token, login)
+        val refresh = p.getString(KEY_NOTES_REFRESH, null)?.takeIf { it.isNotBlank() }
+        return Session(token, login, refresh)
     }
 
     fun saveNotesSession(context: Context, session: Session) {
@@ -80,12 +89,40 @@ object GitHubAuth {
             .edit()
             .putString(KEY_NOTES_TOKEN, session.token)
             .putString(KEY_NOTES_LOGIN, session.login)
+            .putString(KEY_NOTES_REFRESH, session.refreshToken)
             .apply()
     }
 
     fun logoutNotes(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().remove(KEY_NOTES_TOKEN).remove(KEY_NOTES_LOGIN).apply()
+            .edit().remove(KEY_NOTES_TOKEN).remove(KEY_NOTES_LOGIN).remove(KEY_NOTES_REFRESH).apply()
+    }
+
+    /**
+     * Trade a stored refresh token for a fresh access token, blocking; call
+     * from IO. Returns null when GitHub gave us no refresh token at login, or
+     * when the refresh itself is rejected — the caller then knows the login is
+     * genuinely gone and can clear it.
+     */
+    fun refreshSession(context: Context, session: Session): Session? {
+        val refresh = session.refreshToken ?: return null
+        val body = postForm(
+            TOKEN_URL, mapOf(
+                "client_id" to CLIENT_ID,
+                "grant_type" to "refresh_token",
+                "refresh_token" to refresh,
+            )
+        ) ?: return null
+        val o = runCatching { JSONObject(body) }.getOrNull() ?: return null
+        val token = o.optString("access_token")
+        if (token.isBlank()) return null
+        val next = Session(
+            token,
+            session.login,
+            o.optString("refresh_token").takeIf { it.isNotBlank() } ?: refresh
+        )
+        saveNotesSession(context, next)
+        return next
     }
 
     /**
@@ -139,7 +176,7 @@ object GitHubAuth {
             if (token.isNotBlank()) {
                 val login = fetchLogin(token) ?: return null
                 if (login.isBlank()) return null
-                return Session(token, login)
+                return Session(token, login, o.optString("refresh_token").takeIf { it.isNotBlank() })
             }
             when (o.optString("error")) {
                 "authorization_pending" -> Unit

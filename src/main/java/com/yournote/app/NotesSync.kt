@@ -17,7 +17,14 @@ object NotesSync {
         val message: String,
         val count: Int = 0,
         val httpCode: Int = 0
-    )
+    ) {
+        /**
+         * Only 401 proves the stored token is dead. GitHub also answers 403 for
+         * missing scope, rate limits and SAML-protected orgs, so treating 403
+         * as "signed out" would drop a perfectly valid login.
+         */
+        val authExpired: Boolean get() = httpCode == 401
+    }
 
     suspend fun run(context: Context, session: GitHubAuth.Session, strings: Strings): Outcome =
         withContext(Dispatchers.IO) {
@@ -52,4 +59,20 @@ object NotesSync {
             }
             Outcome(true, "${merged.upload.size} / ${merged.toLocal.size}", merged.toLocal.size)
         }
+
+    /**
+     * Run once; on 401 spend the refresh token and try again, so an expiring
+     * token renews itself instead of kicking the user back to the sign-in row.
+     * Returns the outcome plus the session that should now be shown.
+     */
+    suspend fun runWithRenewal(
+        context: Context,
+        session: GitHubAuth.Session,
+        strings: Strings
+    ): Pair<Outcome, GitHubAuth.Session> {
+        val first = run(context, session, strings)
+        if (!first.authExpired) return first to session
+        val renewed = GitHubAuth.refreshSession(context, session) ?: return first to session
+        return run(context, renewed, strings) to renewed
+    }
 }

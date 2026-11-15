@@ -472,6 +472,7 @@ class Strings {
     var notesOpenPage: String = ""
     var notesLoginFailed: String = ""
     var notesSyncAuthExpired: String = ""
+    var notesSyncForbidden: String = ""
     // In-app inbox (developer replies) + update check.
     var inbox: String = ""
     var inboxDesc: String = ""
@@ -1013,6 +1014,8 @@ val EnglishStrings = Strings().apply {
     notesLoginFailed = "Could not reach GitHub. Check the network and try again."
     notesSyncAuthExpired =
         "GitHub no longer accepts this login (HTTP 401). The saved token was cleared — tap \"Sign in with GitHub\" to authorize again."
+    notesSyncForbidden =
+        "GitHub refused this sync (HTTP 403): the token may lack repo permission, or the API rate limit was hit. The login is kept — try again later."
 
     inbox = "Messages"
     inboxDesc = "Replies to your feedback show up here"
@@ -1572,6 +1575,7 @@ val ChineseStrings = Strings().apply {
     notesOpenPage = "重新打开浏览器"
     notesLoginFailed = "没能连上 GitHub，请检查网络后重试"
     notesSyncAuthExpired = "GitHub 已不接受这个登录凭据（HTTP 401）。本地 token 已清除，请点「用 GitHub 登录」重新授权。"
+    notesSyncForbidden = "GitHub 拒绝了这次同步（HTTP 403）：可能是授权范围不含仓库写入，或触发了接口限流。登录状态已保留，稍后重试即可。"
     inbox = "站内信"
     inboxDesc = "作者对你反馈的回复会出现在这里"
     inboxEmpty = "暂无消息"
