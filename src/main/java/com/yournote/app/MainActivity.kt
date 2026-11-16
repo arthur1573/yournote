@@ -1254,9 +1254,12 @@ fun NotesScreen(
                     scope.launch {
                         val (res, _) = NotesSync.runWithRenewal(context, session, strings)
                         syncBusy = false
-                        // 403 is scope or rate limiting, not a dead login: only a
-                        // 401 that survives a token refresh means re-auth.
-                        if (res.authExpired) GitHubAuth.logoutNotes(context)
+                        // Neither 403 nor a 401 drops the stored login: a
+                        // rejected token is shown as "needs re-auth" so the
+                        // account stays put until the user actually signs in
+                        // again. Clearing it here made every transient 401
+                        // look like the app had logged the user out.
+                        if (res.authExpired) DebugLog.action("notes.token-expired")
                         Toast.makeText(
                             context,
                             when {
@@ -7092,10 +7095,9 @@ fun SettingsScreen(
                                                         notesSyncMsg = when {
                                                             res.ok -> strings.notesSyncNow + ": ${res.message}"
                                                             res.authExpired -> {
-                                                                // Refresh token spent and still 401: nothing
-                                                                // left to try, drop the row back to sign-in.
-                                                                GitHubAuth.logoutNotes(context)
-                                                                notesGh = null
+                                                                // Keep the identity row: the token is
+                                                                // rejected, but the account is still known.
+                                                                // Re-signing in overwrites the token.
                                                                 strings.notesSyncAuthExpired
                                                             }
                                                             res.httpCode == 403 -> strings.notesSyncForbidden
