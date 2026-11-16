@@ -163,14 +163,29 @@ object GitHubNotes {
             desired[pathFor(n)] = render(n)
         }
 
+        // Upload only the files whose blob hash changed, and do it in
+        // parallel: on a first sync every note costs one round-trip, which
+        // dwarfs the tree/commit calls around it. Eight lanes bring a
+        // 60-note notebook down to roughly eight round-trips.
+        val changes = desired.filter { (path, text) -> existing[path] != blobSha(text) }
         val entries = JSONArray()
         var changed = 0
-        for ((path, text) in desired) {
-            if (existing[path] == blobSha(text)) continue
-            val sha = createBlob(token, repo, text)
-                ?: return Result(false, "blob upload failed for $path", repo)
-            entries.put(entry(path, sha))
-            changed++
+        if (changes.isNotEmpty()) {
+            val pool = Executors.newFixedThreadPool(8)
+            try {
+                val tasks = changes.map { (path, text) ->
+                    path to pool.submit(java.util.concurrent.Callable { createBlob(token, repo, text) })
+                }
+                for ((path, future) in tasks) {
+                    val sha = runCatching { future.get() }.getOrNull()
+                        ?: return Result(false, "blob upload failed for $path", repo)
+                    entries.put(entry(path, sha))
+                    changed++
+                }
+            } finally {
+                pool.shutdownNow()
+                pool.awaitTermination(1, TimeUnit.SECONDS)
+            }
         }
         // Files this app owns but the merged set no longer contains: a note
         // deleted on another device, or a title edit that renamed the file.
@@ -209,9 +224,15 @@ object GitHubNotes {
             token,
             JSONObject().put("sha", newCommit).put("force", false).toString()
         )
-        meta = null
-        return if (refCode in 200..299) Result(true, "pushed", repo, refCode)
-        else Result(false, "ref update failed (HTTP $refCode)", repo, refCode)
+        return if (refCode in 200..299) {
+            // Cache the commit we just created: the caller reads the remote file
+            // list right after this and would otherwise pay three more calls.
+            meta = Meta(repo, branch, newCommit, newTree, System.currentTimeMillis())
+            Result(true, "pushed", repo, refCode)
+        } else {
+            meta = null
+            Result(false, "ref update failed (HTTP $refCode)", repo, refCode)
+        }
     }
 
     /**
@@ -400,7 +421,28 @@ object GitHubNotes {
     // ---- file format -------------------------------------------------------
 
     /** `<title>-<uuid8>.md`: readable in the repository listing, still unique. */
-    private fun pathFor(n: Note): String = "$DIR/${slug(n.title, n.uuid)}.md"
+    fun pathFor(n: Note): String = "$DIR/${slug(n.title, n.uuid)}.md"
+
+    /** Path -> blob sha for every note file in the remote tree. */
+    fun remoteFiles(token: String, login: String): Map<String, String>? {
+        val repo = "$login/$REPO_NAME"
+        val m = metaFor(token, repo) ?: return null
+        val tree = m.tree ?: return emptyMap()
+        return treeFiles(token, repo, tree)
+            .filterKeys { it.startsWith("$DIR/") && it.endsWith(".md") }
+    }
+
+    /** Read one note file by path, for the "not downloaded" rows. */
+    fun downloadOne(token: String, login: String, path: String, sha: String): Note? {
+        val repo = "$login/$REPO_NAME"
+        val (code, body) = request("GET", "$API/repos/$repo/git/blobs/$sha", token, null)
+        if (code != 200) return null
+        return runCatching {
+            val raw = JSONObject(body).optString("content").replace("\n", "")
+            if (raw.isBlank()) null
+            else parseFile(String(Base64.decode(raw, Base64.DEFAULT), Charsets.UTF_8))
+        }.getOrNull()
+    }
 
     private fun slug(title: String, uuid: String): String {
         val cleaned = title.trim()

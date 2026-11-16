@@ -473,6 +473,30 @@ class Strings {
     var notesSyncHint: String = ""
     /** total uploaded, newly pulled. */
     var notesSyncDone: (Int, Int) -> String = { _, _ -> "" }
+
+    /** Shown while pulling/syncing, and when the pull-to-refresh run outlasts
+     *  the 90-second cap (the wheel is reset either way). */
+    var notesSyncTimeout: String = ""
+
+    /** Badge for a note that exists in the repository but not on this device. */
+    var notDownloaded: String = ""
+
+    /** Decrypted / downloaded confirmation for a single remote note. */
+    var downloadDone: String = ""
+
+    // About screen: the installed package, not the app's story.
+    var installInfoTitle: String = ""
+    var labelVersion: String = ""
+    var labelPackageName: String = ""
+    var labelApkSize: String = ""
+    var labelFirstInstall: String = ""
+    var labelLastUpdate: String = ""
+    var labelInstaller: String = ""
+    var labelSignature: String = ""
+    var labelAbi: String = ""
+    var labelSdk: String = ""
+    var notAvailable: String = ""
+    var copied: String = ""
     var autoUpdate: String = ""
     var autoUpdateDesc: String = ""
     var notesLoginPrompt: String = ""
@@ -1024,6 +1048,21 @@ val EnglishStrings = Strings().apply {
     notesSyncDesc = "Not signed in · tap to sign in with GitHub and back up your notes"
     notesGithubLogin = "Sign in with GitHub"
     notesSyncNow = "Sync now"
+    notesSyncTimeout = "Sync timed out. Check your connection and try again."
+    notDownloaded = "Not downloaded"
+    downloadDone = "Note downloaded"
+    installInfoTitle = "Package"
+    labelVersion = "Version"
+    labelPackageName = "Package name"
+    labelApkSize = "APK size"
+    labelFirstInstall = "First installed"
+    labelLastUpdate = "Last updated"
+    labelInstaller = "Installed by"
+    labelSignature = "Signature"
+    labelAbi = "Architecture"
+    labelSdk = "SDK range"
+    notAvailable = "Not available"
+    copied = "Copied"
     notesSyncDone = { total, added ->
         if (added > 0) "$total notes synced · $added new" else "$total notes synced"
     }
@@ -1600,6 +1639,21 @@ val ChineseStrings = Strings().apply {
     notesSyncDesc = "未登录 · 点这里用 GitHub 登录，把笔记备份到自己的私有仓库"
     notesGithubLogin = "用 GitHub 登录"
     notesSyncNow = "立即同步"
+    notesSyncTimeout = "同步超时了，检查一下网络再试一次。"
+    notDownloaded = "未下载"
+    downloadDone = "笔记已下载"
+    installInfoTitle = "安装包信息"
+    labelVersion = "版本"
+    labelPackageName = "包名"
+    labelApkSize = "安装包大小"
+    labelFirstInstall = "首次安装"
+    labelLastUpdate = "上次更新"
+    labelInstaller = "安装来源"
+    labelSignature = "签名指纹"
+    labelAbi = "架构"
+    labelSdk = "SDK 范围"
+    notAvailable = "不可用"
+    copied = "已复制"
     notesSyncDone = { total, added ->
         if (added > 0) "已同步 $total 条笔记，新增 $added 条" else "已同步 $total 条笔记"
     }

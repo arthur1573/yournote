@@ -162,6 +162,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
@@ -1307,6 +1308,9 @@ fun NotesScreen(
                 onClear = { selectedTag = null }
             )
         var syncBusy by remember { mutableStateOf(false) }
+        // Mirror of the repository's file list: it drives the cloud badge on
+        // local notes and the "not downloaded" rows for remote-only ones.
+        var remoteIndex by remember { mutableStateOf(SyncIndex.load(context)) }
         // Pull down on the list to run the same two-way sync the Settings row uses.
         PullToRefreshBox(
             isRefreshing = syncBusy,
@@ -1318,24 +1322,45 @@ fun NotesScreen(
                     DebugLog.action("home.pull-sync")
                     syncBusy = true
                     scope.launch {
-                        val (res, _) = NotesSync.runWithRenewal(context, session, strings)
-                        syncBusy = false
-                        // Neither 403 nor a 401 drops the stored login: a
-                        // rejected token is shown as "needs re-auth" so the
-                        // account stays put until the user actually signs in
-                        // again. Clearing it here made every transient 401
-                        // look like the app had logged the user out.
-                        if (res.authExpired) DebugLog.action("notes.token-expired")
-                        Toast.makeText(
-                            context,
-                            when {
-                                res.ok -> res.message
-                                res.authExpired -> strings.notesSyncAuthExpired
-                                res.httpCode == 403 -> strings.notesSyncForbidden
-                                else -> res.message
-                            },
-                            Toast.LENGTH_LONG
-                        ).show()
+                        var outcome: NotesSync.Outcome? = null
+                        try {
+                            // Hard cap. A stalled GitHub request must never
+                            // leave the wheel spinning forever: 90 seconds is
+                            // several times a healthy full sync, and the reset
+                            // in `finally` runs even when the cap fires.
+                            withTimeout(90_000L) {
+                                val (res, _) = NotesSync.runWithRenewal(context, session, strings)
+                                outcome = res
+                            }
+                        } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                            DebugLog.action("home.pull-sync-timeout")
+                        } catch (e: Throwable) {
+                            DebugLog.action("home.pull-sync-error: ${e.message}")
+                        } finally {
+                            syncBusy = false
+                            remoteIndex = SyncIndex.load(context)
+                        }
+                        val res = outcome
+                        if (res == null) {
+                            Toast.makeText(context, strings.notesSyncTimeout, Toast.LENGTH_LONG).show()
+                        } else {
+                            // Neither 403 nor a 401 drops the stored login: a
+                            // rejected token is shown as "needs re-auth" so the
+                            // account stays put until the user actually signs in
+                            // again. Clearing it here made every transient 401
+                            // look like the app had logged the user out.
+                            if (res.authExpired) DebugLog.action("notes.token-expired")
+                            Toast.makeText(
+                                context,
+                                when {
+                                    res.ok -> res.message
+                                    res.authExpired -> strings.notesSyncAuthExpired
+                                    res.httpCode == 403 -> strings.notesSyncForbidden
+                                    else -> res.message
+                                },
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
                     }
                 }
             },
@@ -1436,6 +1461,8 @@ fun NotesScreen(
                                 textColor = textColor,
                                 subtextColor = subtextColor,
                                 selected = isSelected,
+                                unsynced = remoteIndex.isNotEmpty() &&
+                                    GitHubNotes.pathFor(note) !in remoteIndex,
                                 onLongPress = {
                                     if (!selectionMode) {
                                         selectionMode = true
@@ -1456,6 +1483,36 @@ fun NotesScreen(
                                 onDelete = {
                                     noteToDelete = note
                                     showDeleteDialog = true
+                                }
+                            )
+                        }
+                    }
+                    if (remoteIndex.isNotEmpty() && searchQuery.isBlank() && !selectionMode) {
+                        val localPaths = sortedNotes.map { GitHubNotes.pathFor(it) }.toSet()
+                        val missing = remoteIndex.filterKeys { it !in localPaths }.entries.toList()
+                        items(missing, key = { it.key }) { entry ->
+                            RemoteOnlyCard(
+                                title = SyncIndex.titleOf(entry.key),
+                                label = strings.notDownloaded,
+                                strings = strings,
+                                cardBg = cardBg,
+                                textColor = textColor,
+                                subtextColor = subtextColor,
+                                onClick = {
+                                    val session = GitHubAuth.notesSession(context)
+                                    if (session == null) {
+                                        Toast.makeText(context, strings.notesSyncDesc, Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        scope.launch {
+                                            val done = NotesSync.downloadOne(context, session, entry.key, entry.value)
+                                            remoteIndex = SyncIndex.load(context)
+                                            Toast.makeText(
+                                                context,
+                                                if (done) strings.downloadDone else strings.notesSyncHint,
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    }
                                 }
                             )
                         }
@@ -1844,6 +1901,84 @@ fun NotesScreen(
 }
 
 // ─── Note Card ────────────────────────────────────────────────
+/** A note that is in the repository but was never downloaded to this device. */
+@Composable
+fun RemoteOnlyCard(
+    title: String,
+    label: String,
+    strings: Strings,
+    cardBg: Color,
+    textColor: Color,
+    subtextColor: Color,
+    onClick: () -> Unit
+) {
+    Card(
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = cardBg.copy(alpha = 0.6f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                AppIcons.CloudDownload,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = subtextColor
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = title.ifBlank { strings.untitledNote },
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleMedium.copy(color = textColor),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(color = subtextColor)
+            )
+        }
+    }
+}
+
+/** One label/value line inside the About dialog; tap copies the value. */
+@Composable
+fun PackageInfoRow(
+    label: String,
+    value: String,
+    textColor: Color,
+    subtextColor: Color,
+    onClick: (() -> Unit)? = null
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (onClick != null) Modifier.clickable { onClick() }
+                else Modifier
+            )
+            .padding(vertical = 3.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Text(
+            text = label,
+            modifier = Modifier.width(92.dp),
+            style = MaterialTheme.typography.labelMedium.copy(color = subtextColor),
+            maxLines = 2
+        )
+        Text(
+            text = value,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.labelMedium.copy(color = textColor)
+        )
+    }
+}
+
 @Composable
 fun NoteCard(
     note: Note,
@@ -1855,6 +1990,7 @@ fun NoteCard(
     onClick: () -> Unit,
     onDelete: () -> Unit,
     selected: Boolean = false,
+    unsynced: Boolean = false,
     onLongPress: (() -> Unit)? = null
 ) {
     val dateFormat = remember(strings.datePattern) { SimpleDateFormat(strings.datePattern, Locale.getDefault()) }
@@ -1910,6 +2046,15 @@ fun NoteCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (unsynced) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(
+                            AppIcons.Backup,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp),
+                            tint = subtextColor.copy(alpha = 0.8f)
+                        )
+                    }
                     if (selected) {
                         Spacer(modifier = Modifier.width(8.dp))
                         Icon(
@@ -8759,9 +8904,10 @@ fun SettingsScreen(
             // About section
             item {
                 SettingsSectionCard(title = strings.about, cardBg = cardBg, textColor = textColor) {
+                    val about = remember { AppInfo.read(context) }
                     SettingsRow(
                         title = strings.appName,
-                        subtitle = strings.version(DebugLog.appVersion(context).ifBlank { "0.0.6" }),
+                        subtitle = strings.version("${about.versionName} (${about.versionCode})"),
                         textColor = textColor,
                         subtextColor = subtextColor,
                         onClick = {
@@ -8827,16 +8973,61 @@ fun SettingsScreen(
 
         // About story: tapped from the app name row.
         if (showAboutDialog) {
+            val about = remember { AppInfo.read(context) }
+            val cm = context.getSystemService(android.content.ClipboardManager::class.java)
             AlertDialog(
                 onDismissRequest = { showAboutDialog = false },
                 title = { Text(strings.aboutStoryTitle) },
                 text = {
-                    Text(
-                        strings.aboutStory,
-                        color = textColor,
-                        style = MaterialTheme.typography.bodyMedium,
-                        lineHeight = 20.sp
-                    )
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        Text(
+                            strings.aboutStory,
+                            color = textColor,
+                            style = MaterialTheme.typography.bodyMedium,
+                            lineHeight = 20.sp
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                        Spacer(modifier = Modifier.height(8.dp))
+                        // The installed binary, not the app's story: what a
+                        // user needs to confirm an overwrite install landed.
+                        Text(
+                            strings.installInfoTitle,
+                            color = textColor,
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        PackageInfoRow(strings.labelVersion, "${about.versionName} (${about.versionCode})", textColor, subtextColor) {
+                            cm?.setPrimaryClip(android.content.ClipData.newPlainText("version", "${about.versionName} (${about.versionCode})"))
+                            Toast.makeText(context, strings.copied, Toast.LENGTH_SHORT).show()
+                        }
+                        PackageInfoRow(strings.labelPackageName, about.packageName, textColor, subtextColor) {
+                            cm?.setPrimaryClip(android.content.ClipData.newPlainText("package", about.packageName))
+                            Toast.makeText(context, strings.copied, Toast.LENGTH_SHORT).show()
+                        }
+                        PackageInfoRow(strings.labelApkSize, AppInfo.sizeText(about.apkBytes), textColor, subtextColor)
+                        PackageInfoRow(strings.labelFirstInstall, AppInfo.dateText(about.firstInstall), textColor, subtextColor)
+                        PackageInfoRow(strings.labelLastUpdate, AppInfo.dateText(about.lastUpdate), textColor, subtextColor)
+                        PackageInfoRow(
+                            strings.labelInstaller,
+                            about.installer?.ifBlank { strings.notAvailable } ?: strings.notAvailable,
+                            textColor,
+                            subtextColor
+                        )
+                        PackageInfoRow(
+                            strings.labelSignature,
+                            about.signature ?: strings.notAvailable,
+                            textColor,
+                            subtextColor
+                        ) {
+                            about.signature?.let {
+                                cm?.setPrimaryClip(android.content.ClipData.newPlainText("signature", it))
+                                Toast.makeText(context, strings.copied, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        PackageInfoRow(strings.labelAbi, about.abi, textColor, subtextColor)
+                        PackageInfoRow(strings.labelSdk, "min ${about.minSdk} / target ${about.targetSdk}", textColor, subtextColor)
+                    }
                 },
                 confirmButton = {
                     TextButton(onClick = { showAboutDialog = false }) {

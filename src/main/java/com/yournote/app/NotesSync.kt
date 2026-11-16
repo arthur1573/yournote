@@ -57,6 +57,11 @@ object NotesSync {
             if (!pushed.ok) {
                 return@withContext Outcome(false, pushed.message, merged.toLocal.size, pushed.httpCode)
             }
+            // Refresh the local mirror of the remote file list so the note list
+            // can mark local-only and remote-only notes without a network call.
+            GitHubNotes.remoteFiles(session.token, session.login)?.let {
+                SyncIndex.save(context, it)
+            }
             Outcome(
                 true,
                 strings.notesSyncDone(merged.upload.size, merged.toLocal.size),
@@ -69,6 +74,29 @@ object NotesSync {
      * token renews itself instead of kicking the user back to the sign-in row.
      * Returns the outcome plus the session that should now be shown.
      */
+    /** Pull one remote-only note into the database. Returns the stored note. */
+    suspend fun downloadOne(
+        context: Context,
+        session: GitHubAuth.Session,
+        path: String,
+        sha: String
+    ): Boolean = withContext(Dispatchers.IO) {
+        if (E2eeManager.isEnabled(context) && !E2eeManager.isUnlocked()) return@withContext false
+        val note = GitHubNotes.downloadOne(session.token, session.login, path, sha)
+            ?: return@withContext false
+        val dao = AppDatabase.getDatabase(context).noteDao()
+        val stored = if (E2eeManager.isEnabled(context)) note.copy(
+            title = E2eeManager.encryptText(note.title),
+            content = E2eeManager.encryptText(note.content)
+        ) else note
+        dao.insertNote(stored)
+        SyncIndex.save(
+            context,
+            SyncIndex.load(context) - path
+        )
+        true
+    }
+
     suspend fun runWithRenewal(
         context: Context,
         session: GitHubAuth.Session,

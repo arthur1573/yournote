@@ -108,6 +108,12 @@ object AppIcons {
         "M21,19V5c0,-1.1 -0.9,-2 -2,-2H5C3.9,3 3,3.9 3,5v14c0,1.1 0.9,2 2,2h14C20.1,21 21,20.1 21,19zM8.5,13.5l2.5,3.01L14.5,12l4.5,6H5L8.5,13.5z"
     )
 
+    /** Cloud with a downward arrow: a note that lives only on the remote. */
+    val CloudDownload = materialIcon(
+        "AppIcons.CloudDownload",
+        "M19.35,10.04C18.67,6.59 15.64,4 12,4 9.11,4 6.6,5.64 5.35,8.04 2.34,8.36 0,10.91 0,14c0,3.31 2.69,6 6,6h13c2.76,0 5,-2.24 5,-5 0,-2.64 -2.05,-4.78 -4.65,-4.96zM14,13v4h-4v-4H7l5,5 5,-5h-3z"
+    )
+
     /** Cloud with upward arrow: backup notes. */
     val Backup = materialIcon(
         "AppIcons.Backup",
