@@ -1,11 +1,13 @@
 package com.yournote.app
 
-import android.content.Context
 import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * Mirrors the note database into a private repository owned by the signed-in
@@ -16,12 +18,21 @@ import java.net.URL
  * forkable, downloadable backup rather than a black box. If YourNote
  * disappears tomorrow the notes are still there, in a format anyone can read.
  *
- * Layout is a single `notes.json` — one commit per sync, so the repository's
- * history doubles as an undo log.
+ * Layout: one Markdown file per note under `notes/`, each with a small YAML
+ * header carrying the fields the `.md` body cannot express (uuid, timestamps,
+ * pin, tags, hidden flag). A single JSON bundle used to be simpler, but one
+ * file per note means a note can be read, diffed, edited or linked straight
+ * from the repository without unpacking an app-specific blob.
+ *
+ * Every sync is one commit over the Git tree API, so the history still works
+ * as an undo log no matter how many notes changed.
  */
 object GitHubNotes {
     const val REPO_NAME = "yournote-notes"
-    private const val FILE = "notes.json"
+    /** Folder holding one file per note. */
+    private const val DIR = "notes"
+    /** The single-file bundle this format replaced; kept only for migration. */
+    private const val LEGACY = "notes.json"
     // Resolved per call so the Settings switch can move every request onto
     // the Pages relay without restarting anything.
     private val API: String get() = GhNet.apiBase()
@@ -64,38 +75,137 @@ object GitHubNotes {
         }
     }
 
-    /** Upload the whole note set as one commit. Blocking; call from IO. */
+    /**
+     * Write the whole note set as one commit. Blocking; call from IO.
+     *
+     * Unchanged files are skipped by comparing their git blob hash with what
+     * the tree already holds, so a sync that only edits one note uploads one
+     * blob instead of the entire notebook.
+     */
     fun push(token: String, login: String, notes: List<Note>): Result {
         val repo = "$login/$REPO_NAME"
         // Follow the repository's own default branch instead of assuming
         // `main`: accounts created before GitHub switched still get `master`,
         // and committing to a branch that does not exist fails with 422.
         val branch = defaultBranch(token, repo)
-        val path = "$API/repos/$repo/contents/$FILE"
-        // Existing file -> its blob sha must be supplied, otherwise GitHub
-        // rejects the update with 422.
-        val (code, body) = request("GET", "$path?ref=$branch", token, null)
-        val sha = if (code == 200) {
-            runCatching { JSONObject(body).optString("sha") }.getOrNull()?.takeIf { it.isNotBlank() }
-        } else null
+        val head = headCommit(token, repo, branch)
+            ?: return Result(false, "no commit on $branch", repo)
+        val tree = commitTree(token, repo, head)
+            ?: return Result(false, "tree lookup failed", repo)
+        val existing = treeFiles(token, repo, tree)
 
-        val payload = JSONObject()
-            .put("message", "sync: ${notes.size} notes")
-            .put("content", Base64.encodeToString(toJson(notes).toByteArray(Charsets.UTF_8), Base64.NO_WRAP))
-            .put("branch", branch)
-            .apply { if (sha != null) put("sha", sha) }
-            .toString()
+        // Soft-deleted notes stay local-only: the repository is what other
+        // readers see, and a tombstone file would just look like a note.
+        val desired = LinkedHashMap<String, String>()
+        for (n in notes) {
+            if (n.deletedAt != null) continue
+            desired[pathFor(n)] = render(n)
+        }
 
-        val (put, text) = request("PUT", path, token, payload)
-        return if (put == 200 || put == 201) Result(true, "pushed", repo, put)
-        else Result(false, "push failed (HTTP $put) ${text.take(120)}", repo, put)
+        val entries = JSONArray()
+        var changed = 0
+        for ((path, text) in desired) {
+            if (existing[path] == blobSha(text)) continue
+            val sha = createBlob(token, repo, text)
+                ?: return Result(false, "blob upload failed for $path", repo)
+            entries.put(entry(path, sha))
+            changed++
+        }
+        // Files this app owns but the merged set no longer contains: a note
+        // deleted on another device, or a title edit that renamed the file.
+        // A null sha removes the path from the new tree.
+        for (path in existing.keys) {
+            if (!path.startsWith("$DIR/")) continue
+            if (desired.containsKey(path)) continue
+            entries.put(entry(path, null))
+            changed++
+        }
+        // One-time migration: leaving the old bundle behind would double
+        // every note for anything that reads the repository.
+        if (existing.containsKey(LEGACY)) {
+            entries.put(entry(LEGACY, null))
+            changed++
+        }
+        if (changed == 0) return Result(true, "up to date", repo, 200)
+
+        val newTree = post(
+            token, "$API/repos/$repo/git/trees",
+            JSONObject().put("base_tree", tree).put("tree", entries).toString()
+        ) ?: return Result(false, "tree create failed", repo)
+
+        val newCommit = post(
+            token, "$API/repos/$repo/git/commits",
+            JSONObject()
+                .put("message", "sync: ${desired.size} notes")
+                .put("tree", newTree)
+                .put("parents", JSONArray().put(head))
+                .toString()
+        ) ?: return Result(false, "commit failed", repo)
+
+        val (refCode, _) = request(
+            "PATCH",
+            "$API/repos/$repo/git/refs/heads/$branch",
+            token,
+            JSONObject().put("sha", newCommit).put("force", false).toString()
+        )
+        return if (refCode in 200..299) Result(true, "pushed", repo, refCode)
+        else Result(false, "ref update failed (HTTP $refCode)", repo, refCode)
     }
 
-    /** Fetch the remote note set, or null when the file does not exist yet. */
+    /**
+     * Fetch the remote note set, or null when the request itself failed.
+     * An empty list means the repository holds no notes yet.
+     */
     fun fetch(token: String, login: String): List<Note>? {
-        // No ?ref: the Contents API then resolves the repository's default
-        // branch on its own, whatever it is called.
-        val path = "$API/repos/$login/$REPO_NAME/contents/$FILE"
+        val repo = "$login/$REPO_NAME"
+        val branch = defaultBranch(token, repo)
+        val head = headCommit(token, repo, branch) ?: return emptyList()
+        val tree = commitTree(token, repo, head) ?: return null
+        val files = treeFiles(token, repo, tree)
+
+        val noteFiles = files.filterKeys { it.startsWith("$DIR/") && it.endsWith(".md") }
+        if (noteFiles.isEmpty()) {
+            // Migration path: a repository synced by the previous build still
+            // only has the JSON bundle. Read it once; the next push replaces
+            // it with per-note files.
+            return fetchLegacy(token, repo, branch) ?: emptyList()
+        }
+        return readAll(token, repo, noteFiles)
+    }
+
+    private fun readAll(token: String, repo: String, files: Map<String, String>): List<Note>? {
+        // One request per note is unavoidable with per-file storage. Four
+        // lanes turn a fifty-note notebook from a visible stall into a pause.
+        val pool = Executors.newFixedThreadPool(4)
+        return try {
+            val tasks = files.map { (path, sha) ->
+                java.util.concurrent.Callable {
+                    val (code, body) = request("GET", "$API/repos/$repo/git/blobs/$sha", token, null)
+                    if (code != 200) null
+                    else runCatching {
+                        val o = JSONObject(body)
+                        val raw = o.optString("content").replace("\n", "")
+                        if (raw.isBlank()) null
+                        else parseFile(String(Base64.decode(raw, Base64.DEFAULT), Charsets.UTF_8))
+                    }.getOrNull()
+                }
+            }
+            val notes = ArrayList<Note>(tasks.size)
+            var failed = false
+            pool.invokeAll(tasks).forEach { f ->
+                val n = runCatching { f.get() }.getOrNull()
+                if (n == null) failed = true else notes += n
+            }
+            if (failed && notes.isEmpty()) null else notes
+        } finally {
+            pool.shutdownNow()
+            pool.awaitTermination(1, TimeUnit.SECONDS)
+        }
+    }
+
+    /** The pre-per-file layout: one JSON array of notes. */
+    private fun fetchLegacy(token: String, repo: String, branch: String): List<Note>? {
+        val path = "$API/repos/$repo/contents/$LEGACY?ref=$branch"
         val (code, body) = request("GET", path, token, null)
         if (code != 200) return null
         return runCatching {
@@ -107,7 +217,7 @@ object GitHubNotes {
             // to "" and fail the whole sync. The blob endpoint carries the same
             // base64 payload up to 100 MB, so fall back to it by sha.
             if (raw.isBlank() && sha.isNotBlank()) {
-                val (bCode, bBody) = request("GET", "$API/repos/$login/$REPO_NAME/git/blobs/$sha", token, null)
+                val (bCode, bBody) = request("GET", "$API/repos/$repo/git/blobs/$sha", token, null)
                 if (bCode != 200) error("blob read failed (HTTP $bCode)")
                 raw = JSONObject(bBody).optString("content").replace("\n", "")
             }
@@ -115,6 +225,71 @@ object GitHubNotes {
             val json = String(Base64.decode(raw, Base64.DEFAULT), Charsets.UTF_8)
             fromJson(json)
         }.getOrNull()
+    }
+
+    // ---- git plumbing ------------------------------------------------------
+
+    private fun headCommit(token: String, repo: String, branch: String): String? {
+        val (code, body) = request("GET", "$API/repos/$repo/git/ref/heads/$branch", token, null)
+        if (code != 200) return null
+        return runCatching { JSONObject(body).optJSONObject("object")?.optString("sha") }
+            .getOrNull()?.takeIf { it.isNotBlank() }
+    }
+
+    private fun commitTree(token: String, repo: String, commitSha: String): String? {
+        val (code, body) = request("GET", "$API/repos/$repo/git/commits/$commitSha", token, null)
+        if (code != 200) return null
+        return runCatching { JSONObject(body).optJSONObject("tree")?.optString("sha") }
+            .getOrNull()?.takeIf { it.isNotBlank() }
+    }
+
+    /** path -> blob sha for every blob in the tree. */
+    private fun treeFiles(token: String, repo: String, treeSha: String): Map<String, String> {
+        val (code, body) = request("GET", "$API/repos/$repo/git/trees/$treeSha?recursive=1", token, null)
+        if (code != 200) return emptyMap()
+        return runCatching {
+            val out = LinkedHashMap<String, String>()
+            val arr = JSONObject(body).optJSONArray("tree") ?: return emptyMap()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                if (o.optString("type") != "blob") continue
+                val path = o.optString("path")
+                if (path.isNotBlank()) out[path] = o.optString("sha")
+            }
+            out
+        }.getOrElse { emptyMap() }
+    }
+
+    private fun createBlob(token: String, repo: String, text: String): String? {
+        val (code, body) = request(
+            "POST", "$API/repos/$repo/git/blobs", token,
+            JSONObject().put("content", text).put("encoding", "utf-8").toString()
+        )
+        if (code !in 200..299) return null
+        return runCatching { JSONObject(body).optString("sha") }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
+
+    private fun post(token: String, url: String, body: String): String? {
+        val (code, text) = request("POST", url, token, body)
+        if (code !in 200..299) return null
+        return runCatching { JSONObject(text).optString("sha") }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
+
+    /** A tree entry; a null [sha] is git's way of deleting the path. */
+    private fun entry(path: String, sha: String?): JSONObject = JSONObject()
+        .put("path", path)
+        .put("mode", "100644")
+        .put("type", "blob")
+        .put("sha", if (sha == null) JSONObject.NULL else sha)
+
+    /** Git addresses blobs by sha1("blob <len>\0<bytes>"); matching it locally
+     *  is what lets an unchanged note skip its upload. */
+    private fun blobSha(text: String): String {
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        val md = MessageDigest.getInstance("SHA-1")
+        md.update("blob ${bytes.size}\u0000".toByteArray(Charsets.US_ASCII))
+        md.update(bytes)
+        return md.digest().joinToString("") { String.format("%02x", it) }
     }
 
     private fun defaultBranch(token: String, repo: String): String {
@@ -146,32 +321,103 @@ object GitHubNotes {
         return Merge(localByUuid.values.toList(), toLocal)
     }
 
-    // ---- serialization -----------------------------------------------------
+    // ---- file format -------------------------------------------------------
 
-    private fun toJson(notes: List<Note>): String {
-        val arr = JSONArray()
-        for (n in notes) {
-            arr.put(JSONObject().apply {
-                put("uuid", n.uuid)
-                put("title", n.title)
-                put("content", n.content)
-                put("timestamp", n.timestamp)
-                put("createdAt", n.createdAt)
-                put("updatedAt", n.updatedAt)
-                put("pinned", n.pinned)
-                put("indents", n.indents)
-                put("tags", n.tags)
-                put("hidden", n.hidden)
-                if (n.deletedAt != null) put("deletedAt", n.deletedAt) else put("deletedAt", JSONObject.NULL)
-                if (n.reminderAt != null) put("reminderAt", n.reminderAt) else put("reminderAt", JSONObject.NULL)
-            })
+    /** `<title>-<uuid8>.md`: readable in the repository listing, still unique. */
+    private fun pathFor(n: Note): String = "$DIR/${slug(n.title, n.uuid)}.md"
+
+    private fun slug(title: String, uuid: String): String {
+        val cleaned = title.trim()
+            .replace(Regex("[\\\\/:*?\"<>|]"), " ")
+            .replace(Regex("[\\r\\n\\t]+"), " ")
+            .replace(Regex("\\s+"), "-")
+            .trim('.', '-', ' ')
+            .take(40)
+        val tail = uuid.replace("-", "").take(8).ifBlank { "note" }
+        return "${cleaned.ifBlank { "note" }}-$tail"
+    }
+
+    private fun render(n: Note): String {
+        val head = StringBuilder("---\n")
+        head.append("uuid: ").append(n.uuid).append('\n')
+        head.append("title: ").append(quote(n.title)).append('\n')
+        head.append("timestamp: ").append(n.timestamp).append('\n')
+        head.append("createdAt: ").append(n.createdAt).append('\n')
+        head.append("updatedAt: ").append(n.updatedAt).append('\n')
+        head.append("pinned: ").append(n.pinned).append('\n')
+        head.append("hidden: ").append(n.hidden).append('\n')
+        head.append("tags: ").append(quote(n.tags)).append('\n')
+        head.append("indents: ").append(quote(n.indents)).append('\n')
+        if (n.deletedAt != null) head.append("deletedAt: ").append(n.deletedAt).append('\n')
+        if (n.reminderAt != null) head.append("reminderAt: ").append(n.reminderAt).append('\n')
+        head.append("---\n\n")
+        return head.toString() + n.content
+    }
+
+    private fun quote(s: String): String =
+        "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\""
+
+    private fun unquote(s: String): String {
+        if (s.length < 2 || !s.startsWith("\"") || !s.endsWith("\"")) return s
+        return s.substring(1, s.length - 1)
+            .replace("\\n", "\n")
+            .replace("\\\"", "\"")
+            .replace("\\\\", "\\")
+    }
+
+    private fun parseFile(text: String): Note? {
+        if (!text.startsWith("---")) return null
+        val end = text.indexOf("\n---", startIndex = 3)
+        if (end < 0) return null
+        val header = text.substring(3, end)
+        val body = text.substring(end + 4).removePrefix("\n")
+        var uuid = ""
+        var title = ""
+        var ts = 0L
+        var created = 0L
+        var updated = 0L
+        var pinned = false
+        var hidden = false
+        var tags = ""
+        var indents = ""
+        var deletedAt: Long? = null
+        var reminderAt: Long? = null
+        for (line in header.lineSequence()) {
+            val idx = line.indexOf(':')
+            if (idx <= 0) continue
+            val key = line.substring(0, idx).trim()
+            val value = unquote(line.substring(idx + 1).trim())
+            when (key) {
+                "uuid" -> uuid = value
+                "title" -> title = value
+                "timestamp" -> ts = value.toLongOrNull() ?: 0L
+                "createdAt" -> created = value.toLongOrNull() ?: 0L
+                "updatedAt" -> updated = value.toLongOrNull() ?: 0L
+                "pinned" -> pinned = value.toBoolean()
+                "hidden" -> hidden = value.toBoolean()
+                "tags" -> tags = value
+                "indents" -> indents = value
+                "deletedAt" -> deletedAt = value.toLongOrNull()
+                "reminderAt" -> reminderAt = value.toLongOrNull()
+            }
         }
-        return JSONObject()
-            .put("app", "yournote")
-            .put("version", 1)
-            .put("syncedAt", System.currentTimeMillis())
-            .put("notes", arr)
-            .toString(2)
+        if (uuid.isBlank()) return null
+        val now = System.currentTimeMillis()
+        val stamp = ts.takeIf { it > 0 } ?: now
+        return Note(
+            uuid = uuid,
+            title = title,
+            content = body,
+            timestamp = stamp,
+            createdAt = created.takeIf { it > 0 } ?: stamp,
+            updatedAt = updated.takeIf { it > 0 } ?: stamp,
+            pinned = pinned,
+            indents = indents,
+            tags = tags,
+            hidden = hidden,
+            deletedAt = deletedAt,
+            reminderAt = reminderAt,
+        )
     }
 
     private fun fromJson(text: String): List<Note> {
