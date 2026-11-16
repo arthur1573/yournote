@@ -470,6 +470,10 @@ class Strings {
     var notesGithubLogin: String = ""
     var notesSyncNow: String = ""
     var notesSyncHint: String = ""
+    /** total uploaded, newly pulled. */
+    var notesSyncDone: (Int, Int) -> String = { _, _ -> "" }
+    var autoUpdate: String = ""
+    var autoUpdateDesc: String = ""
     var notesLoginPrompt: String = ""
     var notesCodeHint: String = ""
     var notesCopy: String = ""
@@ -1018,6 +1022,11 @@ val EnglishStrings = Strings().apply {
     notesSyncDesc = "Not signed in · tap to sign in with GitHub and back up your notes"
     notesGithubLogin = "Sign in with GitHub"
     notesSyncNow = "Sync now"
+    notesSyncDone = { total, added ->
+        if (added > 0) "$total notes synced · $added new" else "$total notes synced"
+    }
+    autoUpdate = "Auto update"
+    autoUpdateDesc = "Check at launch, download a new build and ask before installing (on by default)"
     notesSyncHint = "Notes are written as plain text into <login>/yournote-notes. The repository is private to you, but GitHub can still read what is in it."
     notesLoginPrompt = "Tap the button below and GitHub will give you an 8-character code."
     notesCodeHint = "Type that code at github.com/login/device and tap Authorize. This screen continues by itself when you are done."
@@ -1588,6 +1597,11 @@ val ChineseStrings = Strings().apply {
     notesSyncDesc = "未登录 · 点这里用 GitHub 登录，把笔记备份到自己的私有仓库"
     notesGithubLogin = "用 GitHub 登录"
     notesSyncNow = "立即同步"
+    notesSyncDone = { total, added ->
+        if (added > 0) "已同步 $total 条笔记，新增 $added 条" else "已同步 $total 条笔记"
+    }
+    autoUpdate = "自动更新"
+    autoUpdateDesc = "启动时检查新版本，自动下载后询问是否安装（默认开启）"
     notesSyncHint = "笔记会以明文写入 <login>/yournote-notes。仓库是私有的、只有你能访问，但 GitHub 侧仍能看到里面的内容。"
     notesLoginPrompt = "点下面的按钮，GitHub 会给你一串 8 位验证码"
     notesCodeHint = "在浏览器里输入这串码并点 Authorize 授权。完成后回到这里会自动继续。"

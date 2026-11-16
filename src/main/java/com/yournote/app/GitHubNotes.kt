@@ -37,6 +37,20 @@ object GitHubNotes {
     // the Pages relay without restarting anything.
     private val API: String get() = GhNet.apiBase()
 
+    /** One sync reads branch/head/tree in both directions; caching them for a
+     *  minute turns four repository lookups into one. Cleared after a
+     *  successful push so the next sync sees the new commit. */
+    @Volatile private var meta: Meta? = null
+    private const val META_TTL_MS = 60_000L
+
+    private data class Meta(
+        val repo: String,
+        val branch: String,
+        val head: String?,
+        val tree: String?,
+        val at: Long
+    )
+
     /** [httpCode] lets callers tell "not signed in any more" from a real failure. */
     data class Result(
         val ok: Boolean,
@@ -87,11 +101,11 @@ object GitHubNotes {
         // Follow the repository's own default branch instead of assuming
         // `main`: accounts created before GitHub switched still get `master`,
         // and committing to a branch that does not exist fails with 422.
-        val branch = defaultBranch(token, repo)
-        val head = headCommit(token, repo, branch)
-            ?: return Result(false, "no commit on $branch", repo)
-        val tree = commitTree(token, repo, head)
-            ?: return Result(false, "tree lookup failed", repo)
+        val m = metaFor(token, repo)
+            ?: return Result(false, "repository lookup failed", repo)
+        val branch = m.branch
+        val head = m.head ?: return Result(false, "no commit on $branch", repo)
+        val tree = m.tree ?: return Result(false, "tree lookup failed", repo)
         val existing = treeFiles(token, repo, tree)
 
         // Soft-deleted notes stay local-only: the repository is what other
@@ -148,6 +162,7 @@ object GitHubNotes {
             token,
             JSONObject().put("sha", newCommit).put("force", false).toString()
         )
+        meta = null
         return if (refCode in 200..299) Result(true, "pushed", repo, refCode)
         else Result(false, "ref update failed (HTTP $refCode)", repo, refCode)
     }
@@ -158,9 +173,10 @@ object GitHubNotes {
      */
     fun fetch(token: String, login: String): List<Note>? {
         val repo = "$login/$REPO_NAME"
-        val branch = defaultBranch(token, repo)
-        val head = headCommit(token, repo, branch) ?: return emptyList()
-        val tree = commitTree(token, repo, head) ?: return null
+        val m = metaFor(token, repo) ?: return null
+        val branch = m.branch
+        val head = m.head ?: return emptyList()
+        val tree = m.tree ?: return null
         val files = treeFiles(token, repo, tree)
 
         val noteFiles = files.filterKeys { it.startsWith("$DIR/") && it.endsWith(".md") }
@@ -174,9 +190,9 @@ object GitHubNotes {
     }
 
     private fun readAll(token: String, repo: String, files: Map<String, String>): List<Note>? {
-        // One request per note is unavoidable with per-file storage. Four
-        // lanes turn a fifty-note notebook from a visible stall into a pause.
-        val pool = Executors.newFixedThreadPool(4)
+        // One request per note is unavoidable with per-file storage. Eight
+        // lanes keep a large notebook from turning a sync into a stall.
+        val pool = Executors.newFixedThreadPool(8)
         return try {
             val tasks = files.map { (path, sha) ->
                 java.util.concurrent.Callable {
@@ -290,6 +306,19 @@ object GitHubNotes {
         md.update("blob ${bytes.size}\u0000".toByteArray(Charsets.US_ASCII))
         md.update(bytes)
         return md.digest().joinToString("") { String.format("%02x", it) }
+    }
+
+    private fun metaFor(token: String, repo: String): Meta? {
+        val cached = meta
+        if (cached != null && cached.repo == repo &&
+            System.currentTimeMillis() - cached.at < META_TTL_MS
+        ) return cached
+        val branch = defaultBranch(token, repo)
+        val head = headCommit(token, repo, branch)
+        val tree = head?.let { commitTree(token, repo, it) }
+        val fresh = Meta(repo, branch, head, tree, System.currentTimeMillis())
+        meta = fresh
+        return fresh
     }
 
     private fun defaultBranch(token: String, repo: String): String {

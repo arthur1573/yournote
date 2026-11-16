@@ -18,6 +18,9 @@ object AutoUpdate {
     private const val PREFS = "yournote_auto_update"
     private const val KEY_LAST_CHECK = "last_check_ms"
     private const val KEY_SKIP_CODE = "skip_version_code"
+    /** Settings switch. On unless the user turns it off, which is how this
+     *  behaved before there was a switch to find. */
+    private const val KEY_ENABLED = "enabled"
     private const val INTERVAL_MS = 24L * 60 * 60 * 1000
 
     class Outcome(
@@ -31,7 +34,14 @@ object AutoUpdate {
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    fun isEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_ENABLED, true)
+
+    fun setEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_ENABLED, enabled).apply()
+    }
+
     fun shouldCheck(context: Context): Boolean {
+        if (!isEnabled(context)) return false
         val last = prefs(context).getLong(KEY_LAST_CHECK, 0L)
         return last <= 0L || System.currentTimeMillis() - last >= INTERVAL_MS
     }

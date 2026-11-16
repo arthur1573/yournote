@@ -57,7 +57,11 @@ object NotesSync {
             if (!pushed.ok) {
                 return@withContext Outcome(false, pushed.message, merged.toLocal.size, pushed.httpCode)
             }
-            Outcome(true, "${merged.upload.size} / ${merged.toLocal.size}", merged.toLocal.size)
+            Outcome(
+                true,
+                strings.notesSyncDone(merged.upload.size, merged.toLocal.size),
+                merged.toLocal.size
+            )
         }
 
     /**

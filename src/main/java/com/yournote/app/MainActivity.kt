@@ -1281,7 +1281,7 @@ fun NotesScreen(
                         Toast.makeText(
                             context,
                             when {
-                                res.ok -> strings.notesSyncNow + ": " + res.message
+                                res.ok -> res.message
                                 res.authExpired -> strings.notesSyncAuthExpired
                                 res.httpCode == 403 -> strings.notesSyncForbidden
                                 else -> res.message
@@ -7118,9 +7118,7 @@ fun SettingsScreen(
                                                         ) to local.size
                                                     }
                                                     notesSyncBusy = false
-                                                    notesSyncMsg = if (res.first.ok)
-                                                        strings.notesSyncNow + ": ${res.second}"
-                                                    else res.first.message
+                                                    notesSyncMsg = res.first.message
                                                 }
                                             }
                                         ) { Text(strings.notesGithubLogin, fontSize = 12.sp) }
@@ -7136,7 +7134,7 @@ fun SettingsScreen(
                                                         notesSyncBusy = false
                                                         notesGh = fresh
                                                         notesSyncMsg = when {
-                                                            res.ok -> strings.notesSyncNow + ": ${res.message}"
+                                                            res.ok -> res.message
                                                             res.authExpired -> {
                                                                 // Keep the identity row: the token is
                                                                 // rejected, but the account is still known.
@@ -8158,6 +8156,26 @@ fun SettingsScreen(
                         ) {
                             Text(if (feedbackBusy) strings.processing else strings.feedbackSubmit, color = primary)
                         }
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    // Auto update used to run unconditionally at every launch;
+                    // this switch is the only way to stop the download.
+                    var autoUpdateOn by remember { mutableStateOf(AutoUpdate.isEnabled(context)) }
+                    SettingsRow(
+                        title = strings.autoUpdate,
+                        subtitle = strings.autoUpdateDesc,
+                        textColor = textColor,
+                        subtextColor = subtextColor
+                    ) {
+                        Switch(
+                            checked = autoUpdateOn,
+                            onCheckedChange = { on ->
+                                DebugLog.action("settings.auto-update")
+                                autoUpdateOn = on
+                                AutoUpdate.setEnabled(context, on)
+                            },
+                            modifier = Modifier.testTag("switch_auto_update")
+                        )
                     }
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                     SettingsRow(
