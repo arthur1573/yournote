@@ -336,6 +336,13 @@ class SettingsManager(context: Context) {
         get() = prefs.getBoolean("usage_stats_enabled", false)
         set(value) = prefs.edit().putBoolean("usage_stats_enabled", value).apply()
 
+    // GitHub relay: when github.com is unreachable, every GitHub call goes
+    // through the Pages function instead. Off by default — with it on, the
+    // token passes Cloudflare on its way to GitHub.
+    var ghProxyEnabled: Boolean
+        get() = prefs.getBoolean("gh_proxy_enabled", false)
+        set(value) = prefs.edit().putBoolean("gh_proxy_enabled", value).apply()
+
     // Last upload links, persisted so the Settings page keeps showing them.
     var lastLogLink: String?
         get() = prefs.getString("last_log_link", null)
@@ -415,6 +422,7 @@ class AppThemeState(settings: SettingsManager) {
     var dailyNoteEnabled by mutableStateOf(settings.dailyNoteEnabled)
     var voiceTranscribeEnabled by mutableStateOf(settings.voiceTranscribeEnabled)
     var usageStatsEnabled by mutableStateOf(settings.usageStatsEnabled)
+    var ghProxyEnabled by mutableStateOf(settings.ghProxyEnabled)
     var appLockEnabled by mutableStateOf(settings.appLockEnabled)
 
     // Nine switches behind one observable map: flipping any of them recomposes
@@ -6941,6 +6949,31 @@ fun SettingsScreen(
                                 Icons.Filled.KeyboardArrowRight,
                                 contentDescription = null,
                                 tint = if (notesGh != null) primary else subtextColor
+                            )
+                        }
+                        HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                        // GitHub relay: sign-in and sync go through the Pages
+                        // function when github.com itself is unreachable. Off by
+                        // default because the token then passes Cloudflare.
+                        SettingsRow(
+                            title = strings.ghRelay,
+                            subtitle = strings.ghRelayDesc,
+                            textColor = textColor,
+                            subtextColor = subtextColor
+                        ) {
+                            Switch(
+                                checked = themeState.ghProxyEnabled,
+                                onCheckedChange = { enable ->
+                                    DebugLog.action("settings.gh-relay")
+                                    themeState.ghProxyEnabled = enable
+                                    settingsManager.ghProxyEnabled = enable
+                                    Toast.makeText(
+                                        context,
+                                        if (enable) strings.ghRelayOnToast else strings.ghRelayOffToast,
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                },
+                                modifier = Modifier.testTag("switch_gh_relay")
                             )
                         }
                         if (showNotesSyncDialog) {

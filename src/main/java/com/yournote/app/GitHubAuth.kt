@@ -40,9 +40,11 @@ object GitHubAuth {
     /** Note sync: create the user's repository and commit notes into it. */
     const val SCOPE_REPO = "repo"
 
-    private const val DEVICE_CODE_URL = "https://github.com/login/device/code"
-    private const val TOKEN_URL = "https://github.com/login/oauth/access_token"
-    private const val USER_URL = "https://api.github.com/user"
+    // Endpoints follow the same switch as the sync calls: with the relay on,
+    // sign-in also stops depending on github.com being reachable directly.
+    private val DEVICE_CODE_URL: String get() = GhNet.webBase() + "/login/device/code"
+    private val TOKEN_URL: String get() = GhNet.webBase() + "/login/oauth/access_token"
+    private val USER_URL: String get() = GhNet.apiBase() + "/user"
 
     data class DeviceCode(
         val deviceCode: String,

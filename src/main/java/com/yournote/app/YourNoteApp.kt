@@ -25,6 +25,13 @@ class YourNoteApp : Application() {
         installEarlyCrashHandler(base)
     }
 
+    override fun onCreate() {
+        super.onCreate()
+        // The GitHub endpoint helpers need a process-wide context; they hold
+        // the application context, never an Activity.
+        GhNet.init(this)
+    }
+
     private fun installEarlyCrashHandler(ctx: Context) {
         val prev = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->

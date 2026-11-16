@@ -22,7 +22,9 @@ import java.net.URL
 object GitHubNotes {
     const val REPO_NAME = "yournote-notes"
     private const val FILE = "notes.json"
-    private const val API = "https://api.github.com"
+    // Resolved per call so the Settings switch can move every request onto
+    // the Pages relay without restarting anything.
+    private val API: String get() = GhNet.apiBase()
 
     /** [httpCode] lets callers tell "not signed in any more" from a real failure. */
     data class Result(
