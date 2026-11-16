@@ -44,6 +44,17 @@ object SyncIndex {
         context.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().clear().apply()
     }
 
+    /** The uuid stem encoded at the end of a repository path
+     *  (`<slug>-<uuid8>.md`). A note keeps the same stem when its title — and
+     *  therefore its slug — changes, so identity has to come from this tail
+     *  rather than from the whole path; otherwise a renamed note shows up
+     *  twice: once locally and once as "not downloaded". */
+    fun uuidOf(path: String): String {
+        val name = path.substringAfterLast('/').removeSuffix(".md")
+        val tail = name.substringAfterLast('-', "")
+        return if (tail.length == 8) tail else ""
+    }
+
     /** Title shown on a "not downloaded" row, recovered from the file name. */
     fun titleOf(path: String): String {
         val name = path.substringAfterLast('/').removeSuffix(".md")

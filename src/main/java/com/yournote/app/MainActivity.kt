@@ -1311,6 +1311,27 @@ fun NotesScreen(
         // Mirror of the repository's file list: it drives the cloud badge on
         // local notes and the "not downloaded" rows for remote-only ones.
         var remoteIndex by remember { mutableStateOf(SyncIndex.load(context)) }
+        // A note is unsynced when the repository doesn't have it, or when its
+        // payload no longer matches the stored blob — editing a synced note
+        // should put the cloud back. Hashing needs a reproducible payload, so
+        // E2EE installs (random IV per encryption) keep the presence check.
+        LaunchedEffect(Unit) { remoteIndex = SyncIndex.load(context) }
+        val contentComparable = remember { !E2eeManager.isEnabled(context) }
+        val unsyncedIds = remember(sortedNotes, remoteIndex, contentComparable) {
+            if (remoteIndex.isEmpty()) {
+                emptySet<Long>()
+            } else {
+                sortedNotes.mapNotNull { n ->
+                    val remote = remoteIndex[GitHubNotes.pathFor(n)]
+                    when {
+                        remote == null -> n.id
+                        !contentComparable -> null
+                        GitHubNotes.localSha(n) != remote -> n.id
+                        else -> null
+                    }
+                }.toSet()
+            }
+        }
         // Pull down on the list to run the same two-way sync the Settings row uses.
         PullToRefreshBox(
             isRefreshing = syncBusy,
@@ -1461,8 +1482,7 @@ fun NotesScreen(
                                 textColor = textColor,
                                 subtextColor = subtextColor,
                                 selected = isSelected,
-                                unsynced = remoteIndex.isNotEmpty() &&
-                                    GitHubNotes.pathFor(note) !in remoteIndex,
+                                unsynced = note.id in unsyncedIds,
                                 onLongPress = {
                                     if (!selectionMode) {
                                         selectionMode = true
@@ -1489,7 +1509,20 @@ fun NotesScreen(
                     }
                     if (remoteIndex.isNotEmpty() && searchQuery.isBlank() && !selectionMode) {
                         val localPaths = sortedNotes.map { GitHubNotes.pathFor(it) }.toSet()
-                        val missing = remoteIndex.filterKeys { it !in localPaths }.entries.toList()
+                        // Renaming a note moves its file (the slug comes from the
+                        // title), so the same note can sit on the remote under a
+                        // path this device no longer writes. Match on the uuid
+                        // stem instead: one local note hides its remote twin, and
+                        // several remote copies of one uuid collapse into a single
+                        // row.
+                        val localUuids = sortedNotes.map { it.uuid.replace("-", "").take(8) }.toSet()
+                        val missing = remoteIndex.entries
+                            .filter { e ->
+                                val uuid = SyncIndex.uuidOf(e.key)
+                                e.key !in localPaths && (uuid.isEmpty() || uuid !in localUuids)
+                            }
+                            .distinctBy { SyncIndex.uuidOf(it.key).ifEmpty { it.key } }
+                            .toList()
                         items(missing, key = { it.key }) { entry ->
                             RemoteOnlyCard(
                                 title = SyncIndex.titleOf(entry.key),
@@ -7445,10 +7478,25 @@ fun SettingsScreen(
                                                     notesSyncBusy = true
                                                     notesSyncMsg = null
                                                     scope.launch {
-                                                        val (res, fresh) = NotesSync.runWithRenewal(context, session, strings)
-                                                        notesSyncBusy = false
-                                                        notesGh = fresh
+                                                        var outcome: NotesSync.Outcome? = null
+                                                        try {
+                                                            // Same hard cap as the home pull: a stalled
+                                                            // request must never leave the button disabled.
+                                                            withTimeout(90_000L) {
+                                                                val pair = NotesSync.runWithRenewal(context, session, strings)
+                                                                outcome = pair.first
+                                                                notesGh = pair.second
+                                                            }
+                                                        } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                                                            DebugLog.action("settings.sync-timeout")
+                                                        } catch (e: Throwable) {
+                                                            DebugLog.action("settings.sync-error: ${e.message}")
+                                                        } finally {
+                                                            notesSyncBusy = false
+                                                        }
+                                                        val res = outcome
                                                         notesSyncMsg = when {
+                                                            res == null -> strings.notesSyncTimeout
                                                             res.ok -> res.message
                                                             res.authExpired -> {
                                                                 // Keep the identity row: the token is

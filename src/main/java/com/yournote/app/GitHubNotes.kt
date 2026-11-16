@@ -423,6 +423,12 @@ object GitHubNotes {
     /** `<title>-<uuid8>.md`: readable in the repository listing, still unique. */
     fun pathFor(n: Note): String = "$DIR/${slug(n.title, n.uuid)}.md"
 
+    /** Content hash of the payload this note would upload. Callers compare it
+     *  with the sha recorded in [SyncIndex] to spot notes edited after a sync.
+     *  Only meaningful when E2EE is off: encrypted payloads carry random IVs,
+     *  so their ciphertext can never be reproduced locally. */
+    fun localSha(n: Note): String = blobSha(render(n))
+
     /** Path -> blob sha for every note file in the remote tree. */
     fun remoteFiles(token: String, login: String): Map<String, String>? {
         val repo = "$login/$REPO_NAME"
