@@ -6771,7 +6771,9 @@ fun SettingsScreen(
         // expands it. The refresh then merges new messages in from behind.
         inboxItems = Inbox.history(context)
         inboxLoaded = true
-        inboxItems = withContext(Dispatchers.IO) { Inbox.refresh(context) }
+        // A freshly installed build always re-reads the inbox, so the release
+        // note that came with it shows up instead of the six-hour cache.
+        inboxItems = withContext(Dispatchers.IO) { Inbox.refreshAfterUpgrade(context) }
     }
     // One-shot cleanup: the built-in "awesome" library entry was retired, so
     // also drop any note the user who imported it earlier still has.

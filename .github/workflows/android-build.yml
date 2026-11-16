@@ -398,34 +398,45 @@ jobs:
         continue-on-error: true
         env:
           ADMIN_TOKEN: ${{ secrets.FEEDBACK_ADMIN_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
         run: |
           set -euo pipefail
-          if [ -z "${ADMIN_TOKEN:-}" ]; then
-            echo "::warning::FEEDBACK_ADMIN_TOKEN 未配置，跳过站内信广播"
-            exit 0
-          fi
           CODE=$(git rev-list --count HEAD)
           NAME=$(git rev-parse --abbrev-ref HEAD)
           BODY=$(git log -5 --pretty=format:'- %s' | grep -v '^- ci:' || true)
           if [ -z "$BODY" ]; then BODY="- 常规改进与修复"; fi
-          python3 - "$NAME" "$CODE" "$BODY" "$ADMIN_TOKEN" <<'PY'
-          import json, sys, urllib.request, urllib.parse
-          name, code, body, token = sys.argv[1:5]
+          MSG=$(mktemp)
+          python3 - "$NAME" "$CODE" "$BODY" "$MSG" <<'PY'
+          import json, sys, time
+          name, code, body, path = sys.argv[1:5]
           text = f"v{name}（{code}）已发布\n\n{body}\n\n设置 → 检查更新；开了自动更新的，下次启动会自己下好并提示安装。"
-          url = "https://yournote-4v0.pages.dev/api/inbox/broadcast?token=" + urllib.parse.quote(token)
-          req = urllib.request.Request(
-              url,
-              data=json.dumps({"text": text}).encode("utf-8"),
-              headers={"Content-Type": "application/json"},
-              method="POST",
-          )
-          try:
-              with urllib.request.urlopen(req, timeout=20) as r:
-                  print("broadcast ok:", r.read().decode("utf-8"))
-          except Exception as e:
-              # 广播失败不能让一次成功构建变红。
-              print("broadcast failed:", e)
+          payload = {"t": int(time.time() * 1000), "text": text, "from": "dev"}
+          open(path, "w", encoding="utf-8").write(json.dumps(payload, ensure_ascii=False))
           PY
+          UUID=$(python3 -c "import uuid;print(uuid.uuid4())")
+          # Publishing a note is a storage write, not an admin action: go
+          # straight to R2 with the key layout /api/inbox already merges.
+          # That needs only CF_API_TOKEN — the Pages runtime secret never
+          # enters this path, so a stale or half-propagated secret cannot
+          # silently swallow a release note again.
+          if [ -n "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            if wrangler r2 object put "yournote-logs/inbox/_all/$UUID.json" --file "$MSG" --remote; then
+              echo "broadcast ok (r2): inbox/_all/$UUID.json"
+              exit 0
+            fi
+            echo "::warning::R2 write failed, falling back to the broadcast API"
+          fi
+          if [ -n "${ADMIN_TOKEN:-}" ]; then
+            ENC=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1]))' "$ADMIN_TOKEN")
+            if curl -sS -o /tmp/bres -w '%{http_code}' --max-time 20 -X POST \
+                 "https://yournote-4v0.pages.dev/api/inbox/broadcast?token=$ENC" \
+                 -H 'Content-Type: application/json' --data-binary "@$MSG" | grep -q '^200$'; then
+              echo "broadcast ok (api): $(cat /tmp/bres)"
+              exit 0
+            fi
+            echo "::warning::broadcast api refused: $(cat /tmp/bres 2>/dev/null)"
+          fi
+          echo "::warning::站内信未能发出（R2 与 API 均不可用）"
 
       - name: Update CI status switch (R2 + repository)
         if: always()

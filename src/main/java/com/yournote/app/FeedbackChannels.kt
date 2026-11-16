@@ -47,6 +47,7 @@ object Inbox {
     private const val KEY_READ = "read_ids"
     private const val KEY_CACHE = "cache_json"
     private const val KEY_LAST = "last_check"
+    private const val KEY_VERSION = "seen_version"
 
     /**
      * How long a fetched inbox stays good for. Opening the app and Settings
@@ -112,6 +113,24 @@ object Inbox {
             .putLong(KEY_LAST, System.currentTimeMillis())
             .apply()
         return merged
+    }
+
+    /**
+     * Refresh that ignores the six-hour window once after an upgrade.
+     *
+     * The release note for the new build lands after the app is already
+     * installed, so a phone that fetched its inbox an hour ago would sit on the
+     * old cache and never show it. Stamping the versionCode makes exactly the
+     * first refresh after each install a forced one.
+     */
+    fun refreshAfterUpgrade(context: Context): List<Message> {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val code = UpdateCheck.currentVersionCode(context)
+        val seen = prefs.getInt(KEY_VERSION, 0)
+        if (code > 0 && seen == code) return refresh(context)
+        val list = refresh(context, force = true)
+        if (code > 0) prefs.edit().putInt(KEY_VERSION, code).apply()
+        return list
     }
 
     /**
