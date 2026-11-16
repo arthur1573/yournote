@@ -123,13 +123,21 @@ object Inbox {
      * old cache and never show it. Stamping the versionCode makes exactly the
      * first refresh after each install a forced one.
      */
-    fun refreshAfterUpgrade(context: Context): List<Message> {
+    fun refreshAfterUpgrade(context: Context, force: Boolean = false): List<Message> {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val code = UpdateCheck.currentVersionCode(context)
         val seen = prefs.getInt(KEY_VERSION, 0)
-        if (code > 0 && seen == code) return refresh(context)
+        // A page the user deliberately opened always fetches: the six-hour
+        // window is there to keep background refreshes cheap, not to hide a
+        // release note the user is looking for right now.
+        if (!force && code > 0 && seen == code) return refresh(context)
+        val before = prefs.getLong(KEY_LAST, 0L)
         val list = refresh(context, force = true)
-        if (code > 0) prefs.edit().putInt(KEY_VERSION, code).apply()
+        val after = prefs.getLong(KEY_LAST, 0L)
+        // Stamp the version only when the request really landed. Recording it
+        // after a failed fetch made the release note for this build invisible
+        // until the next upgrade.
+        if (code > 0 && after != before) prefs.edit().putInt(KEY_VERSION, code).apply()
         return list
     }
 

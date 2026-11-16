@@ -78,7 +78,22 @@ fun InboxScreen(
     LaunchedEffect(Unit) {
         // Consume the badge for next time, but keep this visit's highlight.
         markAllRead()
-        messages = withContext(Dispatchers.IO) { Inbox.refresh(context) }
+        // Opening the page is an explicit "show me what's new", so it always
+        // hits the network instead of trusting whatever the cache holds.
+        messages = withContext(Dispatchers.IO) { Inbox.refresh(context, force = true) }
+    }
+
+    // While the page stays open it keeps polling, so a note published after
+    // the user opened it appears without a pull-down. Cancelled with the page.
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(60_000)
+            val fresh = withContext(Dispatchers.IO) { Inbox.refresh(context, force = true) }
+            if (fresh.map { it.id } != messages.map { it.id }) {
+                messages = fresh
+                highlighted = Inbox.readIds(context)
+            }
+        }
     }
 
     Scaffold(

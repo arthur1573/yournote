@@ -80,6 +80,12 @@
             android:name="com.yournote.app.ReminderReceiver"
             android:exported="false" />
 
+        <!-- Six-hourly inbox poll: no push channel exists, so this is what
+             makes a release note arrive without opening Settings. -->
+        <receiver
+            android:name="com.yournote.app.InboxCheckReceiver"
+            android:exported="false" />
+
         <!-- Quick note capture sheet: opened by tapping the persistent
              notification, keyboard already up, saves and jumps to the note. -->
         <activity

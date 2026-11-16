@@ -30,6 +30,8 @@ class YourNoteApp : Application() {
         // The GitHub endpoint helpers need a process-wide context; they hold
         // the application context, never an Activity.
         GhNet.init(this)
+        // Idempotent: one repeating alarm, refreshed on every cold start.
+        InboxWatcher.schedule(this)
     }
 
     private fun installEarlyCrashHandler(ctx: Context) {

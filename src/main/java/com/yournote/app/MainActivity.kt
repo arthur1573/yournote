@@ -515,6 +515,16 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = colorScheme) {
                 val navController = rememberNavController()
                 this@MainActivity.navController = navController
+                // Tapping an inbox notification carries this extra: go
+                // straight to the inbox instead of making the user dig
+                // through Settings for it.
+                LaunchedEffect(Unit) {
+                    val incoming = this@MainActivity.intent
+                    if (incoming?.getBooleanExtra(InboxWatcher.EXTRA_OPEN_INBOX, false) == true) {
+                        incoming.removeExtra(InboxWatcher.EXTRA_OPEN_INBOX)
+                        navController.navigate("inbox")
+                    }
+                }
                 // Silent: at most one check a day, download in the background,
                 // prompt only once the APK is already verified on disk.
                 AutoUpdatePrompt(this@MainActivity, resolveStrings(themeState.language))
@@ -6784,7 +6794,7 @@ fun SettingsScreen(
         inboxLoaded = true
         // A freshly installed build always re-reads the inbox, so the release
         // note that came with it shows up instead of the six-hour cache.
-        inboxItems = withContext(Dispatchers.IO) { Inbox.refreshAfterUpgrade(context) }
+        inboxItems = withContext(Dispatchers.IO) { Inbox.refreshAfterUpgrade(context, force = true) }
     }
     // One-shot cleanup: the built-in "awesome" library entry was retired, so
     // also drop any note the user who imported it earlier still has.
