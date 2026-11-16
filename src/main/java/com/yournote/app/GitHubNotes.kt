@@ -90,6 +90,53 @@ object GitHubNotes {
     }
 
     /**
+     * Per-account settings snapshot, stored beside the notes folder
+     * (`settings/<login>.json`) so it rides the same token and the same relay.
+     * The notes sync never touches this path, so an old app build that does
+     * not know about it simply leaves the file alone.
+     */
+    private fun settingsPath(login: String) = "settings/$login.json"
+
+    /** The account's saved settings, or null when it never saved any. */
+    fun readSettings(token: String, login: String): Pair<Int, String?> {
+        val url = "$API/repos/$login/$REPO_NAME/contents/${settingsPath(login)}"
+        val (code, text) = request("GET", url, token, null)
+        if (code != 200) return code to null
+        return try {
+            val raw = JSONObject(text).optString("content")
+            code to String(Base64.decode(raw, Base64.DEFAULT), Charsets.UTF_8)
+        } catch (e: Exception) {
+            code to null
+        }
+    }
+
+    /** Writes the snapshot back, keeping the previous blob sha when one exists. */
+    fun writeSettings(token: String, login: String, json: String): Result {
+        val repo = "$login/$REPO_NAME"
+        val url = "$API/repos/$repo/contents/${settingsPath(login)}"
+        var sha: String? = null
+        val (getCode, getText) = request("GET", url, token, null)
+        if (getCode == 200) {
+            sha = try {
+                JSONObject(getText).optString("sha").ifBlank { null }
+            } catch (e: Exception) {
+                null
+            }
+        }
+        val body = JSONObject()
+            .put("message", "settings: sync app settings for $login")
+            .put("content", Base64.encodeToString(json.toByteArray(Charsets.UTF_8), Base64.NO_WRAP))
+            .apply { sha?.let { put("sha", it) } }
+            .toString()
+        val (code, text) = request("PUT", url, token, body)
+        return if (code == 200 || code == 201) {
+            Result(true, "settings saved", repo, code)
+        } else {
+            Result(false, "settings save failed (HTTP $code) ${text.take(80)}", repo, code)
+        }
+    }
+
+    /**
      * Write the whole note set as one commit. Blocking; call from IO.
      *
      * Unchanged files are skipped by comparing their git blob hash with what

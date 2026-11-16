@@ -432,6 +432,33 @@ class AppThemeState(settings: SettingsManager) {
     }
 }
 
+/**
+ * Copies persisted settings into the observable state. Used after an account
+ * snapshot is applied, so restored settings take effect at once instead of
+ * after the next cold start.
+ */
+private fun applySettingsToTheme(
+    themeState: AppThemeState,
+    sm: SettingsManager,
+    context: Context,
+) {
+    themeState.darkMode = sm.darkMode
+    themeState.fontSize = sm.fontSize
+    themeState.language = sm.language
+    themeState.themeColor = sm.themeColor
+    themeState.sortOrder = sm.sortOrder
+    themeState.debugMode = sm.debugMode
+    themeState.quickNoteEnabled = sm.quickNoteEnabled
+    themeState.dailyNoteEnabled = sm.dailyNoteEnabled
+    themeState.voiceTranscribeEnabled = sm.voiceTranscribeEnabled
+    themeState.usageStatsEnabled = sm.usageStatsEnabled
+    themeState.ghProxyEnabled = sm.ghProxyEnabled
+    themeState.appLockEnabled = sm.appLockEnabled
+    EditorTools.ALL.forEach { themeState.editorTools[it] = sm.editorToolEnabled(it) }
+    // The relay switch decides which host every GitHub call uses.
+    GhNet.init(context)
+}
+
 // ─── Main Activity ────────────────────────────────────────────
 class MainActivity : ComponentActivity() {
     private val viewModel by viewModels<NotesViewModel>()
@@ -453,6 +480,21 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val REQ_UNLOCK = 2001
         const val REQ_ENABLE_LOCK = 2002
+    }
+
+    /**
+     * Settings are saved when the app leaves the foreground. That is the last
+     * point where the session is still valid, and it keeps a repository write
+     * off the hot path of every individual toggle. Signed-out users never
+     * reach the network here.
+     */
+    override fun onStop() {
+        super.onStop()
+        val session = GitHubAuth.notesSession(this) ?: return
+        val snapshot = SettingsSync.collect(settingsManager)
+        Thread {
+            GitHubNotes.writeSettings(session.token, session.login, snapshot)
+        }.start()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -1247,6 +1289,12 @@ fun NotesScreen(
         },
         containerColor = if (themeState.darkMode) DarkBg else LightBg
     ) { padding ->
+        // Long press on a card starts multi-select; taps then toggle instead of
+        // opening the note, the same pattern the trash screen uses. Declared
+        // outside the list column so the delete dialog below can see them.
+        var selectionMode by remember { mutableStateOf(false) }
+        var selectedIds by remember { mutableStateOf(setOf<Int>()) }
+        var showBatchDeleteDialog by remember { mutableStateOf(false) }
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
             TagChipsRow(
                 allTags = allTags,
@@ -1316,6 +1364,44 @@ fun NotesScreen(
                     }
                 }
             } else {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (selectionMode) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = strings.selectedCount(selectedIds.size),
+                                color = primary,
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Spacer(modifier = Modifier.weight(1f))
+                            TextButton(onClick = {
+                                selectedIds = if (selectedIds.size == sortedNotes.size) {
+                                    emptySet()
+                                } else {
+                                    sortedNotes.map { it.id }.toSet()
+                                }
+                            }) {
+                                Text(strings.trashSelectAll, color = textColor)
+                            }
+                            TextButton(
+                                onClick = { showBatchDeleteDialog = true },
+                                enabled = selectedIds.isNotEmpty()
+                            ) {
+                                Text(strings.deleteSelected(selectedIds.size), color = Color.Red)
+                            }
+                            TextButton(onClick = {
+                                selectionMode = false
+                                selectedIds = emptySet()
+                            }) {
+                                Text(strings.cancel, color = textColor)
+                            }
+                        }
+                        HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    }
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
@@ -1323,7 +1409,7 @@ fun NotesScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(sortedNotes) { note ->
-                        if (searchQuery.isNotBlank()) {
+                        if (searchQuery.isNotBlank() && !selectionMode) {
                             SearchResultCard(
                                 note = note,
                                 query = searchQuery,
@@ -1341,6 +1427,7 @@ fun NotesScreen(
                                 }
                             )
                         } else {
+                            val isSelected = note.id in selectedIds
                             NoteCard(
                                 note = note,
                                 strings = strings,
@@ -1348,7 +1435,24 @@ fun NotesScreen(
                                 cardBg = cardBg,
                                 textColor = textColor,
                                 subtextColor = subtextColor,
-                                onClick = { navController.navigate("edit/${note.id}") },
+                                selected = isSelected,
+                                onLongPress = {
+                                    if (!selectionMode) {
+                                        selectionMode = true
+                                        selectedIds = setOf(note.id)
+                                    } else {
+                                        selectedIds = if (isSelected) selectedIds - note.id else selectedIds + note.id
+                                        if (selectedIds.isEmpty()) selectionMode = false
+                                    }
+                                },
+                                onClick = {
+                                    if (selectionMode) {
+                                        selectedIds = if (isSelected) selectedIds - note.id else selectedIds + note.id
+                                        if (selectedIds.isEmpty()) selectionMode = false
+                                    } else {
+                                        navController.navigate("edit/${note.id}")
+                                    }
+                                },
                                 onDelete = {
                                     noteToDelete = note
                                     showDeleteDialog = true
@@ -1357,8 +1461,33 @@ fun NotesScreen(
                         }
                     }
                 }
+                }
             }
         }
+        }
+
+        if (showBatchDeleteDialog) {
+            AlertDialog(
+                onDismissRequest = { showBatchDeleteDialog = false },
+                title = { Text(strings.moveToTrashTitle) },
+                text = { Text(strings.moveToTrashText) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        DebugLog.action("home.batch-delete")
+                        sortedNotes.filter { it.id in selectedIds }.forEach { viewModel.deleteNote(it) }
+                        showBatchDeleteDialog = false
+                        selectionMode = false
+                        selectedIds = emptySet()
+                    }) {
+                        Text(strings.delete, color = Color.Red)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showBatchDeleteDialog = false }) {
+                        Text(strings.cancel)
+                    }
+                }
+            )
         }
 
         if (showDeleteDialog && noteToDelete != null) {
@@ -1724,7 +1853,9 @@ fun NoteCard(
     textColor: Color,
     subtextColor: Color,
     onClick: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    selected: Boolean = false,
+    onLongPress: (() -> Unit)? = null
 ) {
     val dateFormat = remember(strings.datePattern) { SimpleDateFormat(strings.datePattern, Locale.getDefault()) }
     val dateStr = dateFormat.format(Date(note.timestamp))
@@ -1741,16 +1872,26 @@ fun NoteCard(
     Card(
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = cardBg),
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) primary.copy(alpha = 0.14f) else cardBg
+        ),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { DebugLog.action("list.note-card"); onClick() }
+            .then(
+                if (onLongPress != null) Modifier.combinedClickable(
+                    onClick = { DebugLog.action("list.note-card"); onClick() },
+                    onLongClick = { DebugLog.action("list.note-card-long"); onLongPress() }
+                ) else Modifier.clickable {
+                    DebugLog.action("list.note-card")
+                    onClick()
+                }
+            )
     ) {
         Row(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .width(5.dp)
+                    .width(if (selected) 9.dp else 5.dp)
                     .background(primary)
             )
             Column(
@@ -1758,15 +1899,27 @@ fun NoteCard(
                     .weight(1f)
                     .padding(14.dp)
             ) {
-                Text(
-                    text = note.title.ifBlank { strings.untitledNote },
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        color = textColor
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = note.title.ifBlank { strings.untitledNote },
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            color = textColor
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (selected) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Icon(
+                            AppIcons.CheckBox,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = primary
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.height(4.dp))
                 if (cardTags.isNotEmpty()) {
                     Row(modifier = Modifier.fillMaxWidth()) {
@@ -7099,6 +7252,23 @@ fun SettingsScreen(
                                                     }
                                                     GitHubAuth.saveNotesSession(context, approved)
                                                     notesGh = approved
+                                                    // Settings follow the account: pull the
+                                                    // snapshot it saved last time, apply only
+                                                    // the keys it actually has, then write the
+                                                    // merged result back so this phone becomes
+                                                    // the account's new reference.
+                                                    val settingsChanged = withContext(Dispatchers.IO) {
+                                                        val remote = GitHubNotes.readSettings(approved.token, approved.login)
+                                                        val changed = remote.second
+                                                            ?.let { SettingsSync.apply(settingsManager, it) } ?: 0
+                                                        GitHubNotes.writeSettings(
+                                                            approved.token,
+                                                            approved.login,
+                                                            SettingsSync.collect(settingsManager)
+                                                        )
+                                                        changed
+                                                    }
+                                                    if (settingsChanged > 0) applySettingsToTheme(themeState, settingsManager, context)
                                                     // First sign-in creates the repo and uploads
                                                     // everything, so the row is useful after one tap.
                                                     val res = withContext(Dispatchers.IO) {
