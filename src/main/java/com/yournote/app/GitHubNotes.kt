@@ -236,6 +236,51 @@ object GitHubNotes {
     }
 
     /**
+     * Remove [paths] from the repository, leaving every other file alone.
+     *
+     * [push] rebuilds the whole `notes/` directory from this device's notes, so
+     * using it to drop a remote-only file would also drop notes this device
+     * never downloaded. A targeted tree edit is what the "not downloaded" rows
+     * need.
+     */
+    fun deleteRemote(token: String, login: String, paths: List<String>): Boolean {
+        if (paths.isEmpty()) return true
+        val repo = "$login/$REPO_NAME"
+        val m = metaFor(token, repo) ?: return false
+        val head = m.head ?: return false
+        val tree = m.tree ?: return false
+        val entries = JSONArray()
+        for (p in paths) entries.put(entry(p, null))
+        val newTree = post(
+            token,
+            "$API/repos/$repo/git/trees",
+            JSONObject().put("base_tree", tree).put("tree", entries).toString()
+        ) ?: return false
+        val newCommit = post(
+            token,
+            "$API/repos/$repo/git/commits",
+            JSONObject()
+                .put("message", "delete: ${paths.size} note(s)")
+                .put("tree", newTree)
+                .put("parents", JSONArray().put(head))
+                .toString()
+        ) ?: return false
+        val (code, _) = request(
+            "PATCH",
+            "$API/repos/$repo/git/refs/heads/${m.branch}",
+            token,
+            JSONObject().put("sha", newCommit).put("force", false).toString()
+        )
+        return if (code in 200..299) {
+            meta = Meta(repo, m.branch, newCommit, newTree, System.currentTimeMillis())
+            true
+        } else {
+            meta = null
+            false
+        }
+    }
+
+    /**
      * Fetch the remote note set, or null when the request itself failed.
      * An empty list means the repository holds no notes yet.
      */

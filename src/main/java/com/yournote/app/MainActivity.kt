@@ -1295,7 +1295,12 @@ fun NotesScreen(
         // outside the list column so the delete dialog below can see them.
         var selectionMode by remember { mutableStateOf(false) }
         var selectedIds by remember { mutableStateOf(setOf<Int>()) }
+        // Lives in the outer scope so the delete dialog can refresh it; the
+        // list lambda reads the same state for badges and remote-only rows.
+        var remoteIndex by remember { mutableStateOf(SyncIndex.load(context)) }
         var showBatchDeleteDialog by remember { mutableStateOf(false) }
+        // Remote-only row picked for deletion: repository path to its title.
+        var pendingCloudDelete by remember { mutableStateOf<Pair<String, String>?>(null) }
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
             TagChipsRow(
                 allTags = allTags,
@@ -1310,12 +1315,13 @@ fun NotesScreen(
         var syncBusy by remember { mutableStateOf(false) }
         // Mirror of the repository's file list: it drives the cloud badge on
         // local notes and the "not downloaded" rows for remote-only ones.
-        var remoteIndex by remember { mutableStateOf(SyncIndex.load(context)) }
+        // Entering the list reloads the index: a sync started from Settings
+        // must not leave a stale cloud state behind.
+        LaunchedEffect(Unit) { remoteIndex = SyncIndex.load(context) }
         // A note is unsynced when the repository doesn't have it, or when its
         // payload no longer matches the stored blob — editing a synced note
         // should put the cloud back. Hashing needs a reproducible payload, so
         // E2EE installs (random IV per encryption) keep the presence check.
-        LaunchedEffect(Unit) { remoteIndex = SyncIndex.load(context) }
         val contentComparable = remember { !E2eeManager.isEnabled(context) }
         val unsyncedIds = remember(sortedNotes, remoteIndex, contentComparable) {
             if (remoteIndex.isEmpty()) {
@@ -1531,6 +1537,10 @@ fun NotesScreen(
                                 cardBg = cardBg,
                                 textColor = textColor,
                                 subtextColor = subtextColor,
+                                onLongClick = {
+                                    DebugLog.action("home.remote-delete-ask")
+                                    pendingCloudDelete = entry.key to SyncIndex.titleOf(entry.key)
+                                },
                                 onClick = {
                                     val session = GitHubAuth.notesSession(context)
                                     if (session == null) {
@@ -1554,6 +1564,42 @@ fun NotesScreen(
                 }
             }
         }
+        }
+
+        pendingCloudDelete?.let { (path, title) ->
+            AlertDialog(
+                onDismissRequest = { pendingCloudDelete = null },
+                title = { Text(strings.cloudDeleteTitle) },
+                text = {
+                    Text(strings.cloudDeleteConfirm(title.ifBlank { strings.untitledNote }))
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        DebugLog.action("home.remote-delete")
+                        val session = GitHubAuth.notesSession(context)
+                        pendingCloudDelete = null
+                        if (session == null) {
+                            Toast.makeText(context, strings.notesSyncDesc, Toast.LENGTH_SHORT).show()
+                        } else {
+                            scope.launch {
+                                val ok = GitHubNotes.deleteRemote(
+                                    session.token, session.login, listOf(path)
+                                )
+                                if (ok) SyncIndex.save(context, SyncIndex.load(context) - path)
+                                remoteIndex = SyncIndex.load(context)
+                                Toast.makeText(
+                                    context,
+                                    if (ok) strings.cloudDeleteDone else strings.notesSyncHint,
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    }) { Text(strings.delete, color = Color.Red) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingCloudDelete = null }) { Text(strings.cancel) }
+                }
+            )
         }
 
         if (showBatchDeleteDialog) {
@@ -1943,7 +1989,8 @@ fun RemoteOnlyCard(
     cardBg: Color,
     textColor: Color,
     subtextColor: Color,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null
 ) {
     Card(
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
@@ -1951,7 +1998,13 @@ fun RemoteOnlyCard(
         colors = CardDefaults.cardColors(containerColor = cardBg.copy(alpha = 0.6f)),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onClick() }
+            .then(
+                if (onLongClick != null) Modifier.combinedClickable(
+                    onClick = onClick,
+                    onLongClickLabel = strings.cloudDeleteTitle,
+                    onLongClick = onLongClick
+                ) else Modifier.clickable { onClick() }
+            )
     ) {
         Row(
             modifier = Modifier.padding(14.dp),
