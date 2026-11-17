@@ -483,6 +483,8 @@ class Strings {
 
     /** Decrypted / downloaded confirmation for a single remote note. */
     var downloadDone: String = ""
+    var downloadGone: String = ""
+    var downloadBroken: String = ""
 
     /** Deleting a long-press on a "not downloaded" row: it removes the file
      *  from the repository, so the copy is gone for every device. */
@@ -1057,6 +1059,8 @@ val EnglishStrings = Strings().apply {
     notesSyncTimeout = "Sync timed out. Check your connection and try again."
     notDownloaded = "Not downloaded"
     downloadDone = "Note downloaded"
+    downloadGone = "This note is no longer in the repository; pull to sync to refresh the list."
+    downloadBroken = "The downloaded file could not be read; try again."
     cloudDeleteTitle = "Delete from the repository"
     cloudDeleteConfirm = { t -> "Remove \"$t\" from the repository? This can't be undone." }
     cloudDeleteDone = "Deleted from the repository"
@@ -1651,6 +1655,8 @@ val ChineseStrings = Strings().apply {
     notesSyncTimeout = "同步超时了，检查一下网络再试一次。"
     notDownloaded = "未下载"
     downloadDone = "笔记已下载"
+    downloadGone = "云端这条已经不在了，下拉同步刷新列表后再看。"
+    downloadBroken = "下载到的文件读不出来，请重试。"
     cloudDeleteTitle = "从云端删除"
     cloudDeleteConfirm = { t -> "把「$t」从仓库里删掉？删除后不能恢复。" }
     cloudDeleteDone = "已从云端删除"

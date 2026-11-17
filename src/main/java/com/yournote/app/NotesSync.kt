@@ -105,18 +105,18 @@ object NotesSync {
         path: String,
         sha: String
     ): GitHubNotes.Download = withContext(Dispatchers.IO) {
-        if (E2eeManager.isEnabled(context) && !E2eeManager.isUnlocked()) {
-            DebugLog.log("dl", "refused: E2EE locked")
-            return@withContext GitHubNotes.Download(null, 0)
-        }
+        // No unlock requirement and no re-encryption here. An encrypted mirror
+        // stores ciphertext, and the local database stores ciphertext too, so
+        // the downloaded file is written as it is. Encrypting it again — which
+        // this used to do — wrapped it twice and left the note unreadable even
+        // though the download had succeeded.
         val result = GitHubNotes.downloadOne(session.token, session.login, path, sha)
         val note = result.note ?: return@withContext result
         val dao = AppDatabase.getDatabase(context).noteDao()
-        val stored = if (E2eeManager.isEnabled(context)) note.copy(
-            title = E2eeManager.encryptText(note.title),
-            content = E2eeManager.encryptText(note.content)
-        ) else note
-        dao.insertNote(stored)
+        runCatching { dao.insertNote(note) }.onFailure {
+            DebugLog.log("dl", "store failed $path: ${it.javaClass.simpleName}")
+            return@withContext GitHubNotes.Download(null, 0)
+        }
         SyncIndex.save(
             context,
             SyncIndex.load(context) - path

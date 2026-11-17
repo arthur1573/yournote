@@ -497,11 +497,17 @@ object GitHubNotes {
             DebugLog.log("dl", "blob ${sha.take(7)} ($path) -> $code")
             return Download(null, code)
         }
-        val note = runCatching {
-            val raw = JSONObject(body).optString("content").replace("\n", "")
-            if (raw.isBlank()) null
-            else parseFile(String(Base64.decode(raw, Base64.DEFAULT), Charsets.UTF_8))
-        }.getOrNull()
+        val json = runCatching { JSONObject(body) }.getOrNull()
+        val b64 = json?.optString("content")?.replace("\n", "").orEmpty()
+        val text = if (b64.isNotBlank()) {
+            runCatching { String(Base64.decode(b64, Base64.DEFAULT), Charsets.UTF_8) }.getOrNull()
+        } else {
+            // GitHub answers encoding=none with an empty body for blobs over
+            // 1 MB; the raw media type still hands over the file itself.
+            val (rc, raw) = requestRaw("$API/repos/$repo/git/blobs/$sha", token)
+            if (rc == 200 && raw.isNotBlank()) raw else null
+        }
+        val note = text?.let { runCatching { parseFile(it) }.getOrNull() }
         if (note == null) DebugLog.log("dl", "blob ${sha.take(7)} ($path) -> unparsable body")
         return Download(note, if (note == null) 0 else code)
     }
@@ -628,6 +634,26 @@ object GitHubNotes {
     }
 
     // ---- http --------------------------------------------------------------
+
+    /** Same GET, but asking GitHub for the file itself instead of the JSON
+     *  envelope, which is what large blobs need. */
+    private fun requestRaw(url: String, token: String): Pair<Int, String> = try {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.requestMethod = "GET"
+        conn.connectTimeout = 20_000
+        conn.readTimeout = 60_000
+        conn.setRequestProperty("Accept", "application/vnd.github.raw")
+        conn.setRequestProperty("Authorization", "Bearer $token")
+        conn.setRequestProperty("User-Agent", "yournote-android")
+        val code = conn.responseCode
+        val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
+            ?.bufferedReader()?.use { it.readText() }.orEmpty()
+        if (code !in 200..299) DebugLog.log("http", "raw blob -> $code")
+        code to text
+    } catch (e: Exception) {
+        DebugLog.log("http", "raw blob -> ${e.javaClass.simpleName}")
+        -1 to ""
+    }
 
     private fun request(
         method: String,

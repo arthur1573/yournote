@@ -1567,6 +1567,8 @@ fun NotesScreen(
                                                 result.ok -> strings.downloadDone
                                                 result.code == 401 -> strings.notesSyncAuthExpired
                                                 result.code == 403 -> strings.notesSyncForbidden
+                                                result.code == 404 -> strings.downloadGone
+                                                result.code == 0 -> strings.downloadBroken
                                                 else -> strings.notesSyncHint
                                             }
                                             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
@@ -8785,6 +8787,11 @@ fun SettingsScreen(
                             onDismissRequest = { showFeedbackDialog = false },
                             title = { Text(strings.feedback) },
                             text = {
+                                // The text slot lays out a single child. Several
+                                // children placed side by side here overlap instead
+                                // of flowing, which put the sign-in button on top of
+                                // the input box; the column gives them real space.
+                                Column {
                                 OutlinedTextField(
                                     value = feedbackText,
                                     onValueChange = { feedbackText = it },
@@ -8854,6 +8861,7 @@ fun SettingsScreen(
                                         fontSize = 11.sp,
                                         color = textColor.copy(alpha = 0.55f)
                                     )
+                                }
                                 }
                             },
                             confirmButton = {
