@@ -490,6 +490,35 @@ object GitHubNotes {
         val ok: Boolean get() = note != null
     }
 
+    /**
+     * Download through the file path instead of a blob sha.
+     *
+     * The index keeps the sha of the file as it looked at the last sync. Once
+     * another device — or a rename — rewrites that file, the old sha answers
+     * 404 and the note becomes undownloadable even though the path still
+     * resolves. Asking for the path lets GitHub find the current file.
+     */
+    fun downloadByPath(token: String, login: String, path: String): Download {
+        val repo = "$login/$REPO_NAME"
+        val branch = metaFor(token, repo)?.branch ?: "main"
+        // Each segment is encoded on its own so the slashes stay intact; note
+        // names carry spaces, emoji and quotes that break a raw URL.
+        val encoded = path.split("/").joinToString("/") { seg ->
+            java.net.URLEncoder.encode(seg, "UTF-8").replace("+", "%20")
+        }
+        val (code, text) = requestRaw("$API/repos/$repo/contents/$encoded?ref=$branch", token)
+        if (code != 200 || text.isBlank()) {
+            DebugLog.log("dl", "path ($path) -> $code")
+            return Download(null, if (code == 200) 0 else code)
+        }
+        val note = runCatching { parseFile(text) }.getOrNull()
+        if (note == null) {
+            DebugLog.log("dl", "path ($path) -> unparsable body")
+            return Download(null, 0)
+        }
+        return Download(note, 200)
+    }
+
     fun downloadOne(token: String, login: String, path: String, sha: String): Download {
         val repo = "$login/$REPO_NAME"
         val (code, body) = request("GET", "$API/repos/$repo/git/blobs/$sha", token, null)

@@ -1552,7 +1552,10 @@ fun NotesScreen(
                                 onClick = {
                                     val session = GitHubAuth.notesSession(context)
                                     if (session == null) {
-                                        Toast.makeText(context, strings.notesSyncDesc, Toast.LENGTH_SHORT).show()
+                                        // Not a sync explanation: without a
+                                        // session the tap cannot do anything.
+                                        DebugLog.log("dl", "no session, download blocked")
+                                        Toast.makeText(context, strings.downloadNeedLogin, Toast.LENGTH_LONG).show()
                                     } else {
                                         scope.launch {
                                             val result = NotesSync.downloadOne(

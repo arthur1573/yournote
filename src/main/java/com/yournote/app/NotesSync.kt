@@ -110,7 +110,13 @@ object NotesSync {
         // the downloaded file is written as it is. Encrypting it again — which
         // this used to do — wrapped it twice and left the note unreadable even
         // though the download had succeeded.
-        val result = GitHubNotes.downloadOne(session.token, session.login, path, sha)
+        var result = GitHubNotes.downloadOne(session.token, session.login, path, sha)
+        if (!result.ok && result.code == 404 && sha.isNotBlank()) {
+            // A stale index points at a blob that no longer exists; the path
+            // itself usually still resolves, so retry through it.
+            DebugLog.log("dl", "blob gone, retry by path ($path)")
+            result = GitHubNotes.downloadByPath(session.token, session.login, path)
+        }
         val note = result.note ?: return@withContext result
         val dao = AppDatabase.getDatabase(context).noteDao()
         runCatching { dao.insertNote(note) }.onFailure {

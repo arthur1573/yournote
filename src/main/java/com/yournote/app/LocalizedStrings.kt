@@ -485,6 +485,7 @@ class Strings {
     var downloadDone: String = ""
     var downloadGone: String = ""
     var downloadBroken: String = ""
+    var downloadNeedLogin: String = ""
 
     /** Deleting a long-press on a "not downloaded" row: it removes the file
      *  from the repository, so the copy is gone for every device. */
@@ -1061,6 +1062,7 @@ val EnglishStrings = Strings().apply {
     downloadDone = "Note downloaded"
     downloadGone = "This note is no longer in the repository; pull to sync to refresh the list."
     downloadBroken = "The downloaded file could not be read; try again."
+    downloadNeedLogin = "Sign in to GitHub first, then tap this note again."
     cloudDeleteTitle = "Delete from the repository"
     cloudDeleteConfirm = { t -> "Remove \"$t\" from the repository? This can't be undone." }
     cloudDeleteDone = "Deleted from the repository"
@@ -1657,6 +1659,7 @@ val ChineseStrings = Strings().apply {
     downloadDone = "笔记已下载"
     downloadGone = "云端这条已经不在了，下拉同步刷新列表后再看。"
     downloadBroken = "下载到的文件读不出来，请重试。"
+    downloadNeedLogin = "先登录 GitHub，再点这条笔记下载。"
     cloudDeleteTitle = "从云端删除"
     cloudDeleteConfirm = { t -> "把「$t」从仓库里删掉？删除后不能恢复。" }
     cloudDeleteDone = "已从云端删除"
