@@ -87,17 +87,21 @@ object GitHubAuth {
     }
 
     fun saveNotesSession(context: Context, session: Session) {
+        // commit, not apply: installing an APK force-stops this process, and a
+        // credential that is still queued for the disk write is simply lost.
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_NOTES_TOKEN, session.token)
             .putString(KEY_NOTES_LOGIN, session.login)
             .putString(KEY_NOTES_REFRESH, session.refreshToken)
-            .apply()
+            .commit()
+        DebugLog.log("auth", "saved login=${session.login} refresh=" + (session.refreshToken != null))
     }
 
     fun logoutNotes(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().remove(KEY_NOTES_TOKEN).remove(KEY_NOTES_LOGIN).remove(KEY_NOTES_REFRESH).apply()
+            .edit().remove(KEY_NOTES_TOKEN).remove(KEY_NOTES_LOGIN).remove(KEY_NOTES_REFRESH).commit()
+        DebugLog.log("auth", "cleared")
     }
 
     /**

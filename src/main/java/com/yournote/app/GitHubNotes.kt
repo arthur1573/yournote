@@ -484,15 +484,26 @@ object GitHubNotes {
     }
 
     /** Read one note file by path, for the "not downloaded" rows. */
-    fun downloadOne(token: String, login: String, path: String, sha: String): Note? {
+    /** Outcome of pulling one remote file; [code] is the HTTP status, -1 when
+     *  the request never reached GitHub, 0 when the body itself was unusable. */
+    data class Download(val note: Note?, val code: Int) {
+        val ok: Boolean get() = note != null
+    }
+
+    fun downloadOne(token: String, login: String, path: String, sha: String): Download {
         val repo = "$login/$REPO_NAME"
         val (code, body) = request("GET", "$API/repos/$repo/git/blobs/$sha", token, null)
-        if (code != 200) return null
-        return runCatching {
+        if (code != 200) {
+            DebugLog.log("dl", "blob ${sha.take(7)} ($path) -> $code")
+            return Download(null, code)
+        }
+        val note = runCatching {
             val raw = JSONObject(body).optString("content").replace("\n", "")
             if (raw.isBlank()) null
             else parseFile(String(Base64.decode(raw, Base64.DEFAULT), Charsets.UTF_8))
         }.getOrNull()
+        if (note == null) DebugLog.log("dl", "blob ${sha.take(7)} ($path) -> unparsable body")
+        return Download(note, if (note == null) 0 else code)
     }
 
     private fun slug(title: String, uuid: String): String {
@@ -640,8 +651,14 @@ object GitHubNotes {
             val code = conn.responseCode
             val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
                 ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                // Without this line a failed sync leaves no evidence at all;
+                // the token is never part of the url, so it stays out of the log.
+                DebugLog.log("http", "$method ${url.substringAfter("/repos/")} -> $code")
+            }
             code to text
         } catch (e: Exception) {
+            DebugLog.log("http", "$method ${url.substringAfter("/repos/")} -> ${e.javaClass.simpleName}: ${e.message}")
             -1 to (e.message ?: "network error")
         }
     }

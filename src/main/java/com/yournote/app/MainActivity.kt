@@ -508,6 +508,11 @@ class MainActivity : ComponentActivity() {
         if (settingsManager.debugMode) {
             DebugLog.start(this)
         }
+        // Recorded on every cold start so an upgrade that drops the login can
+        // be told apart from a token GitHub actually rejected.
+        DebugLog.log("auth", "session=" + GitHubAuth.notesSession(this)?.let {
+            "present login=${it.login} token=${it.token.length}b refresh=" + (it.refreshToken != null)
+        }.orEmpty().ifBlank { "absent" })
         // Quick note: keep the persistent notification in sync with the toggle.
         QuickNoteManager.sync(this, settingsManager.quickNoteEnabled)
         // Improvement program (opt-in): count the cold start and post the
@@ -1547,13 +1552,21 @@ fun NotesScreen(
                                         Toast.makeText(context, strings.notesSyncDesc, Toast.LENGTH_SHORT).show()
                                     } else {
                                         scope.launch {
-                                            val done = NotesSync.downloadOne(context, session, entry.key, entry.value)
+                                            val result = NotesSync.downloadOne(
+                                                context, session, entry.key, entry.value
+                                            )
                                             remoteIndex = SyncIndex.load(context)
-                                            Toast.makeText(
-                                                context,
-                                                if (done) strings.downloadDone else strings.notesSyncHint,
-                                                Toast.LENGTH_SHORT
-                                            ).show()
+                                            DebugLog.log(
+                                                "dl",
+                                                "row=${entry.key} ok=${result.ok} code=${result.code}"
+                                            )
+                                            val msg = when {
+                                                result.ok -> strings.downloadDone
+                                                result.code == 401 -> strings.notesSyncAuthExpired
+                                                result.code == 403 -> strings.notesSyncForbidden
+                                                else -> strings.notesSyncHint
+                                            }
+                                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                                         }
                                     }
                                 }

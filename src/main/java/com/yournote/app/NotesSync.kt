@@ -33,8 +33,12 @@ object NotesSync {
             if (E2eeManager.isEnabled(context) && !E2eeManager.isUnlocked()) {
                 return@withContext Outcome(false, strings.notesSyncHint)
             }
+            DebugLog.log("sync", "start login=${session.login}")
             val repo = GitHubNotes.ensureRepo(session.token, session.login)
-            if (!repo.ok) return@withContext Outcome(false, repo.message, 0, repo.httpCode)
+            if (!repo.ok) {
+                DebugLog.log("sync", "ensureRepo failed code=${repo.httpCode} msg=${repo.message}")
+                return@withContext Outcome(false, repo.message, 0, repo.httpCode)
+            }
 
             val dao = AppDatabase.getDatabase(context).noteDao()
             val local = dao.getAllNotesRaw().map {
@@ -43,8 +47,16 @@ object NotesSync {
                     content = E2eeManager.decryptText(it.content)
                 )
             }
-            val remote = GitHubNotes.fetch(session.token, session.login) ?: emptyList()
-            val merged = GitHubNotes.merge(local, remote)
+            // A failed fetch must not look like "the repository is empty":
+            // merging against an empty remote would push this device's notes
+            // over a perfectly good repository and report success.
+            val fetched = GitHubNotes.fetch(session.token, session.login)
+            if (fetched == null) {
+                DebugLog.log("sync", "fetch failed (network or repository lookup)")
+                return@withContext Outcome(false, strings.notesSyncHint, 0, -1)
+            }
+            DebugLog.log("sync", "fetched remote=${fetched.size} local=${local.size}")
+            val merged = GitHubNotes.merge(local, fetched)
             val encryptOn = E2eeManager.isEnabled(context)
             for (n in merged.toLocal) {
                 val stored = if (encryptOn) n.copy(
@@ -55,13 +67,25 @@ object NotesSync {
             }
             val pushed = GitHubNotes.push(session.token, session.login, merged.upload)
             if (!pushed.ok) {
+                DebugLog.log(
+                    "sync",
+                    "push failed code=${pushed.httpCode} msg=${pushed.message} up=${merged.upload.size}"
+                )
                 return@withContext Outcome(false, pushed.message, merged.toLocal.size, pushed.httpCode)
             }
             // Refresh the local mirror of the remote file list so the note list
             // can mark local-only and remote-only notes without a network call.
-            GitHubNotes.remoteFiles(session.token, session.login)?.let {
-                SyncIndex.save(context, it)
+            val files = GitHubNotes.remoteFiles(session.token, session.login)
+            if (files == null) {
+                DebugLog.log("sync", "remoteFiles failed; index left as it was")
+            } else {
+                SyncIndex.save(context, files)
+                DebugLog.log("sync", "index updated files=${files.size}")
             }
+            DebugLog.log(
+                "sync",
+                "done up=${merged.upload.size} down=${merged.toLocal.size} remote=${fetched.size}"
+            )
             Outcome(
                 true,
                 strings.notesSyncDone(merged.upload.size, merged.toLocal.size),
@@ -80,10 +104,13 @@ object NotesSync {
         session: GitHubAuth.Session,
         path: String,
         sha: String
-    ): Boolean = withContext(Dispatchers.IO) {
-        if (E2eeManager.isEnabled(context) && !E2eeManager.isUnlocked()) return@withContext false
-        val note = GitHubNotes.downloadOne(session.token, session.login, path, sha)
-            ?: return@withContext false
+    ): GitHubNotes.Download = withContext(Dispatchers.IO) {
+        if (E2eeManager.isEnabled(context) && !E2eeManager.isUnlocked()) {
+            DebugLog.log("dl", "refused: E2EE locked")
+            return@withContext GitHubNotes.Download(null, 0)
+        }
+        val result = GitHubNotes.downloadOne(session.token, session.login, path, sha)
+        val note = result.note ?: return@withContext result
         val dao = AppDatabase.getDatabase(context).noteDao()
         val stored = if (E2eeManager.isEnabled(context)) note.copy(
             title = E2eeManager.encryptText(note.title),
@@ -94,7 +121,8 @@ object NotesSync {
             context,
             SyncIndex.load(context) - path
         )
-        true
+        DebugLog.log("dl", "stored $path")
+        result
     }
 
     suspend fun runWithRenewal(
