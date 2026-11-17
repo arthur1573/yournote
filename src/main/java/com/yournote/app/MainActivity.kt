@@ -502,6 +502,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         DebugLog.installCrashHandler(this)
+        // Dialogs are recorded even with debug mode off, so the file target has
+        // to exist from the first frame.
+        DebugLog.attach(this)
         settingsManager = SettingsManager(this)
         // Debug log is on by default: the app always records editor actions to
         // a Downloads log the user can view/upload anytime.
@@ -1580,6 +1583,7 @@ fun NotesScreen(
         }
 
         pendingCloudDelete?.let { (path, title) ->
+            DebugLog.dialog("home.cloud-delete")
             AlertDialog(
                 onDismissRequest = { pendingCloudDelete = null },
                 title = { Text(strings.cloudDeleteTitle) },
@@ -1616,6 +1620,7 @@ fun NotesScreen(
         }
 
         if (showBatchDeleteDialog) {
+            DebugLog.dialog("home.trash-many")
             AlertDialog(
                 onDismissRequest = { showBatchDeleteDialog = false },
                 title = { Text(strings.moveToTrashTitle) },
@@ -1640,6 +1645,7 @@ fun NotesScreen(
         }
 
         if (showDeleteDialog && noteToDelete != null) {
+            DebugLog.dialog("home.trash-one")
             AlertDialog(
                 onDismissRequest = { showDeleteDialog = false },
                 title = { Text(strings.moveToTrashTitle) },
@@ -1806,6 +1812,7 @@ fun NotesScreen(
 
         // Add RSS feed dialog: input a URL, then fetch + save.
         if (showAddFeedDialog) {
+            DebugLog.dialog("home.feed-url")
             AlertDialog(
                 onDismissRequest = { showAddFeedDialog = false },
                 confirmButton = {
@@ -1855,6 +1862,7 @@ fun NotesScreen(
                 kotlinx.coroutines.delay(3000)
                 feedMessage = null
             }
+            DebugLog.dialog("home.feed-result")
             AlertDialog(
                 onDismissRequest = { feedMessage = null },
                 confirmButton = { TextButton(onClick = { feedMessage = null }) { Text("OK") } },
@@ -1927,6 +1935,7 @@ fun NotesScreen(
 
         if (passwordDialogMode.isNotEmpty()) {
             val isExport = passwordDialogMode == "export"
+            DebugLog.dialog("home.backup-password")
             AlertDialog(
                 onDismissRequest = { passwordDialogMode = "" },
                 title = {
@@ -2468,6 +2477,7 @@ fun EditTagsDialog(
         input = ""
     }
 
+    DebugLog.dialog("editor.tag-picker")
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(strings.editTags) },
@@ -4697,6 +4707,7 @@ fun NoteEntryScreen(
     ) { padding ->
         // Related notes: offline lexical-overlap suggestions; tap to open.
         if (relatedOpen) {
+            DebugLog.dialog("editor.related")
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = { relatedOpen = false },
                 title = { Text(strings.relatedNotes) },
@@ -4741,6 +4752,7 @@ fun NoteEntryScreen(
                     if (txt.isNotBlank()) Triple(i, b.heading, txt) else null
                 } else null
             }
+            DebugLog.dialog("editor.outline")
             AlertDialog(
                 onDismissRequest = { showOutline = false },
                 title = { Text(strings.outlineTitle.format(headings.size)) },
@@ -4961,6 +4973,7 @@ fun NoteEntryScreen(
         if (showRestoreConfirm) {
             val v = pendingRestore
             if (v != null) {
+                DebugLog.dialog("editor.version-restore")
                 AlertDialog(
                     onDismissRequest = { showRestoreConfirm = false },
                     title = { Text(strings.versionRestoreConfirm) },
@@ -5844,6 +5857,7 @@ fun NoteEntryScreen(
 
             // Delete-image confirmation (the × icon on a picture asks first).
             pendingDeleteImage?.let { (deleteIdx, deleteName) ->
+                DebugLog.dialog("editor.delete-image")
                 AlertDialog(
                     onDismissRequest = { pendingDeleteImage = null },
                     title = { Text(strings.deleteImageTitle) },
@@ -5866,6 +5880,7 @@ fun NoteEntryScreen(
 
             // Delete-recording confirmation.
             pendingDeleteAudio?.let { (deleteIdx, deleteName) ->
+                DebugLog.dialog("editor.delete-audio")
                 AlertDialog(
                     onDismissRequest = { pendingDeleteAudio = null },
                     title = { Text(strings.deleteAudioTitle) },
@@ -6155,6 +6170,7 @@ fun E2eeSettingRow(
         var pw by remember { mutableStateOf("") }
         var confirm by remember { mutableStateOf("") }
         var err by remember { mutableStateOf<String?>(null) }
+        DebugLog.dialog("settings.e2ee")
         AlertDialog(
             onDismissRequest = { showEnableDialog = false },
             title = { Text(strings.e2ee) },
@@ -6225,6 +6241,7 @@ fun E2eeSettingRow(
         var newConfirm by remember { mutableStateOf("") }
         var mode by remember { mutableStateOf("change") } // "change" | "disable"
         var err by remember { mutableStateOf<String?>(null) }
+        DebugLog.dialog("settings.e2ee-password")
         AlertDialog(
             onDismissRequest = { showManageDialog = false },
             title = {
@@ -6951,6 +6968,7 @@ fun VersionHistorySheet(
             compareWith?.let { v ->
                 val rows = remember(v.id, currentContent) { TextDiff.diff(v.content, currentContent) }
                 val counts = TextDiff.count(rows)
+                DebugLog.dialog("editor.version-compare")
                 AlertDialog(
                     onDismissRequest = { compareWith = null },
                     title = { Text(strings.versionCompare) },
@@ -7385,6 +7403,7 @@ fun SettingsScreen(
                         }
                         if (showNotesSyncDialog) {
                             val session = notesGh
+                            DebugLog.dialog("settings.sync")
                             AlertDialog(
                                 onDismissRequest = { if (!notesSyncBusy) showNotesSyncDialog = false },
                                 title = { Text(strings.notesSync) },
@@ -8644,6 +8663,7 @@ fun SettingsScreen(
                         Icon(Icons.Filled.KeyboardArrowRight, contentDescription = null, tint = subtextColor)
                     }
                     usagePreview?.let { body ->
+                        DebugLog.dialog("settings.usage-stats")
                         AlertDialog(
                             onDismissRequest = { usagePreview = null },
                             title = { Text(strings.usageStatsView) },
@@ -8682,6 +8702,7 @@ fun SettingsScreen(
                         )
                     }
                     if (showUpdateDialog) {
+                        DebugLog.dialog("settings.check-update")
                         AlertDialog(
                             onDismissRequest = {
                                 if (downloadBusy) {
@@ -8759,6 +8780,7 @@ fun SettingsScreen(
                         )
                     }
                     if (showFeedbackDialog) {
+                        DebugLog.dialog("settings.feedback")
                         AlertDialog(
                             onDismissRequest = { showFeedbackDialog = false },
                             title = { Text(strings.feedback) },
@@ -8891,6 +8913,7 @@ fun SettingsScreen(
                         )
                     }
                     if (showUploadConfirm) {
+                        DebugLog.dialog("settings.log-upload")
                         AlertDialog(
                             onDismissRequest = { showUploadConfirm = false },
                             title = { Text(strings.uploadTitle) },
@@ -8972,6 +8995,7 @@ fun SettingsScreen(
                     val shareLink = uploadResultLink
                     if (shareLink != null) {
                         val clipboard = LocalClipboardManager.current
+                        DebugLog.dialog("settings.upload-result")
                         AlertDialog(
                             onDismissRequest = { uploadResultLink = null },
                             title = { Text(strings.uploadSucceededTitle) },
@@ -9089,6 +9113,7 @@ fun SettingsScreen(
         if (showAboutDialog) {
             val about = remember { AppInfo.read(context) }
             val cm = context.getSystemService(android.content.ClipboardManager::class.java)
+            DebugLog.dialog("settings.about-story")
             AlertDialog(
                 onDismissRequest = { showAboutDialog = false },
                 title = { Text(strings.aboutStoryTitle) },
@@ -9152,6 +9177,7 @@ fun SettingsScreen(
         }
 
         if (showClearDialog) {
+            DebugLog.dialog("settings.clear-data")
             AlertDialog(
                 onDismissRequest = { showClearDialog = false },
                 title = { Text(strings.clearConfirmTitle) },
@@ -9230,6 +9256,7 @@ fun SettingsScreen(
                 }
             }
 
+            DebugLog.dialog("settings.import-content")
             AlertDialog(
                 onDismissRequest = {
                     // A tap whose finger is still down can land on the fresh
@@ -9552,6 +9579,7 @@ fun SettingsScreen(
         confirmDeleteImportId?.let { targetId ->
             val rec = importRecords.firstOrNull { it.sourceId == targetId }
             if (rec != null) {
+                DebugLog.dialog("settings.import-delete")
                 AlertDialog(
                     onDismissRequest = {
                         if (!deletingImport) confirmDeleteImportId = null
@@ -9605,6 +9633,7 @@ fun SettingsScreen(
 
         // Custom import: paste any GitHub repo link or article URL.
         if (showCustomImportDialog) {
+            DebugLog.dialog("settings.import-custom")
             AlertDialog(
                 onDismissRequest = {
                     if (!customImporting) {
@@ -9718,6 +9747,7 @@ fun SettingsScreen(
         // file; import asks for it before decrypting the picked file.
         if (passwordDialogMode.isNotEmpty()) {
             val isExport = passwordDialogMode == "export"
+            DebugLog.dialog("settings.backup-password")
             AlertDialog(
                 onDismissRequest = { passwordDialogMode = "" },
                 title = {
@@ -10384,6 +10414,7 @@ private fun AutoUpdatePrompt(activity: MainActivity, strings: Strings) {
         }
     }
     val ready = pending ?: return
+    DebugLog.dialog("update.prompt")
     AlertDialog(
         onDismissRequest = { pending = null },
         title = { Text(strings.checkUpdate) },

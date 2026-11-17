@@ -78,6 +78,12 @@ object DebugLog {
         }
     }
 
+    /** Attach the log file target without starting a debug session, so
+     *  always-on records (dialogs) reach Downloads even with debug mode off. */
+    fun attach(context: Context) {
+        if (autoCtx == null) autoCtx = context.applicationContext
+    }
+
     fun start(context: Context) {
         synchronized(lock) {
             buffer.setLength(0)
@@ -183,6 +189,29 @@ object DebugLog {
             if (!enabled) return
             actionCount += 1
             appendLineInternal("btn", "label=$label #$actionCount")
+        }
+        maybeAutoFlush()
+    }
+
+    private var lastDialogId = ""
+    private var lastDialogAt = 0L
+
+    /**
+     * Record that a dialog was shown, by its developer-assigned id only — never
+     * the title or body, which can carry a note title, a file name or an email.
+     * Recorded regardless of debug mode: "a dialog appeared and nothing was
+     * written down" is exactly the report this is meant to prevent.
+     *
+     * Recomposition runs the call site repeatedly, so one line per showing.
+     */
+    fun dialog(id: String) {
+        if (id.isEmpty()) return
+        val now = System.currentTimeMillis()
+        synchronized(lock) {
+            if (id == lastDialogId && now - lastDialogAt < 3000L) return
+            lastDialogId = id
+            lastDialogAt = now
+            appendLineInternal("dlg", "show=$id")
         }
         maybeAutoFlush()
     }
