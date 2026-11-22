@@ -154,7 +154,7 @@
 
 **版本化链接**：
 
-- Pages 哈希名：<https://yournote-4v0.pages.dev/yournote-0.8-f01948a.apk>
+- Pages 哈希名：<https://yournote-4v0.pages.dev/yournote-0.8-1c44901.apk>
 - Pages 固定名：<https://yournote-4v0.pages.dev/yournote-0.8.apk>
 - Cloudflare R2：<https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-0.8.apk>
 - [GitHub Releases](https://github.com/arthur1573/yournote2/releases)（私有仓库，直链需登录 GitHub）
