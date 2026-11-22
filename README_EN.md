@@ -154,7 +154,7 @@ Signed releases are built by GitHub Actions: build â†’ upload a GitHub Release â
 
 **Versioned links**:
 
-- Pages, hashed name: <https://yournote-4v0.pages.dev/yournote-0.8-1c44901.apk>
+- Pages, hashed name: <https://yournote-4v0.pages.dev/yournote-0.8-0c9e1fb.apk>
 - Pages, fixed name: <https://yournote-4v0.pages.dev/yournote-0.8.apk>
 - Cloudflare R2: <https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-0.8.apk>
 - [GitHub Releases](https://github.com/arthur1573/yournote2/releases) (private repository, direct links need a GitHub login)
