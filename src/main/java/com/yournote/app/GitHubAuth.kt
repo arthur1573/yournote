@@ -80,10 +80,27 @@ object GitHubAuth {
     /** The note-sync login approved on this device, or null. */
     fun notesSession(context: Context): Session? {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val token = p.getString(KEY_NOTES_TOKEN, null)?.takeIf { it.isNotBlank() } ?: return null
-        val login = p.getString(KEY_NOTES_LOGIN, null)?.takeIf { it.isNotBlank() } ?: return null
-        val refresh = p.getString(KEY_NOTES_REFRESH, null)?.takeIf { it.isNotBlank() }
-        return Session(token, login, refresh)
+        val token = p.getString(KEY_NOTES_TOKEN, null)?.takeIf { it.isNotBlank() }
+        val login = p.getString(KEY_NOTES_LOGIN, null)?.takeIf { it.isNotBlank() }
+        if (token != null && login != null) {
+            val refresh = p.getString(KEY_NOTES_REFRESH, null)?.takeIf { it.isNotBlank() }
+            return Session(token, login, refresh)
+        }
+        // The preferences file came back empty. If the vault still holds a
+        // session, the account was never signed out: put it back rather than
+        // asking the user to log in again.
+        val saved = SessionVault.read(context) ?: return null
+        val vToken = saved.optString("token")
+        val vLogin = saved.optString("login")
+        val vRefresh = saved.optString("refresh").takeIf { it.isNotBlank() }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_NOTES_TOKEN, vToken)
+            .putString(KEY_NOTES_LOGIN, vLogin)
+            .putString(KEY_NOTES_REFRESH, vRefresh)
+            .commit()
+        DebugLog.log("auth", "restored from vault login=$vLogin refresh=" + (vRefresh != null))
+        return Session(vToken, vLogin, vRefresh)
     }
 
     fun saveNotesSession(context: Context, session: Session) {
@@ -95,6 +112,16 @@ object GitHubAuth {
             .putString(KEY_NOTES_LOGIN, session.login)
             .putString(KEY_NOTES_REFRESH, session.refreshToken)
             .commit()
+        // Mirrored outside SharedPreferences so an interrupted install cannot
+        // take the login with it.
+        SessionVault.write(
+            context,
+            JSONObject()
+                .put("token", session.token)
+                .put("login", session.login)
+                .put("refresh", session.refreshToken ?: "")
+                .toString()
+        )
         DebugLog.log("auth", "saved login=${session.login} refresh=" + (session.refreshToken != null))
     }
 
@@ -105,6 +132,7 @@ object GitHubAuth {
         // left signed-out users still looking at the previous account's cloud
         // notes as "not downloaded".
         SyncIndex.clear(context)
+        SessionVault.clear(context)
         DebugLog.log("auth", "cleared (index dropped)")
     }
 
