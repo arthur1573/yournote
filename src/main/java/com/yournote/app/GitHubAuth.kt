@@ -101,7 +101,11 @@ object GitHubAuth {
     fun logoutNotes(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().remove(KEY_NOTES_TOKEN).remove(KEY_NOTES_LOGIN).remove(KEY_NOTES_REFRESH).commit()
-        DebugLog.log("auth", "cleared")
+        // The index outlives the credentials unless it is dropped here, which
+        // left signed-out users still looking at the previous account's cloud
+        // notes as "not downloaded".
+        SyncIndex.clear(context)
+        DebugLog.log("auth", "cleared (index dropped)")
     }
 
     /**

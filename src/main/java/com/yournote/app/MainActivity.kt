@@ -1521,7 +1521,10 @@ fun NotesScreen(
                             )
                         }
                     }
-                    if (remoteIndex.isNotEmpty() && searchQuery.isBlank() && !selectionMode) {
+                    // Signed out means no cloud rows, even before the in-memory
+                    // snapshot has been refreshed.
+                    val hasNotesSession = GitHubAuth.notesSession(context) != null
+                    if (hasNotesSession && remoteIndex.isNotEmpty() && searchQuery.isBlank() && !selectionMode) {
                         val localPaths = sortedNotes.map { GitHubNotes.pathFor(it) }.toSet()
                         // Renaming a note moves its file (the slug comes from the
                         // title), so the same note can sit on the remote under a
