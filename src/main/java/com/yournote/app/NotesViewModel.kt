@@ -142,8 +142,11 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         viewModelScope.launch {
-            // Permanently delete trash entries older than 30 days.
+            // Permanently delete trash entries older than 30 days. Expiry is
+            // a permanent delete like any other: without the cloud step the
+            // file would come straight back as a "not downloaded" row.
             val cutoff = System.currentTimeMillis() - TRASH_RETENTION_MS
+            deleteRemoteFor(application, dao.getTrashBefore(cutoff))
             dao.purgeTrash(cutoff)
         }
         viewModelScope.launch {

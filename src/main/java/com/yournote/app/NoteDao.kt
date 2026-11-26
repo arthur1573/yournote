@@ -95,6 +95,11 @@ interface NoteDao {
     @Query("DELETE FROM notes WHERE id = :id")
     suspend fun deleteForever(id: Int)
 
+    /** Trash rows whose 30 days are up; the caller deletes their cloud files
+     *  before calling [purgeTrash], which only touches the local table. */
+    @Query("SELECT * FROM notes WHERE deletedAt IS NOT NULL AND deletedAt < :cutoff")
+    suspend fun getTrashBefore(cutoff: Long): List<Note>
+
     @Query("DELETE FROM notes WHERE deletedAt IS NOT NULL AND deletedAt < :cutoff")
     suspend fun purgeTrash(cutoff: Long)
 
