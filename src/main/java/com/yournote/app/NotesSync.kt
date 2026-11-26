@@ -40,6 +40,23 @@ object NotesSync {
                 return@withContext Outcome(false, repo.message, 0, repo.httpCode)
             }
 
+            // A permanent delete that could not reach the repository is parked
+            // in PendingCloudDeletes; this is the retry point, now that the
+            // session is known to work.
+            val pending = PendingCloudDeletes.load(context)
+            if (pending.isNotEmpty()) {
+                val flushed = runCatching {
+                    GitHubNotes.deleteRemote(session.token, session.login, pending.toList())
+                }.getOrElse { false }
+                if (flushed) {
+                    PendingCloudDeletes.clear(context)
+                    SyncIndex.save(context, SyncIndex.load(context) - pending)
+                    DebugLog.log("sync", "pending deletes flushed=${pending.size}")
+                } else {
+                    DebugLog.log("sync", "pending deletes still queued=${pending.size}")
+                }
+            }
+
             val dao = AppDatabase.getDatabase(context).noteDao()
             val local = dao.getAllNotesRaw().map {
                 it.copy(

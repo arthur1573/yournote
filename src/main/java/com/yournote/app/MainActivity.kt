@@ -980,6 +980,9 @@ fun NotesScreen(
     settingsManager: SettingsManager
 ) {
     val notes by viewModel.notes.collectAsStateWithLifecycle()
+    // Every uuid on this device, hidden chapters and trashed notes included.
+    // The "not downloaded" rows are judged against this, not against [notes].
+    val storedUuids by viewModel.localUuids.collectAsStateWithLifecycle()
     val templates by viewModel.templates.collectAsStateWithLifecycle()
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var isSearching by rememberSaveable { mutableStateOf(false) }
@@ -1309,6 +1312,9 @@ fun NotesScreen(
         var showBatchDeleteDialog by remember { mutableStateOf(false) }
         // Remote-only row picked for deletion: repository path to its title.
         var pendingCloudDelete by remember { mutableStateOf<Pair<String, String>?>(null) }
+        // "Download all" progress: (done, total) while the batch runs, null when
+        // idle. A batch is the only sane way through 68 archived chapters.
+        var batchDownload by remember { mutableStateOf<Pair<Int, Int>?>(null) }
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
             TagChipsRow(
                 allTags = allTags,
@@ -1532,14 +1538,85 @@ fun NotesScreen(
                         // stem instead: one local note hides its remote twin, and
                         // several remote copies of one uuid collapse into a single
                         // row.
-                        val localUuids = sortedNotes.map { it.uuid.replace("-", "").take(8) }.toSet()
+                        val visibleUuids = sortedNotes.map { it.uuid.replace("-", "").take(8) }.toSet()
+                        // Hidden chapters (the imported guide) and trashed notes
+                        // are stored on this device but never listed, so [sortedNotes]
+                        // alone made every archived file look like it had never been
+                        // downloaded: the rows came back after each tap, and the
+                        // download wrote a hidden note the list would not show.
+                        val storedStems = storedUuids.map { it.replace("-", "").take(8) }.toSet()
                         val missing = remoteIndex.entries
                             .filter { e ->
                                 val uuid = SyncIndex.uuidOf(e.key)
-                                e.key !in localPaths && (uuid.isEmpty() || uuid !in localUuids)
+                                e.key !in localPaths &&
+                                    (uuid.isEmpty() || (uuid !in visibleUuids && uuid !in storedStems))
                             }
                             .distinctBy { SyncIndex.uuidOf(it.key).ifEmpty { it.key } }
                             .toList()
+                        if (missing.isNotEmpty()) {
+                            item(key = "cloud-missing-header") {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "${missing.size} × ${strings.notDownloaded}",
+                                        style = MaterialTheme.typography.labelMedium.copy(color = subtextColor)
+                                    )
+                                    Spacer(Modifier.weight(1f))
+                                    val busy = batchDownload
+                                    TextButton(
+                                        enabled = busy == null,
+                                        onClick = {
+                                            val session = GitHubAuth.notesSession(context)
+                                            if (session == null) {
+                                                Toast.makeText(
+                                                    context,
+                                                    strings.downloadNeedLogin,
+                                                    Toast.LENGTH_LONG
+                                                ).show()
+                                            } else {
+                                                // One request per file; the server
+                                                // takes ~1 s each, so the batch is
+                                                // the only workable path for a
+                                                // whole imported guide.
+                                                val todo = missing
+                                                batchDownload = 0 to todo.size
+                                                scope.launch {
+                                                    var ok = 0
+                                                    var done = 0
+                                                    for (e in todo) {
+                                                        val r = NotesSync.downloadOne(
+                                                            context, session, e.key, e.value
+                                                        )
+                                                        if (r.ok) ok++
+                                                        done++
+                                                        batchDownload = done to todo.size
+                                                    }
+                                                    remoteIndex = SyncIndex.load(context)
+                                                    batchDownload = null
+                                                    DebugLog.log("dl", "batch ok=$ok/${todo.size}")
+                                                    Toast.makeText(
+                                                        context,
+                                                        strings.downloadAllDone(ok, todo.size),
+                                                        Toast.LENGTH_LONG
+                                                    ).show()
+                                                }
+                                            }
+                                        }
+                                    ) {
+                                        Text(
+                                            text = busy?.let { (d, t) ->
+                                                strings.downloadAllProgress(d, t)
+                                            } ?: strings.downloadAll,
+                                            color = if (busy == null) primary else subtextColor
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         items(missing, key = { it.key }) { entry ->
                             RemoteOnlyCard(
                                 title = SyncIndex.titleOf(entry.key),
@@ -1570,6 +1647,12 @@ fun NotesScreen(
                                                 "row=${entry.key} ok=${result.ok} code=${result.code}"
                                             )
                                             val msg = when {
+                                                // An imported chapter is stored with
+                                                // hidden = 1, so it never shows up in
+                                                // the list; without this line a
+                                                // successful download reads as "nothing
+                                                // happened".
+                                                result.note?.hidden == true -> strings.downloadArchived
                                                 result.ok -> strings.downloadDone
                                                 result.code == 401 -> strings.notesSyncAuthExpired
                                                 result.code == 403 -> strings.notesSyncForbidden

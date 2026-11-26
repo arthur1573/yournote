@@ -132,6 +132,9 @@ object GitHubAuth {
         // left signed-out users still looking at the previous account's cloud
         // notes as "not downloaded".
         SyncIndex.clear(context)
+        // Queued cloud deletions belong to the account being signed out; keeping
+        // them would delete someone else's files after the next sign-in.
+        PendingCloudDeletes.clear(context)
         SessionVault.clear(context)
         DebugLog.log("auth", "cleared (index dropped)")
     }

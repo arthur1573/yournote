@@ -39,6 +39,21 @@ interface NoteDao {
     @Query("SELECT * FROM notes")
     suspend fun getAllNotesRaw(): List<Note>
 
+    /**
+     * uuid of every row on this device — archived chapters and trashed notes
+     * included.
+     *
+     * The home screen's "not downloaded" mark asks "has this device ever stored
+     * this file", but it used to be computed from the visible list only. The
+     * guide's chapters are `hidden = 1`, so they never appear there: all 68 of
+     * them sat in the cloud-only section even though they were already in the
+     * database, and tapping download looked like it did nothing (the row came
+     * back on the next refresh, because the note it wrote is hidden too).
+     * Reading every uuid without decrypting a body keeps this cheap.
+     */
+    @Query("SELECT uuid FROM notes")
+    fun getAllUuids(): Flow<List<String>>
+
     @Query("SELECT * FROM note_versions")
     suspend fun getAllVersionsRaw(): List<NoteVersion>
 

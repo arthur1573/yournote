@@ -486,6 +486,13 @@ class Strings {
     var downloadGone: String = ""
     var downloadBroken: String = ""
     var downloadNeedLogin: String = ""
+    /** Downloaded a chapter that the list hides on purpose. */
+    var downloadArchived: String = ""
+
+    /** Header above the cloud-only rows: "Download all (68)". */
+    var downloadAll: String = ""
+    var downloadAllProgress: (Int, Int) -> String = { _, _ -> "" }
+    var downloadAllDone: (Int, Int) -> String = { _, _ -> "" }
 
     /** Deleting a long-press on a "not downloaded" row: it removes the file
      *  from the repository, so the copy is gone for every device. */
@@ -953,7 +960,7 @@ val EnglishStrings = Strings().apply {
     restore = "Restore"
     noteRestored = "Note restored"
     deleteForeverTitle = "Delete Forever?"
-    deleteForeverText = "This note will be permanently deleted and cannot be restored."
+    deleteForeverText = "This note is deleted from this device and from your GitHub repository. It cannot be restored."
     emptyTrashTitle = "Empty Trash?"
     emptyTrashText = { n -> "All $n notes in trash will be permanently deleted." }
     trashEmptied = "Trash emptied"
@@ -1063,6 +1070,10 @@ val EnglishStrings = Strings().apply {
     downloadGone = "This note is no longer in the repository; pull to sync to refresh the list."
     downloadBroken = "The downloaded file could not be read; try again."
     downloadNeedLogin = "Sign in to GitHub first, then tap this note again."
+    downloadArchived = "Chapter downloaded. It is archived, so open it from its guide note."
+    downloadAll = "Download all"
+    downloadAllProgress = { done, total -> "Downloading $done/$total" }
+    downloadAllDone = { ok, total -> "Downloaded $ok of $total" }
     cloudDeleteTitle = "Delete from the repository"
     cloudDeleteConfirm = { t -> "Remove \"$t\" from the repository? This can't be undone." }
     cloudDeleteDone = "Deleted from the repository"
@@ -1551,9 +1562,9 @@ val ChineseStrings = Strings().apply {
     restore = "恢复"
     noteRestored = "笔记已恢复"
     deleteForeverTitle = "彻底删除？"
-    deleteForeverText = "此笔记将被永久删除，无法恢复。"
+    deleteForeverText = "此笔记会从本机和云端仓库一起删除，删除后无法恢复。"
     emptyTrashTitle = "清空回收站？"
-    emptyTrashText = { n -> "回收站中的 $n 条笔记将被永久删除。" }
+    emptyTrashText = { n -> "回收站中的 $n 条笔记将被永久删除，云端的副本同时删除。" }
     trashEmptied = "回收站已清空"
     backupSaved = "备份已保存！"
     exportFailed = "导出失败"
@@ -1660,6 +1671,10 @@ val ChineseStrings = Strings().apply {
     downloadGone = "云端这条已经不在了，下拉同步刷新列表后再看。"
     downloadBroken = "下载到的文件读不出来，请重试。"
     downloadNeedLogin = "先登录 GitHub，再点这条笔记下载。"
+    downloadArchived = "章节已下载。它是归档章节，不单独出现在列表，请从对应的目录笔记里打开。"
+    downloadAll = "全部下载"
+    downloadAllProgress = { done, total -> "正在下载 $done/$total" }
+    downloadAllDone = { ok, total -> "已下载 $ok / $total 条" }
     cloudDeleteTitle = "从云端删除"
     cloudDeleteConfirm = { t -> "把「$t」从仓库里删掉？删除后不能恢复。" }
     cloudDeleteDone = "已从云端删除"

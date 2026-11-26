@@ -88,6 +88,19 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     val notes: StateFlow<List<Note>> = _notes
 
     /**
+     * Every uuid stored locally, hidden chapters and trashed notes included.
+     *
+     * The cloud-only rows on the home screen compare against this instead of
+     * [notes]: a chapter that lives in the database but not in the list is not
+     * "not downloaded", it is just archived.
+     */
+    private val _localUuids = dao.getAllUuids()
+        .conflate()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val localUuids: StateFlow<List<String>> = _localUuids
+
+    /**
      * Deep search over the whole live table, imported chapter notes included.
      *
      * [notes] only carries `hidden = 0` rows on purpose (the guide's 34 chapters
@@ -570,8 +583,57 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * Repository paths that belong to [note]: the name the slug produces today
+     * plus any older name the index still remembers, because renaming a note
+     * moves its file and the title-derived slug is not stable.
+     */
+    private fun remotePathsFor(note: Note, index: Map<String, String>): List<String> {
+        val stem = note.uuid.replace("-", "").take(8)
+        val byUuid = index.keys.filter { SyncIndex.uuidOf(it) == stem }
+        return (byUuid + GitHubNotes.pathFor(note)).distinct()
+    }
+
+    /**
+     * Remove [notes]' files from the mirror.
+     *
+     * A delete that only clears the local row is not permanent: the file is
+     * still in the repository, so the next sync lists it again as
+     * "not downloaded" and a tap brings it back. Everything therefore goes
+     * through here first. When that cannot run — no session, or no network —
+     * the paths are parked in [PendingCloudDeletes] and retried by the next
+     * successful sync instead of silently coming back.
+     */
+    private suspend fun deleteRemoteFor(context: Context, notes: List<Note>) {
+        if (notes.isEmpty()) return
+        val index = SyncIndex.load(context)
+        val paths = notes.flatMap { remotePathsFor(it, index) }.distinct()
+        if (paths.isEmpty()) return
+        val session = GitHubAuth.notesSession(context)
+        if (session == null) {
+            // Never uploaded from this device: nothing to remove, and leaving
+            // paths queued would delete files a later account does not own.
+            return
+        }
+        val ok = runCatching {
+            GitHubNotes.deleteRemote(session.token, session.login, paths)
+        }.getOrElse {
+            DebugLog.log("dl", "trash-purge failed: ${it.javaClass.simpleName}")
+            false
+        }
+        if (ok) {
+            SyncIndex.save(context, index - paths.toSet())
+            PendingCloudDeletes.remove(context, paths)
+            DebugLog.log("dl", "trash-purge remote=${paths.size}")
+        } else {
+            PendingCloudDeletes.add(context, paths)
+            DebugLog.log("dl", "trash-purge queued=${paths.size}")
+        }
+    }
+
     fun deleteForever(note: Note) {
         viewModelScope.launch {
+            deleteRemoteFor(getApplication(), listOf(note))
             dao.deleteForever(note.id)
             dao.deleteVersionsForNote(note.id)
             cleanupOrphanImages()
@@ -581,6 +643,9 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     fun emptyTrash() {
         viewModelScope.launch {
+            // One commit for the whole pile: emptying forty chapters through
+            // forty separate commits would take minutes and trip rate limits.
+            deleteRemoteFor(getApplication(), trashNotes.value)
             dao.emptyTrash()
             cleanupOrphanImages()
             NoteWidgetProvider.notifyChanged(getApplication())
@@ -589,6 +654,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearAllNotes() {
         viewModelScope.launch {
+            deleteRemoteFor(getApplication(), dao.getAllNotesRaw())
             notes.value.forEach { dao.deleteNote(it) }
             currentNoteId = 0
             currentNoteUuid = null
