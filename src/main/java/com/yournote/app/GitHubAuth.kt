@@ -33,6 +33,14 @@ object GitHubAuth {
     // Only present when the OAuth app issues expiring tokens; that is exactly
     // the case where a stored login would otherwise silently stop working.
     private const val KEY_NOTES_REFRESH = "github_notes_refresh"
+    // Which sign-in produced the stored token, so the settings row can say so.
+    private const val KEY_NOTES_METHOD = "github_notes_method"
+
+    /** Token came from the browser (device flow) approval. */
+    const val METHOD_OAUTH = "oauth"
+
+    /** Token was pasted by the user: a classic PAT with no expiry. */
+    const val METHOD_TOKEN = "token"
 
     /** Feedback: the profile name and nothing else. */
     const val SCOPE_PROFILE = "read:user"
@@ -58,7 +66,9 @@ object GitHubAuth {
         val token: String,
         val login: String,
         /** Renews [token] without a new browser round-trip, when GitHub gave us one. */
-        val refreshToken: String? = null
+        val refreshToken: String? = null,
+        /** How this token was obtained: [METHOD_OAUTH] or [METHOD_TOKEN]. */
+        val method: String = METHOD_OAUTH
     )
 
     /** The GitHub login already linked on this device, or null. */
@@ -84,7 +94,8 @@ object GitHubAuth {
         val login = p.getString(KEY_NOTES_LOGIN, null)?.takeIf { it.isNotBlank() }
         if (token != null && login != null) {
             val refresh = p.getString(KEY_NOTES_REFRESH, null)?.takeIf { it.isNotBlank() }
-            return Session(token, login, refresh)
+            val method = p.getString(KEY_NOTES_METHOD, null) ?: METHOD_OAUTH
+            return Session(token, login, refresh, method)
         }
         // The preferences file came back empty. If the vault still holds a
         // session, the account was never signed out: put it back rather than
@@ -93,14 +104,16 @@ object GitHubAuth {
         val vToken = saved.optString("token")
         val vLogin = saved.optString("login")
         val vRefresh = saved.optString("refresh").takeIf { it.isNotBlank() }
+        val vMethod = saved.optString("method").takeIf { it.isNotBlank() } ?: METHOD_OAUTH
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_NOTES_TOKEN, vToken)
             .putString(KEY_NOTES_LOGIN, vLogin)
             .putString(KEY_NOTES_REFRESH, vRefresh)
+            .putString(KEY_NOTES_METHOD, vMethod)
             .commit()
         DebugLog.log("auth", "restored from vault login=$vLogin refresh=" + (vRefresh != null))
-        return Session(vToken, vLogin, vRefresh)
+        return Session(vToken, vLogin, vRefresh, vMethod)
     }
 
     fun saveNotesSession(context: Context, session: Session) {
@@ -111,6 +124,7 @@ object GitHubAuth {
             .putString(KEY_NOTES_TOKEN, session.token)
             .putString(KEY_NOTES_LOGIN, session.login)
             .putString(KEY_NOTES_REFRESH, session.refreshToken)
+            .putString(KEY_NOTES_METHOD, session.method)
             .commit()
         // Mirrored outside SharedPreferences so an interrupted install cannot
         // take the login with it.
@@ -120,6 +134,7 @@ object GitHubAuth {
                 .put("token", session.token)
                 .put("login", session.login)
                 .put("refresh", session.refreshToken ?: "")
+                .put("method", session.method)
                 .toString()
         )
         DebugLog.log("auth", "saved login=${session.login} refresh=" + (session.refreshToken != null))
@@ -127,7 +142,10 @@ object GitHubAuth {
 
     fun logoutNotes(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().remove(KEY_NOTES_TOKEN).remove(KEY_NOTES_LOGIN).remove(KEY_NOTES_REFRESH).commit()
+            .edit()
+            .remove(KEY_NOTES_TOKEN).remove(KEY_NOTES_LOGIN).remove(KEY_NOTES_REFRESH)
+            .remove(KEY_NOTES_METHOD)
+            .commit()
         // The index outlives the credentials unless it is dropped here, which
         // left signed-out users still looking at the previous account's cloud
         // notes as "not downloaded".
@@ -175,7 +193,8 @@ object GitHubAuth {
         val next = Session(
             token,
             session.login,
-            o.optString("refresh_token").takeIf { it.isNotBlank() } ?: refresh
+            o.optString("refresh_token").takeIf { it.isNotBlank() } ?: refresh,
+            session.method
         )
         saveNotesSession(context, next)
         return next
@@ -209,7 +228,7 @@ object GitHubAuth {
             DebugLog.event("auth", "pat rejected: no login in /user body=$body")
             return PatLogin(null, "no login in /user: $body")
         }
-        val session = Session(token, login, null)
+        val session = Session(token, login, null, METHOD_TOKEN)
         saveNotesSession(context, session)
         // A pasted PAT has no refresh token and needs none: logging the length
         // is enough to tell one login from another without writing the secret.
@@ -285,7 +304,11 @@ object GitHubAuth {
             if (token.isNotBlank()) {
                 val login = fetchLogin(token) ?: return null
                 if (login.isBlank()) return null
-                return Session(token, login, o.optString("refresh_token").takeIf { it.isNotBlank() })
+                return Session(
+                    token, login,
+                    o.optString("refresh_token").takeIf { it.isNotBlank() },
+                    METHOD_OAUTH
+                )
             }
             when (o.optString("error")) {
                 "authorization_pending" -> Unit

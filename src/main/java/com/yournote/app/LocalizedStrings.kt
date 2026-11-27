@@ -532,6 +532,11 @@ class Strings {
     var notesPatLogin: String = ""
     var notesPatSaved: String = ""
     var notesPatRejected: String = ""
+
+    /** Which sign-in is in use, shown next to the account name. */
+    var notesAuthMethod: String = ""
+    var notesAuthOauth: String = ""
+    var notesAuthToken: String = ""
     // In-app inbox (developer replies) + update check.
     var inbox: String = ""
     var inboxDesc: String = ""
@@ -1121,6 +1126,9 @@ val EnglishStrings = Strings().apply {
     notesPatLogin = "Sign in with token"
     notesPatSaved = "Token saved. It does not expire on its own."
     notesPatRejected = "GitHub did not accept this token"
+    notesAuthMethod = "Sign-in"
+    notesAuthOauth = "GitHub authorization"
+    notesAuthToken = "Personal token"
 
     inbox = "Messages"
     inboxDesc = "Replies to your feedback show up here"
@@ -1727,6 +1735,9 @@ val ChineseStrings = Strings().apply {
     notesPatLogin = "用 Token 登录"
     notesPatSaved = "Token 已保存，不会自己过期。"
     notesPatRejected = "GitHub 不接受这个 token"
+    notesAuthMethod = "登录方式"
+    notesAuthOauth = "GitHub 授权"
+    notesAuthToken = "个人 Token"
     inbox = "站内信"
     inboxDesc = "作者对你反馈的回复会出现在这里"
     inboxEmpty = "暂无消息"

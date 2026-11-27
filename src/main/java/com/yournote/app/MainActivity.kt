@@ -7563,51 +7563,6 @@ fun SettingsScreen(
                                                     }) { Text(strings.notesOpenPage, fontSize = 12.sp) }
                                                 }
                                             }
-                                            Spacer(Modifier.height(12.dp))
-                                            HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
-                                            Spacer(Modifier.height(10.dp))
-                                            Text(
-                                                strings.notesPatDesc,
-                                                fontSize = 11.sp,
-                                                color = subtextColor
-                                            )
-                                            Spacer(Modifier.height(6.dp))
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                OutlinedTextField(
-                                                    value = notesPatText,
-                                                    onValueChange = { notesPatText = it },
-                                                    label = { Text(strings.notesPat, fontSize = 11.sp) },
-                                                    singleLine = true,
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .testTag("field_gh_pat")
-                                                )
-                                                TextButton(
-                                                    enabled = !notesSyncBusy && notesPatText.isNotBlank(),
-                                                    onClick = {
-                                                        notesSyncBusy = true
-                                                        notesSyncMsg = null
-                                                        val raw = notesPatText
-                                                        scope.launch {
-                                                            val r = withContext(Dispatchers.IO) {
-                                                                GitHubAuth.patLogin(context, raw)
-                                                            }
-                                                            notesSyncBusy = false
-                                                            if (r.session != null) {
-                                                                notesGh = r.session
-                                                                notesPatText = ""
-                                                                notesSyncMsg = strings.notesPatSaved
-                                                            } else {
-                                                                // Raw answer, not a guess: the
-                                                                // dialog says exactly why GitHub
-                                                                // turned the token down.
-                                                                notesSyncMsg =
-                                                                    strings.notesPatRejected + ": " + (r.error ?: "")
-                                                            }
-                                                        }
-                                                    }
-                                                ) { Text(strings.notesPatLogin, fontSize = 12.sp) }
-                                            }
                                         } else {
                                             Text("@${session.login}", fontSize = 13.sp, color = primary)
                                             Text(
@@ -7615,7 +7570,66 @@ fun SettingsScreen(
                                                 fontSize = 11.sp,
                                                 color = textColor.copy(alpha = 0.6f)
                                             )
+                                            // Which sign-in is behind this token: a pasted
+                                            // token and a browser approval behave differently
+                                            // when GitHub starts rejecting it.
+                                            Text(
+                                                "${strings.notesAuthMethod}: " + (
+                                                    if (session.method == GitHubAuth.METHOD_TOKEN)
+                                                        strings.notesAuthToken
+                                                    else strings.notesAuthOauth
+                                                    ),
+                                                fontSize = 11.sp,
+                                                color = textColor.copy(alpha = 0.6f)
+                                            )
                                         }
+                        // The token path stays available while signed in: a
+                        // token GitHub revoked is replaced by pasting a new one,
+                        // without dropping the account row first.
+                        Spacer(Modifier.height(12.dp))
+                        HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            strings.notesPatDesc,
+                            fontSize = 11.sp,
+                            color = subtextColor
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(
+                                value = notesPatText,
+                                onValueChange = { notesPatText = it },
+                                label = { Text(strings.notesPat, fontSize = 11.sp) },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("field_gh_pat")
+                            )
+                            TextButton(
+                                enabled = !notesSyncBusy && notesPatText.isNotBlank(),
+                                onClick = {
+                                    notesSyncBusy = true
+                                    notesSyncMsg = null
+                                    val raw = notesPatText
+                                    scope.launch {
+                                        val r = withContext(Dispatchers.IO) {
+                                            GitHubAuth.patLogin(context, raw)
+                                        }
+                                        notesSyncBusy = false
+                                        if (r.session != null) {
+                                            notesGh = r.session
+                                            notesPatText = ""
+                                            notesSyncMsg = strings.notesPatSaved
+                                        } else {
+                                            // Raw answer, not a guess: the dialog
+                                            // says exactly why GitHub turned it down.
+                                            notesSyncMsg =
+                                                strings.notesPatRejected + ": " + (r.error ?: "")
+                                        }
+                                    }
+                                }
+                            ) { Text(strings.notesPatLogin, fontSize = 12.sp) }
+                        }
                                         notesSyncMsg?.let {
                                             Spacer(Modifier.height(8.dp))
                                             Text(it, fontSize = 12.sp, color = textColor.copy(alpha = 0.85f))
