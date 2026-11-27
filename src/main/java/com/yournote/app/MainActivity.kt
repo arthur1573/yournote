@@ -1268,6 +1268,7 @@ fun NotesScreen(
                             // the daily note all moved into Settings (Tools), so
                             // this menu no longer grows into a wall of items.
                             DropdownMenuItem(
+                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                                 text = { Text(strings.searchNotes) },
                                 onClick = {
                                     showMenu = false
@@ -1276,6 +1277,7 @@ fun NotesScreen(
                                 }
                             )
                             DropdownMenuItem(
+                                leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
                                 text = { Text(strings.settings) },
                                 onClick = {
                                     showMenu = false
@@ -1283,6 +1285,7 @@ fun NotesScreen(
                                 }
                             )
                             DropdownMenuItem(
+                                leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
                                 text = { Text(strings.trash) },
                                 onClick = {
                                     showMenu = false
@@ -4553,30 +4556,92 @@ fun NoteEntryScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = {},
+                // Same shape as the list screen: while searching, the title
+                // slot *is* the input and the bar's own buttons become the
+                // close/counter controls. No second row under the bar.
+                title = {
+                    if (findOpen) {
+                        TextField(
+                            value = findQuery,
+                            onValueChange = {
+                                findQuery = it
+                                findCursor = 0
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = {
+                                Text(strings.findInNote, color = Color.White, fontWeight = FontWeight.Medium)
+                            },
+                            singleLine = true,
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent,
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent,
+                                cursorColor = Color.White
+                            ),
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.White),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = {
+                                focusManager.clearFocus()
+                                keyboardController?.hide()
+                            })
+                        )
+                    }
+                },
                 navigationIcon = {
-                    Row {
+                    if (findOpen) {
+                        TextButton(onClick = {
+                            DebugLog.action("editor.find-close")
+                            findOpen = false
+                            findQuery = ""
+                            findCursor = 0
+                        }) { Text(strings.close, color = Color.White) }
+                    } else {
                         IconButton(onClick = { DebugLog.action("editor.back"); leaveEditor() }) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White)
-                        }
-                        IconButton(onClick = {
-                            DebugLog.action("editor.find")
-                            showEditorMenu = false
-                            findOpen = !findOpen
-                            if (!findOpen) {
-                                findQuery = ""
-                                findCursor = 0
-                            }
-                        }) {
-                            Icon(
-                                Icons.Default.Search,
-                                contentDescription = strings.findInNote,
-                                tint = Color.White
-                            )
                         }
                     }
                 },
                     actions = {
+                        if (findOpen) {
+                            Text(
+                                "${if (findHits.isEmpty()) 0 else findCursor + 1}/${findHits.size}",
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                            IconButton(
+                                enabled = findHits.isNotEmpty(),
+                                onClick = {
+                                    val n = findHits.size
+                                    if (n > 0) {
+                                        findCursor = (findCursor - 1 + n) % n
+                                        revealFindHit(findCursor)
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    Icons.Default.KeyboardArrowUp,
+                                    contentDescription = strings.prev,
+                                    tint = if (findHits.isEmpty()) Color.White.copy(alpha = 0.5f) else Color.White
+                                )
+                            }
+                            IconButton(
+                                enabled = findHits.isNotEmpty(),
+                                onClick = {
+                                    val n = findHits.size
+                                    if (n > 0) {
+                                        findCursor = (findCursor + 1) % n
+                                        revealFindHit(findCursor)
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    Icons.Default.KeyboardArrowDown,
+                                    contentDescription = strings.next,
+                                    tint = if (findHits.isEmpty()) Color.White.copy(alpha = 0.5f) else Color.White
+                                )
+                            }
+                        } else {
                         Box {
                             IconButton(onClick = { DebugLog.action("editor.more"); showEditorMenu = true }) {
                                 Icon(Icons.Default.MoreVert, contentDescription = strings.more, tint = Color.White)
@@ -4590,7 +4655,7 @@ fun NoteEntryScreen(
                                 // They live at the top of this menu now, so the
                                 // bar keeps only back, the note title and this.
                                 DropdownMenuItem(
-    leadingIcon = { Icon(if (readMode) AppIcons.Edit else AppIcons.Visibility, contentDescription = null) },
+                                    leadingIcon = { Icon(if (readMode) AppIcons.Edit else AppIcons.Visibility, contentDescription = null) },
                                     text = {
                                         Text(
                                             if (readMode) strings.switchToEditMode
@@ -4610,7 +4675,16 @@ fun NoteEntryScreen(
                                     }
                                 )
                                 DropdownMenuItem(
-    leadingIcon = { Icon(AppIcons.Undo, contentDescription = null) },
+                                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                                    text = { Text(strings.findInNote) },
+                                    onClick = {
+                                        DebugLog.action("editor.find")
+                                        showEditorMenu = false
+                                        findOpen = true
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    leadingIcon = { Icon(AppIcons.Undo, contentDescription = null) },
                                     text = { Text(strings.undo) },
                                     enabled = undoStack.isNotEmpty(),
                                     onClick = {
@@ -4620,7 +4694,7 @@ fun NoteEntryScreen(
                                     }
                                 )
                                 DropdownMenuItem(
-    leadingIcon = { Icon(AppIcons.Redo, contentDescription = null) },
+                                    leadingIcon = { Icon(AppIcons.Redo, contentDescription = null) },
                                     text = { Text(strings.redo) },
                                     enabled = redoStack.isNotEmpty(),
                                     onClick = {
@@ -4632,7 +4706,7 @@ fun NoteEntryScreen(
                                 // Reminder (Evernote-style): pick date + time;
                                 // the alarm posts a notification that opens the note.
                                 DropdownMenuItem(
-    leadingIcon = { Icon(AppIcons.Schedule, contentDescription = null) },
+                                    leadingIcon = { Icon(AppIcons.Schedule, contentDescription = null) },
                                     text = {
                                         Column {
                                             Text(if (reminderAt != null) strings.updateReminder else strings.setReminder)
@@ -4660,7 +4734,7 @@ fun NoteEntryScreen(
                                 )
                                 if (reminderAt != null) {
                                     DropdownMenuItem(
-    leadingIcon = { Icon(Icons.Default.Close, contentDescription = null) },
+                                        leadingIcon = { Icon(Icons.Default.Close, contentDescription = null) },
                                         text = { Text(strings.cancelReminder) },
                                         onClick = {
                                             DebugLog.action("editor.menu.reminder-cancel")
@@ -4673,7 +4747,7 @@ fun NoteEntryScreen(
                                 // Pin to top / unpin (only meaningful once the note
                                 // exists, i.e. when editing an existing note).
                                 DropdownMenuItem(
-    leadingIcon = { Icon(AppIcons.PushPin, contentDescription = null) },
+                                    leadingIcon = { Icon(AppIcons.PushPin, contentDescription = null) },
                                     text = { Text(if (pinned) strings.unpin else strings.pin) },
                                     enabled = onTogglePin != null,
                                     onClick = {
@@ -4684,7 +4758,7 @@ fun NoteEntryScreen(
                                 )
                                 if (themeState.editorTools[EditorTools.RELATED] == true) {
                                                                                                                                     DropdownMenuItem(
-    leadingIcon = { Icon(AppIcons.Link, contentDescription = null) },
+                                        leadingIcon = { Icon(AppIcons.Link, contentDescription = null) },
                                         text = { Text(strings.relatedNotes) },
                                         onClick = {
                                             DebugLog.action("editor.menu.related")
@@ -4699,7 +4773,7 @@ fun NoteEntryScreen(
                                 }
                                 if (themeState.editorTools[EditorTools.OUTLINE] == true) {
                                     DropdownMenuItem(
-    leadingIcon = { Icon(Icons.Default.List, contentDescription = null) },
+                                        leadingIcon = { Icon(Icons.Default.List, contentDescription = null) },
                                         text = { Text(strings.outline) },
                                         onClick = {
                                             DebugLog.action("editor.menu.outline")
@@ -4710,7 +4784,7 @@ fun NoteEntryScreen(
                                 }
                                 if (themeState.editorTools[EditorTools.PDF] == true) {
                                     DropdownMenuItem(
-    leadingIcon = { Icon(AppIcons.PictureAsPdf, contentDescription = null) },
+                                        leadingIcon = { Icon(AppIcons.PictureAsPdf, contentDescription = null) },
                                         text = { Text(strings.saveAsPdf) },
                                         onClick = {
                                             DebugLog.action("editor.menu.pdf")
@@ -4723,7 +4797,7 @@ fun NoteEntryScreen(
                                 // Read the note aloud (on-device TTS, offline).
                                 if (themeState.editorTools[EditorTools.READ_ALOUD] == true) {
                                     DropdownMenuItem(
-    leadingIcon = { Icon(AppIcons.Play, contentDescription = null) },
+                                        leadingIcon = { Icon(AppIcons.Play, contentDescription = null) },
                                         text = { Text(if (readingNote) strings.stopReading else strings.readNote) },
                                         enabled = ttsReady,
                                         onClick = {
@@ -4745,7 +4819,7 @@ fun NoteEntryScreen(
                                 // note directly (independent of auto-tag).
                                 if (themeState.editorTools[EditorTools.TAGS] == true) {
                                     DropdownMenuItem(
-    leadingIcon = { Icon(AppIcons.Label, contentDescription = null) },
+                                        leadingIcon = { Icon(AppIcons.Label, contentDescription = null) },
                                         text = { Text(strings.editTags) },
                                         onClick = {
                                             DebugLog.action("editor.menu.tags")
@@ -4756,7 +4830,7 @@ fun NoteEntryScreen(
                                 }
                                 if (themeState.editorTools[EditorTools.HISTORY] == true) {
                                     DropdownMenuItem(
-    leadingIcon = { Icon(AppIcons.History, contentDescription = null) },
+                                        leadingIcon = { Icon(AppIcons.History, contentDescription = null) },
                                         text = { Text(strings.versionHistory) },
                                         enabled = noteId > 0,
                                         onClick = {
@@ -4767,7 +4841,7 @@ fun NoteEntryScreen(
                                 }
                                 if (themeState.editorTools[EditorTools.BACKLINKS] == true) {
                                     DropdownMenuItem(
-    leadingIcon = { Icon(AppIcons.Link, contentDescription = null) },
+                                        leadingIcon = { Icon(AppIcons.Link, contentDescription = null) },
                                         text = { Text(strings.backlinks) },
                                         onClick = {
                                             DebugLog.action("editor.menu.backlinks")
@@ -4788,7 +4862,7 @@ fun NoteEntryScreen(
                                 }
                                 if (themeState.editorTools[EditorTools.PALETTE] == true) {
                                     DropdownMenuItem(
-    leadingIcon = { Icon(AppIcons.Palette, contentDescription = null) },
+                                        leadingIcon = { Icon(AppIcons.Palette, contentDescription = null) },
                                         text = { Text(strings.commandPalette) },
                                         onClick = {
                                             DebugLog.action("editor.menu.palette")
@@ -4799,7 +4873,7 @@ fun NoteEntryScreen(
                                 }
                                 if (themeState.editorTools[EditorTools.EXPORT] == true) {
                                     DropdownMenuItem(
-    leadingIcon = { Icon(AppIcons.Code, contentDescription = null) },
+                                        leadingIcon = { Icon(AppIcons.Code, contentDescription = null) },
                                         text = { Text(strings.exportMarkdown) },
                                         onClick = {
                                             DebugLog.action("editor.menu.export-md")
@@ -4811,7 +4885,7 @@ fun NoteEntryScreen(
                                 }
                                 if (themeState.editorTools[EditorTools.EXPORT] == true) {
                                     DropdownMenuItem(
-    leadingIcon = { Icon(AppIcons.Description, contentDescription = null) },
+                                        leadingIcon = { Icon(AppIcons.Description, contentDescription = null) },
                                         text = { Text(strings.exportTxt) },
                                         onClick = {
                                             DebugLog.action("editor.menu.export-txt")
@@ -4823,7 +4897,7 @@ fun NoteEntryScreen(
                                 }
                                 if (themeState.editorTools[EditorTools.EXPORT] == true) {
                                     DropdownMenuItem(
-    leadingIcon = { Icon(AppIcons.Language, contentDescription = null) },
+                                        leadingIcon = { Icon(AppIcons.Language, contentDescription = null) },
                                         text = { Text(strings.exportHtml) },
                                         onClick = {
                                             DebugLog.action("editor.menu.export-html")
@@ -4834,6 +4908,7 @@ fun NoteEntryScreen(
                                     )
                                 }
                             }
+                        }
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -5144,82 +5219,6 @@ fun NoteEntryScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            // In-note find bar: input, hit counter, previous/next, close. It
-            // sits above the title so the title's hide-on-scroll behaviour is
-            // untouched. Hits are found over the parsed blocks, so the search
-            // sees exactly what is rendered (markdown markers included).
-            if (findOpen) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 16.dp, end = 2.dp, top = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedTextField(
-                        value = findQuery,
-                        onValueChange = {
-                            findQuery = it
-                            findCursor = 0
-                        },
-                        singleLine = true,
-                        placeholder = {
-                            Text(
-                                strings.findInNote,
-                                color = subtextColor,
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                        },
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = textColor),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = "${if (findHits.isEmpty()) 0 else findCursor + 1}/${findHits.size}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (findHits.isEmpty()) subtextColor else primary,
-                        modifier = Modifier.padding(horizontal = 8.dp)
-                    )
-                    IconButton(
-                        enabled = findHits.isNotEmpty(),
-                        onClick = {
-                            val n = findHits.size
-                            if (n > 0) {
-                                findCursor = (findCursor - 1 + n) % n
-                                revealFindHit(findCursor)
-                            }
-                        }
-                    ) {
-                        Icon(
-                            Icons.Default.KeyboardArrowUp,
-                            contentDescription = strings.prev,
-                            tint = if (findHits.isEmpty()) subtextColor.copy(alpha = 0.4f) else subtextColor
-                        )
-                    }
-                    IconButton(
-                        enabled = findHits.isNotEmpty(),
-                        onClick = {
-                            val n = findHits.size
-                            if (n > 0) {
-                                findCursor = (findCursor + 1) % n
-                                revealFindHit(findCursor)
-                            }
-                        }
-                    ) {
-                        Icon(
-                            Icons.Default.KeyboardArrowDown,
-                            contentDescription = strings.next,
-                            tint = if (findHits.isEmpty()) subtextColor.copy(alpha = 0.4f) else subtextColor
-                        )
-                    }
-                    IconButton(onClick = {
-                        findOpen = false
-                        findQuery = ""
-                        findCursor = 0
-                    }) {
-                        Icon(Icons.Default.Close, contentDescription = strings.close, tint = subtextColor)
-                    }
-                }
-            }
             // Title area: hidden while scrolling down through the note body,
             // revealed again when scrolling back near the top.
             AnimatedVisibility(visible = !titleHidden) {
