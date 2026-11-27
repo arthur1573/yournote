@@ -33,6 +33,7 @@ A **local-first** Android note app built with Kotlin, Jetpack Compose and Room. 
 - **Task roll-up**: every ☐ / ☑ across the library, unfinished first, tap to jump.
 - **Statistics**: notes, words, tags, tasks, wiki links, images, audio.
 - **Command palette + global search + quick switch**: one field filters both commands and notes.
+- **Tools live in Settings**: tasks, the command palette and statistics open over the Settings page instead of bouncing back to the note list. Their commands (new note, daily note, trash, theme/colour, backup, restore) still work; only "template" and "open search" return to the editor or list. The note-graph feature has been removed.
 - Pin notes (editor menu).
 - **Long-press multi-select on the home screen**: long-press any note to enter selection mode, then tap to add or remove; a bar shows "selected N · select all · delete N · cancel", and a confirmed delete moves them to the trash (recoverable for 30 days). Works while searching too.
 
@@ -58,6 +59,11 @@ A **local-first** Android note app built with Kotlin, Jetpack Compose and Room. 
   - **Speed**: branch / head / tree metadata is cached for 60 seconds per sync session (8 repository calls become 1), and fetches run 8-way in parallel.
   - Content is plaintext (the private repository is yours, but GitHub can see it); with E2EE enabled you must unlock before syncing.
   - Failures are explicit: `401` means the login expired, `403` means permissions or rate limiting.
+  - **Two separate sign-in methods**: "Option 1 · Sign in through GitHub" uses the device flow; "Option 2 · Personal access token" accepts a classic PAT (`repo` scope, expiration `No expiration`, so the token does not expire on its own). Each has its own block, the account row states whether the current sign-in is "GitHub authorization" or "Personal token", and the token block stays available while signed in so a revoked credential can be replaced.
+  - **Token creation help in the app**: four steps, a tappable/copyable creation link and an "open token page" button, plus a note for when github.com is slow (copy the link into a browser that reaches it, or turn on the GitHub relay first).
+  - **Raw failure text**: refresh, repo creation and push failures write GitHub's response body verbatim into the debug log (`[auth]` / `[sync]`), so a `401` is never just one vague line; after a token sign-in the stored value is read back and logged as `reread=`.
+  - **One source of truth for the login**: sign-in, refresh and sign-out all update a single shared state, so a pasted token updates every screen immediately instead of leaving the one captured when Settings first opened.
+  - **Cloud badges**: remote-only notes read "not downloaded", unsynced local notes read "not synced", both as icon-plus-text pills; matching uses the uuid8 in the file name, so an edited (or truncated) title no longer looks unsynced.
 - **Settings follow the account**: after signing in, settings are saved to `settings/<login>.json` in `yournote-notes`, and signing in on another phone restores them (only keys actually present in the file are applied). **Signed out, defaults are used and never rewritten**; tokens never enter the snapshot.
 - **GitHub relay switch**: when github.com is unreachable, every GitHub request (including the two OAuth endpoints) goes through Cloudflare Pages functions (`/api/gh`, `/api/go`). Off by default; when on, the token is forwarded through Cloudflare.
 
@@ -104,6 +110,16 @@ Home screen with the empty-state hint (centred) before any note exists.
 - minSdk 24 / targetSdk 37
 - Cloudflare Pages + Functions for APK delivery, the GitHub relay and in-app message broadcast
 
+## Recent releases (v990–v1007)
+
+- **Sign-in methods split**: browser sign-in and personal token are separate blocks, the account row shows which one is in use, and the token block carries four creation steps, a copyable link and an "open token page" button.
+- **Real failure reasons**: credential refresh, repo creation and push failures now record GitHub's response body, and every `refreshSession` failure branch emits an `[auth]` line.
+- **One login state**: an observable session flow drives both Settings and the list, so "sync works but still says signed out" can no longer happen.
+- **Badges**: "not downloaded" / "not synced" became icon-plus-text pills, and matching uses the uuid8 in the file name.
+- **Tools moved into Settings**: tasks, command palette and statistics open in place; the **note graph was removed entirely** (entry, dialog and `GraphView.kt`).
+- **Release notes match the APK**: the broadcast version now comes from the `versionCode` in `cf-deploy/version.json` written by that build, not from a later commit count.
+- **"What gets sent" opens instantly**: the SQLite count and package queries moved off the UI thread.
+
 ## Release notes for 0.8
 
 - **Long-press multi-select and batch delete on the home screen**: long-press enters selection mode, a bar offers select-all, delete and cancel, selected rows get a tint and a check mark, and deleting goes through the trash like a single delete. Selection also works on search results.
@@ -136,7 +152,7 @@ Toolchain: Gradle 9.7.1 (wrapper) · AGP 9.4.0 · Kotlin 2.4.20 · Compose BOM 2
 
 Signed releases are built by GitHub Actions: build → upload a GitHub Release → deploy Cloudflare Pages → update download links in the README → upload a Cloudflare R2 backup → update the CI health switch (`ci-status.json`, on when the pipeline succeeds, off when it fails; the badge above reflects it).
 
-`versionCode` is `git rev-list --count HEAD` and `versionName` is the branch name (currently `0.8`), so every commit bumps the code and over-installs never conflict.
+`versionCode` is `git rev-list --count HEAD` and `versionName` is the branch name (currently `0.8`), so every commit bumps the code and over-installs never conflict. Because the workflow pushes its own `docs:` / `ci:` commits after the build, the release broadcast no longer recounts commits: it reads the `versionCode` from the `cf-deploy/version.json` written by that build, so the announcement always matches the APK.
 
 **Unified signing**: the release key lives in GitHub Secrets (`ANDROID_KEYSTORE_*`) and is shared with local builds. Drop `yournote-release.keystore` plus `keystore.properties` in the project root and any machine produces packages that install over each other.
 
@@ -154,7 +170,7 @@ Signed releases are built by GitHub Actions: build → upload a GitHub Release �
 
 **Versioned links**:
 
-- Pages, hashed name: <https://yournote-4v0.pages.dev/yournote-0.8-48e37e2.apk>
+- Pages, hashed name: <https://yournote-4v0.pages.dev/yournote-0.8-0042d95.apk>
 - Pages, fixed name: <https://yournote-4v0.pages.dev/yournote-0.8.apk>
 - Cloudflare R2: <https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-0.8.apk>
 - [GitHub Releases](https://github.com/arthur1573/yournote2/releases) (private repository, direct links need a GitHub login)
