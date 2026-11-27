@@ -3,6 +3,8 @@ package com.yournote.app
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -77,6 +79,25 @@ object GitHubAuth {
             .getString(KEY_LOGIN, null)
             ?.takeIf { it.isNotBlank() }
 
+    /**
+     * The stored note-sync login as an observable value.
+     *
+     * Screens used to hold their own `remember { notesSession(context) }`
+     * snapshot: signing in from one dialog left every other surface reading
+     * the value captured when it was first composed, so the account row kept
+     * saying "not signed in" while syncing already worked. One flow, updated
+     * on every save / refresh / logout, keeps them all honest.
+     */
+    private val liveSession = MutableStateFlow<Session?>(null)
+
+    fun observeSession(context: Context): StateFlow<Session?> {
+        // Seed once; never overwrite a session a sign-in just wrote.
+        if (liveSession.value == null) {
+            notesSession(context)?.let { liveSession.value = it }
+        }
+        return liveSession
+    }
+
     fun save(context: Context, login: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putString(KEY_LOGIN, login).apply()
@@ -113,7 +134,9 @@ object GitHubAuth {
             .putString(KEY_NOTES_METHOD, vMethod)
             .commit()
         DebugLog.log("auth", "restored from vault login=$vLogin refresh=" + (vRefresh != null))
-        return Session(vToken, vLogin, vRefresh, vMethod)
+        val restored = Session(vToken, vLogin, vRefresh, vMethod)
+        liveSession.value = restored
+        return restored
     }
 
     fun saveNotesSession(context: Context, session: Session) {
@@ -137,6 +160,7 @@ object GitHubAuth {
                 .put("method", session.method)
                 .toString()
         )
+        liveSession.value = session
         DebugLog.log("auth", "saved login=${session.login} refresh=" + (session.refreshToken != null))
     }
 
@@ -154,6 +178,7 @@ object GitHubAuth {
         // them would delete someone else's files after the next sign-in.
         PendingCloudDeletes.clear(context)
         SessionVault.clear(context)
+        liveSession.value = null
         DebugLog.log("auth", "cleared (index dropped)")
     }
 
@@ -230,9 +255,18 @@ object GitHubAuth {
         }
         val session = Session(token, login, null, METHOD_TOKEN)
         saveNotesSession(context, session)
+        // The identity name is what the feedback dialog and log header show;
+        // a token sign-in is still a sign-in, so record it there too.
+        save(context, login)
         // A pasted PAT has no refresh token and needs none: logging the length
         // is enough to tell one login from another without writing the secret.
-        DebugLog.event("auth", "pat saved login=$login len=${token.length}")
+        // Read the value back: "saved but the next launch says signed out"
+        // means the write, not the token, is what failed.
+        val reread = notesSession(context)
+        DebugLog.event(
+            "auth",
+            "pat saved login=$login len=${token.length} reread=" + (reread?.login ?: "absent")
+        )
         return PatLogin(session, null)
     }
 

@@ -7458,7 +7458,12 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.padding(vertical = 8.dp)) {
                         // Note mirroring to the user's own GitHub repo.
-                        var notesGh by remember { mutableStateOf(GitHubAuth.notesSession(context)) }
+                        // Observed, not remembered: a token pasted in this
+                        // dialog has to clear the "not signed in" subtitle on
+                        // every surface at once, and stay cleared after a
+                        // restart.
+                        val notesGhFlow = remember { GitHubAuth.observeSession(context) }
+                        val notesGh by notesGhFlow.collectAsState()
                         var notesSyncBusy by remember { mutableStateOf(false) }
                         var notesSyncMsg by remember { mutableStateOf<String?>(null) }
                         var notesSyncCode by remember { mutableStateOf<String?>(null) }
@@ -7646,7 +7651,8 @@ fun SettingsScreen(
                                         }
                                         notesSyncBusy = false
                                         if (r.session != null) {
-                                            notesGh = r.session
+                                            // patLogin already saved the session;
+                                            // the shared flow carries it to every row.
                                             notesPatText = ""
                                             notesSyncMsg = strings.notesPatSaved
                                         } else {
@@ -7706,7 +7712,6 @@ fun SettingsScreen(
                                                         return@launch
                                                     }
                                                     GitHubAuth.saveNotesSession(context, approved)
-                                                    notesGh = approved
                                                     // Settings follow the account: pull the
                                                     // snapshot it saved last time, apply only
                                                     // the keys it actually has, then write the
@@ -7760,9 +7765,12 @@ fun SettingsScreen(
                                                             // Same hard cap as the home pull: a stalled
                                                             // request must never leave the button disabled.
                                                             withTimeout(90_000L) {
-                                                                val pair = NotesSync.runWithRenewal(context, session, strings)
-                                                                outcome = pair.first
-                                                                notesGh = pair.second
+                                                                // runWithRenewal refreshes the stored
+                                                                // session in place on a 401; the observed
+                                                                // flow picks the new token up.
+                                                                outcome = NotesSync.runWithRenewal(
+                                                                    context, session, strings
+                                                                ).first
                                                             }
                                                         } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
                                                             DebugLog.event("sync", "settings timeout (90s)")
@@ -7796,7 +7804,6 @@ fun SettingsScreen(
                                                 enabled = !notesSyncBusy,
                                                 onClick = {
                                                     GitHubAuth.logoutNotes(context)
-                                                    notesGh = null
                                                     notesSyncMsg = null
                                                 }
                                             ) { Text(strings.feedbackGithubLogout, fontSize = 12.sp) }
