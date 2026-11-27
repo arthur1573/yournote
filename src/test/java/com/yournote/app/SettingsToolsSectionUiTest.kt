@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -72,6 +73,8 @@ class SettingsToolsSectionUiTest {
             MaterialTheme {
                 SettingsScreen(
                     onNavigateUp = onNavigateUp,
+                    // Tools now open in place; nothing in this test navigates.
+                    onNavigate = {},
                     // The inbox moved to its own screen in v919; this test only
                     // walks the settings rows, so the navigation is a no-op.
                     onOpenInbox = {},
@@ -115,7 +118,6 @@ class SettingsToolsSectionUiTest {
             strings.usageStats,
             strings.tasks,
             strings.commandPalette,
-            strings.graphMenu,
             strings.stats,
             strings.addRssFeed,
             strings.refreshFeeds
@@ -206,20 +208,20 @@ class SettingsToolsSectionUiTest {
     }
 
     @Test
-    fun `tapping a tool requests its sheet and leaves the settings page`() {
+    fun `tapping a tool opens its sheet in place and keeps settings open`() {
         var navigatedUp = false
         showSettings { navigatedUp = true }
 
-        assertEquals("tasks", requestFromTap(strings.tasks))
-        assertTrue("tapping a tool must leave Settings", navigatedUp)
+        scrollTo(strings.tasks)
+        compose.onNodeWithText(strings.tasks).performClick()
+        // Since v1007 the sheet is composed inside Settings, so the page must
+        // stay put and no tool request may be sent to the note list.
+        assertFalse("tools no longer bounce back to the list", navigatedUp)
     }
 
     @Test
-    fun `every tool maps to its own request key`() {
+    fun `feed tools still route through the request channel`() {
         showSettings()
-        assertEquals("palette", requestFromTap(strings.commandPalette))
-        assertEquals("graph", requestFromTap(strings.graphMenu))
-        assertEquals("stats", requestFromTap(strings.stats))
         assertEquals("addFeed", requestFromTap(strings.addRssFeed))
         assertEquals("refreshFeeds", requestFromTap(strings.refreshFeeds))
     }

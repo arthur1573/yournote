@@ -34,6 +34,7 @@ object NotesSync {
                 DebugLog.event("sync", "blocked: e2ee locked")
                 return@withContext Outcome(false, strings.notesSyncHint)
             }
+            val started = System.currentTimeMillis()
             DebugLog.event("sync", "start")
             val repo = GitHubNotes.ensureRepo(session.token, session.login)
             if (!repo.ok) {
@@ -69,7 +70,15 @@ object NotesSync {
             // A failed fetch must not look like "the repository is empty":
             // merging against an empty remote would push this device's notes
             // over a perfectly good repository and report success.
-            val fetched = GitHubNotes.fetch(session.token, session.login)
+            // Encrypted payloads carry random IVs, so their ciphertext can
+            // never match the local rendering; only a plaintext mirror may
+            // skip unchanged blobs.
+            val encryptOn = E2eeManager.isEnabled(context)
+            val fetched = GitHubNotes.fetch(
+                session.token,
+                session.login,
+                if (encryptOn) emptyList() else local
+            )
             if (fetched == null) {
                 // -1: the tree lookup never came back, which is a connection
                 // problem here, not the plain-text disclosure the old code
@@ -79,7 +88,6 @@ object NotesSync {
             }
             DebugLog.event("sync", "fetched remote=${fetched.size} local=${local.size}")
             val merged = GitHubNotes.merge(local, fetched)
-            val encryptOn = E2eeManager.isEnabled(context)
             for (n in merged.toLocal) {
                 val stored = if (encryptOn) n.copy(
                     title = E2eeManager.encryptText(n.title),
@@ -98,7 +106,9 @@ object NotesSync {
             }
             // Refresh the local mirror of the remote file list so the note list
             // can mark local-only and remote-only notes without a network call.
-            val files = GitHubNotes.remoteFiles(session.token, session.login)
+            // push already knows the resulting file list; asking GitHub for the
+            // tree again would be one more round-trip for data in hand.
+            val files = pushed.files ?: GitHubNotes.remoteFiles(session.token, session.login)
             if (files == null) {
                 DebugLog.event("sync", "remoteFiles failed; index left as it was")
             } else {
@@ -107,7 +117,8 @@ object NotesSync {
             }
             DebugLog.event(
                 "sync",
-                "done up=${merged.upload.size} down=${merged.toLocal.size} remote=${fetched.size}"
+                "done up=${merged.upload.size} down=${merged.toLocal.size} " +
+                    "remote=${fetched.size} ms=${System.currentTimeMillis() - started}"
             )
             Outcome(
                 true,
