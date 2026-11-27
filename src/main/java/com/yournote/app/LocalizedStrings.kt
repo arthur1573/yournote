@@ -478,6 +478,9 @@ class Strings {
      *  the 90-second cap (the wheel is reset either way). */
     var notesSyncTimeout: String = ""
 
+    /** Sync could not reach GitHub at all (no HTTP status came back). */
+    var notesSyncNetwork: String = ""
+
     /** Badge for a note that exists in the repository but not on this device. */
     var notDownloaded: String = ""
 
@@ -1065,6 +1068,7 @@ val EnglishStrings = Strings().apply {
     notesGithubLogin = "Sign in with GitHub"
     notesSyncNow = "Sync now"
     notesSyncTimeout = "Sync timed out. Check your connection and try again."
+    notesSyncNetwork = "Sync failed: could not reach GitHub. Check your connection, or turn on the GitHub relay in Settings."
     notDownloaded = "Not downloaded"
     downloadDone = "Note downloaded"
     downloadGone = "This note is no longer in the repository; pull to sync to refresh the list."
@@ -1666,6 +1670,7 @@ val ChineseStrings = Strings().apply {
     notesGithubLogin = "用 GitHub 登录"
     notesSyncNow = "立即同步"
     notesSyncTimeout = "同步超时了，检查一下网络再试一次。"
+    notesSyncNetwork = "同步失败：连不上 GitHub。检查网络，或在设置里打开 GitHub 中转开关再试。"
     notDownloaded = "未下载"
     downloadDone = "笔记已下载"
     downloadGone = "云端这条已经不在了，下拉同步刷新列表后再看。"

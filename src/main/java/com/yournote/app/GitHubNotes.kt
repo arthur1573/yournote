@@ -709,11 +709,11 @@ object GitHubNotes {
             if (code !in 200..299) {
                 // Without this line a failed sync leaves no evidence at all;
                 // the token is never part of the url, so it stays out of the log.
-                DebugLog.log("http", "$method ${url.substringAfter("/repos/")} -> $code")
+                DebugLog.event("http", "$method ${url.substringAfter("/repos/")} -> $code")
             }
             code to text
         } catch (e: Exception) {
-            DebugLog.log("http", "$method ${url.substringAfter("/repos/")} -> ${e.javaClass.simpleName}: ${e.message}")
+            DebugLog.event("http", "$method ${url.substringAfter("/repos/")} -> ${e.javaClass.simpleName}")
             -1 to (e.message ?: "network error")
         }
     }

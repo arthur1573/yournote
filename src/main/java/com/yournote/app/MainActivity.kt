@@ -1374,9 +1374,12 @@ fun NotesScreen(
                                 outcome = res
                             }
                         } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
-                            DebugLog.action("home.pull-sync-timeout")
+                            // event(), not action(): the wheel stops, a toast
+                            // appears, and with debug mode off the old line left
+                            // no trace of why.
+                            DebugLog.event("sync", "pull timeout (90s)")
                         } catch (e: Throwable) {
-                            DebugLog.action("home.pull-sync-error: ${e.message}")
+                            DebugLog.event("sync", "pull error ${e.javaClass.simpleName}")
                         } finally {
                             syncBusy = false
                             remoteIndex = SyncIndex.load(context)
@@ -1597,7 +1600,7 @@ fun NotesScreen(
                                                     }
                                                     remoteIndex = SyncIndex.load(context)
                                                     batchDownload = null
-                                                    DebugLog.log("dl", "batch ok=$ok/${todo.size}")
+                                                    DebugLog.event("dl", "batch ok=$ok/${todo.size}")
                                                     Toast.makeText(
                                                         context,
                                                         strings.downloadAllDone(ok, todo.size),
@@ -1642,10 +1645,17 @@ fun NotesScreen(
                                                 context, session, entry.key, entry.value
                                             )
                                             remoteIndex = SyncIndex.load(context)
-                                            DebugLog.log(
-                                                "dl",
-                                                "row=${entry.key} ok=${result.ok} code=${result.code}"
-                                            )
+                                            if (result.ok) {
+                                                DebugLog.log("dl", "stored ${entry.key}")
+                                            } else {
+                                                // Structural, so it survives debug
+                                                // mode being off: "tap did nothing"
+                                                // needs a cause in the file.
+                                                DebugLog.event(
+                                                    "dl",
+                                                    "failed code=${result.code} sha=${entry.value.take(7)}"
+                                                )
+                                            }
                                             val msg = when {
                                                 // An imported chapter is stored with
                                                 // hidden = 1, so it never shows up in
@@ -7664,9 +7674,9 @@ fun SettingsScreen(
                                                                 notesGh = pair.second
                                                             }
                                                         } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
-                                                            DebugLog.action("settings.sync-timeout")
+                                                            DebugLog.event("sync", "settings timeout (90s)")
                                                         } catch (e: Throwable) {
-                                                            DebugLog.action("settings.sync-error: ${e.message}")
+                                                            DebugLog.event("sync", "settings error ${e.javaClass.simpleName}")
                                                         } finally {
                                                             notesSyncBusy = false
                                                         }

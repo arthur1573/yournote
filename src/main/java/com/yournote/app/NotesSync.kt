@@ -31,13 +31,15 @@ object NotesSync {
             // E2EE: the mirror is plain text, so it can only be built while the
             // data key is in memory.
             if (E2eeManager.isEnabled(context) && !E2eeManager.isUnlocked()) {
+                DebugLog.event("sync", "blocked: e2ee locked")
                 return@withContext Outcome(false, strings.notesSyncHint)
             }
-            DebugLog.log("sync", "start login=${session.login}")
+            DebugLog.event("sync", "start")
             val repo = GitHubNotes.ensureRepo(session.token, session.login)
             if (!repo.ok) {
-                DebugLog.log("sync", "ensureRepo failed code=${repo.httpCode} msg=${repo.message}")
-                return@withContext Outcome(false, repo.message, 0, repo.httpCode)
+                DebugLog.event("sync", "ensureRepo failed code=${repo.httpCode}")
+                val msg = if (repo.httpCode <= 0) strings.notesSyncNetwork else repo.message
+                return@withContext Outcome(false, msg, 0, repo.httpCode)
             }
 
             // A permanent delete that could not reach the repository is parked
@@ -51,9 +53,9 @@ object NotesSync {
                 if (flushed) {
                     PendingCloudDeletes.clear(context)
                     SyncIndex.save(context, SyncIndex.load(context) - pending)
-                    DebugLog.log("sync", "pending deletes flushed=${pending.size}")
+                    DebugLog.event("sync", "pending deletes flushed=${pending.size}")
                 } else {
-                    DebugLog.log("sync", "pending deletes still queued=${pending.size}")
+                    DebugLog.event("sync", "pending deletes still queued=${pending.size}")
                 }
             }
 
@@ -69,10 +71,13 @@ object NotesSync {
             // over a perfectly good repository and report success.
             val fetched = GitHubNotes.fetch(session.token, session.login)
             if (fetched == null) {
-                DebugLog.log("sync", "fetch failed (network or repository lookup)")
-                return@withContext Outcome(false, strings.notesSyncHint, 0, -1)
+                // -1: the tree lookup never came back, which is a connection
+                // problem here, not the plain-text disclosure the old code
+                // answered with.
+                DebugLog.event("sync", "fetch failed (no tree)")
+                return@withContext Outcome(false, strings.notesSyncNetwork, 0, -1)
             }
-            DebugLog.log("sync", "fetched remote=${fetched.size} local=${local.size}")
+            DebugLog.event("sync", "fetched remote=${fetched.size} local=${local.size}")
             val merged = GitHubNotes.merge(local, fetched)
             val encryptOn = E2eeManager.isEnabled(context)
             for (n in merged.toLocal) {
@@ -84,22 +89,23 @@ object NotesSync {
             }
             val pushed = GitHubNotes.push(session.token, session.login, merged.upload)
             if (!pushed.ok) {
-                DebugLog.log(
+                DebugLog.event(
                     "sync",
-                    "push failed code=${pushed.httpCode} msg=${pushed.message} up=${merged.upload.size}"
+                    "push failed code=${pushed.httpCode} up=${merged.upload.size}"
                 )
-                return@withContext Outcome(false, pushed.message, merged.toLocal.size, pushed.httpCode)
+                val msg = if (pushed.httpCode <= 0) strings.notesSyncNetwork else pushed.message
+                return@withContext Outcome(false, msg, merged.toLocal.size, pushed.httpCode)
             }
             // Refresh the local mirror of the remote file list so the note list
             // can mark local-only and remote-only notes without a network call.
             val files = GitHubNotes.remoteFiles(session.token, session.login)
             if (files == null) {
-                DebugLog.log("sync", "remoteFiles failed; index left as it was")
+                DebugLog.event("sync", "remoteFiles failed; index left as it was")
             } else {
                 SyncIndex.save(context, files)
-                DebugLog.log("sync", "index updated files=${files.size}")
+                DebugLog.event("sync", "index updated files=${files.size}")
             }
-            DebugLog.log(
+            DebugLog.event(
                 "sync",
                 "done up=${merged.upload.size} down=${merged.toLocal.size} remote=${fetched.size}"
             )

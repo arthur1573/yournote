@@ -216,6 +216,32 @@ object DebugLog {
         maybeAutoFlush()
     }
 
+    private var lastEventKey = ""
+    private var lastEventAt = 0L
+
+    /**
+     * A structural event that has to be recorded even when debug mode is off —
+     * sync outcomes, network failures, deletes. "同步失败，但日志里什么都没有"
+     * is the exact report this exists to prevent: the failure banner is the
+     * only evidence the user has, and it cannot be replayed later.
+     *
+     * Only shapes and counts belong here (codes, sizes, exception class names),
+     * never a title, a body or a token. Repeats of the same event within three
+     * seconds collapse, so a retry loop cannot flood the file.
+     */
+    fun event(tag: String, msg: String) {
+        if (tag.isEmpty() || msg.isEmpty()) return
+        val key = "$tag|$msg"
+        val now = System.currentTimeMillis()
+        synchronized(lock) {
+            if (key == lastEventKey && now - lastEventAt < 3000L) return
+            lastEventKey = key
+            lastEventAt = now
+            appendLineInternal(tag, msg)
+        }
+        maybeAutoFlush()
+    }
+
     fun text(): String = synchronized(lock) { buffer.toString() }
 
     /** Flush the in-memory buffer to the auto-save file (throttled to ~2s). */
