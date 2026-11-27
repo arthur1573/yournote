@@ -152,7 +152,7 @@ Toolchain: Gradle 9.7.1 (wrapper) · AGP 9.4.0 · Kotlin 2.4.20 · Compose BOM 2
 
 Signed releases are built by GitHub Actions: build → upload a GitHub Release → deploy Cloudflare Pages → update download links in the README → upload a Cloudflare R2 backup → update the CI health switch (`ci-status.json`, on when the pipeline succeeds, off when it fails; the badge above reflects it).
 
-`versionCode` is `git rev-list --count HEAD` and `versionName` is the branch name (currently `0.8`), so every commit bumps the code and over-installs never conflict. Because the workflow pushes its own `docs:` / `ci:` commits after the build, the release broadcast no longer recounts commits: it reads the `versionCode` from the `cf-deploy/version.json` written by that build, so the announcement always matches the APK.
+`versionCode` no longer counts commits: it lives in `version.txt` at the repo root, Gradle reads it at build time, and CI bumps the file by one and commits it (`[skip ci]`) after a successful deploy — so the number stays contiguous instead of being inflated by `docs:` / `ci:` commits. `versionName` is still the branch name (currently `0.8`). The release note and `version.json` both read the same file, so the announcement always matches the APK.
 
 **Unified signing**: the release key lives in GitHub Secrets (`ANDROID_KEYSTORE_*`) and is shared with local builds. Drop `yournote-release.keystore` plus `keystore.properties` in the project root and any machine produces packages that install over each other.
 

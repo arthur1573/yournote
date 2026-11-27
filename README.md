@@ -152,7 +152,7 @@
 
 发布版（签名）由 GitHub Actions 自动构建。流水线：构建 → 上传 GitHub Release → 部署 Cloudflare Pages → 更新 README 下载链接 → 上传 Cloudflare R2 备份 → 更新 CI 健康开关（`ci-status.json`，成功 on / 失败 off，顶部徽章实时显示）。
 
-`versionCode` 取自 `git rev-list --count HEAD`，`versionName` 取自分支名（当前 `0.8`），所以每次提交都会让版本号递增，覆盖安装不会冲突。构建之后 CI 自己还会推 `docs:` / `ci:` 提交，因此发版站内信不再重新数 commit，而是直接读本次构建写入 `cf-deploy/version.json` 的 `versionCode`，保证公告数字与 APK 一致。
+`versionCode` 不再数提交，而是存放在仓库根目录的 `version.txt`：Gradle 构建时直接读它，CI 部署成功后把文件 +1 并提交（`[skip ci]`），所以版本号连续、不会被 `docs:` / `ci:` 提交虚增。`versionName` 取自分支名（当前 `0.8`）。发版站内信与 `version.json` 里的数字都来自同一个文件，公告和 APK 永远一致。
 
 **统一签名**：发布密钥存放在 GitHub Secrets（`ANDROID_KEYSTORE_*`），CI 与本地构建共用同一签名——本地构建只要在项目根放一份 `yournote-release.keystore` + `keystore.properties`，任何机器构建的包都能与正式版互相覆盖安装。
 

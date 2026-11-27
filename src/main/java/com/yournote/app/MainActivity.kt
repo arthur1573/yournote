@@ -88,6 +88,7 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -839,6 +840,18 @@ class MainActivity : ComponentActivity() {
                             onNavigateUp = { navController.navigateUp() }
                         )
                     }
+                    // One page per Settings tool. Each is a real screen (back
+                    // arrow in its own bar), not a sheet over the list.
+                    composable("tool/{kind}") { entry ->
+                        ToolScreen(
+                            kind = entry.arguments?.getString("kind") ?: "usage",
+                            themeState = themeState,
+                            settingsManager = settingsManager,
+                            viewModel = viewModel,
+                            onBack = { navController.navigateUp() },
+                            onOpenNote = { id -> navController.navigate("edit/$id") }
+                        )
+                    }
                 }
                 }
 
@@ -1397,6 +1410,8 @@ fun NotesScreen(
                         }
                         val res = outcome
                         if (res == null) {
+                            DebugLog.event("sync", "pull dialog=timeout")
+                            DebugLog.dialog("notes.sync-timeout")
                             Toast.makeText(context, strings.notesSyncTimeout, Toast.LENGTH_LONG).show()
                         } else {
                             // Neither 403 nor a 401 drops the stored login: a
@@ -4540,8 +4555,25 @@ fun NoteEntryScreen(
             TopAppBar(
                 title = {},
                 navigationIcon = {
-                    IconButton(onClick = { DebugLog.action("editor.back"); leaveEditor() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White)
+                    Row {
+                        IconButton(onClick = { DebugLog.action("editor.back"); leaveEditor() }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White)
+                        }
+                        IconButton(onClick = {
+                            DebugLog.action("editor.find")
+                            showEditorMenu = false
+                            findOpen = !findOpen
+                            if (!findOpen) {
+                                findQuery = ""
+                                findCursor = 0
+                            }
+                        }) {
+                            Icon(
+                                Icons.Default.Search,
+                                contentDescription = strings.findInNote,
+                                tint = Color.White
+                            )
+                        }
                     }
                 },
                     actions = {
@@ -4558,18 +4590,7 @@ fun NoteEntryScreen(
                                 // They live at the top of this menu now, so the
                                 // bar keeps only back, the note title and this.
                                 DropdownMenuItem(
-                                    text = { Text(strings.findInNote) },
-                                    onClick = {
-                                        DebugLog.action("editor.find")
-                                        showEditorMenu = false
-                                        findOpen = !findOpen
-                                        if (!findOpen) {
-                                            findQuery = ""
-                                            findCursor = 0
-                                        }
-                                    }
-                                )
-                                DropdownMenuItem(
+    leadingIcon = { Icon(if (readMode) AppIcons.Edit else AppIcons.Visibility, contentDescription = null) },
                                     text = {
                                         Text(
                                             if (readMode) strings.switchToEditMode
@@ -4589,6 +4610,7 @@ fun NoteEntryScreen(
                                     }
                                 )
                                 DropdownMenuItem(
+    leadingIcon = { Icon(AppIcons.Undo, contentDescription = null) },
                                     text = { Text(strings.undo) },
                                     enabled = undoStack.isNotEmpty(),
                                     onClick = {
@@ -4598,6 +4620,7 @@ fun NoteEntryScreen(
                                     }
                                 )
                                 DropdownMenuItem(
+    leadingIcon = { Icon(AppIcons.Redo, contentDescription = null) },
                                     text = { Text(strings.redo) },
                                     enabled = redoStack.isNotEmpty(),
                                     onClick = {
@@ -4609,6 +4632,7 @@ fun NoteEntryScreen(
                                 // Reminder (Evernote-style): pick date + time;
                                 // the alarm posts a notification that opens the note.
                                 DropdownMenuItem(
+    leadingIcon = { Icon(AppIcons.Schedule, contentDescription = null) },
                                     text = {
                                         Column {
                                             Text(if (reminderAt != null) strings.updateReminder else strings.setReminder)
@@ -4636,6 +4660,7 @@ fun NoteEntryScreen(
                                 )
                                 if (reminderAt != null) {
                                     DropdownMenuItem(
+    leadingIcon = { Icon(Icons.Default.Close, contentDescription = null) },
                                         text = { Text(strings.cancelReminder) },
                                         onClick = {
                                             DebugLog.action("editor.menu.reminder-cancel")
@@ -4648,6 +4673,7 @@ fun NoteEntryScreen(
                                 // Pin to top / unpin (only meaningful once the note
                                 // exists, i.e. when editing an existing note).
                                 DropdownMenuItem(
+    leadingIcon = { Icon(AppIcons.PushPin, contentDescription = null) },
                                     text = { Text(if (pinned) strings.unpin else strings.pin) },
                                     enabled = onTogglePin != null,
                                     onClick = {
@@ -4658,6 +4684,7 @@ fun NoteEntryScreen(
                                 )
                                 if (themeState.editorTools[EditorTools.RELATED] == true) {
                                                                                                                                     DropdownMenuItem(
+    leadingIcon = { Icon(AppIcons.Link, contentDescription = null) },
                                         text = { Text(strings.relatedNotes) },
                                         onClick = {
                                             DebugLog.action("editor.menu.related")
@@ -4672,6 +4699,7 @@ fun NoteEntryScreen(
                                 }
                                 if (themeState.editorTools[EditorTools.OUTLINE] == true) {
                                     DropdownMenuItem(
+    leadingIcon = { Icon(Icons.Default.List, contentDescription = null) },
                                         text = { Text(strings.outline) },
                                         onClick = {
                                             DebugLog.action("editor.menu.outline")
@@ -4682,6 +4710,7 @@ fun NoteEntryScreen(
                                 }
                                 if (themeState.editorTools[EditorTools.PDF] == true) {
                                     DropdownMenuItem(
+    leadingIcon = { Icon(AppIcons.PictureAsPdf, contentDescription = null) },
                                         text = { Text(strings.saveAsPdf) },
                                         onClick = {
                                             DebugLog.action("editor.menu.pdf")
@@ -4694,6 +4723,7 @@ fun NoteEntryScreen(
                                 // Read the note aloud (on-device TTS, offline).
                                 if (themeState.editorTools[EditorTools.READ_ALOUD] == true) {
                                     DropdownMenuItem(
+    leadingIcon = { Icon(AppIcons.Play, contentDescription = null) },
                                         text = { Text(if (readingNote) strings.stopReading else strings.readNote) },
                                         enabled = ttsReady,
                                         onClick = {
@@ -4715,6 +4745,7 @@ fun NoteEntryScreen(
                                 // note directly (independent of auto-tag).
                                 if (themeState.editorTools[EditorTools.TAGS] == true) {
                                     DropdownMenuItem(
+    leadingIcon = { Icon(AppIcons.Label, contentDescription = null) },
                                         text = { Text(strings.editTags) },
                                         onClick = {
                                             DebugLog.action("editor.menu.tags")
@@ -4725,6 +4756,7 @@ fun NoteEntryScreen(
                                 }
                                 if (themeState.editorTools[EditorTools.HISTORY] == true) {
                                     DropdownMenuItem(
+    leadingIcon = { Icon(AppIcons.History, contentDescription = null) },
                                         text = { Text(strings.versionHistory) },
                                         enabled = noteId > 0,
                                         onClick = {
@@ -4735,6 +4767,7 @@ fun NoteEntryScreen(
                                 }
                                 if (themeState.editorTools[EditorTools.BACKLINKS] == true) {
                                     DropdownMenuItem(
+    leadingIcon = { Icon(AppIcons.Link, contentDescription = null) },
                                         text = { Text(strings.backlinks) },
                                         onClick = {
                                             DebugLog.action("editor.menu.backlinks")
@@ -4755,6 +4788,7 @@ fun NoteEntryScreen(
                                 }
                                 if (themeState.editorTools[EditorTools.PALETTE] == true) {
                                     DropdownMenuItem(
+    leadingIcon = { Icon(AppIcons.Palette, contentDescription = null) },
                                         text = { Text(strings.commandPalette) },
                                         onClick = {
                                             DebugLog.action("editor.menu.palette")
@@ -4765,6 +4799,7 @@ fun NoteEntryScreen(
                                 }
                                 if (themeState.editorTools[EditorTools.EXPORT] == true) {
                                     DropdownMenuItem(
+    leadingIcon = { Icon(AppIcons.Code, contentDescription = null) },
                                         text = { Text(strings.exportMarkdown) },
                                         onClick = {
                                             DebugLog.action("editor.menu.export-md")
@@ -4776,6 +4811,7 @@ fun NoteEntryScreen(
                                 }
                                 if (themeState.editorTools[EditorTools.EXPORT] == true) {
                                     DropdownMenuItem(
+    leadingIcon = { Icon(AppIcons.Description, contentDescription = null) },
                                         text = { Text(strings.exportTxt) },
                                         onClick = {
                                             DebugLog.action("editor.menu.export-txt")
@@ -4787,6 +4823,7 @@ fun NoteEntryScreen(
                                 }
                                 if (themeState.editorTools[EditorTools.EXPORT] == true) {
                                     DropdownMenuItem(
+    leadingIcon = { Icon(AppIcons.Language, contentDescription = null) },
                                         text = { Text(strings.exportHtml) },
                                         onClick = {
                                             DebugLog.action("editor.menu.export-html")
@@ -7247,6 +7284,11 @@ fun SettingsScreen(
     // Improvement program: the exact payload, shown on demand.
     var usagePreview by remember { mutableStateOf<String?>(null) }
     var usageRaw by remember { mutableStateOf("") }
+    // The note count comes from the list this page already observes. Asking
+    // Room for it on tap queued behind an in-flight sync's writes, which is
+    // what made the dialog feel slow even after the query moved off the UI
+    // thread; a count over the in-memory list cannot block on a writer.
+    val settingsNotes by viewModel.notes.collectAsStateWithLifecycle()
     // Tools that used to be opened from the note list (tasks, command palette,
     // statistics) now render right here, over this page, so tapping a row no
     // longer leaves Settings just to show a sheet.
@@ -7797,6 +7839,7 @@ fun SettingsScreen(
                                                 onClick = {
                                                     notesSyncBusy = true
                                                     notesSyncMsg = null
+                                                    val syncStartedMs = System.currentTimeMillis()
                                                     scope.launch {
                                                         var outcome: NotesSync.Outcome? = null
                                                         try {
@@ -7818,18 +7861,35 @@ fun SettingsScreen(
                                                             notesSyncBusy = false
                                                         }
                                                         val res = outcome
-                                                        notesSyncMsg = when {
-                                                            res == null -> strings.notesSyncTimeout
-                                                            res.ok -> res.message
-                                                            res.authExpired -> {
+                                                        val kind = when {
+                                                            res == null -> "timeout"
+                                                            res.ok -> "ok"
+                                                            res.authExpired -> "auth"
+                                                            res.httpCode == 403 -> "forbidden"
+                                                            else -> "error"
+                                                        }
+                                                        notesSyncMsg = when (kind) {
+                                                            "timeout" -> strings.notesSyncTimeout
+                                                            "ok" -> res!!.message
+                                                            "auth" -> {
                                                                 // Keep the identity row: the token is
                                                                 // rejected, but the account is still known.
                                                                 // Re-signing in overwrites the token.
                                                                 strings.notesSyncAuthExpired
                                                             }
-                                                            res.httpCode == 403 -> strings.notesSyncForbidden
-                                                            else -> res.message
+                                                            "forbidden" -> strings.notesSyncForbidden
+                                                            else -> res!!.message
                                                         }
+                                                        // The dialog used to surface nothing but a
+                                                        // sentence the user had to photograph: the log
+                                                        // now records which outcome produced it.
+                                                        DebugLog.event(
+                                                            "sync",
+                                                            "settings dialog=$kind" +
+                                                                (if (res != null) " code=${res.httpCode}" else "") +
+                                                                " ms=${System.currentTimeMillis() - syncStartedMs}"
+                                                        )
+                                                        if (kind != "ok") DebugLog.dialog("notes.sync-$kind")
                                                     }
                                                 }
                                             ) {
@@ -7987,25 +8047,9 @@ fun SettingsScreen(
                         subtextColor = subtextColor,
                         onClick = {
                             DebugLog.action("settings.usage-stats-view")
-                            updateScope.launch {
-                                // Counting notes reads SQLite and building the
-                                // summary queries the package manager: both were
-                                // running on the UI thread, which is why the
-                                // dialog took a noticeable moment to appear.
-                                val (raw, pretty) = withContext(Dispatchers.IO) {
-                                    val count = runCatching {
-                                        AppDatabase.getDatabase(context).noteDao().countActiveNotes()
-                                    }.getOrDefault(0L)
-                                    if (settingsManager.usageStatsEnabled) {
-                                        UsageStats.buildSummary(context, settingsManager, count) to
-                                            UsageStats.preview(context, settingsManager, count)
-                                    } else {
-                                        "" to strings.usageStatsNotJoined
-                                    }
-                                }
-                                usageRaw = raw
-                                usagePreview = pretty
-                            }
+                            // Its own page now: a dialog could not hold the
+                            // field list without scrolling inside a scrim.
+                            onNavigate("tool/usage")
                         }
                     ) {
                         Icon(
@@ -8021,7 +8065,8 @@ fun SettingsScreen(
                         textColor = textColor,
                         subtextColor = subtextColor,
                         onClick = {
-                            toolTasksOpen = true
+                            DebugLog.action("settings.tasks")
+                            onNavigate("tool/tasks")
                         }
                     ) {
                         Icon(
@@ -8037,7 +8082,8 @@ fun SettingsScreen(
                         textColor = textColor,
                         subtextColor = subtextColor,
                         onClick = {
-                            toolPaletteOpen = true
+                            DebugLog.action("settings.palette")
+                            onNavigate("tool/palette")
                         }
                     ) {
                         Icon(
@@ -8053,7 +8099,8 @@ fun SettingsScreen(
                         textColor = textColor,
                         subtextColor = subtextColor,
                         onClick = {
-                            toolStatsOpen = true
+                            DebugLog.action("settings.stats")
+                            onNavigate("tool/stats")
                         }
                     ) {
                         Icon(
@@ -8069,8 +8116,11 @@ fun SettingsScreen(
                         textColor = textColor,
                         subtextColor = subtextColor,
                         onClick = {
-                            viewModel.requestTool("addFeed")
-                            onNavigateUp()
+                            DebugLog.action("settings.add-feed")
+                            // Stays in Settings: cancel on that page just goes
+                            // back here instead of dumping the user on the home
+                            // list.
+                            onNavigate("tool/addFeed")
                         }
                     ) {
                         Icon(
@@ -8086,8 +8136,8 @@ fun SettingsScreen(
                         textColor = textColor,
                         subtextColor = subtextColor,
                         onClick = {
-                            viewModel.requestTool("refreshFeeds")
-                            onNavigateUp()
+                            DebugLog.action("settings.refresh-feeds")
+                            onNavigate("tool/refreshFeeds")
                         }
                     ) {
                         Icon(
@@ -10787,4 +10837,407 @@ private fun AutoUpdatePrompt(activity: MainActivity, strings: Strings) {
             TextButton(onClick = { pending = null }) { Text(strings.close) }
         }
     )
+}
+
+// ─── Settings tool pages ─────────────────────────────────────
+/**
+ * One screen per Settings tool, reached from the row that names it.
+ *
+ * These used to open as modal sheets over the settings list. A sheet hid the
+ * list behind a scrim, could not scroll for long task lists, and could not
+ * explain what the feature does without pushing the content off screen; a
+ * page has its own bar, its own scroll, and a back arrow that lands exactly
+ * where the user came from.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ToolScreen(
+    kind: String,
+    themeState: AppThemeState,
+    settingsManager: SettingsManager,
+    viewModel: NotesViewModel,
+    onBack: () -> Unit,
+    onOpenNote: (Int) -> Unit
+) {
+    val strings = resolveStrings(themeState.language)
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val textColor = if (themeState.darkMode) DarkText else LightText
+    val subtextColor = if (themeState.darkMode) DarkSubtext else LightSubtext
+    val cardBg = if (themeState.darkMode) DarkCard else LightCard
+    val bgColor = if (themeState.darkMode) DarkBg else LightBg
+    val primary = themeColorOf(themeState.themeColor).primary
+    val notes by viewModel.notes.collectAsStateWithLifecycle()
+
+    val title = when (kind) {
+        "usage" -> strings.usageStatsView
+        "tasks" -> strings.tasks
+        "palette" -> strings.commandPalette
+        "stats" -> strings.stats
+        "addFeed" -> strings.addRssFeed
+        "refreshFeeds" -> strings.refreshFeeds
+        else -> strings.toolsSection
+    }
+    val intro = when (kind) {
+        "usage" -> strings.usageStatsViewDesc
+        "tasks" -> strings.tasksDesc
+        "palette" -> strings.commandPaletteDesc
+        "stats" -> strings.statsDesc
+        "addFeed" -> strings.addFeedDesc
+        "refreshFeeds" -> strings.refreshFeedsDesc
+        else -> ""
+    }
+
+    // Feed pages keep their own state: the add page must not leave Settings
+    // when the user backs out of a half-typed URL.
+    var feedUrl by remember { mutableStateOf("") }
+    var feedBusy by remember { mutableStateOf(false) }
+    var feedMsg by remember { mutableStateOf<String?>(null) }
+    var feedMsgIsError by remember { mutableStateOf(false) }
+    var refreshed by remember { mutableStateOf(false) }
+    var refreshBusy by remember { mutableStateOf(false) }
+    var refreshMsg by remember { mutableStateOf<String?>(null) }
+
+    val runRefresh: () -> Unit = {
+        if (!refreshBusy) {
+            refreshBusy = true
+            refreshMsg = null
+            scope.launch {
+                val t0 = System.currentTimeMillis()
+                val n = runCatching { viewModel.refreshAllFeeds() }.getOrDefault(0)
+                DebugLog.event("feed", "refresh page done n=$n ms=${System.currentTimeMillis() - t0}")
+                refreshMsg = strings.feedRefreshDone.format(n)
+                refreshBusy = false
+                refreshed = true
+            }
+        }
+    }
+    // Opening the refresh page *is* the request; waiting for a second tap
+    // would just add a step to "refresh my feeds".
+    LaunchedEffect(kind) { if (kind == "refreshFeeds") runRefresh() }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(title, color = Color.White, fontWeight = FontWeight.Bold) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = strings.back,
+                            tint = Color.White
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = if (themeState.darkMode) DarkSurface else primary,
+                    titleContentColor = Color.White
+                )
+            )
+        },
+        containerColor = bgColor
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 16.dp)
+        ) {
+            Spacer(Modifier.height(12.dp))
+            if (intro.isNotBlank()) {
+                Text(intro, color = subtextColor, style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(12.dp))
+            }
+            when (kind) {
+                "usage" -> UsageToolBody(
+                    strings = strings,
+                    settingsManager = settingsManager,
+                    notes = notes,
+                    textColor = textColor,
+                    subtextColor = subtextColor,
+                    cardBg = cardBg
+                )
+
+                "tasks" -> {
+                    val taskList = remember(notes) { findTasks(notes) }
+                    if (taskList.isEmpty()) {
+                        Text(strings.tasksEmpty, color = subtextColor)
+                    } else {
+                        LazyColumn(modifier = Modifier.fillMaxSize()) {
+                            val open = taskList.filter { !it.done }
+                            val done = taskList.filter { it.done }
+                            if (open.isNotEmpty()) {
+                                item {
+                                    Text(
+                                        strings.tasksOpen,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = textColor
+                                    )
+                                }
+                                items(open.size) { i ->
+                                    TaskRow(open[i], textColor, subtextColor, primary) { t ->
+                                        val id = notes.firstOrNull { it.title == t }?.id
+                                        if (id != null) onOpenNote(id)
+                                    }
+                                }
+                            }
+                            if (done.isNotEmpty()) {
+                                item {
+                                    Spacer(Modifier.height(10.dp))
+                                    Text(
+                                        strings.tasksDone,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = textColor
+                                    )
+                                }
+                                items(done.size) { i ->
+                                    TaskRow(done[i], textColor, subtextColor, primary) { t ->
+                                        val id = notes.firstOrNull { it.title == t }?.id
+                                        if (id != null) onOpenNote(id)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                "palette" -> Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    // The palette is a launcher for the list screen; here we
+                    // describe the commands it offers so the row explains
+                    // itself before the user goes looking for it.
+                    listOf(
+                        strings.cpNewNote,
+                        strings.cpTemplate,
+                        strings.cpDailyNote,
+                        strings.cpOpenSearch,
+                        strings.cpTasks,
+                        strings.cpToggleTheme,
+                        strings.cpNextColor,
+                        strings.cpTrash,
+                        strings.cpSettings,
+                        strings.cpBackup,
+                        strings.cpRestore
+                    ).forEach { name ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("•", color = primary)
+                            Spacer(Modifier.width(10.dp))
+                            Text(name, color = textColor, style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        strings.commandPaletteHint,
+                        color = subtextColor,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+
+                "stats" -> StatsToolBody(
+                    notes = notes,
+                    strings = strings,
+                    themeState = themeState
+                )
+
+                "addFeed" -> Column {
+                    OutlinedTextField(
+                        value = feedUrl,
+                        onValueChange = { feedUrl = it },
+                        singleLine = true,
+                        label = { Text(strings.feedUrlHint) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row {
+                        Button(
+                            enabled = !feedBusy,
+                            onClick = {
+                                val url = feedUrl.trim()
+                                if (url.isEmpty()) {
+                                    feedMsg = strings.feedUrlMissing
+                                    feedMsgIsError = true
+                                    return@Button
+                                }
+                                DebugLog.action("tool.add-feed-submit")
+                                feedBusy = true
+                                feedMsg = strings.feedAdding
+                                feedMsgIsError = false
+                                scope.launch {
+                                    val result = viewModel.addFeedResult(url)
+                                    feedBusy = false
+                                    feedMsgIsError = result.title == null
+                                    feedMsg = when {
+                                        result.title == null ->
+                                            strings.feedAddFailed.format(result.error ?: "")
+                                        result.added < 0 ->
+                                            strings.feedAddedImporting.format(result.title)
+                                        result.existed ->
+                                            strings.feedAddedExisting.format(result.title, result.added)
+                                        else ->
+                                            strings.feedAdded.format(result.title, result.added)
+                                    }
+                                    if (result.title != null) feedUrl = ""
+                                }
+                            }
+                        ) {
+                            Text(if (feedBusy) strings.processing else strings.addRssFeed)
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        // Cancel only clears the field and stays on this page;
+                        // backing out returns to Settings, never to the home
+                        // list.
+                        TextButton(
+                            enabled = !feedBusy,
+                            onClick = {
+                                feedUrl = ""
+                                feedMsg = null
+                                onBack()
+                            }
+                        ) { Text(strings.cancel) }
+                    }
+                    feedMsg?.let { msg ->
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            msg,
+                            color = if (feedMsgIsError) Color.Red else textColor,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                }
+
+                "refreshFeeds" -> Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (refreshBusy) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = primary
+                            )
+                            Spacer(Modifier.width(10.dp))
+                        }
+                        val line = if (refreshBusy) strings.processing
+                            else (refreshMsg ?: strings.refreshFeedsDesc)
+                        Text(line, color = textColor, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    if (!refreshBusy) {
+                        TextButton(onClick = { runRefresh() }) { Text(strings.refreshFeeds) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UsageToolBody(
+    strings: Strings,
+    settingsManager: SettingsManager,
+    notes: List<Note>,
+    textColor: Color,
+    subtextColor: Color,
+    cardBg: Color
+) {
+    val context = LocalContext.current
+    val enabled = settingsManager.usageStatsEnabled
+    val body = remember(enabled, notes.size) {
+        if (!enabled) {
+            strings.usageStatsNotJoined
+        } else {
+            val count = notes.count { it.deletedAt == null }.toLong()
+            UsageStats.preview(context, settingsManager, count)
+        }
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(cardBg)
+            .padding(14.dp)
+    ) {
+        Text(
+            if (enabled) strings.usageStatsJoined else strings.usageStatsNotJoined,
+            color = textColor,
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(body, color = subtextColor, style = MaterialTheme.typography.bodySmall)
+    }
+    if (enabled) {
+        Spacer(Modifier.height(14.dp))
+        Text(strings.usageStatsRawHint, color = subtextColor, style = MaterialTheme.typography.labelSmall)
+        Spacer(Modifier.height(6.dp))
+        val raw = remember(notes.size) {
+            val count = notes.count { it.deletedAt == null }.toLong()
+            UsageStats.buildSummary(context, settingsManager, count)
+        }
+        Text(raw, color = textColor, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun StatsToolBody(
+    notes: List<Note>,
+    strings: Strings,
+    themeState: AppThemeState
+) {
+    val stats = remember(notes) { computeNoteStats(notes) }
+    val textColor = if (themeState.darkMode) DarkText else LightText
+    val subtextColor = if (themeState.darkMode) DarkSubtext else LightSubtext
+    val cardBg = if (themeState.darkMode) DarkCard else LightCard
+    val primary = themeColorOf(themeState.themeColor).primary
+
+    @Composable
+    fun tile(value: Int, label: String, modifier: Modifier) {
+        Column(
+            modifier = modifier
+                .clip(RoundedCornerShape(12.dp))
+                .background(cardBg)
+                .padding(vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                if (value >= 10000) "%.1fw".format(value / 10000f) else "$value",
+                style = MaterialTheme.typography.titleLarge.copy(
+                    color = primary,
+                    fontWeight = FontWeight.Bold
+                )
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(label, color = subtextColor, style = MaterialTheme.typography.labelMedium)
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+        Row(Modifier.fillMaxWidth()) {
+            tile(stats.notes, strings.statsNotes, Modifier.weight(1f))
+            Spacer(Modifier.width(10.dp))
+            tile(stats.chars, strings.statsChars, Modifier.weight(1f))
+            Spacer(Modifier.width(10.dp))
+            tile(stats.tags, strings.statsTags, Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth()) {
+            tile(stats.todosOpen, strings.statsOpen, Modifier.weight(1f))
+            Spacer(Modifier.width(10.dp))
+            tile(stats.todosDone, strings.statsDone, Modifier.weight(1f))
+            Spacer(Modifier.width(10.dp))
+            tile(stats.links, strings.statsLinks, Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth()) {
+            tile(stats.images, strings.statsImages, Modifier.weight(1f))
+            Spacer(Modifier.width(10.dp))
+            tile(stats.audios, strings.statsAudios, Modifier.weight(1f))
+            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.weight(1f))
+        }
+    }
 }

@@ -88,7 +88,7 @@ object DebugLog {
         synchronized(lock) {
             buffer.setLength(0)
             buffer.appendLine("== YourNote debug log ==")
-            buffer.appendLine("time=${System.currentTimeMillis()} started=${Date().toString()}")
+            buffer.appendLine("time=${System.currentTimeMillis()} (${stamp()}) started=${Date().toString()}")
             enabled = true
             autoCtx = context.applicationContext
             lastFlushAt = 0L // force an immediate initial file
@@ -117,8 +117,14 @@ object DebugLog {
         maybeAutoFlush()
     }
 
+    /** Wall-clock stamp used on every log line: "2026-11-27 14:19:50.123".
+     *  A bare epoch was unreadable when scrolling the file on a phone. */
+    private val stampFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US)
+
+    private fun stamp(now: Long = System.currentTimeMillis()): String = stampFormat.format(Date(now))
+
     private fun appendLineInternal(tag: String, msg: String) {
-        buffer.appendLine("${System.currentTimeMillis()} [$tag] $msg")
+        buffer.appendLine("${stamp()} [$tag] $msg")
         // Keep the buffer bounded so a long session cannot blow up memory.
         if (buffer.length > 300_000) {
             buffer.delete(0, 150_000)
@@ -354,7 +360,7 @@ object DebugLog {
         val name = lastSavedName
         if (name != null) {
             try {
-                val appended = "\n${System.currentTimeMillis()} [upload] $msg\n"
+                val appended = "\n${stamp()} [upload] $msg\n"
                 if (Build.VERSION.SDK_INT >= 29) {
                     val resolver = context.contentResolver
                     val uri = resolver.query(

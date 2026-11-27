@@ -37,6 +37,7 @@ object NotesSync {
             val started = System.currentTimeMillis()
             DebugLog.event("sync", "start")
             val repo = GitHubNotes.ensureRepo(session.token, session.login)
+            DebugLog.event("sync", "stage=repo ms=${System.currentTimeMillis() - started} ok=${repo.ok}")
             if (!repo.ok) {
                 DebugLog.event("sync", "ensureRepo failed code=${repo.httpCode} msg=${repo.message}")
                 val msg = if (repo.httpCode <= 0) strings.notesSyncNetwork else repo.message
@@ -86,7 +87,11 @@ object NotesSync {
                 DebugLog.event("sync", "fetch failed (no tree)")
                 return@withContext Outcome(false, strings.notesSyncNetwork, 0, -1)
             }
-            DebugLog.event("sync", "fetched remote=${fetched.size} local=${local.size}")
+            DebugLog.event(
+                "sync",
+                "stage=fetch ms=${System.currentTimeMillis() - started} " +
+                    "remote=${fetched.size} local=${local.size}"
+            )
             val merged = GitHubNotes.merge(local, fetched)
             for (n in merged.toLocal) {
                 val stored = if (encryptOn) n.copy(
@@ -96,6 +101,11 @@ object NotesSync {
                 if (stored.id == 0) dao.insertNote(stored) else dao.updateNote(stored)
             }
             val pushed = GitHubNotes.push(session.token, session.login, merged.upload)
+            DebugLog.event(
+                "sync",
+                "stage=push ms=${System.currentTimeMillis() - started} " +
+                    "up=${merged.upload.size} ok=${pushed.ok}"
+            )
             if (!pushed.ok) {
                 DebugLog.event(
                     "sync",

@@ -160,14 +160,14 @@ jobs:
               *"certificate SHA-256"*) CERT="${line##* }"; break ;;
             esac
           done <<< "$CERTS"
-          EXPECT_VC=$(git rev-list --count HEAD)
+          EXPECT_VC=$(cat version.txt)
 
-          echo "package=$PKG versionCode=$VC (commit count $EXPECT_VC)"
+          echo "package=$PKG versionCode=$VC (version.txt $EXPECT_VC)"
           echo "signer=$CERT"
           [ "$PKG" = "com.yournote.app" ] || { echo "::error::package name changed ($PKG) — old installs can no longer be updated"; exit 1; }
           [ "$CERT" = "3885714d34cfb524e0993c4a7f6f11f305bb91e05ab1855fc36c4e69e03162d0" ] \
             || { echo "::error::signing key changed — users would have to uninstall first"; exit 1; }
-          [ "$VC" = "$EXPECT_VC" ] || { echo "::error::versionCode $VC does not match commit count $EXPECT_VC"; exit 1; }
+          [ "$VC" = "$EXPECT_VC" ] || { echo "::error::versionCode $VC does not match version.txt $EXPECT_VC"; exit 1; }
 
       - name: Create or update GitHub Release
         if: github.event_name != 'pull_request'
@@ -299,8 +299,8 @@ jobs:
           cp -r content/book cf-deploy/book
           # Machine-readable build info the app's "check for updates" reads.
           # versionCode is the same number Gradle bakes into the APK
-          # (git rev-list --count HEAD), so comparing it is exact.
-          VC=$(git rev-list --count HEAD)
+          # (read from version.txt), so comparing it is exact.
+          VC=$(cat version.txt)
           # size + sha256 let the app verify the download end to end: size
           # catches a truncated stream, sha256 catches a wrong-but-same-size
           # file (the mirror that answered with something else).
@@ -361,6 +361,32 @@ jobs:
             git reset --hard "origin/${GITHUB_REF_NAME}"
           done
           echo "::error::README link push rejected after 3 attempts"
+
+      - name: Reserve the next versionCode
+        if: github.event_name != 'pull_request'
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          # version.txt is the single source of truth for versionCode: Gradle
+          # reads it, the APK carries it, version.json publishes it. Bumping it
+          # after a successful deploy keeps the number contiguous instead of
+          # letting docs/ci commits inflate it. [skip ci] stops the bump from
+          # starting another build.
+          for attempt in 1 2 3; do
+            NEXT=$(( $(cat version.txt) + 1 ))
+            printf '%s\n' "$NEXT" > version.txt
+            git add version.txt
+            git commit -m "chore(release): reserve versionCode $NEXT [skip ci]" || true
+            if git push origin HEAD:${GITHUB_REF_NAME}; then
+              echo "next build will use versionCode $NEXT"
+              exit 0
+            fi
+            echo "::warning::version bump push rejected (attempt ${attempt}), rebasing onto the newest ${GITHUB_REF_NAME}"
+            git fetch origin "${GITHUB_REF_NAME}"
+            git reset --hard "origin/${GITHUB_REF_NAME}"
+          done
+          echo "::error::version.txt bump push rejected after 3 attempts"
           exit 1
 
       - name: Upload APK to Cloudflare R2 (backup link)
@@ -408,7 +434,7 @@ jobs:
           if [ -f cf-deploy/version.json ]; then
             CODE=$(python3 -c "import json;print(json.load(open('cf-deploy/version.json'))['versionCode'])")
           else
-            CODE=$(git rev-list --count HEAD)
+            CODE=$(cat version.txt)
           fi
           NAME=$(git rev-parse --abbrev-ref HEAD)
           BODY=$(git log -5 --pretty=format:'- %s' | grep -v '^- ci:' || true)

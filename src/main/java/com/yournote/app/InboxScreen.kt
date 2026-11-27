@@ -174,7 +174,7 @@ fun InboxScreen(
                             }
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                msg.text,
+                                inboxTextFor(msg, themeState.language == "en", strings),
                                 color = if (unread) textColor else subtextColor,
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = if (unread) FontWeight.Medium else FontWeight.Normal
@@ -186,4 +186,35 @@ fun InboxScreen(
             }
         }
     }
+}
+
+private val CJK = Regex("[\\u3400-\\u4dbf\\u4e00-\\u9fff]")
+private val RELEASE_HEADER = Regex("^\\s*v([0-9.]+)\\s*[（(](\\d+)[）)]\\s*已发布.*$")
+
+/**
+ * The inbox is written by the developer in Chinese. With the UI in English a
+ * Chinese body would be the only untranslated string in the app, so the
+ * boilerplate of a release note is rebuilt in English: the version line,
+ * the ASCII commit bullets, and a fixed footer. Anything with no English
+ * equivalent falls back to a one-line English notice instead of leaking the
+ * original text.
+ */
+private fun inboxTextFor(msg: Inbox.Message, english: Boolean, strings: Strings): String {
+    if (!english) return msg.text
+    if (!CJK.containsMatchIn(msg.text)) return msg.text
+
+    val lines = msg.text.lines()
+    val header = lines.firstOrNull()?.trim()?.let { RELEASE_HEADER.find(it) }
+    if (header == null) return strings.inboxEnglishDevReply
+
+    val sb = StringBuilder()
+    sb.append("v").append(header.groupValues[1]).append(" (").append(header.groupValues[2]).append(") released")
+    lines.drop(1).forEach { raw ->
+        val line = raw.trim()
+        if (line.startsWith("- ") && !CJK.containsMatchIn(line)) {
+            sb.append("\n").append(line)
+        }
+    }
+    sb.append("\n\n").append(strings.inboxEnglishFooter)
+    return sb.toString()
 }

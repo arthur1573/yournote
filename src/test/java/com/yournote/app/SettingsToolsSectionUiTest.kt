@@ -68,13 +68,17 @@ class SettingsToolsSectionUiTest {
         themeState.language = "zh"
     }
 
-    private fun showSettings(onNavigateUp: () -> Unit = {}) {
+    private fun showSettings(
+        onNavigateUp: () -> Unit = {},
+        onNavigate: (String) -> Unit = {}
+    ) {
         compose.setContent {
             MaterialTheme {
                 SettingsScreen(
                     onNavigateUp = onNavigateUp,
-                    // Tools now open in place; nothing in this test navigates.
-                    onNavigate = {},
+                    // Tools open their own page; the route is what this test
+                    // watches.
+                    onNavigate = onNavigate,
                     // The inbox moved to its own screen in v919; this test only
                     // walks the settings rows, so the navigation is a no-op.
                     onOpenInbox = {},
@@ -208,22 +212,39 @@ class SettingsToolsSectionUiTest {
     }
 
     @Test
-    fun `tapping a tool opens its sheet in place and keeps settings open`() {
+    fun `each tool row opens its own page instead of leaving settings`() {
+        val routes = mutableListOf<String>()
         var navigatedUp = false
-        showSettings { navigatedUp = true }
+        showSettings(onNavigateUp = { navigatedUp = true }, onNavigate = { routes += it })
 
-        scrollTo(strings.tasks)
-        compose.onNodeWithText(strings.tasks).performClick()
-        // Since v1007 the sheet is composed inside Settings, so the page must
-        // stay put and no tool request may be sent to the note list.
+        for ((title, route) in listOf(
+            strings.usageStatsView to "tool/usage",
+            strings.tasks to "tool/tasks",
+            strings.commandPalette to "tool/palette",
+            strings.stats to "tool/stats"
+        )) {
+            routes.clear()
+            scrollTo(title)
+            compose.onNodeWithText(title).performClick()
+            assertEquals(route, routes.lastOrNull())
+        }
+        // A page, not a pop back to the note list.
         assertFalse("tools no longer bounce back to the list", navigatedUp)
     }
 
     @Test
-    fun `feed tools still route through the request channel`() {
-        showSettings()
-        assertEquals("addFeed", requestFromTap(strings.addRssFeed))
-        assertEquals("refreshFeeds", requestFromTap(strings.refreshFeeds))
+    fun `feed tools open their own pages so cancel lands back in settings`() {
+        val routes = mutableListOf<String>()
+        showSettings(onNavigate = { routes += it })
+
+        scrollTo(strings.addRssFeed)
+        compose.onNodeWithText(strings.addRssFeed).performClick()
+        assertEquals("tool/addFeed", routes.lastOrNull())
+
+        routes.clear()
+        scrollTo(strings.refreshFeeds)
+        compose.onNodeWithText(strings.refreshFeeds).performClick()
+        assertEquals("tool/refreshFeeds", routes.lastOrNull())
     }
 
     @Test

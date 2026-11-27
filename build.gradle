@@ -11,9 +11,17 @@ if (keystorePropertiesFile.exists()) {
     keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
 }
 
-// Auto-increment versionCode from git history so every new build has a higher
-// versionCode than the previous one. This makes install-over always succeed.
-def gitVersionCode() {
+// versionCode lives in version.txt at the repo root and is bumped by CI after
+// a build is deployed. Counting commits made the number jump by two or three
+// per release (docs and `ci:` commits count too), so the file is the single
+// source of truth; the git count stays only as a fallback for a fresh clone
+// that somehow lacks the file.
+def fileVersionCode() {
+    def f = rootProject.file('version.txt')
+    if (f.exists()) {
+        def v = f.text.trim()
+        if (v.isInteger()) return v.toInteger()
+    }
     def p = ('git rev-list --count HEAD').execute()
     p.waitFor()
     return p.exitValue() == 0 ? p.text.trim().toInteger() : 1
@@ -63,7 +71,7 @@ android {
         applicationId "com.yournote.app"
         minSdk 24
         targetSdk 37
-        versionCode gitVersionCode()
+        versionCode fileVersionCode()
         versionName gitBranch()
     }
 
