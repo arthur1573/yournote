@@ -401,7 +401,15 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
         run: |
           set -euo pipefail
-          CODE=$(git rev-list --count HEAD)
+          # The number in the note must be the number on the APK, not a fresh
+          # commit count: the steps between the build and this one add docs/ci
+          # commits, so `git rev-list --count HEAD` here used to announce one
+          # or two versions ahead of the binary a user could actually install.
+          if [ -f cf-deploy/version.json ]; then
+            CODE=$(python3 -c "import json;print(json.load(open('cf-deploy/version.json'))['versionCode'])")
+          else
+            CODE=$(git rev-list --count HEAD)
+          fi
           NAME=$(git rev-parse --abbrev-ref HEAD)
           BODY=$(git log -5 --pretty=format:'- %s' | grep -v '^- ci:' || true)
           if [ -z "$BODY" ]; then BODY="- 常规改进与修复"; fi
