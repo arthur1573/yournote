@@ -1337,12 +1337,22 @@ fun NotesScreen(
         // should put the cloud back. Hashing needs a reproducible payload, so
         // E2EE installs (random IV per encryption) keep the presence check.
         val contentComparable = remember { !E2eeManager.isEnabled(context) }
-        val unsyncedIds = remember(sortedNotes, remoteIndex, contentComparable) {
+        // The repository is matched by the 8-character uuid in the file
+        // name, not by the slug: any note whose title was edited (or long
+        // enough to be truncated) recomputes a different path and used to
+        // wear a "not synced" badge while its file was sitting in the repo.
+        val remoteShaByUuid = remember(remoteIndex) {
+            remoteIndex.entries.mapNotNull { e ->
+                SyncIndex.uuidOf(e.key).takeIf { it.isNotEmpty() }?.let { it to e.value }
+            }.toMap()
+        }
+        val unsyncedIds = remember(sortedNotes, remoteIndex, remoteShaByUuid, contentComparable) {
             if (remoteIndex.isEmpty()) {
                 emptySet<Long>()
             } else {
                 sortedNotes.mapNotNull { n ->
                     val remote = remoteIndex[GitHubNotes.pathFor(n)]
+                        ?: remoteShaByUuid[n.uuid.take(8)]
                     when {
                         remote == null -> n.id
                         !contentComparable -> null
@@ -2257,12 +2267,31 @@ fun NoteCard(
                     )
                     if (unsynced) {
                         Spacer(modifier = Modifier.width(6.dp))
-                        Icon(
-                            AppIcons.Backup,
-                            contentDescription = null,
-                            modifier = Modifier.size(15.dp),
-                            tint = subtextColor.copy(alpha = 0.8f)
-                        )
+                        // Icon plus the word: a bare cloud icon left the list
+                        // reader guessing why it was there.
+                        Surface(
+                            color = subtextColor.copy(alpha = 0.12f),
+                            shape = RoundedCornerShape(50),
+                            contentColor = subtextColor
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    AppIcons.Backup,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(11.dp),
+                                    tint = subtextColor.copy(alpha = 0.8f)
+                                )
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Text(
+                                    strings.notSynced,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1
+                                )
+                            }
+                        }
                     }
                     if (selected) {
                         Spacer(modifier = Modifier.width(8.dp))

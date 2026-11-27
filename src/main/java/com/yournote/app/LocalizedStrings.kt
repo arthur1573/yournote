@@ -484,6 +484,9 @@ class Strings {
     /** Badge for a note that exists in the repository but not on this device. */
     var notDownloaded: String = ""
 
+    /** Badge for a local note the repository does not have yet. */
+    var notSynced: String = ""
+
     /** Decrypted / downloaded confirmation for a single remote note. */
     var downloadDone: String = ""
     var downloadGone: String = ""
@@ -1082,6 +1085,7 @@ val EnglishStrings = Strings().apply {
     notesSyncTimeout = "Sync timed out. Check your connection and try again."
     notesSyncNetwork = "Sync failed: could not reach GitHub. Check your connection, or turn on the GitHub relay in Settings."
     notDownloaded = "Not downloaded"
+    notSynced = "Not synced"
     downloadDone = "Note downloaded"
     downloadGone = "This note is no longer in the repository; pull to sync to refresh the list."
     downloadBroken = "The downloaded file could not be read; try again."
@@ -1693,6 +1697,7 @@ val ChineseStrings = Strings().apply {
     notesSyncTimeout = "同步超时了，检查一下网络再试一次。"
     notesSyncNetwork = "同步失败：连不上 GitHub。检查网络，或在设置里打开 GitHub 中转开关再试。"
     notDownloaded = "未下载"
+    notSynced = "未同步"
     downloadDone = "笔记已下载"
     downloadGone = "云端这条已经不在了，下拉同步刷新列表后再看。"
     downloadBroken = "下载到的文件读不出来，请重试。"
