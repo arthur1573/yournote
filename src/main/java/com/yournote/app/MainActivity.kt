@@ -7433,6 +7433,9 @@ fun SettingsScreen(
                         var notesSyncBusy by remember { mutableStateOf(false) }
                         var notesSyncMsg by remember { mutableStateOf<String?>(null) }
                         var notesSyncCode by remember { mutableStateOf<String?>(null) }
+                        // Pasted personal access token: the fallback that survives
+                        // GitHub revoking the OAuth login.
+                        var notesPatText by remember { mutableStateOf("") }
                         var showNotesSyncDialog by remember { mutableStateOf(false) }
                         // Verification page of the current device-code request, so the
                         // dialog can offer "open again" when the browser never came up.
@@ -7559,6 +7562,51 @@ fun SettingsScreen(
                                                         notesSyncUrl?.let { GitHubAuth.openVerification(context, it) }
                                                     }) { Text(strings.notesOpenPage, fontSize = 12.sp) }
                                                 }
+                                            }
+                                            Spacer(Modifier.height(12.dp))
+                                            HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                                            Spacer(Modifier.height(10.dp))
+                                            Text(
+                                                strings.notesPatDesc,
+                                                fontSize = 11.sp,
+                                                color = subtextColor
+                                            )
+                                            Spacer(Modifier.height(6.dp))
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                OutlinedTextField(
+                                                    value = notesPatText,
+                                                    onValueChange = { notesPatText = it },
+                                                    label = { Text(strings.notesPat, fontSize = 11.sp) },
+                                                    singleLine = true,
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .testTag("field_gh_pat")
+                                                )
+                                                TextButton(
+                                                    enabled = !notesSyncBusy && notesPatText.isNotBlank(),
+                                                    onClick = {
+                                                        notesSyncBusy = true
+                                                        notesSyncMsg = null
+                                                        val raw = notesPatText
+                                                        scope.launch {
+                                                            val r = withContext(Dispatchers.IO) {
+                                                                GitHubAuth.patLogin(context, raw)
+                                                            }
+                                                            notesSyncBusy = false
+                                                            if (r.session != null) {
+                                                                notesGh = r.session
+                                                                notesPatText = ""
+                                                                notesSyncMsg = strings.notesPatSaved
+                                                            } else {
+                                                                // Raw answer, not a guess: the
+                                                                // dialog says exactly why GitHub
+                                                                // turned the token down.
+                                                                notesSyncMsg =
+                                                                    strings.notesPatRejected + ": " + (r.error ?: "")
+                                                            }
+                                                        }
+                                                    }
+                                                ) { Text(strings.notesPatLogin, fontSize = 12.sp) }
                                             }
                                         } else {
                                             Text("@${session.login}", fontSize = 13.sp, color = primary)

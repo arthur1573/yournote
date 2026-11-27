@@ -525,6 +525,13 @@ class Strings {
     var notesLoginFailed: String = ""
     var notesSyncAuthExpired: String = ""
     var notesSyncForbidden: String = ""
+
+    /** Paste-a-token sign-in: a classic PAT with "No expiration" never ages out. */
+    var notesPat: String = ""
+    var notesPatDesc: String = ""
+    var notesPatLogin: String = ""
+    var notesPatSaved: String = ""
+    var notesPatRejected: String = ""
     // In-app inbox (developer replies) + update check.
     var inbox: String = ""
     var inboxDesc: String = ""
@@ -1108,6 +1115,12 @@ val EnglishStrings = Strings().apply {
         "GitHub no longer accepts this login (HTTP 401). The saved token was cleared — tap \"Sign in with GitHub\" to authorize again."
     notesSyncForbidden =
         "GitHub refused this sync (HTTP 403): the token may lack repo permission, or the API rate limit was hit. The login is kept — try again later."
+    notesPat = "Token"
+    notesPatDesc =
+        "Last resort when the browser sign-in keeps dying: create a classic token at github.com/settings/tokens, tick repo, set Expiration to No expiration, then paste it here. A token like that does not expire."
+    notesPatLogin = "Sign in with token"
+    notesPatSaved = "Token saved. It does not expire on its own."
+    notesPatRejected = "GitHub did not accept this token"
 
     inbox = "Messages"
     inboxDesc = "Replies to your feedback show up here"
@@ -1708,6 +1721,12 @@ val ChineseStrings = Strings().apply {
     notesLoginFailed = "没能连上 GitHub，请检查网络后重试"
     notesSyncAuthExpired = "GitHub 已不接受这个登录凭据（HTTP 401）。本地 token 已清除，请点「用 GitHub 登录」重新授权。"
     notesSyncForbidden = "GitHub 拒绝了这次同步（HTTP 403）：可能是授权范围不含仓库写入，或触发了接口限流。登录状态已保留，稍后重试即可。"
+    notesPat = "Token"
+    notesPatDesc =
+        "浏览器登录老是失效时用这个：在 github.com/settings/tokens 创建 classic token，勾选 repo，Expiration 选 No expiration，再粘贴到上面。这样的 token 不会自己过期。"
+    notesPatLogin = "用 Token 登录"
+    notesPatSaved = "Token 已保存，不会自己过期。"
+    notesPatRejected = "GitHub 不接受这个 token"
     inbox = "站内信"
     inboxDesc = "作者对你反馈的回复会出现在这里"
     inboxEmpty = "暂无消息"

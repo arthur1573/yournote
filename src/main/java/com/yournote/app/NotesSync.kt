@@ -37,7 +37,7 @@ object NotesSync {
             DebugLog.event("sync", "start")
             val repo = GitHubNotes.ensureRepo(session.token, session.login)
             if (!repo.ok) {
-                DebugLog.event("sync", "ensureRepo failed code=${repo.httpCode}")
+                DebugLog.event("sync", "ensureRepo failed code=${repo.httpCode} msg=${repo.message}")
                 val msg = if (repo.httpCode <= 0) strings.notesSyncNetwork else repo.message
                 return@withContext Outcome(false, msg, 0, repo.httpCode)
             }
@@ -91,7 +91,7 @@ object NotesSync {
             if (!pushed.ok) {
                 DebugLog.event(
                     "sync",
-                    "push failed code=${pushed.httpCode} up=${merged.upload.size}"
+                    "push failed code=${pushed.httpCode} up=${merged.upload.size} msg=${pushed.message}"
                 )
                 val msg = if (pushed.httpCode <= 0) strings.notesSyncNetwork else pushed.message
                 return@withContext Outcome(false, msg, merged.toLocal.size, pushed.httpCode)

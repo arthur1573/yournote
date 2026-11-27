@@ -146,17 +146,32 @@ object GitHubAuth {
      * genuinely gone and can clear it.
      */
     fun refreshSession(context: Context, session: Session): Session? {
-        val refresh = session.refreshToken ?: return null
+        val refresh = session.refreshToken ?: run {
+            DebugLog.event("auth", "refresh skipped: no refresh token stored")
+            return null
+        }
         val body = postForm(
             TOKEN_URL, mapOf(
                 "client_id" to CLIENT_ID,
                 "grant_type" to "refresh_token",
                 "refresh_token" to refresh,
             )
-        ) ?: return null
-        val o = runCatching { JSONObject(body) }.getOrNull() ?: return null
+        ) ?: run {
+            DebugLog.event("auth", "refresh failed: no response from GitHub")
+            return null
+        }
+        val o = runCatching { JSONObject(body) }.getOrNull() ?: run {
+            DebugLog.event("auth", "refresh failed: unparsable body $body")
+            return null
+        }
         val token = o.optString("access_token")
-        if (token.isBlank()) return null
+        if (token.isBlank()) {
+            // GitHub answers the reason verbatim ("bad_refresh_token",
+            // "incorrect_client_credentials", ...); keep it, a bare "refresh
+            // failed" cannot be told apart from a revoked authorization.
+            DebugLog.event("auth", "refresh rejected body=$body")
+            return null
+        }
         val next = Session(
             token,
             session.login,
@@ -164,6 +179,59 @@ object GitHubAuth {
         )
         saveNotesSession(context, next)
         return next
+    }
+
+    /** Result of a pasted-token sign-in: the saved session, or GitHub's raw refusal. */
+    data class PatLogin(val session: Session?, val error: String?)
+
+    /**
+     * Sign in with a pasted personal access token, blocking; call from IO.
+     *
+     * The device flow ties the token to this OAuth app, and GitHub can expire
+     * or revoke it without warning — which is exactly how a working mirror
+     * turns into a 401 the next morning. A classic PAT created with
+     * "No expiration" carries no expiry of its own, so a pasted one keeps the
+     * note repository signed in until the user deletes it in GitHub settings.
+     *
+     * [error] is the raw answer from /user so the caller can put it in the
+     * dialog and the log verbatim instead of guessing at a cause.
+     */
+    fun patLogin(context: Context, raw: String): PatLogin {
+        val token = raw.trim()
+        if (token.length < 20) return PatLogin(null, "token too short (${token.length})")
+        val (code, body) = userCheck(token)
+        if (code !in 200..299) {
+            DebugLog.event("auth", "pat rejected code=$code $body")
+            return PatLogin(null, "HTTP $code $body")
+        }
+        val login = runCatching { JSONObject(body).optString("login") }.getOrNull().orEmpty()
+        if (login.isBlank()) {
+            DebugLog.event("auth", "pat rejected: no login in /user body=$body")
+            return PatLogin(null, "no login in /user: $body")
+        }
+        val session = Session(token, login, null)
+        saveNotesSession(context, session)
+        // A pasted PAT has no refresh token and needs none: logging the length
+        // is enough to tell one login from another without writing the secret.
+        DebugLog.event("auth", "pat saved login=$login len=${token.length}")
+        return PatLogin(session, null)
+    }
+
+    /** GET /user with a candidate token; returns the status and the body it came with. */
+    private fun userCheck(token: String): Pair<Int, String> = try {
+        val conn = URL(USER_URL).openConnection() as HttpURLConnection
+        conn.requestMethod = "GET"
+        conn.connectTimeout = 15_000
+        conn.readTimeout = 25_000
+        conn.setRequestProperty("Accept", "application/vnd.github+json")
+        conn.setRequestProperty("Authorization", "Bearer $token")
+        conn.setRequestProperty("User-Agent", "yournote-android")
+        val code = conn.responseCode
+        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+        val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty().trim()
+        code to text
+    } catch (e: Exception) {
+        -1 to (e.javaClass.simpleName + ": " + (e.message ?: ""))
     }
 
     /**
