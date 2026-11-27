@@ -17,7 +17,6 @@ class Strings {
     var exportNote: String = ""
     var commandPaletteMenu: String = ""
     var commandPaletteDesc: String = ""
-    var graphDesc: String = ""
     var statsDesc: String = ""
     var askDesc: String = ""
     var addFeedDesc: String = ""
@@ -631,7 +630,6 @@ class Strings {
     var uploadUnknownError: (String) -> String = { _ -> "" }
 
     // Hardcoded-Chinese leftovers being migrated out of MainActivity / ReminderScheduler.
-    var graphMenu: String = ""
     var addRssFeed: String = ""
     var refreshFeeds: String = ""
     var feedUrlHint: String = ""
@@ -661,7 +659,6 @@ val EnglishStrings = Strings().apply {
     exportNote = "Export"
     commandPaletteMenu = "Command palette entry"
     commandPaletteDesc = "Search commands and jump anywhere"
-    graphDesc = "See how your notes link to each other"
     statsDesc = "Note, word and to-do counts"
     askDesc = "Ask a question across all your notes"
     addFeedDesc = "Subscribe to an RSS or Atom feed"
@@ -1259,7 +1256,6 @@ val EnglishStrings = Strings().apply {
     uploadNetError = { e -> "Upload failed: network error $e" }
     uploadUnknownError = { e -> "Upload failed: $e" }
 
-    graphMenu = "Note graph"
     addRssFeed = "Add RSS feed…"
     refreshFeeds = "Refresh RSS feeds"
     feedUrlHint = "Feed URL (e.g. https://example.com/rss.xml)"
@@ -1289,7 +1285,6 @@ val ChineseStrings = Strings().apply {
     exportNote = "导出"
     commandPaletteMenu = "命令面板入口"
     commandPaletteDesc = "搜索命令并快速跳转"
-    graphDesc = "查看笔记之间的链接关系"
     statsDesc = "笔记、字数与待办统计"
     askDesc = "在全部笔记里提问"
     addFeedDesc = "订阅一个 RSS / Atom 源"
@@ -1882,7 +1877,6 @@ val ChineseStrings = Strings().apply {
     uploadNetError = { e -> "上传失败：网络错误 $e" }
     uploadUnknownError = { e -> "上传失败：$e" }
 
-    graphMenu = "笔记关系图"
     addRssFeed = "添加 RSS 订阅…"
     refreshFeeds = "刷新 RSS 订阅"
     feedUrlHint = "订阅地址（如 https://example.com/rss.xml）"

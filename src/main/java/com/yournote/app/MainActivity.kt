@@ -827,6 +827,7 @@ class MainActivity : ComponentActivity() {
                         SettingsScreen(
                             onNavigateUp = { navController.navigateUp() },
                             onOpenInbox = { navController.navigate("inbox") },
+                            onNavigate = { route -> navController.navigate(route) },
                             themeState = themeState,
                             settingsManager = settingsManager,
                             viewModel = viewModel
@@ -1023,7 +1024,6 @@ fun NotesScreen(
     var showMenu by remember { mutableStateOf(false) }
     var tasksOpen by remember { mutableStateOf(false) }
     var paletteOpen by remember { mutableStateOf(false) }
-    var graphOpen by remember { mutableStateOf(false) }
     var statsOpen by remember { mutableStateOf(false) }
     var askOpen by remember { mutableStateOf(false) }
     var feedUrlInput by remember { mutableStateOf("") }
@@ -1036,16 +1036,17 @@ fun NotesScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    // Settings now hosts the tool entries that used to crowd the three-dot
-    // menu. The request arrives here and the list screen opens the matching
-    // sheet once the user is back on it.
+    // Tool requests that still belong to this screen. Tasks, the command
+    // palette and the statistics sheet moved into Settings and are rendered
+    // there; only the ones that need the list or editor land here.
     LaunchedEffect(viewModel) {
         viewModel.toolRequestEvents.collect { tool ->
             when (tool) {
-                "tasks" -> tasksOpen = true
-                "palette" -> paletteOpen = true
-                "graph" -> graphOpen = true
-                "stats" -> statsOpen = true
+                "search" -> {
+                    isSearching = true
+                    searchAutoFocusPending = true
+                }
+                "template" -> templateOpen = true
                 "ask" -> askOpen = true
                 "addFeed" -> {
                     feedUrlInput = ""
@@ -1800,35 +1801,6 @@ fun NotesScreen(
                 strings = strings,
                 themeState = themeState
             )
-        }
-
-        // Knowledge graph: nodes = notes, edges = [[links]]. Tap a node to open.
-        if (graphOpen) {
-            androidx.compose.ui.window.Dialog(
-                onDismissRequest = { graphOpen = false },
-                properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
-            ) {
-                androidx.compose.foundation.layout.Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.background)
-                ) {
-                    androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
-                        androidx.compose.material3.TextButton(onClick = { graphOpen = false }) {
-                            Text(strings.close, color = textColor)
-                        }
-                        GraphView(
-                            notes = notes,
-                            accent = primary,
-                            onNodeTap = { id ->
-                                graphOpen = false
-                                viewModel.setCurrentNoteId(id)
-                                navController.navigate("edit/$id")
-                            }
-                        )
-                    }
-                }
-            }
         }
 
         // Obsidian-style command palette + quick switcher.
@@ -7238,6 +7210,7 @@ fun LinkNotePicker(
 fun SettingsScreen(
     onNavigateUp: () -> Unit,
     onOpenInbox: () -> Unit,
+    onNavigate: (String) -> Unit,
     themeState: AppThemeState,
     settingsManager: SettingsManager,
     viewModel: NotesViewModel
@@ -7274,6 +7247,12 @@ fun SettingsScreen(
     // Improvement program: the exact payload, shown on demand.
     var usagePreview by remember { mutableStateOf<String?>(null) }
     var usageRaw by remember { mutableStateOf("") }
+    // Tools that used to be opened from the note list (tasks, command palette,
+    // statistics) now render right here, over this page, so tapping a row no
+    // longer leaves Settings just to show a sheet.
+    var toolTasksOpen by remember { mutableStateOf(false) }
+    var toolPaletteOpen by remember { mutableStateOf(false) }
+    var toolStatsOpen by remember { mutableStateOf(false) }
 
     // One download routine, reused by the first attempt and by "retry".
     val updateScope = rememberCoroutineScope()
@@ -8042,8 +8021,7 @@ fun SettingsScreen(
                         textColor = textColor,
                         subtextColor = subtextColor,
                         onClick = {
-                            viewModel.requestTool("tasks")
-                            onNavigateUp()
+                            toolTasksOpen = true
                         }
                     ) {
                         Icon(
@@ -8059,25 +8037,7 @@ fun SettingsScreen(
                         textColor = textColor,
                         subtextColor = subtextColor,
                         onClick = {
-                            viewModel.requestTool("palette")
-                            onNavigateUp()
-                        }
-                    ) {
-                        Icon(
-                            Icons.Filled.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = subtextColor
-                        )
-                    }
-                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
-                    SettingsRow(
-                        title = strings.graphMenu,
-                        subtitle = strings.graphDesc,
-                        textColor = textColor,
-                        subtextColor = subtextColor,
-                        onClick = {
-                            viewModel.requestTool("graph")
-                            onNavigateUp()
+                            toolPaletteOpen = true
                         }
                     ) {
                         Icon(
@@ -8093,8 +8053,7 @@ fun SettingsScreen(
                         textColor = textColor,
                         subtextColor = subtextColor,
                         onClick = {
-                            viewModel.requestTool("stats")
-                            onNavigateUp()
+                            toolStatsOpen = true
                         }
                     ) {
                         Icon(
@@ -10010,6 +9969,122 @@ fun SettingsScreen(
                         Text(strings.cancel)
                     }
                 }
+            )
+        }
+
+        // ── Tool sheets, hosted here ──────────────────────────────
+        // These used to live in the note list and were opened by navigating
+        // back to it. They now render over Settings, which is where the rows
+        // that start them are.
+        val toolNotes by viewModel.notes.collectAsStateWithLifecycle()
+        if (toolTasksOpen) {
+            val taskList = remember(toolNotes) { findTasks(toolNotes) }
+            TasksSheet(
+                tasks = taskList,
+                onDismiss = { toolTasksOpen = false },
+                onOpen = { noteTitle ->
+                    toolTasksOpen = false
+                    scope.launch {
+                        val id = viewModel.openOrCreateByTitle(noteTitle)
+                        if (id != null) {
+                            viewModel.setCurrentNoteId(id)
+                            onNavigate("edit/$id")
+                        }
+                    }
+                },
+                strings = strings,
+                themeState = themeState
+            )
+        }
+        if (toolStatsOpen) {
+            val stats = remember(toolNotes) { computeNoteStats(toolNotes) }
+            StatsSheet(
+                stats = stats,
+                onDismiss = { toolStatsOpen = false },
+                strings = strings,
+                themeState = themeState
+            )
+        }
+        if (toolPaletteOpen) {
+            val toolCommands = remember(strings, themeState.dailyNoteEnabled) {
+                listOf<Pair<String, () -> Unit>>(
+                    strings.cpNewNote to {
+                        toolPaletteOpen = false
+                        viewModel.setCurrentNoteId(0)
+                        onNavigate("add")
+                    },
+                    strings.cpTemplate to {
+                        toolPaletteOpen = false
+                        // Templates live in the editor/list flow, so this one
+                        // command does leave the page on purpose.
+                        viewModel.requestTool("template")
+                        onNavigateUp()
+                    },
+                    strings.cpDailyNote to {
+                        toolPaletteOpen = false
+                        val today = SimpleDateFormat(
+                            "yyyy-MM-dd", Locale.getDefault()
+                        ).format(Date())
+                        scope.launch {
+                            val id = viewModel.openOrCreateByTitle(today)
+                            if (id != null) {
+                                viewModel.setCurrentNoteId(id)
+                                onNavigate("edit/$id")
+                            }
+                        }
+                    },
+                    strings.cpOpenSearch to {
+                        toolPaletteOpen = false
+                        viewModel.requestTool("search")
+                        onNavigateUp()
+                    },
+                    strings.cpTasks to {
+                        toolPaletteOpen = false
+                        toolTasksOpen = true
+                    },
+                    strings.cpToggleTheme to {
+                        themeState.darkMode = !themeState.darkMode
+                        settingsManager.darkMode = themeState.darkMode
+                    },
+                    strings.cpNextColor to {
+                        val options = ThemeColorOptions
+                        val idx = options.indexOfFirst { it.key == themeState.themeColor }
+                        val next = options[(idx + 1) % options.size]
+                        settingsManager.themeColor = next.key
+                    },
+                    strings.cpTrash to {
+                        toolPaletteOpen = false
+                        onNavigate("trash")
+                    },
+                    strings.cpSettings to { toolPaletteOpen = false },
+                    strings.cpBackup to {
+                        toolPaletteOpen = false
+                        val stamp = SimpleDateFormat(
+                            "yyyyMMdd_HHmmss", Locale.getDefault()
+                        ).format(Date())
+                        exportLauncher.launch("yournote_${stamp}.yournote")
+                    },
+                    strings.cpRestore to {
+                        toolPaletteOpen = false
+                        importLauncher.launch("*/*")
+                    }
+                )
+            }
+            CommandPaletteSheet(
+                // Hidden, not disabled: with the switch off the daily note
+                // entry should not appear at all.
+                commands = toolCommands.filter {
+                    themeState.dailyNoteEnabled || it.first != strings.cpDailyNote
+                },
+                notes = toolNotes,
+                onDismiss = { toolPaletteOpen = false },
+                onOpenNote = { note ->
+                    toolPaletteOpen = false
+                    viewModel.setCurrentNoteId(note.id)
+                    onNavigate("edit/${note.id}")
+                },
+                strings = strings,
+                themeState = themeState
             )
         }
 
