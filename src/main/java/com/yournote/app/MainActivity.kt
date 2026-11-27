@@ -7542,62 +7542,92 @@ fun SettingsScreen(
                         if (showNotesSyncDialog) {
                             val session = notesGh
                             DebugLog.dialog("settings.sync")
+                            val clipboard = LocalClipboardManager.current
+                            // One web-login routine for both cases: signing in
+                            // from scratch, and replacing a token that GitHub
+                            // stopped accepting.
+                            val startWebLogin: () -> Unit = {
+                                notesSyncBusy = true
+                                notesSyncMsg = null
+                                notesSyncCode = null
+                                notesSyncUrl = null
+                                scope.launch {
+                                    // repo scope: this token must be able to create
+                                    // and write the repository, unlike the feedback one.
+                                    val device = withContext(Dispatchers.IO) {
+                                        GitHubAuth.requestDeviceCode(GitHubAuth.SCOPE_REPO)
+                                    }
+                                    if (device == null) {
+                                        notesSyncBusy = false
+                                        notesSyncMsg = strings.notesLoginFailed
+                                        return@launch
+                                    }
+                                    notesSyncCode = device.userCode
+                                    notesSyncUrl = device.verifyUrl
+                                    // The browser may refuse the intent; the dialog
+                                    // then keeps the code and a tappable link up.
+                                    GitHubAuth.openVerification(context, device.verifyUrl)
+                                    val approved = withContext(Dispatchers.IO) {
+                                        GitHubAuth.awaitSession(device)
+                                    }
+                                    notesSyncCode = null
+                                    if (approved == null) {
+                                        notesSyncBusy = false
+                                        notesSyncMsg = strings.notesLoginFailed
+                                        return@launch
+                                    }
+                                    GitHubAuth.saveNotesSession(context, approved)
+                                    // Settings follow the account: pull the
+                                    // snapshot it saved last time, apply only
+                                    // the keys it actually has, then write the
+                                    // merged result back so this phone becomes
+                                    // the account's new reference.
+                                    val settingsChanged = withContext(Dispatchers.IO) {
+                                        val remote = GitHubNotes.readSettings(approved.token, approved.login)
+                                        val changed = remote.second
+                                            ?.let { SettingsSync.apply(settingsManager, it) } ?: 0
+                                        GitHubNotes.writeSettings(
+                                            approved.token,
+                                            approved.login,
+                                            SettingsSync.collect(settingsManager)
+                                        )
+                                        changed
+                                    }
+                                    if (settingsChanged > 0) applySettingsToTheme(themeState, settingsManager, context)
+                                    // First sign-in creates the repo and uploads
+                                    // everything, so the row is useful after one tap.
+                                    val res = withContext(Dispatchers.IO) {
+                                        val repo = GitHubNotes.ensureRepo(
+                                            approved.token, approved.login
+                                        )
+                                        if (!repo.ok) return@withContext repo to 0
+                                        val dao = AppDatabase.getDatabase(context).noteDao()
+                                        val local = dao.getAllNotesRaw().map {
+                                            it.copy(
+                                                title = E2eeManager.decryptText(it.title),
+                                                content = E2eeManager.decryptText(it.content)
+                                            )
+                                        }
+                                        GitHubNotes.push(
+                                            approved.token, approved.login, local
+                                        ) to local.size
+                                    }
+                                    notesSyncBusy = false
+                                    notesSyncMsg = res.first.message
+                                }
+                            }
                             AlertDialog(
                                 onDismissRequest = { if (!notesSyncBusy) showNotesSyncDialog = false },
                                 title = { Text(strings.notesSync) },
                                 text = {
-                                    Column {
+                                    Column(Modifier.verticalScroll(rememberScrollState())) {
                                         Text(
                                             strings.notesSyncHint,
                                             fontSize = 12.sp,
                                             color = textColor.copy(alpha = 0.75f)
                                         )
-                                        Spacer(Modifier.height(10.dp))
-                                        if (session == null) {
-                                            val clipboard = LocalClipboardManager.current
-                                            if (notesSyncCode == null) {
-                                                Text(
-                                                    if (notesSyncBusy) strings.feedbackGithubWaiting
-                                                    else strings.notesLoginPrompt,
-                                                    fontSize = 12.sp,
-                                                    color = subtextColor
-                                                )
-                                            } else {
-                                                Text(
-                                                    strings.notesCodeHint,
-                                                    fontSize = 12.sp,
-                                                    color = subtextColor
-                                                )
-                                                Spacer(Modifier.height(10.dp))
-                                                Text(
-                                                    notesSyncCode.orEmpty(),
-                                                    fontSize = 22.sp,
-                                                    color = primary,
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontFamily = FontFamily.Monospace,
-                                                    modifier = Modifier.clickable {
-                                                        clipboard.setText(AnnotatedString(notesSyncCode.orEmpty()))
-                                                    }
-                                                )
-                                                Spacer(Modifier.height(6.dp))
-                                                Text(
-                                                    "github.com/login/device",
-                                                    fontSize = 12.sp,
-                                                    color = primary,
-                                                    modifier = Modifier.clickable {
-                                                        notesSyncUrl?.let { GitHubAuth.openVerification(context, it) }
-                                                    }
-                                                )
-                                                Row {
-                                                    TextButton(onClick = {
-                                                        clipboard.setText(AnnotatedString(notesSyncCode.orEmpty()))
-                                                    }) { Text(strings.notesCopy, fontSize = 12.sp) }
-                                                    TextButton(onClick = {
-                                                        notesSyncUrl?.let { GitHubAuth.openVerification(context, it) }
-                                                    }) { Text(strings.notesOpenPage, fontSize = 12.sp) }
-                                                }
-                                            }
-                                        } else {
+                                        if (session != null) {
+                                            Spacer(Modifier.height(10.dp))
                                             Text("@${session.login}", fontSize = 13.sp, color = primary)
                                             Text(
                                                 "github.com/${session.login}/${GitHubNotes.REPO_NAME}",
@@ -7617,54 +7647,136 @@ fun SettingsScreen(
                                                 color = textColor.copy(alpha = 0.6f)
                                             )
                                         }
-                        // The token path stays available while signed in: a
-                        // token GitHub revoked is replaced by pasting a new one,
-                        // without dropping the account row first.
-                        Spacer(Modifier.height(12.dp))
-                        HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            strings.notesPatDesc,
-                            fontSize = 11.sp,
-                            color = subtextColor
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedTextField(
-                                value = notesPatText,
-                                onValueChange = { notesPatText = it },
-                                label = { Text(strings.notesPat, fontSize = 11.sp) },
-                                singleLine = true,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("field_gh_pat")
-                            )
-                            TextButton(
-                                enabled = !notesSyncBusy && notesPatText.isNotBlank(),
-                                onClick = {
-                                    notesSyncBusy = true
-                                    notesSyncMsg = null
-                                    val raw = notesPatText
-                                    scope.launch {
-                                        val r = withContext(Dispatchers.IO) {
-                                            GitHubAuth.patLogin(context, raw)
-                                        }
-                                        notesSyncBusy = false
-                                        if (r.session != null) {
-                                            // patLogin already saved the session;
-                                            // the shared flow carries it to every row.
-                                            notesPatText = ""
-                                            notesSyncMsg = strings.notesPatSaved
+                                        Spacer(Modifier.height(12.dp))
+                                        HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                                        Spacer(Modifier.height(10.dp))
+                                        // ── Method 1: the browser device flow.
+                                        Text(
+                                            strings.notesWebLoginTitle,
+                                            fontSize = 13.sp,
+                                            color = textColor,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                        if (notesSyncCode == null) {
+                                            Text(
+                                                strings.notesWebLoginDesc,
+                                                fontSize = 11.sp,
+                                                color = subtextColor
+                                            )
+                                            TextButton(
+                                                enabled = !notesSyncBusy,
+                                                onClick = startWebLogin
+                                            ) {
+                                                Text(
+                                                    if (session?.method == GitHubAuth.METHOD_OAUTH)
+                                                        strings.notesRelogin
+                                                    else strings.notesGithubLogin,
+                                                    fontSize = 12.sp
+                                                )
+                                            }
                                         } else {
-                                            // Raw answer, not a guess: the dialog
-                                            // says exactly why GitHub turned it down.
-                                            notesSyncMsg =
-                                                strings.notesPatRejected + ": " + (r.error ?: "")
+                                            Text(
+                                                strings.notesCodeHint,
+                                                fontSize = 11.sp,
+                                                color = subtextColor
+                                            )
+                                            Spacer(Modifier.height(8.dp))
+                                            Text(
+                                                notesSyncCode.orEmpty(),
+                                                fontSize = 22.sp,
+                                                color = primary,
+                                                fontWeight = FontWeight.Bold,
+                                                fontFamily = FontFamily.Monospace,
+                                                modifier = Modifier.clickable {
+                                                    clipboard.setText(AnnotatedString(notesSyncCode.orEmpty()))
+                                                }
+                                            )
+                                            Spacer(Modifier.height(6.dp))
+                                            Text(
+                                                "github.com/login/device",
+                                                fontSize = 12.sp,
+                                                color = primary,
+                                                modifier = Modifier.clickable {
+                                                    notesSyncUrl?.let { GitHubAuth.openVerification(context, it) }
+                                                }
+                                            )
+                                            Row {
+                                                TextButton(onClick = {
+                                                    clipboard.setText(AnnotatedString(notesSyncCode.orEmpty()))
+                                                }) { Text(strings.notesCopy, fontSize = 12.sp) }
+                                                TextButton(onClick = {
+                                                    notesSyncUrl?.let { GitHubAuth.openVerification(context, it) }
+                                                }) { Text(strings.notesOpenPage, fontSize = 12.sp) }
+                                            }
                                         }
-                                    }
-                                }
-                            ) { Text(strings.notesPatLogin, fontSize = 12.sp) }
-                        }
+                                        Spacer(Modifier.height(12.dp))
+                                        HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                                        Spacer(Modifier.height(10.dp))
+                                        // ── Method 2: a pasted classic token. Kept while
+                                        // signed in, because a revoked web token is
+                                        // replaced here without dropping the account.
+                                        Text(
+                                            strings.notesTokenLoginTitle,
+                                            fontSize = 13.sp,
+                                            color = textColor,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            strings.notesTokenSteps,
+                                            fontSize = 11.sp,
+                                            lineHeight = 16.sp,
+                                            color = subtextColor
+                                        )
+                                        TextButton(
+                                            onClick = {
+                                                DebugLog.action("settings.notes-token-page")
+                                                GitHubAuth.openVerification(
+                                                    context,
+                                                    "https://github.com/settings/tokens/new?scopes=repo&description=YourNote"
+                                                )
+                                            }
+                                        ) { Text(strings.notesOpenTokenPage, fontSize = 12.sp) }
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            OutlinedTextField(
+                                                value = notesPatText,
+                                                onValueChange = { notesPatText = it },
+                                                label = { Text(strings.notesPat, fontSize = 11.sp) },
+                                                placeholder = {
+                                                    Text(strings.notesTokenPlaceholder, fontSize = 11.sp)
+                                                },
+                                                singleLine = true,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("field_gh_pat")
+                                            )
+                                            TextButton(
+                                                enabled = !notesSyncBusy && notesPatText.isNotBlank(),
+                                                onClick = {
+                                                    notesSyncBusy = true
+                                                    notesSyncMsg = null
+                                                    val raw = notesPatText
+                                                    scope.launch {
+                                                        val r = withContext(Dispatchers.IO) {
+                                                            GitHubAuth.patLogin(context, raw)
+                                                        }
+                                                        notesSyncBusy = false
+                                                        if (r.session != null) {
+                                                            // patLogin already saved the session;
+                                                            // the shared flow carries it to every row.
+                                                            notesPatText = ""
+                                                            notesSyncMsg = strings.notesPatSaved
+                                                        } else {
+                                                            // Raw answer, not a guess: the dialog
+                                                            // says exactly why GitHub turned it down.
+                                                            notesSyncMsg =
+                                                                strings.notesPatRejected + ": " + (r.error ?: "")
+                                                        }
+                                                    }
+                                                }
+                                            ) { Text(strings.notesPatLogin, fontSize = 12.sp) }
+                                        }
                                         notesSyncMsg?.let {
                                             Spacer(Modifier.height(8.dp))
                                             Text(it, fontSize = 12.sp, color = textColor.copy(alpha = 0.85f))
@@ -7678,81 +7790,7 @@ fun SettingsScreen(
                                     ) { Text(strings.done) }
                                 },
                                 dismissButton = {
-                                    if (session == null) {
-                                        TextButton(
-                                            enabled = !notesSyncBusy,
-                                            onClick = {
-                                                notesSyncBusy = true
-                                                notesSyncMsg = null
-                                                notesSyncCode = null
-                                                notesSyncUrl = null
-                                                scope.launch {
-                                                    // repo scope: this token must be able to create
-                                                    // and write the repository, unlike the feedback one.
-                                                    val device = withContext(Dispatchers.IO) {
-                                                        GitHubAuth.requestDeviceCode(GitHubAuth.SCOPE_REPO)
-                                                    }
-                                                    if (device == null) {
-                                                        notesSyncBusy = false
-                                                        notesSyncMsg = strings.notesLoginFailed
-                                                        return@launch
-                                                    }
-                                                    notesSyncCode = device.userCode
-                                                    notesSyncUrl = device.verifyUrl
-                                                    // The browser may refuse the intent; the dialog
-                                                    // then keeps the code and a tappable link up.
-                                                    GitHubAuth.openVerification(context, device.verifyUrl)
-                                                    val approved = withContext(Dispatchers.IO) {
-                                                        GitHubAuth.awaitSession(device)
-                                                    }
-                                                    notesSyncCode = null
-                                                    if (approved == null) {
-                                                        notesSyncBusy = false
-                                                        notesSyncMsg = strings.notesLoginFailed
-                                                        return@launch
-                                                    }
-                                                    GitHubAuth.saveNotesSession(context, approved)
-                                                    // Settings follow the account: pull the
-                                                    // snapshot it saved last time, apply only
-                                                    // the keys it actually has, then write the
-                                                    // merged result back so this phone becomes
-                                                    // the account's new reference.
-                                                    val settingsChanged = withContext(Dispatchers.IO) {
-                                                        val remote = GitHubNotes.readSettings(approved.token, approved.login)
-                                                        val changed = remote.second
-                                                            ?.let { SettingsSync.apply(settingsManager, it) } ?: 0
-                                                        GitHubNotes.writeSettings(
-                                                            approved.token,
-                                                            approved.login,
-                                                            SettingsSync.collect(settingsManager)
-                                                        )
-                                                        changed
-                                                    }
-                                                    if (settingsChanged > 0) applySettingsToTheme(themeState, settingsManager, context)
-                                                    // First sign-in creates the repo and uploads
-                                                    // everything, so the row is useful after one tap.
-                                                    val res = withContext(Dispatchers.IO) {
-                                                        val repo = GitHubNotes.ensureRepo(
-                                                            approved.token, approved.login
-                                                        )
-                                                        if (!repo.ok) return@withContext repo to 0
-                                                        val dao = AppDatabase.getDatabase(context).noteDao()
-                                                        val local = dao.getAllNotesRaw().map {
-                                                            it.copy(
-                                                                title = E2eeManager.decryptText(it.title),
-                                                                content = E2eeManager.decryptText(it.content)
-                                                            )
-                                                        }
-                                                        GitHubNotes.push(
-                                                            approved.token, approved.login, local
-                                                        ) to local.size
-                                                    }
-                                                    notesSyncBusy = false
-                                                    notesSyncMsg = res.first.message
-                                                }
-                                            }
-                                        ) { Text(strings.notesGithubLogin, fontSize = 12.sp) }
-                                    } else {
+                                    if (session != null) {
                                         Row {
                                             TextButton(
                                                 enabled = !notesSyncBusy,

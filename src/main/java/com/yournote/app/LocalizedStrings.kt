@@ -540,6 +540,16 @@ class Strings {
     var notesAuthMethod: String = ""
     var notesAuthOauth: String = ""
     var notesAuthToken: String = ""
+    // Two sign-in methods, kept visibly apart: the browser flow and the
+    // pasted personal token have different failure modes, so they read as
+    // separate options instead of one button plus a stray field.
+    var notesWebLoginTitle: String = ""
+    var notesWebLoginDesc: String = ""
+    var notesTokenLoginTitle: String = ""
+    var notesTokenSteps: String = ""
+    var notesTokenPlaceholder: String = ""
+    var notesOpenTokenPage: String = ""
+    var notesRelogin: String = ""
     // In-app inbox (developer replies) + update check.
     var inbox: String = ""
     var inboxDesc: String = ""
@@ -1133,6 +1143,17 @@ val EnglishStrings = Strings().apply {
     notesAuthMethod = "Sign-in"
     notesAuthOauth = "GitHub authorization"
     notesAuthToken = "Personal token"
+    notesWebLoginTitle = "Option 1 · Sign in through GitHub"
+    notesWebLoginDesc = "Opens github.com and shows an 8-character code here; type it there and approve. This dialog continues once you are done."
+    notesTokenLoginTitle = "Option 2 · Personal access token"
+    notesTokenSteps =
+        "1. Open github.com/settings/tokens and tap Generate new token (classic)\n" +
+        "2. Note: anything, e.g. YourNote. Expiration: No expiration\n" +
+        "3. Tick the repo scope (read and write private repositories)\n" +
+        "4. Copy the whole ghp_… string and paste it into the field below"
+    notesTokenPlaceholder = "ghp_… paste the token here"
+    notesOpenTokenPage = "Open the token page"
+    notesRelogin = "Re-authorize"
 
     inbox = "Messages"
     inboxDesc = "Replies to your feedback show up here"
@@ -1743,6 +1764,17 @@ val ChineseStrings = Strings().apply {
     notesAuthMethod = "登录方式"
     notesAuthOauth = "GitHub 授权"
     notesAuthToken = "个人 Token"
+    notesWebLoginTitle = "方式一 · GitHub 网页登录"
+    notesWebLoginDesc = "会打开 github.com，把这里的 8 位验证码输进去点 Authorize。授权完成后这个弹窗会自己继续。"
+    notesTokenLoginTitle = "方式二 · 个人 Token 登录"
+    notesTokenSteps =
+        "1. 打开 github.com/settings/tokens，点 Generate new token (classic)\n" +
+        "2. Note 随便填（比如 YourNote），Expiration 选 No expiration\n" +
+        "3. 勾选 repo 权限（可读写私有仓库）\n" +
+        "4. 生成后复制 ghp_ 开头的整串，粘贴到下面的输入框"
+    notesTokenPlaceholder = "ghp_… 把 token 粘贴到这里"
+    notesOpenTokenPage = "打开创建 Token 页面"
+    notesRelogin = "重新授权"
     inbox = "站内信"
     inboxDesc = "作者对你反馈的回复会出现在这里"
     inboxEmpty = "暂无消息"
