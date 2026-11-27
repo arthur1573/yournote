@@ -7729,15 +7729,36 @@ fun SettingsScreen(
                                             lineHeight = 16.sp,
                                             color = subtextColor
                                         )
-                                        TextButton(
-                                            onClick = {
-                                                DebugLog.action("settings.notes-token-page")
-                                                GitHubAuth.openVerification(
-                                                    context,
-                                                    "https://github.com/settings/tokens/new?scopes=repo&description=YourNote"
-                                                )
+                                        // github.com can take a minute to open on
+                                        // a slow network, so the link is shown and
+                                        // copyable instead of only being a jump.
+                                        Text(
+                                            GitHubAuth.TOKEN_PAGE_URL,
+                                            fontSize = 11.sp,
+                                            color = primary,
+                                            modifier = Modifier.clickable {
+                                                clipboard.setText(AnnotatedString(GitHubAuth.TOKEN_PAGE_URL))
+                                                Toast.makeText(context, strings.notesTokenCopied, Toast.LENGTH_SHORT).show()
                                             }
-                                        ) { Text(strings.notesOpenTokenPage, fontSize = 12.sp) }
+                                        )
+                                        Row {
+                                            TextButton(onClick = {
+                                                clipboard.setText(AnnotatedString(GitHubAuth.TOKEN_PAGE_URL))
+                                                Toast.makeText(context, strings.notesTokenCopied, Toast.LENGTH_SHORT).show()
+                                            }) { Text(strings.notesTokenCopyLink, fontSize = 12.sp) }
+                                            TextButton(
+                                                onClick = {
+                                                    DebugLog.action("settings.notes-token-page")
+                                                    GitHubAuth.openVerification(context, GitHubAuth.TOKEN_PAGE_URL)
+                                                }
+                                            ) { Text(strings.notesOpenTokenPage, fontSize = 12.sp) }
+                                        }
+                                        Text(
+                                            strings.notesTokenSlowTip,
+                                            fontSize = 11.sp,
+                                            lineHeight = 15.sp,
+                                            color = subtextColor.copy(alpha = 0.85f)
+                                        )
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             OutlinedTextField(
                                                 value = notesPatText,
@@ -7988,16 +8009,23 @@ fun SettingsScreen(
                         onClick = {
                             DebugLog.action("settings.usage-stats-view")
                             updateScope.launch {
-                                val count = runCatching {
-                                    AppDatabase.getDatabase(context).noteDao().countActiveNotes()
-                                }.getOrDefault(0L)
-                                if (settingsManager.usageStatsEnabled) {
-                                    usageRaw = UsageStats.buildSummary(context, settingsManager, count)
-                                    usagePreview = UsageStats.preview(context, settingsManager, count)
-                                } else {
-                                    usageRaw = ""
-                                    usagePreview = strings.usageStatsNotJoined
+                                // Counting notes reads SQLite and building the
+                                // summary queries the package manager: both were
+                                // running on the UI thread, which is why the
+                                // dialog took a noticeable moment to appear.
+                                val (raw, pretty) = withContext(Dispatchers.IO) {
+                                    val count = runCatching {
+                                        AppDatabase.getDatabase(context).noteDao().countActiveNotes()
+                                    }.getOrDefault(0L)
+                                    if (settingsManager.usageStatsEnabled) {
+                                        UsageStats.buildSummary(context, settingsManager, count) to
+                                            UsageStats.preview(context, settingsManager, count)
+                                    } else {
+                                        "" to strings.usageStatsNotJoined
+                                    }
                                 }
+                                usageRaw = raw
+                                usagePreview = pretty
                             }
                         }
                     ) {

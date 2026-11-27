@@ -50,6 +50,12 @@ object GitHubAuth {
     /** Note sync: create the user's repository and commit notes into it. */
     const val SCOPE_REPO = "repo"
 
+    /**
+     * Where a classic token is created, with the repo scope pre-ticked and a
+     * note of what it is for. GitHub still has to be reachable to open it.
+     */
+    const val TOKEN_PAGE_URL = "https://github.com/settings/tokens/new?scopes=repo&description=YourNote"
+
     // Endpoints follow the same switch as the sync calls: with the relay on,
     // sign-in also stops depending on github.com being reachable directly.
     private val DEVICE_CODE_URL: String get() = GhNet.webBase() + "/login/device/code"
