@@ -121,7 +121,6 @@ class SettingsToolsSectionUiTest {
             strings.quickNote,
             strings.usageStats,
             strings.tasks,
-            strings.commandPalette,
             strings.stats,
             strings.addRssFeed,
             strings.refreshFeeds
@@ -220,7 +219,6 @@ class SettingsToolsSectionUiTest {
         for ((title, route) in listOf(
             strings.usageStatsView to "tool/usage",
             strings.tasks to "tool/tasks",
-            strings.commandPalette to "tool/palette",
             strings.stats to "tool/stats"
         )) {
             routes.clear()

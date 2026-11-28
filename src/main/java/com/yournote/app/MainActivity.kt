@@ -1037,7 +1037,6 @@ fun NotesScreen(
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var tasksOpen by remember { mutableStateOf(false) }
-    var paletteOpen by remember { mutableStateOf(false) }
     var statsOpen by remember { mutableStateOf(false) }
     var askOpen by remember { mutableStateOf(false) }
     var feedUrlInput by remember { mutableStateOf("") }
@@ -1822,69 +1821,6 @@ fun NotesScreen(
             )
         }
 
-        // Obsidian-style command palette + quick switcher.
-        if (paletteOpen) {
-            val paletteCommands = remember {
-                listOf<Pair<String, () -> Unit>>(
-                    strings.cpNewNote to {
-                        viewModel.setCurrentNoteId(0)
-                        navController.navigate("add")
-                    },
-                    strings.cpTemplate to {
-                        paletteOpen = false
-                        templateOpen = true
-                    },
-                    strings.cpDailyNote to {
-                        val today = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-                        scope.launch {
-                            val id = viewModel.openOrCreateByTitle(today)
-                            if (id != null) {
-                                viewModel.setCurrentNoteId(id)
-                                navController.navigate("edit/$id")
-                            }
-                        }
-                    },
-                    strings.cpOpenSearch to {
-                        isSearching = true
-                        searchAutoFocusPending = true
-                    },
-                    strings.cpTasks to { tasksOpen = true },
-                    strings.cpToggleTheme to {
-                        themeState.darkMode = !themeState.darkMode
-                        settingsManager.darkMode = themeState.darkMode
-                    },
-                    strings.cpNextColor to {
-                        val options = ThemeColorOptions
-                        val idx = options.indexOfFirst { it.key == themeState.themeColor }
-                        val next = options[(idx + 1) % options.size]
-                        settingsManager.themeColor = next.key
-                    },
-                    strings.cpTrash to { navController.navigate("trash") },
-                    strings.cpSettings to { navController.navigate("settings") },
-                    strings.cpBackup to {
-                        val dateFormat = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault())
-                        val fileName = "yournote_${dateFormat.format(Date())}.yournote"
-                        exportLauncher.launch(fileName)
-                    },
-                    strings.cpRestore to { importLauncher.launch("*/*") }
-                )
-            }
-            CommandPaletteSheet(
-                // Hidden, not disabled: with the switch off the daily note
-                // entry should not appear at all.
-                commands = paletteCommands.filter {
-                    themeState.dailyNoteEnabled || it.first != strings.cpDailyNote
-                },
-                notes = notes,
-                onDismiss = { paletteOpen = false },
-                onOpenNote = { note ->
-                    viewModel.setCurrentNoteId(note.id)
-                    navController.navigate("edit/${note.id}")
-                },
-                strings = strings,
-                themeState = themeState
-            )
-        }
 
         // Vault statistics: counts across all notes.
         if (statsOpen) {
@@ -3220,7 +3156,6 @@ fun NoteEntryScreen(
     var linkPickerOpen by remember { mutableStateOf(false) }
     var backlinksOpen by remember { mutableStateOf(false) }
     var relatedNotesOpen by remember { mutableStateOf(false) }
-    var paletteOpen by remember { mutableStateOf(false) }
     // Version history (OneNote-style): snapshot list + restore confirmation.
     var versionHistoryOpen by remember { mutableStateOf(false) }
     var versions by remember { mutableStateOf<List<NoteVersion>>(emptyList()) }
@@ -4893,17 +4828,6 @@ fun NoteEntryScreen(
                                         }
                                     )
                                 }
-                                if (themeState.editorTools[EditorTools.PALETTE] == true) {
-                                    DropdownMenuItem(
-                                        leadingIcon = { Icon(AppIcons.Palette, contentDescription = null) },
-                                        text = { Text(strings.commandPalette) },
-                                        onClick = {
-                                            DebugLog.action("editor.menu.palette")
-                                            showEditorMenu = false
-                                            paletteOpen = true
-                                        }
-                                    )
-                                }
                                 if (themeState.editorTools[EditorTools.EXPORT] == true) {
                                     DropdownMenuItem(
                                         leadingIcon = { Icon(AppIcons.Code, contentDescription = null) },
@@ -5146,38 +5070,6 @@ fun NoteEntryScreen(
             )
         }
 
-        // Obsidian-style command palette + quick switcher inside the editor.
-        if (paletteOpen) {
-            val editorCommands = remember {
-                listOf<Pair<String, () -> Unit>>(
-                    strings.cpNewNote to { onOpenNoteById(0) },
-                    strings.cpDailyNote to {
-                        val today = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-                        scope.launch {
-                            val id = viewModel.openOrCreateByTitle(today)
-                            if (id != null) onOpenNoteById(id)
-                        }
-                    },
-                    strings.cpBacklinks to { backlinksOpen = true },
-                    strings.cpRelated to { relatedNotesOpen = true },
-                    strings.cpVersionHistory to { versionHistoryOpen = true },
-                    strings.cpExportMarkdown to {
-                        val safeTitle = title.ifBlank { "note" }.replace(Regex("[\\/:*?\"<>|]"), "_")
-                        markdownLauncher.launch("yournote_$safeTitle.md")
-                    }
-                )
-            }
-            CommandPaletteSheet(
-                commands = editorCommands.filter {
-                    themeState.dailyNoteEnabled || it.first != strings.cpDailyNote
-                },
-                notes = allNotes,
-                onDismiss = { paletteOpen = false },
-                onOpenNote = { note -> onOpenNoteById(note.id) },
-                strings = strings,
-                themeState = themeState
-            )
-        }
 
         // Manual tag editor: add / remove tags for this note. Tags are
         // metadata in their own column, so this never touches the body text.
@@ -6848,148 +6740,6 @@ private fun TaskRow(
     }
 }
 
-/** Obsidian-style command palette + quick switcher: one input box filters
- *  both commands (top) and note titles/content (bottom). Commands are built
- *  by the caller so both home and editor screens can offer context-aware sets. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun CommandPaletteSheet(
-    commands: List<Pair<String, () -> Unit>>,
-    notes: List<Note>,
-    onDismiss: () -> Unit,
-    onOpenNote: (Note) -> Unit,
-    strings: Strings,
-    themeState: AppThemeState
-) {
-    val textColor = if (themeState.darkMode) DarkText else LightText
-    val subtextColor = if (themeState.darkMode) DarkSubtext else LightSubtext
-    val primary = themeColorOf(themeState.themeColor).primary
-    var query by remember { mutableStateOf("") }
-    val q = query.trim().lowercase()
-    val filteredCommands = if (q.isBlank()) commands else
-        commands.filter { it.first.lowercase().contains(q) }
-    val filteredNotes = if (q.isBlank()) notes.sortedByDescending { it.timestamp }.take(8) else notes.filter {
-        it.title.lowercase().contains(q) || it.content.lowercase().contains(q)
-    }.take(12)
-
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp)
-        ) {
-            Text(strings.commandPalette, style = MaterialTheme.typography.titleMedium, color = textColor)
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text(strings.cpHint, color = subtextColor) },
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = textColor),
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = primary,
-                    unfocusedBorderColor = subtextColor.copy(alpha = 0.4f)
-                )
-            )
-            Spacer(Modifier.height(8.dp))
-            if (filteredCommands.isEmpty() && filteredNotes.isEmpty()) {
-                Text(
-                    strings.cpNoMatch,
-                    color = subtextColor,
-                    modifier = Modifier.padding(vertical = 20.dp)
-                )
-            } else {
-                LazyColumn(modifier = Modifier.heightIn(max = 480.dp)) {
-                    if (filteredCommands.isNotEmpty()) {
-                        item {
-                            Text(
-                                strings.cpCommands,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = textColor,
-                                modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
-                            )
-                        }
-                        items(filteredCommands.size) { i ->
-                            val (label, action) = filteredCommands[i]
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        DebugLog.action("palette.command")
-                                        onDismiss()
-                                        action()
-                                    }
-                                    .padding(vertical = 12.dp)
-                            ) {
-                                Icon(
-                                    Icons.Default.Search,
-                                    contentDescription = null,
-                                    tint = primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(label, color = textColor, style = MaterialTheme.typography.bodyLarge)
-                            }
-                        }
-                    }
-                    if (filteredNotes.isNotEmpty()) {
-                        item {
-                            Column {
-                                Spacer(Modifier.height(10.dp))
-                                HorizontalDivider(color = subtextColor.copy(alpha = 0.3f))
-                                Spacer(Modifier.height(10.dp))
-                                Text(
-                                    strings.cpNotes,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = textColor
-                                )
-                                Spacer(Modifier.height(2.dp))
-                            }
-                        }
-                        items(filteredNotes.size) { i ->
-                            val note = filteredNotes[i]
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        DebugLog.action("palette.note")
-                                        onDismiss()
-                                        onOpenNote(note)
-                                    }
-                                    .padding(vertical = 12.dp)
-                            ) {
-                                Icon(
-                                    Icons.Default.Add,
-                                    contentDescription = null,
-                                    tint = subtextColor,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(note.title, color = textColor, style = MaterialTheme.typography.bodyLarge)
-                                    val firstLine = note.content.lineSequence().firstOrNull().orEmpty().trim()
-                                    if (firstLine.isNotEmpty()) {
-                                        Spacer(Modifier.height(2.dp))
-                                        Text(
-                                            firstLine,
-                                            color = subtextColor,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
 
 /** Vault statistics: note count, characters, tags, todos, links, media. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -7325,7 +7075,6 @@ fun SettingsScreen(
     // statistics) now render right here, over this page, so tapping a row no
     // longer leaves Settings just to show a sheet.
     var toolTasksOpen by remember { mutableStateOf(false) }
-    var toolPaletteOpen by remember { mutableStateOf(false) }
     var toolStatsOpen by remember { mutableStateOf(false) }
 
     // One download routine, reused by the first attempt and by "retry".
@@ -8108,22 +7857,6 @@ fun SettingsScreen(
                         )
                     }
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
-                    SettingsRow(
-                        title = strings.commandPalette,
-                        subtitle = strings.commandPaletteDesc,
-                        textColor = textColor,
-                        subtextColor = subtextColor,
-                        onClick = {
-                            DebugLog.action("settings.palette")
-                            onNavigate("tool/palette")
-                        }
-                    ) {
-                        Icon(
-                            Icons.Filled.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = subtextColor
-                        )
-                    }
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                     SettingsRow(
                         title = strings.stats,
@@ -8353,23 +8086,6 @@ fun SettingsScreen(
                                 settingsManager.setEditorToolEnabled(EditorTools.BACKLINKS, enable)
                             },
                             modifier = Modifier.testTag("switch_tool_backlinks")
-                        )
-                    }
-                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
-                    SettingsRow(
-                        title = strings.commandPaletteMenu,
-                        subtitle = "",
-                        textColor = textColor,
-                        subtextColor = subtextColor
-                    ) {
-                        Switch(
-                            checked = themeState.editorTools[EditorTools.PALETTE] == true,
-                            onCheckedChange = { enable ->
-                                DebugLog.action("settings.editor-tool.palette")
-                                themeState.editorTools[EditorTools.PALETTE] = enable
-                                settingsManager.setEditorToolEnabled(EditorTools.PALETTE, enable)
-                            },
-                            modifier = Modifier.testTag("switch_tool_palette")
                         )
                     }
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
@@ -10087,88 +9803,6 @@ fun SettingsScreen(
                 themeState = themeState
             )
         }
-        if (toolPaletteOpen) {
-            val toolCommands = remember(strings, themeState.dailyNoteEnabled) {
-                listOf<Pair<String, () -> Unit>>(
-                    strings.cpNewNote to {
-                        toolPaletteOpen = false
-                        viewModel.setCurrentNoteId(0)
-                        onNavigate("add")
-                    },
-                    strings.cpTemplate to {
-                        toolPaletteOpen = false
-                        // Templates live in the editor/list flow, so this one
-                        // command does leave the page on purpose.
-                        viewModel.requestTool("template")
-                        onNavigateUp()
-                    },
-                    strings.cpDailyNote to {
-                        toolPaletteOpen = false
-                        val today = SimpleDateFormat(
-                            "yyyy-MM-dd", Locale.getDefault()
-                        ).format(Date())
-                        scope.launch {
-                            val id = viewModel.openOrCreateByTitle(today)
-                            if (id != null) {
-                                viewModel.setCurrentNoteId(id)
-                                onNavigate("edit/$id")
-                            }
-                        }
-                    },
-                    strings.cpOpenSearch to {
-                        toolPaletteOpen = false
-                        viewModel.requestTool("search")
-                        onNavigateUp()
-                    },
-                    strings.cpTasks to {
-                        toolPaletteOpen = false
-                        toolTasksOpen = true
-                    },
-                    strings.cpToggleTheme to {
-                        themeState.darkMode = !themeState.darkMode
-                        settingsManager.darkMode = themeState.darkMode
-                    },
-                    strings.cpNextColor to {
-                        val options = ThemeColorOptions
-                        val idx = options.indexOfFirst { it.key == themeState.themeColor }
-                        val next = options[(idx + 1) % options.size]
-                        settingsManager.themeColor = next.key
-                    },
-                    strings.cpTrash to {
-                        toolPaletteOpen = false
-                        onNavigate("trash")
-                    },
-                    strings.cpSettings to { toolPaletteOpen = false },
-                    strings.cpBackup to {
-                        toolPaletteOpen = false
-                        val stamp = SimpleDateFormat(
-                            "yyyyMMdd_HHmmss", Locale.getDefault()
-                        ).format(Date())
-                        exportLauncher.launch("yournote_${stamp}.yournote")
-                    },
-                    strings.cpRestore to {
-                        toolPaletteOpen = false
-                        importLauncher.launch("*/*")
-                    }
-                )
-            }
-            CommandPaletteSheet(
-                // Hidden, not disabled: with the switch off the daily note
-                // entry should not appear at all.
-                commands = toolCommands.filter {
-                    themeState.dailyNoteEnabled || it.first != strings.cpDailyNote
-                },
-                notes = toolNotes,
-                onDismiss = { toolPaletteOpen = false },
-                onOpenNote = { note ->
-                    toolPaletteOpen = false
-                    viewModel.setCurrentNoteId(note.id)
-                    onNavigate("edit/${note.id}")
-                },
-                strings = strings,
-                themeState = themeState
-            )
-        }
 
         // Backup / restore password dialog (same flow as the old home menu
         // entries): export asks for the backup password before writing the
@@ -10904,7 +10538,6 @@ fun ToolScreen(
     val title = when (kind) {
         "usage" -> strings.usageStatsView
         "tasks" -> strings.tasks
-        "palette" -> strings.commandPalette
         "stats" -> strings.stats
         "addFeed" -> strings.addRssFeed
         "refreshFeeds" -> strings.refreshFeeds
@@ -10913,7 +10546,6 @@ fun ToolScreen(
     val intro = when (kind) {
         "usage" -> strings.usageStatsViewDesc
         "tasks" -> strings.tasksDesc
-        "palette" -> strings.commandPaletteDesc
         "stats" -> strings.statsDesc
         "addFeed" -> strings.addFeedDesc
         "refreshFeeds" -> strings.refreshFeedsDesc
@@ -11031,44 +10663,6 @@ fun ToolScreen(
                             }
                         }
                     }
-                }
-
-                "palette" -> Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    // The palette is a launcher for the list screen; here we
-                    // describe the commands it offers so the row explains
-                    // itself before the user goes looking for it.
-                    listOf(
-                        strings.cpNewNote,
-                        strings.cpTemplate,
-                        strings.cpDailyNote,
-                        strings.cpOpenSearch,
-                        strings.cpTasks,
-                        strings.cpToggleTheme,
-                        strings.cpNextColor,
-                        strings.cpTrash,
-                        strings.cpSettings,
-                        strings.cpBackup,
-                        strings.cpRestore
-                    ).forEach { name ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("•", color = primary)
-                            Spacer(Modifier.width(10.dp))
-                            Text(name, color = textColor, style = MaterialTheme.typography.bodyLarge)
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        strings.commandPaletteHint,
-                        color = subtextColor,
-                        style = MaterialTheme.typography.bodySmall
-                    )
                 }
 
                 "stats" -> StatsToolBody(
