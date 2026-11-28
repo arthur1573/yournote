@@ -3529,7 +3529,11 @@ fun NoteEntryScreen(
     // a BasicTextField gives us without rewriting every block's AnnotatedString
     // (which would fight the IME). In read mode only the scroll moves.
     fun revealFindHit(k: Int) {
-        val hit = findHits.getOrNull(k) ?: return
+        val hit = findHits.getOrNull(k)
+        if (hit == null) {
+            DebugLog.log("find", "skip k=$k hits=${findHits.size}")
+            return
+        }
         val blockIndex = hit.first
         val range = hit.second
         if (blockIndex !in blocks.indices) return
@@ -3604,6 +3608,13 @@ fun NoteEntryScreen(
     // mode is left alone because revealing there moves the caret and would
     // steal focus from the search field.
     LaunchedEffect(findOpen, findQuery, readMode, findHits.size) {
+        // Diagnostic: proves whether the bar is open, which mode the body is
+        // in, and how many hits the query produced. Without this a missing
+        // jump in a log looks identical to "search never opened".
+        DebugLog.log(
+            "find",
+            "state open=$findOpen read=$readMode hits=${findHits.size} qlen=${findQuery.length}"
+        )
         if (findOpen && readMode && findHits.isNotEmpty()) {
             withFrameNanos { }
             revealFindHit(findCursor)
