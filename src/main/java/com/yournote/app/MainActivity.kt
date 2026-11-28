@@ -1023,6 +1023,7 @@ fun NotesScreen(
     val searchFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
+
     // Grab focus + show IME only when the user just entered search mode.
     // Recomposition after returning from a note must NOT steal focus again.
     LaunchedEffect(isSearching) {
@@ -3257,6 +3258,10 @@ fun NoteEntryScreen(
     // Hits are (block index, range inside that block), in reading order.
     var findOpen by remember { mutableStateOf(false) }
     var findQuery by remember { mutableStateOf("") }
+    // The field lives in the top bar now, so it must grab focus itself: an
+    // unfocused TextField in a title slot never raises the IME, which made
+    // the menu entry look dead.
+    val findFocusRequester = remember { FocusRequester() }
     var findCursor by remember { mutableIntStateOf(0) }
     val findHits = remember(blocks, findQuery) {
         if (findQuery.isBlank()) {
@@ -3274,6 +3279,15 @@ fun NoteEntryScreen(
     }
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
+    // The search field lives in the top bar, so it must request focus itself
+    // one frame after it composes, or the IME never comes up.
+    LaunchedEffect(findOpen) {
+        if (findOpen) {
+            withFrameNanos { }
+            runCatching { findFocusRequester.requestFocus() }
+            keyboardController?.show()
+        }
+    }
     val scrollState = rememberScrollState()
     // Scrolling a long note should run at the panel's native rate; see
     // highRefreshRateMode() for why the window has to ask for it explicitly.
@@ -3615,6 +3629,17 @@ fun NoteEntryScreen(
             val target = (scrollState.value + (blockTop + inside) - contentTopWindowY.toInt() - 96)
                 .coerceIn(0, scrollState.maxValue)
             scrollState.animateScrollTo(target)
+        }
+    }
+
+    // Read mode has no caret, so a typed query would otherwise sit at "1/3"
+    // with the page unmoved. Jump to the first hit as the user types; edit
+    // mode is left alone because revealing there moves the caret and would
+    // steal focus from the search field.
+    LaunchedEffect(findOpen, findQuery, readMode, findHits.size) {
+        if (findOpen && readMode && findHits.isNotEmpty()) {
+            withFrameNanos { }
+            revealFindHit(findCursor)
         }
     }
 
@@ -4567,7 +4592,9 @@ fun NoteEntryScreen(
                                 findQuery = it
                                 findCursor = 0
                             },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(findFocusRequester),
                             placeholder = {
                                 Text(strings.findInNote, color = Color.White, fontWeight = FontWeight.Medium)
                             },
@@ -4595,7 +4622,13 @@ fun NoteEntryScreen(
                             findOpen = false
                             findQuery = ""
                             findCursor = 0
-                        }) { Text(strings.close, color = Color.White) }
+                        }) {
+                            // Closing must also drop focus, or the IME stays
+                            // up over the note with no field to type into.
+                            focusManager.clearFocus()
+                            keyboardController?.hide()
+                            Text(strings.close, color = Color.White)
+                        }
                     } else {
                         IconButton(onClick = { DebugLog.action("editor.back"); leaveEditor() }) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.back, tint = Color.White)
