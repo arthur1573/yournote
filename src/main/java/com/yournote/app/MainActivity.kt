@@ -59,6 +59,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -3406,6 +3408,10 @@ fun NoteEntryScreen(
     // viewport while the caret line stays hidden under the keyboard.
     val blockLayouts = remember(blocks.size) { arrayOfNulls<androidx.compose.ui.text.TextLayoutResult>(blocks.size) }
     val blockWindowY = remember(blocks.size) { IntArray(blocks.size) }
+    // Read mode has no caret and no text field to measure, so a hit is also
+    // brought into view through the layout system rather than trusting a
+    // window-offset subtraction alone.
+    val findBlockIntoView = remember { mutableStateMapOf<Int, BringIntoViewRequester>() }
     // Top of the scrolling viewport in window coordinates (does not move while
     // scrolling), and an anchor job for keeping the text still across a
     // view/edit switch.
@@ -3583,6 +3589,10 @@ fun NoteEntryScreen(
                 // Instant: a running animation gets cancelled by the relaunch
                 // every keystroke, leaving the page where it started.
                 scrollState.scrollTo(target)
+                // Measured offsets can be stale right after a mode switch, so
+                // let the layout system place the paragraph as well; whichever
+                // lands first, the user sees the hit.
+                runCatching { findBlockIntoView[blockIndex]?.bringIntoView() }
             } else {
                 scrollState.animateScrollTo(target)
             }
@@ -5441,6 +5451,9 @@ fun NoteEntryScreen(
                                                         Modifier.padding(start = 16.dp)
                                                     else -> Modifier
                                                 }
+                                            )
+                                            .bringIntoViewRequester(
+                                                findBlockIntoView.getOrPut(index) { BringIntoViewRequester() }
                                             )
                                             .onGloballyPositioned {
                                                 blockWindowY[index] = it.positionInWindow().y.toInt()
