@@ -3545,7 +3545,18 @@ fun NoteEntryScreen(
             // Two frames: the block re-lays out with the new selection before
             // the caret rect means anything (onTextLayout is async).
             repeat(3) { withFrameNanos { } }
-            val blockTop = blockWindowY.getOrNull(blockIndex) ?: 0
+            var blockTop = blockWindowY.getOrNull(blockIndex) ?: 0
+            // In read mode the paragraph containers are rebuilt when the mode
+            // switches, so the first measured pass can still be zero. Wait for
+            // a real offset instead of scrolling to the top of the page.
+            if (readMode) {
+                var wait = 0
+                while (blockTop <= 0 && wait < 10) {
+                    withFrameNanos { }
+                    blockTop = blockWindowY.getOrNull(blockIndex) ?: 0
+                    wait++
+                }
+            }
             val inside = if (!readMode) {
                 try {
                     val layout = blockLayouts.getOrNull(blockIndex)
@@ -3563,7 +3574,18 @@ fun NoteEntryScreen(
             }
             val target = (scrollState.value + (blockTop + inside) - contentTopWindowY.toInt() - 96)
                 .coerceIn(0, scrollState.maxValue)
-            scrollState.animateScrollTo(target)
+            DebugLog.log(
+                "find",
+                "jump k=$k block=$blockIndex top=$blockTop inside=$inside " +
+                    "from=${scrollState.value} to=$target read=$readMode"
+            )
+            if (readMode) {
+                // Instant: a running animation gets cancelled by the relaunch
+                // every keystroke, leaving the page where it started.
+                scrollState.scrollTo(target)
+            } else {
+                scrollState.animateScrollTo(target)
+            }
         }
     }
 
