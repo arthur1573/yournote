@@ -3407,6 +3407,11 @@ fun NoteEntryScreen(
     // very long text block (your notes are one big block) fits its top into the
     // viewport while the caret line stays hidden under the keyboard.
     val blockLayouts = remember(blocks.size) { arrayOfNulls<androidx.compose.ui.text.TextLayoutResult>(blocks.size) }
+    // Read mode draws a Text, not a BasicTextField, so it needs its own layout
+    // cache. Most notes are a single giant block: without the line offset
+    // inside it a hit always resolved to the same block top and the page never
+    // moved.
+    val readBlockLayouts = remember(blocks.size) { arrayOfNulls<androidx.compose.ui.text.TextLayoutResult>(blocks.size) }
     val blockWindowY = remember(blocks.size) { IntArray(blocks.size) }
     // Read mode has no caret and no text field to measure, so a hit is also
     // brought into view through the layout system rather than trusting a
@@ -3567,19 +3572,19 @@ fun NoteEntryScreen(
                     wait++
                 }
             }
-            val inside = if (!readMode) {
-                try {
-                    val layout = blockLayouts.getOrNull(blockIndex)
-                    val len = (blocks.getOrNull(blockIndex) as? Block.Text)?.value?.text?.length ?: 0
-                    if (layout != null && range.first <= len) {
-                        layout.getCursorRect(range.first).top.toInt()
-                    } else {
-                        0
-                    }
-                } catch (e: Exception) {
+            val inside = try {
+                val layout = if (readMode) {
+                    readBlockLayouts.getOrNull(blockIndex)
+                } else {
+                    blockLayouts.getOrNull(blockIndex)
+                }
+                val len = (blocks.getOrNull(blockIndex) as? Block.Text)?.value?.text?.length ?: 0
+                if (layout != null && range.first <= len) {
+                    layout.getCursorRect(range.first.coerceIn(0, layout.layoutInput.text.length)).top.toInt()
+                } else {
                     0
                 }
-            } else {
+            } catch (e: Exception) {
                 0
             }
             val target = (scrollState.value + (blockTop + inside) - contentTopWindowY.toInt() - 96)
@@ -5497,7 +5502,10 @@ fun NoteEntryScreen(
                                         Text(
                                             text = display,
                                             style = readStyle,
-                                            onTextLayout = { readLayout = it },
+                                            onTextLayout = {
+                                                readLayout = it
+                                                readBlockLayouts[index] = it
+                                            },
                                             modifier = Modifier
                                                 .weight(1f)
                                                 // Quote tint is painted behind the
