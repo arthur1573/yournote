@@ -122,6 +122,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.ParagraphStyle
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextIndent
@@ -5430,6 +5431,18 @@ fun NoteEntryScreen(
                                         ),
                                         indents
                                     )
+                                    val currentFindRange = findHits.getOrNull(findCursor)
+                                        ?.takeIf { it.first == index && findOpen }
+                                        ?.second
+                                    val shownText = remember(display, findQuery, findOpen, currentFindRange) {
+                                        withSearchHighlight(
+                                            display,
+                                            if (findOpen) findQuery else "",
+                                            primary.copy(alpha = 0.22f),
+                                            currentFindRange,
+                                            primary.copy(alpha = 0.5f)
+                                        )
+                                    }
                                     // Metrics are the editor's metrics, value for
                                     // value: heading sizes, bold weight, 16sp body
                                     // on a 28dp line box, and the same row padding.
@@ -5500,7 +5513,7 @@ fun NoteEntryScreen(
                                             Spacer(Modifier.width(2.dp))
                                         }
                                         Text(
-                                            text = display,
+                                            text = shownText,
                                             style = readStyle,
                                             onTextLayout = {
                                                 readLayout = it
@@ -6795,6 +6808,32 @@ private fun TaskRow(
 }
 
 
+/** Paints every [query] match in a read-only annotated body; the hit the user
+ *  is currently on gets a stronger tint. Search hits are computed on the
+ *  displayed text, so indents and hidden markdown prefixes cannot shift them. */
+private fun withSearchHighlight(
+    base: AnnotatedString,
+    query: String,
+    other: Color,
+    currentRange: IntRange? = null,
+    currentColor: Color? = null
+): AnnotatedString {
+    if (query.isBlank()) return base
+    val matches = findMatches(base.text, query)
+    if (matches.isEmpty()) return base
+    return buildAnnotatedString {
+        append(base)
+        matches.forEach { r ->
+            val isCurrent = currentRange != null && r.first == currentRange.first
+            addStyle(
+                SpanStyle(background = if (isCurrent && currentColor != null) currentColor else other),
+                r.first,
+                r.last + 1
+            )
+        }
+    }
+}
+
 /** Vault statistics: note count, characters, tags, todos, links, media. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -7327,6 +7366,9 @@ fun SettingsScreen(
                         // GitHub revoking the OAuth login.
                         var notesPatText by remember { mutableStateOf("") }
                         var showNotesSyncDialog by remember { mutableStateOf(false) }
+                        // Which of the two sign-in entries opened the dialog:
+                        // "gh" is the browser device flow, "token" a pasted PAT.
+                        var notesSyncMode by remember { mutableStateOf("gh") }
                         // Verification page of the current device-code request, so the
                         // dialog can offer "open again" when the browser never came up.
                         var notesSyncUrl by remember { mutableStateOf<String?>(null) }
@@ -7353,22 +7395,65 @@ fun SettingsScreen(
                         HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                         // Notes live in the user's own GitHub repo; the row shows
                         // the linked account once approved.
-                        SettingsRow(
-                            title = strings.notesSync,
-                            subtitle = notesGh?.let { "@${it.login} · ${GitHubNotes.REPO_NAME}" }
-                                ?: strings.notesSyncDesc,
-                            textColor = textColor,
-                            subtextColor = subtextColor,
-                            onClick = {
-                                DebugLog.action("settings.notes-sync")
-                                showNotesSyncDialog = true
+                        val notesGhNow = notesGh
+                        if (notesGhNow != null) {
+                            // Signed in: one row carries the account, the dialog
+                            // still offers both ways to replace the credential.
+                            SettingsRow(
+                                title = strings.notesSync,
+                                subtitle = "@${notesGhNow.login} · ${GitHubNotes.REPO_NAME}",
+                                textColor = textColor,
+                                subtextColor = subtextColor,
+                                onClick = {
+                                    DebugLog.action("settings.notes-sync")
+                                    notesSyncMode = "gh"
+                                    showNotesSyncDialog = true
+                                }
+                            ) {
+                                Icon(
+                                    Icons.Filled.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = primary
+                                )
                             }
-                        ) {
-                            Icon(
-                                Icons.Filled.KeyboardArrowRight,
-                                contentDescription = null,
-                                tint = if (notesGh != null) primary else subtextColor
-                            )
+                        } else {
+                            // Signed out: the two sign-ins are separate entries,
+                            // so nobody has to hunt for the token fallback.
+                            SettingsRow(
+                                title = strings.notesWebLoginTitle,
+                                subtitle = strings.notesWebLoginDesc,
+                                textColor = textColor,
+                                subtextColor = subtextColor,
+                                onClick = {
+                                    DebugLog.action("settings.notes-gh-login")
+                                    notesSyncMode = "gh"
+                                    showNotesSyncDialog = true
+                                }
+                            ) {
+                                Icon(
+                                    Icons.Filled.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = subtextColor
+                                )
+                            }
+                            HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                            SettingsRow(
+                                title = strings.notesTokenLoginTitle,
+                                subtitle = strings.notesTokenSteps.lineSequence().first(),
+                                textColor = textColor,
+                                subtextColor = subtextColor,
+                                onClick = {
+                                    DebugLog.action("settings.notes-token-login")
+                                    notesSyncMode = "token"
+                                    showNotesSyncDialog = true
+                                }
+                            ) {
+                                Icon(
+                                    Icons.Filled.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = subtextColor
+                                )
+                            }
                         }
                         HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                         // GitHub relay: sign-in and sync go through the Pages
@@ -7474,7 +7559,13 @@ fun SettingsScreen(
                             }
                             AlertDialog(
                                 onDismissRequest = { if (!notesSyncBusy) showNotesSyncDialog = false },
-                                title = { Text(strings.notesSync) },
+                                title = {
+                                    Text(
+                                        if (notesSyncMode == "token")
+                                            strings.notesTokenLoginTitle
+                                        else strings.notesWebLoginTitle
+                                    )
+                                },
                                 text = {
                                     Column(Modifier.verticalScroll(rememberScrollState())) {
                                         Text(
@@ -7506,153 +7597,142 @@ fun SettingsScreen(
                                         Spacer(Modifier.height(12.dp))
                                         HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                                         Spacer(Modifier.height(10.dp))
-                                        // ── Method 1: the browser device flow.
-                                        Text(
-                                            strings.notesWebLoginTitle,
-                                            fontSize = 13.sp,
-                                            color = textColor,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        Spacer(Modifier.height(4.dp))
-                                        if (notesSyncCode == null) {
+                                        if (notesSyncMode == "token") {
+                                            // ── Method 2: a pasted classic token. Kept while
+                                            // signed in, because a revoked web token is
+                                            // replaced here without dropping the account.
                                             Text(
-                                                strings.notesWebLoginDesc,
+                                                strings.notesTokenSteps,
                                                 fontSize = 11.sp,
+                                                lineHeight = 16.sp,
                                                 color = subtextColor
                                             )
-                                            TextButton(
-                                                enabled = !notesSyncBusy,
-                                                onClick = startWebLogin
-                                            ) {
-                                                Text(
-                                                    if (session?.method == GitHubAuth.METHOD_OAUTH)
-                                                        strings.notesRelogin
-                                                    else strings.notesGithubLogin,
-                                                    fontSize = 12.sp
-                                                )
-                                            }
-                                        } else {
+                                            // github.com can take a minute to open on
+                                            // a slow network, so the link is shown and
+                                            // copyable instead of only being a jump.
                                             Text(
-                                                strings.notesCodeHint,
+                                                GitHubAuth.TOKEN_PAGE_URL,
                                                 fontSize = 11.sp,
-                                                color = subtextColor
-                                            )
-                                            Spacer(Modifier.height(8.dp))
-                                            Text(
-                                                notesSyncCode.orEmpty(),
-                                                fontSize = 22.sp,
-                                                color = primary,
-                                                fontWeight = FontWeight.Bold,
-                                                fontFamily = FontFamily.Monospace,
-                                                modifier = Modifier.clickable {
-                                                    clipboard.setText(AnnotatedString(notesSyncCode.orEmpty()))
-                                                }
-                                            )
-                                            Spacer(Modifier.height(6.dp))
-                                            Text(
-                                                "github.com/login/device",
-                                                fontSize = 12.sp,
                                                 color = primary,
                                                 modifier = Modifier.clickable {
-                                                    notesSyncUrl?.let { GitHubAuth.openVerification(context, it) }
+                                                    clipboard.setText(AnnotatedString(GitHubAuth.TOKEN_PAGE_URL))
+                                                    Toast.makeText(context, strings.notesTokenCopied, Toast.LENGTH_SHORT).show()
                                                 }
                                             )
                                             Row {
                                                 TextButton(onClick = {
-                                                    clipboard.setText(AnnotatedString(notesSyncCode.orEmpty()))
-                                                }) { Text(strings.notesCopy, fontSize = 12.sp) }
-                                                TextButton(onClick = {
-                                                    notesSyncUrl?.let { GitHubAuth.openVerification(context, it) }
-                                                }) { Text(strings.notesOpenPage, fontSize = 12.sp) }
+                                                    clipboard.setText(AnnotatedString(GitHubAuth.TOKEN_PAGE_URL))
+                                                    Toast.makeText(context, strings.notesTokenCopied, Toast.LENGTH_SHORT).show()
+                                                }) { Text(strings.notesTokenCopyLink, fontSize = 12.sp) }
+                                                TextButton(
+                                                    onClick = {
+                                                        DebugLog.action("settings.notes-token-page")
+                                                        GitHubAuth.openVerification(context, GitHubAuth.TOKEN_PAGE_URL)
+                                                    }
+                                                ) { Text(strings.notesOpenTokenPage, fontSize = 12.sp) }
                                             }
-                                        }
-                                        Spacer(Modifier.height(12.dp))
-                                        HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
-                                        Spacer(Modifier.height(10.dp))
-                                        // ── Method 2: a pasted classic token. Kept while
-                                        // signed in, because a revoked web token is
-                                        // replaced here without dropping the account.
-                                        Text(
-                                            strings.notesTokenLoginTitle,
-                                            fontSize = 13.sp,
-                                            color = textColor,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(
-                                            strings.notesTokenSteps,
-                                            fontSize = 11.sp,
-                                            lineHeight = 16.sp,
-                                            color = subtextColor
-                                        )
-                                        // github.com can take a minute to open on
-                                        // a slow network, so the link is shown and
-                                        // copyable instead of only being a jump.
-                                        Text(
-                                            GitHubAuth.TOKEN_PAGE_URL,
-                                            fontSize = 11.sp,
-                                            color = primary,
-                                            modifier = Modifier.clickable {
-                                                clipboard.setText(AnnotatedString(GitHubAuth.TOKEN_PAGE_URL))
-                                                Toast.makeText(context, strings.notesTokenCopied, Toast.LENGTH_SHORT).show()
-                                            }
-                                        )
-                                        Row {
-                                            TextButton(onClick = {
-                                                clipboard.setText(AnnotatedString(GitHubAuth.TOKEN_PAGE_URL))
-                                                Toast.makeText(context, strings.notesTokenCopied, Toast.LENGTH_SHORT).show()
-                                            }) { Text(strings.notesTokenCopyLink, fontSize = 12.sp) }
-                                            TextButton(
-                                                onClick = {
-                                                    DebugLog.action("settings.notes-token-page")
-                                                    GitHubAuth.openVerification(context, GitHubAuth.TOKEN_PAGE_URL)
-                                                }
-                                            ) { Text(strings.notesOpenTokenPage, fontSize = 12.sp) }
-                                        }
-                                        Text(
-                                            strings.notesTokenSlowTip,
-                                            fontSize = 11.sp,
-                                            lineHeight = 15.sp,
-                                            color = subtextColor.copy(alpha = 0.85f)
-                                        )
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            OutlinedTextField(
-                                                value = notesPatText,
-                                                onValueChange = { notesPatText = it },
-                                                label = { Text(strings.notesPat, fontSize = 11.sp) },
-                                                placeholder = {
-                                                    Text(strings.notesTokenPlaceholder, fontSize = 11.sp)
-                                                },
-                                                singleLine = true,
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .testTag("field_gh_pat")
+                                            Text(
+                                                strings.notesTokenSlowTip,
+                                                fontSize = 11.sp,
+                                                lineHeight = 15.sp,
+                                                color = subtextColor.copy(alpha = 0.85f)
                                             )
-                                            TextButton(
-                                                enabled = !notesSyncBusy && notesPatText.isNotBlank(),
-                                                onClick = {
-                                                    notesSyncBusy = true
-                                                    notesSyncMsg = null
-                                                    val raw = notesPatText
-                                                    scope.launch {
-                                                        val r = withContext(Dispatchers.IO) {
-                                                            GitHubAuth.patLogin(context, raw)
-                                                        }
-                                                        notesSyncBusy = false
-                                                        if (r.session != null) {
-                                                            // patLogin already saved the session;
-                                                            // the shared flow carries it to every row.
-                                                            notesPatText = ""
-                                                            notesSyncMsg = strings.notesPatSaved
-                                                        } else {
-                                                            // Raw answer, not a guess: the dialog
-                                                            // says exactly why GitHub turned it down.
-                                                            notesSyncMsg =
-                                                                strings.notesPatRejected + ": " + (r.error ?: "")
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                OutlinedTextField(
+                                                    value = notesPatText,
+                                                    onValueChange = { notesPatText = it },
+                                                    label = { Text(strings.notesPat, fontSize = 11.sp) },
+                                                    placeholder = {
+                                                        Text(strings.notesTokenPlaceholder, fontSize = 11.sp)
+                                                    },
+                                                    singleLine = true,
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .testTag("field_gh_pat")
+                                                )
+                                                TextButton(
+                                                    enabled = !notesSyncBusy && notesPatText.isNotBlank(),
+                                                    onClick = {
+                                                        notesSyncBusy = true
+                                                        notesSyncMsg = null
+                                                        val raw = notesPatText
+                                                        scope.launch {
+                                                            val r = withContext(Dispatchers.IO) {
+                                                                GitHubAuth.patLogin(context, raw)
+                                                            }
+                                                            notesSyncBusy = false
+                                                            if (r.session != null) {
+                                                                // patLogin already saved the session;
+                                                                // the shared flow carries it to every row.
+                                                                notesPatText = ""
+                                                                notesSyncMsg = strings.notesPatSaved
+                                                            } else {
+                                                                // Raw answer, not a guess: the dialog
+                                                                // says exactly why GitHub turned it down.
+                                                                notesSyncMsg =
+                                                                    strings.notesPatRejected + ": " + (r.error ?: "")
+                                                            }
                                                         }
                                                     }
+                                                ) { Text(strings.notesPatLogin, fontSize = 12.sp) }
+                                            }
+                                        } else {
+                                            // ── Method 1: the browser device flow.
+                                            if (notesSyncCode == null) {
+                                                Text(
+                                                    strings.notesWebLoginDesc,
+                                                    fontSize = 11.sp,
+                                                    color = subtextColor
+                                                )
+                                                TextButton(
+                                                    enabled = !notesSyncBusy,
+                                                    onClick = startWebLogin
+                                                ) {
+                                                    Text(
+                                                        if (session?.method == GitHubAuth.METHOD_OAUTH)
+                                                            strings.notesRelogin
+                                                        else strings.notesGithubLogin,
+                                                        fontSize = 12.sp
+                                                    )
                                                 }
-                                            ) { Text(strings.notesPatLogin, fontSize = 12.sp) }
+                                            } else {
+                                                Text(
+                                                    strings.notesCodeHint,
+                                                    fontSize = 11.sp,
+                                                    color = subtextColor
+                                                )
+                                                Spacer(Modifier.height(8.dp))
+                                                Text(
+                                                    notesSyncCode.orEmpty(),
+                                                    fontSize = 22.sp,
+                                                    color = primary,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontFamily = FontFamily.Monospace,
+                                                    modifier = Modifier.clickable {
+                                                        clipboard.setText(AnnotatedString(notesSyncCode.orEmpty()))
+                                                    }
+                                                )
+                                                Spacer(Modifier.height(6.dp))
+                                                Text(
+                                                    "github.com/login/device",
+                                                    fontSize = 12.sp,
+                                                    color = primary,
+                                                    modifier = Modifier.clickable {
+                                                        notesSyncUrl?.let { GitHubAuth.openVerification(context, it) }
+                                                    }
+                                                )
+                                                Row {
+                                                    TextButton(onClick = {
+                                                        clipboard.setText(AnnotatedString(notesSyncCode.orEmpty()))
+                                                    }) { Text(strings.notesCopy, fontSize = 12.sp) }
+                                                    TextButton(onClick = {
+                                                        notesSyncUrl?.let { GitHubAuth.openVerification(context, it) }
+                                                    }) { Text(strings.notesOpenPage, fontSize = 12.sp) }
+                                                }
+                                            }
+                                            Spacer(Modifier.height(12.dp))
+                                            HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                                            Spacer(Modifier.height(10.dp))
                                         }
                                         notesSyncMsg?.let {
                                             Spacer(Modifier.height(8.dp))
@@ -7724,7 +7804,30 @@ fun SettingsScreen(
                                                                 (if (res != null) " code=${res.httpCode}" else "") +
                                                                 " ms=${System.currentTimeMillis() - syncStartedMs}"
                                                         )
-                                                        if (kind != "ok") DebugLog.dialog("notes.sync-$kind")
+                                                        if (kind != "ok") {
+                                                            DebugLog.dialog("notes.sync-$kind")
+                                                            // Whatever the dialog is showing right
+                                                            // now, copied into the log: a screenshot
+                                                            // of the phone is no longer needed.
+                                                            val sess = GitHubAuth.notesSession(context)
+                                                            DebugLog.event(
+                                                                "sync",
+                                                                "dialog content screen=" +
+                                                                    (if (notesSyncMode == "token")
+                                                                        "token" else "github") +
+                                                                    " account=" + (sess?.login ?: "signed-out") +
+                                                                    " method=" + (
+                                                                        if (sess?.method == GitHubAuth.METHOD_TOKEN)
+                                                                            "token" else "oauth"
+                                                                        ) +
+                                                                    " refresh=" + (sess?.refreshToken != null) +
+                                                                    " tokenLen=" + (sess?.token?.length ?: 0) +
+                                                                    " relay=" + themeState.ghProxyEnabled +
+                                                                    " busy=" + notesSyncBusy +
+                                                                    " msg=" + (notesSyncMsg ?: "null")
+                                                                        .replace("\n", " / ")
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             ) {

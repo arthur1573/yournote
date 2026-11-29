@@ -259,6 +259,18 @@ object GitHubAuth {
             DebugLog.event("auth", "pat rejected: no login in /user body=$body")
             return PatLogin(null, "no login in /user: $body")
         }
+        // A fine-grained token can pass /user and still be refused on the
+        // repo, which used to look like "token login worked but sync 401s".
+        // Ask the repo itself before declaring success.
+        val repoCode = repoCheck(token, login)
+        if (repoCode !in 200..299 && repoCode != 404) {
+            DebugLog.event("auth", "pat repo check login=$login code=$repoCode")
+            return PatLogin(
+                null,
+                "token works for /user but the notes repo answered HTTP $repoCode" +
+                    " (scope must include repo)"
+            )
+        }
         val session = Session(token, login, null, METHOD_TOKEN)
         saveNotesSession(context, session)
         // The identity name is what the feedback dialog and log header show;
@@ -274,6 +286,21 @@ object GitHubAuth {
             "pat saved login=$login len=${token.length} reread=" + (reread?.login ?: "absent")
         )
         return PatLogin(session, null)
+    }
+
+    /** Status of the notes repo for this token; 404 means "not created yet",
+     *  which is fine because sync creates it on first push. */
+    private fun repoCheck(token: String, login: String): Int = try {
+        val conn = URL("https://api.github.com/repos/$login/${GitHubNotes.REPO_NAME}").openConnection() as HttpURLConnection
+        conn.requestMethod = "GET"
+        conn.connectTimeout = 15_000
+        conn.readTimeout = 20_000
+        conn.setRequestProperty("Accept", "application/vnd.github+json")
+        conn.setRequestProperty("Authorization", "Bearer $token")
+        conn.setRequestProperty("User-Agent", "yournote-android")
+        conn.responseCode
+    } catch (e: Exception) {
+        -1
     }
 
     /** GET /user with a candidate token; returns the status and the body it came with. */

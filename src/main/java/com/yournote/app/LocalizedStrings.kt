@@ -1151,9 +1151,9 @@ val EnglishStrings = Strings().apply {
     notesAuthMethod = "Sign-in"
     notesAuthOauth = "GitHub authorization"
     notesAuthToken = "Personal token"
-    notesWebLoginTitle = "Option 1 · Sign in through GitHub"
+    notesWebLoginTitle = "Sign in as GitHub"
     notesWebLoginDesc = "Opens github.com and shows an 8-character code here; type it there and approve. This dialog continues once you are done."
-    notesTokenLoginTitle = "Option 2 · Personal access token"
+    notesTokenLoginTitle = "Sign in as Token"
     notesTokenSteps =
         "1. Open github.com/settings/tokens and tap Generate new token (classic)\n" +
         "2. Note: anything, e.g. YourNote. Expiration: No expiration\n" +
@@ -1777,9 +1777,9 @@ val ChineseStrings = Strings().apply {
     notesAuthMethod = "登录方式"
     notesAuthOauth = "GitHub 授权"
     notesAuthToken = "个人 Token"
-    notesWebLoginTitle = "方式一 · GitHub 网页登录"
+    notesWebLoginTitle = "用 GitHub 登录"
     notesWebLoginDesc = "会打开 github.com，把这里的 8 位验证码输进去点 Authorize。授权完成后这个弹窗会自己继续。"
-    notesTokenLoginTitle = "方式二 · 个人 Token 登录"
+    notesTokenLoginTitle = "用 Token 登录"
     notesTokenSteps =
         "1. 打开 github.com/settings/tokens，点 Generate new token (classic)\n" +
         "2. Note 随便填（比如 YourNote），Expiration 选 No expiration\n" +
