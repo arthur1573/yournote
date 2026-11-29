@@ -1,1 +1,1 @@
-{"schemaVersion": 1, "label": "CI", "message": "on", "color": "brightgreen", "branch": "0.8", "sha": "ca9c22d", "time": "2026-11-28T18:38:23Z", "runUrl": "https://github.com/arthur1573/yournote2/actions/runs/46176137980"}
+{"schemaVersion": 1, "label": "CI", "message": "off", "color": "red", "branch": "0.8", "sha": "ee325db", "time": "2026-11-29T03:55:34Z", "runUrl": "https://github.com/arthur1573/yournote2/actions/runs/46222221418"}
