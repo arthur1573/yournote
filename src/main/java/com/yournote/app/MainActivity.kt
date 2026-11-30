@@ -1754,9 +1754,11 @@ fun NotesScreen(
                             Toast.makeText(context, strings.notesSyncDesc, Toast.LENGTH_SHORT).show()
                         } else {
                             scope.launch {
-                                val ok = GitHubNotes.deleteRemote(
-                                    session.token, session.login, listOf(path)
-                                )
+                                val ok = withContext(Dispatchers.IO) {
+                                    GitHubNotes.deleteRemote(
+                                        session.token, session.login, listOf(path)
+                                    )
+                                }
                                 if (ok) SyncIndex.save(context, SyncIndex.load(context) - path)
                                 remoteIndex = SyncIndex.load(context)
                                 Toast.makeText(
@@ -1794,11 +1796,15 @@ fun NotesScreen(
                             } else {
                                 bulkRemoteDeleting = true
                                 scope.launch {
-                                    val ok = runCatching {
-                                        GitHubNotes.deleteRemote(session.token, session.login, paths)
-                                    }.getOrElse {
-                                        PendingCloudDeletes.add(context, paths)
-                                        false
+                                    // deleteRemote does blocking HTTP; running it
+                                    // straight from scope.launch put the network
+                                    // on the main thread (NetworkOnMainThreadException).
+                                    val ok = withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            GitHubNotes.deleteRemote(session.token, session.login, paths)
+                                        }.getOrElse {
+                                            false
+                                        }
                                     }
                                     if (ok) {
                                         SyncIndex.save(context, SyncIndex.load(context) - paths.toSet())
