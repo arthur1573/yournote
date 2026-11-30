@@ -261,6 +261,44 @@ object DebugLog {
 
     fun text(): String = synchronized(lock) { buffer.toString() }
 
+    /** Newest-first view of [text], for the in-app viewer: scanning the last
+     *  run should not mean scrolling to the bottom of a long file. The saved
+     *  file and the upload keep their original chronological order. */
+    fun textDescending(): String = reverseChronological(text())
+
+    /** Wall-clock stamp every logged line starts with, e.g. "2026-11-30 13:27:10.200". */
+    private fun hasStamp(line: String): Boolean =
+        line.length >= 19 &&
+            line[4] == '-' && line[7] == '-' && line[10] == ' ' && line[13] == ':'
+
+    /**
+     * Puts stamped entries in newest-first order while keeping the file header
+     * on top and leaving multi-line entries (stack traces) attached to the
+     * entry they belong to.
+     */
+    internal fun reverseChronological(raw: String): String {
+        if (raw.isBlank()) return raw
+        val header = mutableListOf<String>()
+        val entries = mutableListOf<MutableList<String>>()
+        for (line in raw.split("\n")) {
+            if (hasStamp(line)) {
+                entries.add(mutableListOf(line))
+            } else if (entries.isEmpty()) {
+                header.add(line)
+            } else {
+                entries.last().add(line)
+            }
+        }
+        if (entries.isEmpty()) return raw
+        val parts = ArrayList<String>(header.size + entries.size * 2)
+        header.forEach { if (it.isNotEmpty()) parts.add(it) }
+        entries.asReversed().forEach { entry ->
+            val text = entry.joinToString("\n").trimEnd('\n', ' ')
+            if (text.isNotEmpty()) parts.add(text)
+        }
+        return parts.joinToString("\n")
+    }
+
     /** Flush the in-memory buffer to the auto-save file (throttled to ~2s). */
     private fun maybeAutoFlush() {
         val now = System.currentTimeMillis()

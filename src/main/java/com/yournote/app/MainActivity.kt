@@ -8801,7 +8801,7 @@ fun SettingsScreen(
                     // never shown in the note list).
                     if (showLogViewer) {
                         ReadOnlyLogDialog(
-                            content = DebugLog.text(),
+                            content = DebugLog.textDescending(),
                             fileName = lastLogInfo ?: DebugLog.lastSavedName,
                             onDismiss = { showLogViewer = false },
                             strings = strings,
