@@ -1426,16 +1426,20 @@ fun NotesScreen(
                             // again. Clearing it here made every transient 401
                             // look like the app had logged the user out.
                             if (res.authExpired) DebugLog.action("notes.token-expired")
-                            Toast.makeText(
-                                context,
-                                when {
-                                    res.ok -> res.message
-                                    res.authExpired -> strings.notesSyncAuthExpired
-                                    res.httpCode == 403 -> strings.notesSyncForbidden
-                                    else -> res.message
-                                },
-                                Toast.LENGTH_LONG
-                            ).show()
+                            val pullMsg = when {
+                                res.ok -> res.message
+                                res.authExpired -> strings.notesSyncAuthExpired
+                                res.httpCode == 403 -> strings.notesSyncForbidden
+                                else -> res.message
+                            }
+                            // The home pull answers with a toast, not a dialog;
+                            // log the exact sentence it showed plus the code.
+                            DebugLog.event(
+                                "sync",
+                                "pull popup code=${res.httpCode} auth=${res.authExpired}" +
+                                    " msg=" + pullMsg.replace("\n", " / ")
+                            )
+                            Toast.makeText(context, pullMsg, Toast.LENGTH_LONG).show()
                         }
                     }
                 }
@@ -7482,7 +7486,41 @@ fun SettingsScreen(
                         }
                         if (showNotesSyncDialog) {
                             val session = notesGh
-                            DebugLog.dialog("settings.sync")
+                            // Every visible state of this dialog, not only the
+                            // "sync now" outcome: code shown, account, method,
+                            // busy and the message line all land in the log.
+                            LaunchedEffect(
+                                notesSyncMode, session?.login, session?.method,
+                                session?.refreshToken, notesSyncCode, notesSyncBusy,
+                                notesSyncMsg, themeState.ghProxyEnabled
+                            ) {
+                                DebugLog.dialog(
+                                    "settings.sync",
+                                    buildString {
+                                        append("screen=")
+                                        append(if (notesSyncMode == "token") "token" else "github")
+                                        append(" account=")
+                                        append(session?.login ?: "signed-out")
+                                        append(" method=")
+                                        append(
+                                            if (session?.method == GitHubAuth.METHOD_TOKEN)
+                                                "token" else "oauth"
+                                        )
+                                        append(" refresh=")
+                                        append(session?.refreshToken != null)
+                                        append(" tokenLen=")
+                                        append(session?.token?.length ?: 0)
+                                        append(" relay=")
+                                        append(themeState.ghProxyEnabled)
+                                        append(" busy=")
+                                        append(notesSyncBusy)
+                                        append(" code=")
+                                        append(notesSyncCode ?: "-")
+                                        append(" msg=")
+                                        append(notesSyncMsg ?: "-")
+                                    }
+                                )
+                            }
                             val clipboard = LocalClipboardManager.current
                             // One web-login routine for both cases: signing in
                             // from scratch, and replacing a token that GitHub
@@ -8881,7 +8919,11 @@ fun SettingsScreen(
                         )
                     }
                     if (showUpdateDialog) {
-                        DebugLog.dialog("settings.check-update")
+                        DebugLog.dialog(
+                            "settings.check-update",
+                            "hasNew=$updateHasNew body=$updateBody label=$updateNewLabel" +
+                                " downloadBusy=$downloadBusy apk=${downloadedApk?.name ?: "-"}"
+                        )
                         AlertDialog(
                             onDismissRequest = {
                                 if (downloadBusy) {
@@ -9180,7 +9222,11 @@ fun SettingsScreen(
                     val shareLink = uploadResultLink
                     if (shareLink != null) {
                         val clipboard = LocalClipboardManager.current
-                        DebugLog.dialog("settings.upload-result")
+                        DebugLog.dialog(
+                            "settings.upload-result",
+                            "path=${uploadResultPath ?: "-"} link=$shareLink" +
+                                " share=${shareLink?.substringAfterLast("/") ?: "-"}"
+                        )
                         AlertDialog(
                             onDismissRequest = { uploadResultLink = null },
                             title = { Text(strings.uploadSucceededTitle) },
@@ -10633,7 +10679,10 @@ private fun AutoUpdatePrompt(activity: MainActivity, strings: Strings) {
         }
     }
     val ready = pending ?: return
-    DebugLog.dialog("update.prompt")
+    DebugLog.dialog(
+        "update.prompt",
+        strings.updateAvailable("${ready.versionName} (${ready.versionCode})")
+    )
     AlertDialog(
         onDismissRequest = { pending = null },
         title = { Text(strings.checkUpdate) },

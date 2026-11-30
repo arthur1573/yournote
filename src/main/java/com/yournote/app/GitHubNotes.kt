@@ -164,9 +164,13 @@ object GitHubNotes {
         val m = metaFor(token, repo)
             ?: return Result(false, "repository lookup failed", repo)
         val branch = m.branch
-        val head = m.head ?: return Result(false, "no commit on $branch", repo)
-        val tree = m.tree ?: return Result(false, "tree lookup failed", repo)
-        val existing = treeFiles(token, repo, tree)
+        // An emptied or freshly created repository has no commits at all:
+        // default_branch answers "main" while /commits/main is a 404. That is
+        // the normal first push, not a failure, so head/tree stay nullable and
+        // the commit below is created without parents.
+        val head = m.head
+        val tree = m.tree
+        val existing = if (tree == null) emptyMap() else treeFiles(token, repo, tree)
         val after = LinkedHashMap(existing)
 
         // Soft-deleted notes stay local-only: the repository is what other
@@ -224,24 +228,37 @@ object GitHubNotes {
 
         val newTree = post(
             token, "$API/repos/$repo/git/trees",
-            JSONObject().put("base_tree", tree).put("tree", entries).toString()
+            JSONObject().apply {
+                if (tree != null) put("base_tree", tree)
+                put("tree", entries)
+            }.toString()
         ) ?: return Result(false, "tree create failed", repo)
 
+        val commitBody = JSONObject()
+            .put("message", "sync: ${desired.size} notes")
+            .put("tree", newTree)
+        if (head != null) commitBody.put("parents", JSONArray().put(head))
         val newCommit = post(
-            token, "$API/repos/$repo/git/commits",
-            JSONObject()
-                .put("message", "sync: ${desired.size} notes")
-                .put("tree", newTree)
-                .put("parents", JSONArray().put(head))
-                .toString()
+            token, "$API/repos/$repo/git/commits", commitBody.toString()
         ) ?: return Result(false, "commit failed", repo)
 
-        val (refCode, _) = request(
-            "PATCH",
-            "$API/repos/$repo/git/refs/heads/$branch",
-            token,
-            JSONObject().put("sha", newCommit).put("force", false).toString()
-        )
+        // Empty repository: the branch does not exist yet, so PATCH has
+        // nothing to update — POST /git/refs creates it at the new commit.
+        val (refCode, _) = if (head == null) {
+            request(
+                "POST",
+                "$API/repos/$repo/git/refs",
+                token,
+                JSONObject().put("ref", "refs/heads/$branch").put("sha", newCommit).toString()
+            )
+        } else {
+            request(
+                "PATCH",
+                "$API/repos/$repo/git/refs/heads/$branch",
+                token,
+                JSONObject().put("sha", newCommit).put("force", false).toString()
+            )
+        }
         return if (refCode in 200..299) {
             // Cache the commit we just created: the caller reads the remote file
             // list right after this and would otherwise pay three more calls.

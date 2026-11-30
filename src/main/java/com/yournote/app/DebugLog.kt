@@ -211,13 +211,24 @@ object DebugLog {
      * Recomposition runs the call site repeatedly, so one line per showing.
      */
     fun dialog(id: String) {
+        dialog(id, null)
+    }
+
+    /** Records the dialog and, when given, everything it puts on screen.
+     *  [content] is logged verbatim so a screenshot of the phone is no longer
+     *  needed to report what a popup said. */
+    fun dialog(id: String, content: String?) {
         if (id.isEmpty()) return
         val now = System.currentTimeMillis()
+        val body = content?.trim()?.takeIf { it.isNotEmpty() }
         synchronized(lock) {
-            if (id == lastDialogId && now - lastDialogAt < 3000L) return
+            if (body == null && id == lastDialogId && now - lastDialogAt < 3000L) return
             lastDialogId = id
             lastDialogAt = now
-            appendLineInternal("dlg", "show=$id")
+            appendLineInternal(
+                "dlg",
+                if (body == null) "show=$id" else "show=$id text=" + body.replace("\n", " / ")
+            )
         }
         maybeAutoFlush()
     }
