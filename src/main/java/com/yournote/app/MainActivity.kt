@@ -1335,6 +1335,9 @@ fun NotesScreen(
         // "Download all" progress: (done, total) while the batch runs, null when
         // idle. A batch is the only sane way through 68 archived chapters.
         var batchDownload by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+        // Whole set of remote-only rows, waiting for the "delete all" confirm.
+        var bulkRemoteDelete by remember { mutableStateOf<List<String>?>(null) }
+        var bulkRemoteDeleting by remember { mutableStateOf(false) }
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
             TagChipsRow(
                 allTags = allTags,
@@ -1653,6 +1656,21 @@ fun NotesScreen(
                                             color = if (busy == null) primary else subtextColor
                                         )
                                     }
+                                    // The other half of the batch: files this
+                                    // device does not want back, removed from
+                                    // the mirror so they stop reappearing.
+                                    TextButton(
+                                        enabled = busy == null && bulkRemoteDeleting.not(),
+                                        onClick = {
+                                            DebugLog.action("home.remote-delete-all-ask")
+                                            bulkRemoteDelete = missing.map { it.key }
+                                        }
+                                    ) {
+                                        Text(
+                                            strings.delete,
+                                            color = if (busy == null) Color.Red else subtextColor
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1752,6 +1770,61 @@ fun NotesScreen(
                 },
                 dismissButton = {
                     TextButton(onClick = { pendingCloudDelete = null }) { Text(strings.cancel) }
+                }
+            )
+        }
+
+        // "Delete" beside "Download all": every remote-only file goes, so the
+        // guide rows cannot come back on the next sync.
+        bulkRemoteDelete?.let { paths ->
+            DebugLog.dialog("home.remote-delete-all", "${paths.size} files")
+            AlertDialog(
+                onDismissRequest = { if (!bulkRemoteDeleting) bulkRemoteDelete = null },
+                title = { Text(strings.cloudDeleteTitle) },
+                text = { Text(strings.cloudDeleteConfirm("${paths.size} × ${strings.notDownloaded}")) },
+                confirmButton = {
+                    TextButton(
+                        enabled = !bulkRemoteDeleting,
+                        onClick = {
+                            DebugLog.action("home.remote-delete-all")
+                            val session = GitHubAuth.notesSession(context)
+                            if (session == null) {
+                                bulkRemoteDelete = null
+                                Toast.makeText(context, strings.notesSyncDesc, Toast.LENGTH_SHORT).show()
+                            } else {
+                                bulkRemoteDeleting = true
+                                scope.launch {
+                                    val ok = runCatching {
+                                        GitHubNotes.deleteRemote(session.token, session.login, paths)
+                                    }.getOrElse {
+                                        PendingCloudDeletes.add(context, paths)
+                                        false
+                                    }
+                                    if (ok) {
+                                        SyncIndex.save(context, SyncIndex.load(context) - paths.toSet())
+                                        PendingCloudDeletes.remove(context, paths)
+                                    } else {
+                                        PendingCloudDeletes.add(context, paths)
+                                    }
+                                    bulkRemoteDeleting = false
+                                    bulkRemoteDelete = null
+                                    remoteIndex = SyncIndex.load(context)
+                                    Toast.makeText(
+                                        context,
+                                        if (ok) strings.cloudDeleteDone else strings.notesSyncHint,
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                    DebugLog.event("dl", "remote delete-all ok=$ok n=${paths.size}")
+                                }
+                            }
+                        }
+                    ) { Text(strings.delete, color = Color.Red) }
+                },
+                dismissButton = {
+                    TextButton(
+                        enabled = !bulkRemoteDeleting,
+                        onClick = { bulkRemoteDelete = null }
+                    ) { Text(strings.cancel) }
                 }
             )
         }
@@ -7420,10 +7493,12 @@ fun SettingsScreen(
                                     tint = primary
                                 )
                             }
-                        } else {
-                            // Signed out: the two sign-ins are separate entries,
-                            // so nobody has to hunt for the token fallback.
-                            SettingsRow(
+                        }
+                        // The two sign-ins are always visible, signed in or not:
+                        // hiding the token entry behind a signed-out state is
+                        // exactly how it became impossible to find.
+                        HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                        SettingsRow(
                                 title = strings.notesWebLoginTitle,
                                 subtitle = strings.notesWebLoginDesc,
                                 textColor = textColor,
@@ -7458,7 +7533,6 @@ fun SettingsScreen(
                                     tint = subtextColor
                                 )
                             }
-                        }
                         HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                         // GitHub relay: sign-in and sync go through the Pages
                         // function when github.com itself is unreachable. Off by

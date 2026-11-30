@@ -1255,9 +1255,33 @@ object ImportSources {
                 runCatching { E2eeManager.decryptText(it.title) }
                     .getOrNull()?.startsWith(record.titlePrefix) == true
             }
+            // Deleting the import has to take the repository copies too:
+            // clearing only the local rows left every imported file in the
+            // mirror, and the next sync listed them as "not downloaded"
+            // rows that "Download all" happily pulled back.
+            val index = SyncIndex.load(context)
+            val remotePaths = target.flatMap { note ->
+                val stem = note.uuid.replace("-", "").take(8)
+                val byUuid = index.keys.filter { SyncIndex.uuidOf(it) == stem }
+                (byUuid + GitHubNotes.pathFor(note)).distinct()
+            }.distinct()
+            val session = GitHubAuth.notesSession(context)
+            var remoteOk = true
+            if (remotePaths.isNotEmpty() && session != null) {
+                remoteOk = runCatching {
+                    GitHubNotes.deleteRemote(session.token, session.login, remotePaths)
+                }.getOrElse {
+                    DebugLog.log("dl", "import-delete failed: ${it.javaClass.simpleName}")
+                    false
+                }
+                if (!remoteOk) PendingCloudDeletes.add(context, remotePaths)
+            }
             target.forEach { note ->
                 dao.deleteVersionsForNote(note.id)
                 dao.deleteNote(note)
+            }
+            if (remoteOk && remotePaths.isNotEmpty()) {
+                SyncIndex.save(context, index - remotePaths.toSet())
             }
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val rest = getImportRecords(context).filterNot { it.sourceId == record.sourceId }
