@@ -59,10 +59,12 @@ jobs:
       # a test runs. One flaky fetch there fails *every* Robolectric class with
       # an IOException, which is what happened on 2026-11-10. Caching ~/.m2
       # makes later runs independent of that download.
-      - name: Restore Robolectric runtime jars (~/.m2)
+      - name: Restore Robolectric runtime jars (~/.m2 + Gradle module cache)
         uses: actions/cache@v4
         with:
-          path: /root/.m2/repository/org/robolectric
+          path: |
+            /root/.m2/repository/org/robolectric
+            /root/.gradle/caches/modules-2/files-2.1/org.robolectric
           key: robolectric-${{ runner.os }}-${{ hashFiles('build.gradle') }}
           restore-keys: |
             robolectric-${{ runner.os }}-
@@ -96,16 +98,29 @@ jobs:
 
       - name: Run unit tests
         run: |
+          set -o pipefail
           chmod +x ./gradlew
-          # A cache miss means Robolectric downloads its jars mid-run; retry so a
-          # transient network error cannot turn a green suite red.
-          for attempt in 1 2 3; do
-            if ./gradlew testDebugUnitTest --build-cache; then
+          # Robolectric downloads its jars mid-run, and Maven Central answers the
+          # shared CI IPs with 429 Too Many Requests (run 46222221418 died that
+          # way after three 15s retries all hit the same throttle). Retry only
+          # network-shaped failures, with real backoff, so a genuine test
+          # assertion still fails fast instead of burning six minutes.
+          log=/tmp/unit-tests.log
+          for attempt in 1 2 3 4; do
+            if ./gradlew testDebugUnitTest --build-cache 2>&1 | tee "$log"; then
               exit 0
             fi
-            echo "::warning::unit tests attempt $attempt failed, retrying in 15s"
-            sleep 15
+            if ! grep -Eq "Received status code 429|Could not GET|Could not download|Could not resolve all files|Read timed out|Connection reset|Temporary failure in name resolution" "$log"; then
+              echo "::error::unit tests failed for a non-network reason; not retrying"
+              tail -n 60 "$log"
+              exit 1
+            fi
+            backoff=$((30 * attempt * attempt))
+            echo "::warning::unit tests attempt $attempt hit a dependency-download error, retrying in ${backoff}s"
+            sleep "$backoff"
           done
+          echo "::error::unit tests still failing after 4 attempts (dependency download)"
+          tail -n 60 "$log"
           exit 1
 
       - name: Build signed release APK

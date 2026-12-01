@@ -11,6 +11,15 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
+        // Robolectric pulls its native runtime jar while unit tests resolve the
+        // runtime classpath, and Maven Central rate-limits the shared CI runner
+        // IPs (HTTP 429). Serve that group from the Aliyun mirror first so the
+        // test job never depends on the throttled host; everything else keeps
+        // the original repository order.
+        maven {
+            url 'https://maven.aliyun.com/repository/public'
+            content { includeGroupByRegex 'org\\.robolectric.*' }
+        }
         google()
         mavenCentral()
         maven { url 'https://maven.aliyun.com/repository/google' }
