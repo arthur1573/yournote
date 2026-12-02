@@ -16,28 +16,50 @@ if (keystorePropertiesFile.exists()) {
 // per release (docs and `ci:` commits count too), so the file is the single
 // source of truth; the git count stays only as a fallback for a fresh clone
 // that somehow lacks the file.
-def fileVersionCode() {
-    def f = rootProject.file('version.txt')
-    if (f.exists()) {
-        def v = f.text.trim()
-        if (v.isInteger()) return v.toInteger()
-    }
-    def p = ('git rev-list --count HEAD').execute()
-    p.waitFor()
-    return p.exitValue() == 0 ? p.text.trim().toInteger() : 1
-}
+//
+// Both values are providers, not plain function calls: the configuration cache
+// snapshots whatever runs during configuration, so a raw file read or a
+// `git` subprocess would freeze the first build's answer and keep stamping the
+// same versionCode forever. Providers register the reads as build inputs,
+// which lets Gradle re-run configuration when version.txt actually changes.
+def versionCodeFromFile = providers
+    .fileContents(layout.projectDirectory.file('version.txt'))
+    .asText
+    .map { it.trim() }
+    .map { String v -> v.isInteger() ? v.toInteger() : null }
 
-// versionName follows the current git branch (e.g. 0.2, 0.3, ...), so every
-// release branch carries its own version without manual edits.
-def gitBranch() {
-    def p = ('git rev-parse --abbrev-ref HEAD').execute()
-    p.waitFor()
-    if (p.exitValue() != 0) return "0.1"
-    def b = p.text.trim()
-    if (b != "HEAD") return b
-    // tag checkout is detached: use the tag CI passes in (v0.8.2 -> 0.8.2)
+def versionCodeFromGit = providers
+    .exec {
+        commandLine 'git', 'rev-list', '--count', 'HEAD'
+        ignoreExitValue = true
+    }
+    .standardOutput
+    .asText
+    .map { it.trim() }
+    .map { String v -> v.isInteger() ? v.toInteger() : 1 }
+
+def versionCodeValue = versionCodeFromFile.orElse(versionCodeFromGit)
+
+// versionName follows the current git branch (e.g. 0.2) for the config cache.
+def currentBranch = providers
+    .exec {
+        commandLine 'git', 'rev-parse', '--abbrev-ref', 'HEAD'
+        ignoreExitValue = true
+    }
+    .standardOutput
+    .asText
+    .map { it.trim() }
+
+def ciRef = providers.environmentVariable('GITHUB_REF_NAME')
+
+def versionNameValue = currentBranch.map { String b ->
+    // A detached checkout (pull_request, tag build) has no branch name; fall
+    // back to the ref CI checked out, then to the release tag it passed.
+    if (b && b != 'HEAD') return b
+    def ref = ciRef.getOrElse('')
+    if (ref && !ref.startsWith('refs/')) return ref
     def tag = System.getenv('RELEASE_TAG') ?: ''
-    return tag.startsWith('v') ? tag.substring(1) : "0.1"
+    return tag.startsWith('v') ? tag.substring(1) : '0.1'
 }
 
 android {
@@ -71,8 +93,8 @@ android {
         applicationId "com.yournote.app"
         minSdk 24
         targetSdk 37
-        versionCode fileVersionCode()
-        versionName gitBranch()
+        versionCode versionCodeValue.get()
+        versionName versionNameValue.get()
     }
 
     signingConfigs {

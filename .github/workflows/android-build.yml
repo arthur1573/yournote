@@ -55,11 +55,26 @@ jobs:
           restore-keys: |
             buildcache-${{ runner.os }}-
 
+      # Configuration cache replay is what makes the second Gradle invocation
+      # (assembleRelease) start in ~10s instead of re-running the whole AGP
+      # configuration (~60s). Entries embed the workspace path, which is stable
+      # on GitHub runners (/__w/<repo>/<repo>), and Gradle discards an entry
+      # itself whenever the task graph or an input changed, so a stale
+      # restore can never poison the build.
+      - name: Restore Gradle configuration cache
+        uses: actions/cache@v4
+        with:
+          path: .gradle/configuration-cache
+          key: configcache-${{ runner.os }}-${{ hashFiles('**/*.gradle', 'gradle.properties', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            configcache-${{ runner.os }}-
+
       # Robolectric pulls its android-all jars from Maven Central the first time
       # a test runs. One flaky fetch there fails *every* Robolectric class with
       # an IOException, which is what happened on 2026-11-10. Caching ~/.m2
       # makes later runs independent of that download.
       - name: Restore Robolectric runtime jars (~/.m2 + Gradle module cache)
+        id: robolectric-cache
         uses: actions/cache@v4
         with:
           path: |
@@ -424,6 +439,18 @@ jobs:
           wrangler r2 object put "yournote-apk/yournote-${VERSION}-${SHORTSHA}.apk" --file build/outputs/apk/release/yournote-release.apk --remote
           # Fixed-name object: the stable R2 link always serves the newest APK.
           wrangler r2 object put "yournote-apk/yournote-latest.apk" --file build/outputs/apk/release/yournote-release.apk --remote
+
+      # Only upload the ~159 MB Robolectric cache when this run actually
+      # populated it. actions/cache used to re-upload it at the end of every
+      # green run, which cost ~30s for nothing.
+      - name: Save Robolectric runtime jars (only on cache miss)
+        if: github.event_name != 'pull_request' && steps.robolectric-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            /root/.m2/repository/org/robolectric
+            /root/.gradle/caches/modules-2/files-2.1/org.robolectric
+          key: ${{ steps.robolectric-cache.outputs.cache-primary-key }}
 
       # CI health switch: after EVERY run (success or failure) publish a tiny
       # status file — to R2 AND committed into the repository itself.
