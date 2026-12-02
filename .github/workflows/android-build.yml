@@ -48,7 +48,8 @@ jobs:
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Restore Gradle build cache (dependency-keyed, survives source changes)
-        uses: actions/cache@v4
+        id: gradle-build-cache
+        uses: actions/cache/restore@v4
         with:
           path: /root/.gradle/caches/build-cache-1
           key: buildcache-${{ runner.os }}-${{ hashFiles('**/*.gradle', '**/gradle.properties', '**/libs.versions.toml') }}
@@ -61,8 +62,13 @@ jobs:
       # on GitHub runners (/__w/<repo>/<repo>), and Gradle discards an entry
       # itself whenever the task graph or an input changed, so a stale
       # restore can never poison the build.
+      # Restore-only + explicit save below: the plain actions/cache form
+      # re-evaluates hashFiles() in its post step, after Checkout's post has
+      # already removed the workspace, and the run dies with
+      # "hashFiles(...) failed. Fail to hash files under directory".
       - name: Restore Gradle configuration cache
-        uses: actions/cache@v4
+        id: config-cache
+        uses: actions/cache/restore@v4
         with:
           path: .gradle/configuration-cache
           key: configcache-${{ runner.os }}-${{ hashFiles('**/*.gradle', 'gradle.properties', 'gradle/wrapper/gradle-wrapper.properties') }}
@@ -75,7 +81,7 @@ jobs:
       # makes later runs independent of that download.
       - name: Restore Robolectric runtime jars (~/.m2 + Gradle module cache)
         id: robolectric-cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: |
             /root/.m2/repository/org/robolectric
@@ -439,6 +445,24 @@ jobs:
           wrangler r2 object put "yournote-apk/yournote-${VERSION}-${SHORTSHA}.apk" --file build/outputs/apk/release/yournote-release.apk --remote
           # Fixed-name object: the stable R2 link always serves the newest APK.
           wrangler r2 object put "yournote-apk/yournote-latest.apk" --file build/outputs/apk/release/yournote-release.apk --remote
+
+      # Same reason as above: save explicitly, while the workspace still exists.
+      - name: Save Gradle build cache (only on cache miss)
+        if: github.event_name != 'pull_request' && steps.gradle-build-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: /root/.gradle/caches/build-cache-1
+          key: ${{ steps.gradle-build-cache.outputs.cache-primary-key }}
+
+      # The configuration cache only pays off if the entry (which embeds the
+      # task graph and its inputs) can be replayed on the next run. Save it
+      # here while the workspace still exists, instead of in the action's post.
+      - name: Save Gradle configuration cache (only on cache miss)
+        if: github.event_name != 'pull_request' && steps.config-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .gradle/configuration-cache
+          key: ${{ steps.config-cache.outputs.cache-primary-key }}
 
       # Only upload the ~159 MB Robolectric cache when this run actually
       # populated it. actions/cache used to re-upload it at the end of every
