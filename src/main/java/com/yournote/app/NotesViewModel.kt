@@ -459,6 +459,17 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         added
     }
 
+    /** One queued editor state, kept verbatim (whitespace included). */
+    private data class PendingSave(
+        val title: String,
+        val content: String,
+        val indents: String,
+        val tags: String?
+    )
+
+    @Volatile
+    private var pendingSave: PendingSave? = null
+
     fun autoSaveNote(
         title: String,
         content: String,
@@ -468,10 +479,34 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         // Tags are metadata only. The body is stored exactly as typed — a `#`
         // in prose is text, never a tag — and the `tags` column comes from the
         // tag dialog / auto-tag action, carried in by the editor.
+        val queued = PendingSave(title, content, indents, tags)
+        pendingSave = queued
         autoSaveJob?.cancel()
         autoSaveJob = viewModelScope.launch {
             delay(500)
-            if (title.isNotBlank() || content.isNotBlank()) {
+            writePendingSave(queued)
+        }
+    }
+
+    /**
+     * Writes the last queued edit right now instead of waiting out the 500 ms
+     * debounce. The editor calls this from its back handler: typing a space and
+     * immediately leaving used to lose that keystroke because the pending save
+     * was still sitting in the debounce window.
+     */
+    fun flushPendingSave() {
+        val queued = pendingSave ?: return
+        pendingSave = null
+        autoSaveJob?.cancel()
+        autoSaveJob = viewModelScope.launch { writePendingSave(queued) }
+    }
+
+    private suspend fun writePendingSave(queued: PendingSave) {
+        val title = queued.title
+        val content = queued.content
+        val indents = queued.indents
+        val tags = queued.tags
+        if (title.isNotBlank() || content.isNotBlank()) {
                 withContext(NonCancellable) {
                     saveMutex.withLock {
                         val timestamp = System.currentTimeMillis()
@@ -518,8 +553,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
             }
-            NoteWidgetProvider.notifyChanged(getApplication())
-        }
+        NoteWidgetProvider.notifyChanged(getApplication())
     }
 
     /** Replaces the tags column of an existing note. Used by the manual tag

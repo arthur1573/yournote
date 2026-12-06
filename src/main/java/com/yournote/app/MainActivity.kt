@@ -1018,7 +1018,18 @@ fun NotesScreen(
             settingsManager.listScrollOffset = offset
         }
     }
+    // Deleting a character in the search field used to drop the IME. Nothing
+    // on this screen calls hide() while the user is typing, so the field had
+    // lost focus on its own -- and the autofocus effect below only fires when
+    // search mode is entered, so the keyboard never came back. Re-take focus
+    // when the loss follows an edit; a back press that dismisses the keyboard
+    // or a tap that opens a result carries no edit and must not bounce it up.
+    var lastSearchEditAt by remember { mutableStateOf(0L) }
+    var searchRefocuses by remember { mutableIntStateOf(0) }
+    var searchRefocusBlocked by remember { mutableStateOf(false) }
+
     BackHandler(enabled = isSearching || searchQuery.isNotBlank()) {
+        searchRefocusBlocked = true
         isSearching = false
         searchQuery = ""
         searchAutoFocusPending = false
@@ -1059,6 +1070,9 @@ fun NotesScreen(
         viewModel.toolRequestEvents.collect { tool ->
             when (tool) {
                 "search" -> {
+                    searchRefocusBlocked = false
+                    searchRefocuses = 0
+                    lastSearchEditAt = 0L
                     isSearching = true
                     searchAutoFocusPending = true
                 }
@@ -1209,8 +1223,29 @@ fun NotesScreen(
                     if (isSearching) {
                         TextField(
                             value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            modifier = Modifier.focusRequester(searchFocusRequester),
+                            onValueChange = {
+                                searchQuery = it
+                                lastSearchEditAt = System.currentTimeMillis()
+                            },
+                            modifier = Modifier
+                                .focusRequester(searchFocusRequester)
+                                .onFocusChanged { state ->
+                                    val justEdited = System.currentTimeMillis() - lastSearchEditAt < 600
+                                    if (!state.isFocused && isSearching && !searchRefocusBlocked &&
+                                        justEdited && searchRefocuses < 3
+                                    ) {
+                                        searchRefocuses++
+                                        DebugLog.event(
+                                            "search",
+                                            "refocus n=$searchRefocuses qlen=${searchQuery.length}"
+                                        )
+                                        scope.launch {
+                                            withFrameNanos { }
+                                            runCatching { searchFocusRequester.requestFocus() }
+                                            keyboardController?.show()
+                                        }
+                                    }
+                                },
                             placeholder = { Text(strings.searchNotesPlaceholder, color = Color.White, fontWeight = FontWeight.Medium) },
                             singleLine = true,
                             colors = TextFieldDefaults.colors(
@@ -1250,6 +1285,7 @@ fun NotesScreen(
                     if (isSearching) {
                         TextButton(onClick = {
                             DebugLog.action("list.search-close")
+                            searchRefocusBlocked = true
                             isSearching = false
                             searchQuery = ""
                         }) {
@@ -1275,6 +1311,9 @@ fun NotesScreen(
                                 text = { Text(strings.searchNotes) },
                                 onClick = {
                                     showMenu = false
+                                    searchRefocusBlocked = false
+                                    searchRefocuses = 0
+                                    lastSearchEditAt = 0L
                                     isSearching = true
                                     searchAutoFocusPending = true
                                 }
@@ -1527,6 +1566,7 @@ fun NotesScreen(
                                 subtextColor = subtextColor,
                                 cardBg = cardBg,
                                 onOpenMatch = { matchIndex ->
+                                    searchRefocusBlocked = true
                                     focusManager.clearFocus()
                                     keyboardController?.hide()
                                     navController.navigate(
@@ -3284,6 +3324,12 @@ fun NoteEntryScreen(
     // the menu entry look dead.
     val findFocusRequester = remember { FocusRequester() }
     var findCursor by remember { mutableIntStateOf(0) }
+    // Same IME drop as the list search, reported as "search then delete a
+    // character and the keyboard closes". Only the open-only autofocus exists
+    // here, so a lost focus was never recovered; re-take it when the loss
+    // follows an edit.
+    var lastFindEditAt by remember { mutableStateOf(0L) }
+    var findRefocuses by remember { mutableIntStateOf(0) }
     val findHits = remember(blocks, findQuery) {
         if (findQuery.isBlank()) {
             emptyList()
@@ -4625,8 +4671,22 @@ fun NoteEntryScreen(
     // system back gesture/button. Defined after buildContent() (local funs are
     // order-sensitive in Kotlin).
     val leaveEditor: () -> Unit = {
+        // Persist the last keystroke before the screen goes away. The autosave
+        // effect below is debounced by 500 ms, so a character typed right
+        // before a back press (a trailing space is the typical case) could be
+        // dropped: the editor was gone and nothing described it any more.
+        val content = buildContent()
+        val tags = savedTags.joinToString(" ")
+        val key = saveKey(title, content, indents, tags)
+        if (key != lastSaved) {
+            lastSaved = key
+            DebugLog.event("save", "exit n=${content.length} tailSpace=${content.endsWith(' ')}")
+            onContentChange(title, content, indents, tags)
+        }
+        // Write immediately instead of waiting out the debounce window.
+        viewModel.flushPendingSave()
         if (noteId > 0) {
-            viewModel.finalizeVersion(noteId, title, buildContent(), indents)
+            viewModel.finalizeVersion(noteId, title, content, indents)
         }
         onNavigateUp()
     }
@@ -4658,10 +4718,26 @@ fun NoteEntryScreen(
                             onValueChange = {
                                 findQuery = it
                                 findCursor = 0
+                                lastFindEditAt = System.currentTimeMillis()
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .focusRequester(findFocusRequester),
+                                .focusRequester(findFocusRequester)
+                                .onFocusChanged { state ->
+                                    val justEdited = System.currentTimeMillis() - lastFindEditAt < 600
+                                    if (!state.isFocused && findOpen && justEdited && findRefocuses < 3) {
+                                        findRefocuses++
+                                        DebugLog.event(
+                                            "find",
+                                            "refocus n=$findRefocuses qlen=${findQuery.length}"
+                                        )
+                                        scope.launch {
+                                            withFrameNanos { }
+                                            runCatching { findFocusRequester.requestFocus() }
+                                            keyboardController?.show()
+                                        }
+                                    }
+                                },
                             placeholder = {
                                 Text(strings.findInNote, color = Color.White, fontWeight = FontWeight.Medium)
                             },
@@ -4780,6 +4856,8 @@ fun NoteEntryScreen(
                                     onClick = {
                                         DebugLog.action("editor.find")
                                         showEditorMenu = false
+                                        findRefocuses = 0
+                                        lastFindEditAt = 0L
                                         findOpen = true
                                     }
                                 )
