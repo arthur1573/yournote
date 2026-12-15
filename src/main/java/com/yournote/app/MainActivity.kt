@@ -2577,7 +2577,7 @@ private fun parseRichChunks(text: String): List<Block> {
             buf.setLength(0)
         }
     }
-    for ((index, line) in lines.withIndex()) {
+    for (line in lines) {
         val done = when {
             line.startsWith(TODO_DONE_PREFIX) -> true
             line.startsWith(TODO_OPEN_PREFIX) -> false
@@ -2619,17 +2619,8 @@ private fun parseRichChunks(text: String): List<Block> {
                 )
             )
         } else {
-            if (line.isEmpty()) {
-                // Preserve an explicit blank paragraph as its own empty block,
-                // so a blank line survives save → reopen. The trailing newline
-                // at the very end of the body is not an intentional paragraph,
-                // so it is skipped.
-                flush()
-                if (index < lines.lastIndex) out.add(Block.Text(TextFieldValue("")))
-            } else {
-                if (buf.isNotEmpty()) buf.append('\n')
-                buf.append(line)
-            }
+            if (buf.isNotEmpty()) buf.append('\n')
+            buf.append(line)
         }
     }
     flush()
@@ -4024,6 +4015,40 @@ fun NoteEntryScreen(
         indents = next.indents
     }
 
+    /**
+     * Removes block [index] and merges its text into the previous text block,
+     * placing the caret at the junction. Used when a split paragraph (heading /
+     * bullet / to-do / divider) is emptied, or when Backspace is pressed at the
+     * start of a non-first block — without this, an empty row could not be
+     * deleted at all. Does nothing for the first block.
+     */
+    fun mergeBlockIntoPrevious(index: Int) {
+        if (index <= 0) return
+        val prevBlock = blocks.getOrNull(index - 1) as? Block.Text ?: return
+        pushHistory()
+        val curBlock = blocks.getOrNull(index)
+        val curAnn = (curBlock as? Block.Text)?.value?.annotatedString ?: AnnotatedString("")
+        val combined = buildAnnotatedString {
+            append(prevBlock.value.annotatedString)
+            append(curAnn)
+        }
+        val caret = prevBlock.value.text.length
+        val newBlocks = blocks.toMutableList()
+        newBlocks[index - 1] = Block.Text(
+            TextFieldValue(combined, selection = TextRange(caret)),
+            todoDone = prevBlock.todoDone,
+            heading = prevBlock.heading,
+            bullet = prevBlock.bullet,
+            quote = prevBlock.quote,
+            divider = prevBlock.divider
+        )
+        newBlocks.removeAt(index)
+        blocks = newBlocks
+        focusIndex = index - 1
+        pendingFocus = index - 1
+        ensureCaretIntoView(index - 1)
+    }
+
     fun updateTextBlock(index: Int, rawValue: TextFieldValue) {
         // Path for clipboard paste: \r / U+2028 / U+2029 from other apps would
         // otherwise be invisible and glue every line into one paragraph.
@@ -4070,6 +4095,12 @@ fun NoteEntryScreen(
         // and buildContent() re-serialized the line without ** / * markers -
         // i.e. tapping the body permanently rewrote the note.
         val merged = mergeTextFieldValue(prev?.value?.annotatedString, value)
+        // A non-first paragraph that has been emptied merges back into the
+        // previous block instead of sticking around as an undeletable row.
+        if (merged.text.isEmpty() && index > 0 && blocks.getOrNull(index - 1) is Block.Text) {
+            mergeBlockIntoPrevious(index)
+            return
+        }
         // A caret-only change is not an edit: it must not enter undo history.
         if (merged.text != old?.text) pushHistory()
         // Re-derive the line role from the new text instead of dropping it to
@@ -5808,6 +5839,22 @@ fun NoteEntryScreen(
                                             focusIndex = index
                                             lastTextIndex = index
                                         }
+                                    }
+                                    // Backspace at the very start of a non-first
+                                    // block merges it into the previous one, so an
+                                    // emptied paragraph / blank row can be deleted
+                                    // instead of staying stuck.
+                                    .onPreviewKeyEvent { event ->
+                                        if (event.type == KeyEventType.KeyDown &&
+                                            event.key == Key.Backspace && index > 0
+                                        ) {
+                                            val sel = block.value.selection
+                                            if (sel.min == 0 && sel.max == 0) {
+                                                mergeBlockIntoPrevious(index)
+                                                return@onPreviewKeyEvent true
+                                            }
+                                        }
+                                        false
                                     }
                                     // While the keyboard is up, a vertical drag on
                                     // the text field must scroll the note instead
