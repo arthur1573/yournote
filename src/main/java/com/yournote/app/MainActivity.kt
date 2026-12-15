@@ -2577,7 +2577,7 @@ private fun parseRichChunks(text: String): List<Block> {
             buf.setLength(0)
         }
     }
-    for (line in lines) {
+    for ((index, line) in lines.withIndex()) {
         val done = when {
             line.startsWith(TODO_DONE_PREFIX) -> true
             line.startsWith(TODO_OPEN_PREFIX) -> false
@@ -2619,8 +2619,17 @@ private fun parseRichChunks(text: String): List<Block> {
                 )
             )
         } else {
-            if (buf.isNotEmpty()) buf.append('\n')
-            buf.append(line)
+            if (line.isEmpty()) {
+                // Preserve an explicit blank paragraph as its own empty block,
+                // so a blank line survives save → reopen. The trailing newline
+                // at the very end of the body is not an intentional paragraph,
+                // so it is skipped.
+                flush()
+                if (index < lines.lastIndex) out.add(Block.Text(TextFieldValue("")))
+            } else {
+                if (buf.isNotEmpty()) buf.append('\n')
+                buf.append(line)
+            }
         }
     }
     flush()
