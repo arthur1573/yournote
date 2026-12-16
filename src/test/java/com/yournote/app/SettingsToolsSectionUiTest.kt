@@ -260,6 +260,7 @@ class SettingsToolsSectionUiTest {
     @Test
     fun `control clear notes row still opens its dialog`() {
         showSettings()
+        scrollTo(strings.clear)
         compose.onNodeWithText(strings.clear).performClick()
         compose.onNodeWithText(strings.clearConfirmTitle).assertExists()
     }
