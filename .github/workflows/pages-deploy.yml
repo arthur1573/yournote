@@ -62,6 +62,25 @@ jobs:
           echo "$SHA  site/$APK_NAME" | sha256sum -c -
           ls -lh site
 
+      - name: 生成更新清单
+        run: |
+          set -euo pipefail
+          export APK_BYTES=$(stat -c%s "site/$APK_NAME")
+          python3 - <<'PY'
+          import json, os
+          data = {
+              "version": os.environ["VERSION"].lstrip("v"),
+              "versionCode": int(os.environ["VCODE"]),
+              "file": os.environ["APK_NAME"],
+              "url": f"https://{os.environ['PROJECT']}.pages.dev/{os.environ['APK_NAME']}",
+              "size": int(os.environ["APK_BYTES"]),
+              "sha256": os.environ["SHA"],
+          }
+          with open("site/latest.json", "w", encoding="utf-8") as f:
+              json.dump(data, f, ensure_ascii=False, indent=2)
+          print(open("site/latest.json", encoding="utf-8").read())
+          PY
+
       - name: 填充版本信息
         run: |
           set -euo pipefail
@@ -96,6 +115,13 @@ jobs:
         run: |
           set -euo pipefail
           npx --yes wrangler@4 pages deploy site --project-name "$PROJECT" --branch main --commit-dirty=true
+
+      - name: 清单同步到 R2
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4 r2 object put "yournote-apk/dhizuku-toolbox-latest.json" \
+            --file site/latest.json --content-type application/json --remote
 
       - name: 汇总
         run: |
