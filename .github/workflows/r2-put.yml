@@ -1,0 +1,43 @@
+name: R2 手动上传
+
+# 给仓库外的产物（例如 Dhizuku 工具箱）一个走同一套 Cloudflare 凭证的上传口。
+# 只走 workflow_dispatch，必须传 sha256 做下载后校验，仓库里不落任何密钥。
+
+on:
+  workflow_dispatch:
+    inputs:
+      key:
+        description: 对象键（写入 yournote-apk 桶，例如 dhizuku-toolbox-3.4.apk）
+        required: true
+      url:
+        description: 源文件地址（https）
+        required: true
+      sha256:
+        description: 源文件 SHA-256，下载后校验
+        required: true
+
+jobs:
+  put:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+      KEY: ${{ inputs.key }}
+      SRC: ${{ inputs.url }}
+      SHA: ${{ inputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 下载并校验
+        run: |
+          set -euo pipefail
+          curl -fsSL "$SRC" -o /tmp/obj
+          echo "$SHA  /tmp/obj" | sha256sum -c -
+          ls -lh /tmp/obj
+
+      - name: 写入 R2
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4 r2 object put "yournote-apk/$KEY" --file /tmp/obj --remote
+
+      - name: 汇总
+        run: echo "uploaded $KEY → https://pub-a307354ef46d491a977537361a335951.r2.dev/$KEY" >> "$GITHUB_STEP_SUMMARY"
