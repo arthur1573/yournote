@@ -15,6 +15,10 @@ on:
       sha256:
         description: 源文件 SHA-256，下载后校验
         required: true
+      content_type:
+        description: 响应 Content-Type（默认按 APK 给）
+        required: false
+        default: application/vnd.android.package-archive
 
 jobs:
   put:
@@ -24,6 +28,7 @@ jobs:
       KEY: ${{ inputs.key }}
       SRC: ${{ inputs.url }}
       SHA: ${{ inputs.sha256 }}
+      CTYPE: ${{ inputs.content_type }}
     steps:
       - uses: actions/checkout@v4
 
@@ -37,7 +42,7 @@ jobs:
       - name: 写入 R2
         run: |
           set -euo pipefail
-          npx --yes wrangler@4 r2 object put "yournote-apk/$KEY" --file /tmp/obj --remote
+          npx --yes wrangler@4 r2 object put "yournote-apk/$KEY" --file /tmp/obj --content-type "$CTYPE" --remote
 
       - name: 汇总
         run: echo "uploaded $KEY → https://pub-a307354ef46d491a977537361a335951.r2.dev/$KEY" >> "$GITHUB_STEP_SUMMARY"
