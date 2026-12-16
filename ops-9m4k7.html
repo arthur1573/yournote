@@ -2475,6 +2475,30 @@ async function call(url, opts) {
   return { ok: r.ok, status: r.status, text };
 }
 
+// Fetch one feedback body and fill its card. Cached text is reused unless
+// `force` is set (the button always forces a refresh).
+async function loadBody(it, body, readBtn, force) {
+  if (!force && bodyCache.has(it.id)) {
+    body.textContent = bodyCache.get(it.id);
+    body.classList.remove("empty");
+    readBtn.textContent = "重新读取";
+    return;
+  }
+  readBtn.disabled = true;
+  body.classList.add("empty");
+  body.textContent = "读取中…";
+  const { ok, status, text } = await call(`/api/feedback/${encodeURIComponent(it.id)}?${authq()}`);
+  readBtn.disabled = false;
+  if (ok) {
+    bodyCache.set(it.id, text);
+    body.textContent = text;
+    body.classList.remove("empty");
+    readBtn.textContent = "重新读取";
+  } else {
+    body.textContent = "读取失败（HTTP " + status + "）";
+  }
+}
+
 function setMsg(el, text, kind) {
   el.textContent = text;
   el.className = "msg" + (kind ? " " + kind : "");
@@ -2532,6 +2556,7 @@ function render() {
 
   $("count").textContent = kw ? `显示 ${shown.length} / 共 ${items.length} 条` : `共 ${items.length} 条`;
   list.innerHTML = "";
+  const auto = [];
   if (!shown.length) {
     const d = document.createElement("div");
     d.className = "empty-state";
@@ -2585,7 +2610,7 @@ function render() {
 
     const body = document.createElement("div");
     body.className = "body empty";
-    body.textContent = "点击下方按钮读取正文";
+    body.textContent = "读取中…";
     card.appendChild(body);
 
     const tools = document.createElement("div");
@@ -2593,28 +2618,11 @@ function render() {
     const readBtn = document.createElement("button");
     readBtn.className = "ghost";
     readBtn.textContent = "读取正文";
-    readBtn.onclick = async () => {
-      if (bodyCache.has(it.id)) {
-        body.textContent = bodyCache.get(it.id);
-        body.classList.remove("empty");
-        readBtn.textContent = "重新读取";
-        return;
-      }
-      readBtn.disabled = true;
-      body.textContent = "读取中…";
-      const { ok, status, text } = await call(`/api/feedback/${encodeURIComponent(it.id)}?${authq()}`);
-      readBtn.disabled = false;
-      if (ok) {
-        bodyCache.set(it.id, text);
-        body.textContent = text;
-        body.classList.remove("empty");
-        readBtn.textContent = "重新读取";
-      } else {
-        body.textContent = "读取失败（HTTP " + status + "）";
-      }
-    };
+    readBtn.onclick = () => loadBody(it, body, readBtn, true);
     tools.appendChild(readBtn);
     card.appendChild(tools);
+
+    auto.push({ it, body, readBtn });
 
     const reply = document.createElement("div");
     reply.className = "reply";
@@ -2655,6 +2663,9 @@ function render() {
     card.appendChild(m);
     list.appendChild(card);
   }
+
+  // Auto-load every visible body in parallel; cached ones reuse the cache.
+  for (const p of auto) loadBody(p.it, p.body, p.readBtn, false);
 }
 
 async function doLogin() {
