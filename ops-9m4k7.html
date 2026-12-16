@@ -77,6 +77,7 @@
   .body.empty { color: var(--muted); font-style: italic; }
   .reply { display: flex; gap: 8px; margin-top: 12px; align-items: flex-start; }
   .reply textarea { flex: 1; }
+  .reply-note { margin-top: 12px; font-size: 12px; color: var(--muted); }
   .msg { font-size: 12px; margin-top: 8px; color: var(--muted); }
   .msg.ok { color: var(--accent); }
   .msg.err { color: var(--danger); }
@@ -2624,43 +2625,50 @@ function render() {
 
     auto.push({ it, body, readBtn });
 
-    const reply = document.createElement("div");
-    reply.className = "reply";
-    const ta = document.createElement("textarea");
-    ta.placeholder = device === "anon" ? "这条没有设备 id，回复发不到对方" : "写回复，用户会在设置 → 站内信里看到";
-    ta.disabled = device === "anon";
-    const send = document.createElement("button");
-    send.textContent = "发送";
-    send.disabled = device === "anon";
-    const m = document.createElement("div");
-    m.className = "msg";
+    if (device === "anon") {
+      // Legacy feedback predates the per-install id: the inbox reply routes by
+      // install id, so there is no device to deliver this message to.
+      const note = document.createElement("div");
+      note.className = "reply-note";
+      note.textContent = "老反馈未带设备标识，无法回复";
+      card.appendChild(note);
+    } else {
+      const reply = document.createElement("div");
+      reply.className = "reply";
+      const ta = document.createElement("textarea");
+      ta.placeholder = "写回复，用户会在设置 → 站内信里看到";
+      const send = document.createElement("button");
+      send.textContent = "发送";
+      const m = document.createElement("div");
+      m.className = "msg";
 
-    send.onclick = async () => {
-      const text = ta.value.trim();
-      if (!text) {
-        setMsg(m, "写点内容再发。", "err");
-        return;
-      }
-      send.disabled = true;
-      setMsg(m, "发送中…");
-      const r = await call(`/api/inbox/reply?${authq()}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ install: device, feedbackId: it.id, text }),
-      });
-      send.disabled = false;
-      if (r.ok) {
-        setMsg(m, "已发送，用户下次打开站内信就能看到。", "ok");
-        ta.value = "";
-      } else {
-        setMsg(m, "失败（HTTP " + r.status + "）：" + r.text, "err");
-      }
-    };
+      send.onclick = async () => {
+        const text = ta.value.trim();
+        if (!text) {
+          setMsg(m, "写点内容再发。", "err");
+          return;
+        }
+        send.disabled = true;
+        setMsg(m, "发送中…");
+        const r = await call(`/api/inbox/reply?${authq()}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ install: device, feedbackId: it.id, text }),
+        });
+        send.disabled = false;
+        if (r.ok) {
+          setMsg(m, "已发送，用户下次打开站内信就能看到。", "ok");
+          ta.value = "";
+        } else {
+          setMsg(m, "失败（HTTP " + r.status + "）：" + r.text, "err");
+        }
+      };
 
-    reply.appendChild(ta);
-    reply.appendChild(send);
-    card.appendChild(reply);
-    card.appendChild(m);
+      reply.appendChild(ta);
+      reply.appendChild(send);
+      card.appendChild(reply);
+      card.appendChild(m);
+    }
     list.appendChild(card);
   }
 
