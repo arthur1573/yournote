@@ -3,8 +3,10 @@
 # bucket; this project only binds the yournote-apk bucket so the download
 # Functions (/api/dl, /api/dl-r2) can list the newest APK.
 #
-# Deployed by the main Android CI:
-#   wrangler pages deploy cf-apk --project-name yournote-apk --config wrangler.apk.toml
+# Pages only reads the default wrangler.toml in the working directory and does
+# NOT accept a --config custom path. The main Android CI backs up the main
+# wrangler.toml, copies this file over it, deploys the yournote-apk project,
+# then restores the main config.
 name = "yournote-apk"
 pages_build_output_dir = "cf-apk"
 compatibility_date = "2025-01-01"

@@ -353,11 +353,19 @@ jobs:
           cp site/index.html cf-apk/index.html
           cp functions/api/dl.js cf-apk/functions/api/dl.js
           cp functions/api/dl-r2.js cf-apk/functions/api/dl-r2.js
+          # Pages only reads the default wrangler.toml in the working
+          # directory; it does NOT accept a --config custom path. To deploy a
+          # second project from this single checkout, back up the main project
+          # config, drop the yournote-apk config in its place, deploy, then
+          # restore the main config (trap as a safety net).
+          cp wrangler.toml /tmp/wrangler.toml.main
+          restore_wrangler() { cp /tmp/wrangler.toml.main wrangler.toml; }
+          trap restore_wrangler EXIT
+          cp wrangler.apk.toml wrangler.toml
           # Idempotent: create the project once; wrangler reuses it afterwards.
           wrangler pages project create yournote-apk --production-branch main 2>/dev/null \
             && echo "yournote-apk project created" || echo "yournote-apk project exists or skipped"
-          wrangler pages deploy cf-apk --project-name yournote-apk --branch main \
-            --config wrangler.apk.toml --commit-dirty=true
+          wrangler pages deploy cf-apk --project-name yournote-apk --branch main --commit-dirty=true
 
       - name: Deploy APK to Cloudflare Pages
         if: github.event_name != 'pull_request'
