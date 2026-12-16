@@ -1,0 +1,109 @@
+name: Pages 部署
+
+# 给仓库外的产物（例如 Dhizuku 工具箱）部署一个 Cloudflare Pages 下载页：
+# 拉取站点模板 + APK，填版本信息，再发布到独立项目。
+# 复用同一个 CF_API_TOKEN 凭证，仓库里不落任何密钥。
+
+on:
+  workflow_dispatch:
+    inputs:
+      project:
+        description: Pages 项目名（决定 <名字>.pages.dev）
+        required: true
+        default: dhizuku-toolbox
+      version:
+        description: 版本号，例如 v3.4
+        required: true
+      version_code:
+        description: versionCode
+        required: true
+      apk_url:
+        description: APK 源地址（https）
+        required: true
+      apk_name:
+        description: 发布后的 APK 文件名
+        required: true
+      sha256:
+        description: APK 的 SHA-256
+        required: true
+      size:
+        description: 体积文案，例如 10.9 MB
+        required: true
+      site_url:
+        description: 站点模板地址（单文件 index.html）
+        required: true
+        default: https://raw.githubusercontent.com/arthur1573/dhizuku-toolbox/main/docs/site/index.html
+      github:
+        description: 仓库地址，用于页面上的链接
+        required: true
+        default: https://github.com/arthur1573/dhizuku-toolbox
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+      PROJECT: ${{ inputs.project }}
+      VERSION: ${{ inputs.version }}
+      VCODE: ${{ inputs.version_code }}
+      APK_URL: ${{ inputs.apk_url }}
+      APK_NAME: ${{ inputs.apk_name }}
+      SHA: ${{ inputs.sha256 }}
+      SIZE: ${{ inputs.size }}
+      SITE_URL: ${{ inputs.site_url }}
+      GH_REPO: ${{ inputs.github }}
+    steps:
+      - name: 拉取模板与 APK
+        run: |
+          set -euo pipefail
+          mkdir -p site
+          curl -fsSL "$SITE_URL" -o site/index.html
+          curl -fsSL "$APK_URL" -o "site/$APK_NAME"
+          echo "$SHA  site/$APK_NAME" | sha256sum -c -
+          ls -lh site
+
+      - name: 填充版本信息
+        run: |
+          set -euo pipefail
+          python3 - "$APK_NAME" <<'PY'
+          import os, sys
+          apk = sys.argv[1]
+          p = "site/index.html"
+          html = open(p, encoding="utf-8").read()
+          mapping = {
+              "{{APK_NAME}}": apk,
+              "{{VERSION}}": os.environ["VERSION"],
+              "{{VERSION_CODE}}": os.environ["VCODE"],
+              "{{SIZE}}": os.environ["SIZE"],
+              "{{SHA256}}": os.environ["SHA"],
+              "{{GITHUB}}": os.environ["GH_REPO"],
+          }
+          for k, v in mapping.items():
+              if k not in html:
+                  print(f"模板里没有占位符 {k}", file=sys.stderr)
+              html = html.replace(k, v)
+          open(p, "w", encoding="utf-8").write(html)
+          print("占位符填充完成")
+          PY
+
+      - name: 确保项目存在
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4 pages project create "$PROJECT" --production-branch main 2>/dev/null \
+            && echo "项目已创建" || echo "项目已存在或创建被跳过"
+
+      - name: 部署
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4 pages deploy site --project-name "$PROJECT" --branch main --commit-dirty=true
+
+      - name: 汇总
+        run: |
+          set -euo pipefail
+          {
+            echo "### 部署完成"
+            echo ""
+            echo "- 页面：https://$PROJECT.pages.dev/"
+            echo "- 安装包：https://$PROJECT.pages.dev/$APK_NAME"
+            echo "- SHA-256：\`$SHA\`"
+          } >> "$GITHUB_STEP_SUMMARY"

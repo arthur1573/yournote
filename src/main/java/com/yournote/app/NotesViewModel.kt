@@ -47,7 +47,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         // Edits within this window collapse into one version snapshot
         // (OneNote-style edit-session granularity instead of per-keystroke).
         const val VERSION_MERGE_MS = 5L * 60 * 1000
-        const val RUANYIFENG_ATOM = "http://www.ruanyifeng.com/blog/atom.xml"
+        const val RUANYIFENG_RELAY = "https://yournote-4v0.pages.dev/api/ruanyifeng"
         const val RUANYIFENG_TITLE = "阮一峰的网络日志"
     }
 
@@ -187,11 +187,11 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             }
             ensureRelay(ShiyeFeed.TITLE, ShiyeFeed.URL)
             ensureRelay(WylFeed.TITLE, WylFeed.URL)
-            // Restored third-party RSS subscription: a normal feed row shown
-            // with its own address; inserted only if the user has not removed it.
-            if (rows.none { it.url == RUANYIFENG_ATOM || it.title == RUANYIFENG_TITLE }) {
-                feedDao.insert(Feed(url = RUANYIFENG_ATOM, title = RUANYIFENG_TITLE))
-            }
+            // Restored third-party blog feed: fetched through the same Pages
+            // relay because the atom can be unreachable on the device network.
+            // A row seeded under the old direct URL is repointed here so it does
+            // not linger as a duplicate.
+            ensureRelay(RUANYIFENG_TITLE, RUANYIFENG_RELAY)
         }
         // Bootstrap the full life-guide (one note per chapter + a TOC note).
         // The 34 chapters ship inside the APK (content/ is merged into assets),
