@@ -33,7 +33,7 @@ BASE="$HOME/android-build"
 SDK="$BASE/android-sdk"
 JDK_DIR="$BASE/jdk-21.0.2"
 # 以下三项由环境变量覆盖；未设置时使用占位符，公开仓库不写死个人账号。
-REPO_URL="${REPO_URL:-https://github.com/<your-owner>/yournote2.git}"
+REPO_URL="${REPO_URL:-https://github.com/<your-owner>/yournote.git}"
 GIT_NAME="${GIT_NAME:-<your-github-username>}"
 GIT_EMAIL="${GIT_EMAIL:-<your-github-email-or-noreply>}"
 DL_OPTS=( -fL --noproxy "*" --retry 3 --retry-all-errors --connect-timeout 30 )

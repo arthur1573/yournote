@@ -4,8 +4,8 @@
 ![CI 状态](https://img.shields.io/endpoint?url=https%3A%2F%2Fpub-a307354ef46d491a977537361a335951.r2.dev%2Fci-status.json&style=flat&logo=github)
 
 **下载**：
-- Windows：[yournote-windows-x64-v62.exe](https://github.com/arthur1573/yournote2/releases/download/desktop-v62/yournote-windows-x64-v62.exe)（免安装，双击即用）
-- Android：[yournote-0.8.apk](https://github.com/arthur1573/yournote2/releases/download/v0.8/yournote-0.8.apk)（约 4 MB）
+- Windows：[yournote-windows-x64-v62.exe](https://github.com/arthur1573/yournote/releases/download/desktop-v62/yournote-windows-x64-v62.exe)（免安装，双击即用）
+- Android：[yournote-0.8.apk](https://github.com/arthur1573/yournote/releases/download/v0.8/yournote-0.8.apk)（约 4 MB）
 
 一款**本地优先**的 Android 笔记应用，Kotlin + Jetpack Compose + Room 构建。笔记默认只存在本机：不注册账号、不上传正文、不依赖任何云端服务。需要多设备时再手动接上自己的 GitHub 私有仓库（可选端到端加密，密钥不离开设备）。
 
@@ -173,7 +173,7 @@
 - Pages 哈希名：<https://yournote-4v0.pages.dev/yournote-0.8-7dc0cc1.apk>
 - Pages 固定名：<https://yournote-4v0.pages.dev/yournote-0.8.apk>
 - Cloudflare R2：<https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-0.8.apk>
-- [GitHub Releases](https://github.com/arthur1573/yournote2/releases)（私有仓库，直链需登录 GitHub）
+- [GitHub Releases](https://github.com/arthur1573/yournote/releases)（私有仓库，直链需登录 GitHub）
 
 > 下载后建议核对文件大小：release 版约 4 MB。端侧小模型**不打包进 APK**，首次使用「自动标签」时按清单下载。若大小明显不符，说明下载中断，删掉重下。
 

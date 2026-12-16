@@ -5,7 +5,7 @@ GitHub Actions 主 CI 直接以容器方式运行，冷启动即可构建，无�
 
 ## 镜像
 
-- GHCR（主分发，私有仓库下默认私有）：`ghcr.io/arthur1573/yournote2/build-env`
+- GHCR（主分发，私有仓库下默认私有）：`ghcr.io/arthur1573/yournote/build-env`
 - Docker Hub（开源分发）：`docker.io/arthur1573/yournote-build-env`
 - Tag：`:0.2`（当前分支）/ `:latest`
 - 内容：
@@ -44,11 +44,11 @@ docker compose -f docker-compose.yml up --build
 
 ```bash
 # debug（无需签名）
-docker run --rm -v "$PWD":/src ghcr.io/arthur1573/yournote2/build-env:0.2 \
+docker run --rm -v "$PWD":/src ghcr.io/arthur1573/yournote/build-env:0.2 \
   bash -c "cd /src && ./gradlew assembleDebug"
 
 # release（需在项目根提供 keystore.properties 与签名文件）
-docker run --rm -v "$PWD":/src ghcr.io/arthur1573/yournote2/build-env:0.2 \
+docker run --rm -v "$PWD":/src ghcr.io/arthur1573/yournote/build-env:0.2 \
   bash -c "cd /src && ./gradlew assembleRelease"
 ```
 

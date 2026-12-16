@@ -4,7 +4,7 @@
 #       keystore.properties 与签名文件，再改 command 为 assembleRelease。
 services:
   build:
-    image: ghcr.io/arthur1573/yournote2/build-env:0.2
+    image: ghcr.io/arthur1573/yournote/build-env:0.2
     volumes:
       - .:/src
       - gradle-cache:/root/.gradle

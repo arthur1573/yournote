@@ -4,8 +4,8 @@
 ![CI status](https://img.shields.io/endpoint?url=https%3A%2F%2Fpub-a307354ef46d491a977537361a335951.r2.dev%2Fci-status.json&style=flat&logo=github)
 
 **Download**:
-- Windows: [yournote-windows-x64-v62.exe](https://github.com/arthur1573/yournote2/releases/download/desktop-v62/yournote-windows-x64-v62.exe) (portable, double-click to run)
-- Android: [yournote-0.8.apk](https://github.com/arthur1573/yournote2/releases/download/v0.8/yournote-0.8.apk) (~4 MB)
+- Windows: [yournote-windows-x64-v62.exe](https://github.com/arthur1573/yournote/releases/download/desktop-v62/yournote-windows-x64-v62.exe) (portable, double-click to run)
+- Android: [yournote-0.8.apk](https://github.com/arthur1573/yournote/releases/download/v0.8/yournote-0.8.apk) (~4 MB)
 
 A **local-first** Android note app built with Kotlin, Jetpack Compose and Room. Notes live on the device by default: no account, no uploading of note text, no cloud dependency. When you want more than one device, connect your own private GitHub repository — with optional end-to-end encryption whose key never leaves the phone.
 
@@ -173,7 +173,7 @@ Signed releases are built by GitHub Actions: build → upload a GitHub Release �
 - Pages, hashed name: <https://yournote-4v0.pages.dev/yournote-0.8-7dc0cc1.apk>
 - Pages, fixed name: <https://yournote-4v0.pages.dev/yournote-0.8.apk>
 - Cloudflare R2: <https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-0.8.apk>
-- [GitHub Releases](https://github.com/arthur1573/yournote2/releases) (private repository, direct links need a GitHub login)
+- [GitHub Releases](https://github.com/arthur1573/yournote/releases) (private repository, direct links need a GitHub login)
 
 > Check the file size after downloading: the release APK is about 4 MB. The on-device model is **not bundled**; it is downloaded on first use of auto-tagging. A very different size means the download was cut short — delete it and fetch it again.
 
