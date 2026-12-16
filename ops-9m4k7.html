@@ -2451,8 +2451,8 @@ var qrcode = function() {
 
 <script>
 const $ = (id) => document.getElementById(id);
-// The page never keeps the admin token: it swaps it for a signed session that
-// stays valid for a year, kept in localStorage so a browser restart does not
+// The page never keeps the admin token: it swaps it for a permanent signed
+// session, kept in localStorage so a browser restart does not
 // ask for the token and the TOTP again.
 const SKEY = "yournote.admin.session";
 const EKEY = "yournote.admin.exp";
