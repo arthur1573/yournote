@@ -8342,7 +8342,7 @@ fun SettingsScreen(
                         feeds.forEachIndexed { index, feed ->
                             SettingsRow(
                                 title = feed.title,
-                                subtitle = feed.url,
+                                subtitle = if (ShiyeFeed.matches(feed.url)) "" else feed.url,
                                 textColor = textColor,
                                 subtextColor = subtextColor,
                                 onClick = {}

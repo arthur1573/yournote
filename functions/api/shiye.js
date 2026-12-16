@@ -1,4 +1,4 @@
-// Pages Function: 微视野 column relay.
+// Pages Function: wsy column relay.
 //
 // botanwang.com is DNS-poisoned / blocked on the device network, so the app
 // cannot fetch it directly. This function runs on the Cloudflare edge, pulls
@@ -80,7 +80,7 @@ export async function onRequestGet(context) {
     if (!body) throw new Error("empty body");
 
     return new Response(
-      JSON.stringify({ title: title || "微视野", url: articleUrl, body }),
+      JSON.stringify({ title: title || "wsy", url: articleUrl, body }),
       { headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } }
     );
   } catch (e) {

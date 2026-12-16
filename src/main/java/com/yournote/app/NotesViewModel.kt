@@ -169,11 +169,14 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                 NoteTemplates.builtin().forEach { dao.insertTemplate(it) }
             }
         }
-        // Built-in 视野 column: ensure the preset source exists so a feed
-        // refresh pulls the latest issue. Deleting the row removes it.
+        // Built-in wsy source: ensure the preset row exists and carries the
+        // current display name. Deleting the row removes it.
         viewModelScope.launch {
-            if (feedDao.findByUrl(ShiyeFeed.URL) == null) {
-                feedDao.insert(Feed(url = ShiyeFeed.URL, title = ShiyeFeed.TITLE))
+            val existing = feedDao.findByUrl(ShiyeFeed.URL)
+            when {
+                existing == null -> feedDao.insert(Feed(url = ShiyeFeed.URL, title = ShiyeFeed.TITLE))
+                existing.title != ShiyeFeed.TITLE ->
+                    feedDao.insert(existing.copy(title = ShiyeFeed.TITLE))
             }
         }
         // Bootstrap the full life-guide (one note per chapter + a TOC note).
