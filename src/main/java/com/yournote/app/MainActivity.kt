@@ -7609,6 +7609,43 @@ fun SettingsScreen(
                         val unread =
                             if (inboxLoaded) Inbox.unreadCount(context, inboxItems) else 0
                         SettingsRow(
+                            title = strings.checkUpdate,
+                            subtitle = if (updateBusy) strings.updateChecking else strings.checkUpdateDesc,
+                            textColor = textColor,
+                            subtextColor = subtextColor,
+                            onClick = {
+                                DebugLog.action("settings.check-update")
+                                if (!updateBusy) {
+                                    updateBusy = true
+                                    scope.launch {
+                                        val info = withContext(Dispatchers.IO) { UpdateCheck.fetch() }
+                                        val installed = UpdateCheck.currentVersionCode(context)
+                                        updateBusy = false
+                                        if (info == null || info.versionCode <= 0) {
+                                            updateHasNew = false
+                                            updateBody = strings.updateFailed
+                                            showUpdateDialog = true
+                                        } else if (info.versionCode > installed) {
+                                            updateHasNew = true
+                                            updateNewLabel = "${info.versionName} (${info.versionCode})"
+                                            updateBody = strings.updateAvailable(updateNewLabel)
+                                            showUpdateDialog = true
+                                            downloadFailed = false
+                                            downloadedApk = null
+                                            startUpdateDownload()
+                                        } else {
+                                            updateHasNew = false
+                                            updateBody = strings.updateLatest
+                                            showUpdateDialog = true
+                                        }
+                                    }
+                                }
+                            }
+                        ) {
+                            Icon(Icons.Filled.KeyboardArrowRight, contentDescription = null, tint = subtextColor)
+                        }
+                        HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                        SettingsRow(
                             title = strings.inbox,
                             subtitle = if (unread > 0) strings.inboxUnread(unread) else strings.inboxDesc,
                             textColor = textColor,
@@ -9072,43 +9109,6 @@ fun SettingsScreen(
                             },
                             modifier = Modifier.testTag("switch_auto_update")
                         )
-                    }
-                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
-                    SettingsRow(
-                        title = strings.checkUpdate,
-                        subtitle = if (updateBusy) strings.updateChecking else strings.checkUpdateDesc,
-                        textColor = textColor,
-                        subtextColor = subtextColor,
-                        onClick = {
-                            DebugLog.action("settings.check-update")
-                            if (!updateBusy) {
-                                updateBusy = true
-                                scope.launch {
-                                    val info = withContext(Dispatchers.IO) { UpdateCheck.fetch() }
-                                    val installed = UpdateCheck.currentVersionCode(context)
-                                    updateBusy = false
-                                    if (info == null || info.versionCode <= 0) {
-                                        updateHasNew = false
-                                        updateBody = strings.updateFailed
-                                        showUpdateDialog = true
-                                    } else if (info.versionCode > installed) {
-                                        updateHasNew = true
-                                        updateNewLabel = "${info.versionName} (${info.versionCode})"
-                                        updateBody = strings.updateAvailable(updateNewLabel)
-                                        showUpdateDialog = true
-                                        downloadFailed = false
-                                        downloadedApk = null
-                                        startUpdateDownload()
-                                    } else {
-                                        updateHasNew = false
-                                        updateBody = strings.updateLatest
-                                        showUpdateDialog = true
-                                    }
-                                }
-                            }
-                        }
-                    ) {
-                        Icon(Icons.Filled.KeyboardArrowRight, contentDescription = null, tint = subtextColor)
                     }
                     usagePreview?.let { body ->
                         DebugLog.dialog("settings.usage-stats")
