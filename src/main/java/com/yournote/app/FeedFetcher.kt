@@ -80,6 +80,9 @@ object FeedFetcher {
 
     fun fetch(rawUrl: String): ParsedFeed {
         val normalized = normalizeUrl(rawUrl)
+        // Built-in HTML column (微视野) publishes no RSS; route it to its
+        // own scraper instead of the XML/RSS parser below.
+        if (ShiyeFeed.matches(normalized)) return ShiyeFeed.fetch()
         val body = request(normalized)
 
         val parsed = tryParse(body.text)
@@ -183,6 +186,10 @@ object FeedFetcher {
     } catch (e: Exception) {
         ref
     }
+
+    /** Plain GET returning the decoded body; reused by built-in HTML sources. */
+    internal fun fetchText(url: String, timeoutMs: Int = 15000): String =
+        request(url, timeoutMs = timeoutMs).text
 
     /** Honours the Content-Type charset, then the XML declaration, then UTF-8. */
     private fun decode(bytes: ByteArray, contentType: String?, url: String): String {

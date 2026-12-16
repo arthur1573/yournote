@@ -169,6 +169,13 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                 NoteTemplates.builtin().forEach { dao.insertTemplate(it) }
             }
         }
+        // Built-in 视野 column: ensure the preset source exists so a feed
+        // refresh pulls the latest issue. Deleting the row removes it.
+        viewModelScope.launch {
+            if (feedDao.findByUrl(ShiyeFeed.URL) == null) {
+                feedDao.insert(Feed(url = ShiyeFeed.URL, title = ShiyeFeed.TITLE))
+            }
+        }
         // Bootstrap the full life-guide (one note per chapter + a TOC note).
         // The 34 chapters ship inside the APK (content/ is merged into assets),
         // so a fresh, offline install gets them from local reads and a few
