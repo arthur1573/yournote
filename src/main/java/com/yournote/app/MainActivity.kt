@@ -1083,8 +1083,13 @@ fun NotesScreen(
                     showAddFeedDialog = true
                 }
                 "refreshFeeds" -> scope.launch {
-                    val n = viewModel.refreshAllFeeds()
-                    feedMessage = resolveStrings(themeState.language).feedRefreshDone.format(n)
+                    val res = viewModel.refreshAllFeeds()
+                    val s = resolveStrings(themeState.language)
+                    feedMessage = when {
+                        res.timedOut -> s.feedRefreshTimeout.format(res.added)
+                        res.failed > 0 -> s.feedRefreshPartial.format(res.added, res.failed)
+                        else -> s.feedRefreshDone.format(res.added)
+                    }
                 }
                 "daily" -> {
                     val today = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
@@ -10951,16 +10956,28 @@ fun ToolScreen(
     var refreshed by remember { mutableStateOf(false) }
     var refreshBusy by remember { mutableStateOf(false) }
     var refreshMsg by remember { mutableStateOf<String?>(null) }
+    var refreshMsgIsError by remember { mutableStateOf(false) }
 
     val runRefresh: () -> Unit = {
         if (!refreshBusy) {
             refreshBusy = true
             refreshMsg = null
+            refreshMsgIsError = false
             scope.launch {
                 val t0 = System.currentTimeMillis()
-                val n = runCatching { viewModel.refreshAllFeeds() }.getOrDefault(0)
-                DebugLog.event("feed", "refresh page done n=$n ms=${System.currentTimeMillis() - t0}")
-                refreshMsg = strings.feedRefreshDone.format(n)
+                val res = runCatching { viewModel.refreshAllFeeds() }.getOrNull()
+                DebugLog.event(
+                    "feed",
+                    "refresh page done n=${res?.added ?: 0} failed=${res?.failed ?: 0} " +
+                        "timedOut=${res?.timedOut ?: false} ms=${System.currentTimeMillis() - t0}"
+                )
+                refreshMsg = when {
+                    res == null -> strings.feedRefreshError
+                    res.timedOut -> strings.feedRefreshTimeout.format(res.added)
+                    res.failed > 0 -> strings.feedRefreshPartial.format(res.added, res.failed)
+                    else -> strings.feedRefreshDone.format(res.added)
+                }
+                refreshMsgIsError = res == null || res.timedOut || res.failed > 0
                 refreshBusy = false
                 refreshed = true
             }
@@ -11140,7 +11157,11 @@ fun ToolScreen(
                         }
                         val line = if (refreshBusy) strings.processing
                             else (refreshMsg ?: strings.refreshFeedsDesc)
-                        Text(line, color = textColor, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            line,
+                            color = if (refreshMsgIsError) Color.Red else textColor,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
                     }
                     Spacer(Modifier.height(12.dp))
                     if (!refreshBusy) {

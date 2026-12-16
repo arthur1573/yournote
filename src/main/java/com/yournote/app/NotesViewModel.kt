@@ -12,6 +12,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
@@ -40,6 +41,18 @@ data class FeedAddResult(
     val existed: Boolean = false
 )
 
+/**
+ * Outcome of a full feed refresh. [added] is new articles pulled in,
+ * [failed] how many sources errored or timed out, [timedOut] whether the
+ * whole refresh hit its overall deadline before every source finished.
+ */
+data class FeedRefreshResult(
+    val added: Int,
+    val failed: Int,
+    val timedOut: Boolean,
+    val failedTitles: List<String> = emptyList()
+)
+
 class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     private companion object {
@@ -49,6 +62,10 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         const val VERSION_MERGE_MS = 5L * 60 * 1000
         const val RUANYIFENG_RELAY = "https://yournote-4v0.pages.dev/api/ruanyifeng"
         const val RUANYIFENG_TITLE = "阮一峰的网络日志"
+        // Per-source and overall refresh ceilings. A stalled source must hold
+        // the spinner only this long, then the refresh stops and reports it.
+        const val PER_FEED_TIMEOUT_MS = 30_000L
+        const val TOTAL_TIMEOUT_MS = 90_000L
     }
 
     private val db = AppDatabase.getDatabase(application)
@@ -465,22 +482,42 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Fetch every subscribed feed and add only articles not seen before. */
-    suspend fun refreshAllFeeds(): Int = withContext(Dispatchers.IO) {
+    suspend fun refreshAllFeeds(): FeedRefreshResult = withContext(Dispatchers.IO) {
         val feeds = feedDao.getAllOnce()
         var added = 0
+        val failedTitles = mutableListOf<String>()
+        val deadline = System.currentTimeMillis() + TOTAL_TIMEOUT_MS
+        var timedOut = false
         for (f in feeds) {
-            try {
-                val parsed = FeedFetcher.fetch(f.url)
-                added += FeedImport.importArticles(
-                    dao, feedDao, f, parsed.articles,
-                    encrypt = { encryptNote(it) },
-                    loadImage = { url -> ImageStore.saveImageFromUrl(getApplication(), url) }
-                )
-                feedDao.touch(f.id, System.currentTimeMillis())
-            } catch (_: Exception) {
+            // Hit the overall ceiling: stop touching the remaining sources
+            // instead of letting the spinner run indefinitely.
+            if (System.currentTimeMillis() >= deadline) {
+                timedOut = true
+                break
+            }
+            val outcome = withTimeoutOrNull(PER_FEED_TIMEOUT_MS) {
+                try {
+                    val parsed = FeedFetcher.fetch(f.url)
+                    val n = FeedImport.importArticles(
+                        dao, feedDao, f, parsed.articles,
+                        encrypt = { encryptNote(it) },
+                        loadImage = { url -> ImageStore.saveImageFromUrl(getApplication(), url) }
+                    )
+                    feedDao.touch(f.id, System.currentTimeMillis())
+                    n
+                } catch (ce: kotlinx.coroutines.CancellationException) {
+                    throw ce // timeout/cancel must surface to withTimeoutOrNull
+                } catch (_: Exception) {
+                    -1 // source-level failure; counted below, refresh continues
+                }
+            }
+            when {
+                outcome == null -> failedTitles += f.title.ifBlank { f.url }
+                outcome < 0 -> failedTitles += f.title.ifBlank { f.url }
+                else -> added += outcome
             }
         }
-        added
+        FeedRefreshResult(added, failedTitles.size, timedOut, failedTitles)
     }
 
     /** One queued editor state, kept verbatim (whitespace included). */
