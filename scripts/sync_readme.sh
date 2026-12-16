@@ -39,7 +39,7 @@ def sync_one(path: str) -> int:
     out = []
     changed = 0
     for line in lines:
-        if "yournote-4v0.pages.dev" in line:
+        if "yournote-apk.pages.dev" in line:
             m = re.search(r"(yournote-[0-9.]+(?:-[0-9a-f]+)?\.apk)", line)
             if m:
                 name = m.group(1)
@@ -61,7 +61,7 @@ def sync_one(path: str) -> int:
 
 changed = sync_one("README.md") + sync_one("README_EN.md")
 print(f"README links updated ({changed} change(s)): "
-      f"https://yournote-4v0.pages.dev/{new_hash_name('')} | "
-      f"https://yournote-4v0.pages.dev/{new_fixed_name('')} | "
+      f"https://yournote-apk.pages.dev/{new_hash_name('')} | "
+      f"https://yournote-apk.pages.dev/{new_fixed_name('')} | "
       f"https://pub-a307354ef46d491a977537361a335951.r2.dev/{new_fixed_name('')}")
 PY

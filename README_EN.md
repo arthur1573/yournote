@@ -5,7 +5,7 @@
 
 A **local-first** Android note app built with Kotlin, Jetpack Compose and Room. Notes live on the device by default: no account, no uploading of note text, no cloud dependency. When you want more than one device, connect your own private GitHub repository — with optional end-to-end encryption whose key never leaves the phone.
 
-**Download**: [yournote-latest.apk](https://yournote-4v0.pages.dev/yournote-latest.apk) (~4 MB, signed build, sideload; fallback links in the Download section at the end)
+**Download**: [yournote-latest.apk](https://yournote-apk.pages.dev/yournote-latest.apk) (~4 MB, signed build, sideload; fallback links in the Download section at the end)
 
 > **Scope**: signed APKs are built by CI and available to sideload; they are not listed on any app store. If you distribute or commercialise it, handle filing and compliance yourself (privacy policy, SDK list, in-country access, etc.).
 
@@ -156,17 +156,17 @@ Signed releases are built by GitHub Actions: build → upload to GitHub Release 
 
 ## Download
 
-- Download page: <https://yournote-4v0.pages.dev/>
+- Download page: <https://yournote-apk.pages.dev/>
 
 **Stable links** (fixed file names that always point at the latest build):
 
-- Pages (direct in mainland China): <https://yournote-4v0.pages.dev/yournote-latest.apk>
+- Pages (direct in mainland China): <https://yournote-apk.pages.dev/yournote-latest.apk>
 - Cloudflare R2 (fallback): <https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-latest.apk>
 
 **Dynamic entry points** (each request redirects to a fresh address so browsers never reuse a cached APK):
 
-- Pages: <https://yournote-4v0.pages.dev/api/dl>
-- R2: <https://yournote-4v0.pages.dev/api/dl-r2>
+- Pages: <https://yournote-apk.pages.dev/api/dl>
+- R2: <https://yournote-apk.pages.dev/api/dl-r2>
 
 - [GitHub Releases](https://github.com/arthur1573/yournote/releases) (private repository, direct links need a GitHub login)
 

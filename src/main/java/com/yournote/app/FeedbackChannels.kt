@@ -249,14 +249,14 @@ object Inbox {
 
 /** Reads the build info the CI publishes next to the APK and compares versions. */
 object UpdateCheck {
-    private const val META_URL = "https://yournote-4v0.pages.dev/version.json"
+    private const val META_URL = "https://yournote-apk.pages.dev/version.json"
 
     // Mirrors, tried in order. The first two live on the Pages deployment (a
     // direct static file, then a 302 into R2); the third skips Pages entirely.
     // When the Pages edge truncates the binary — the failure that made
     // "check for updates" stall — the R2 host is the one that still works.
-    private const val APK_PAGES = "https://yournote-4v0.pages.dev/yournote-latest.apk"
-    private const val APK_PAGES_VIA_R2 = "https://yournote-4v0.pages.dev/api/dl-r2"
+    private const val APK_PAGES = "https://yournote-apk.pages.dev/yournote-latest.apk"
+    private const val APK_PAGES_VIA_R2 = "https://yournote-apk.pages.dev/api/dl-r2"
     private const val R2_PUBLIC = "https://pub-a307354ef46d491a977537361a335951.r2.dev"
 
     data class Info(

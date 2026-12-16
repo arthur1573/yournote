@@ -96,6 +96,7 @@ test_images/
 # llama.cpp third-party source (clone locally for native builds)
 third_party/
 cf-deploy/
+cf-apk/
 
 # local model download cache & test temp files
 models/

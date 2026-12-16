@@ -1,0 +1,14 @@
+# Config for the dedicated download-distribution Pages project `yournote-apk`.
+# The main app/relay/feedback project (`wrangler.toml`) keeps the yournote-logs
+# bucket; this project only binds the yournote-apk bucket so the download
+# Functions (/api/dl, /api/dl-r2) can list the newest APK.
+#
+# Deployed by the main Android CI:
+#   wrangler pages deploy cf-apk --project-name yournote-apk --config wrangler.apk.toml
+name = "yournote-apk"
+pages_build_output_dir = "cf-apk"
+compatibility_date = "2025-01-01"
+
+[[r2_buckets]]
+binding = "YOURNOTE_APK"
+bucket_name = "yournote-apk"

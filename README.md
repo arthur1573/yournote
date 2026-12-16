@@ -5,7 +5,7 @@
 
 一款**本地优先**的 Android 笔记应用，Kotlin + Jetpack Compose + Room 构建。笔记默认只存在本机：不注册账号、不上传正文、不依赖任何云端服务。需要多设备时再手动接上自己的 GitHub 私有仓库（可选端到端加密，密钥不离开设备）。
 
-**下载**：[yournote-latest.apk](https://yournote-4v0.pages.dev/yournote-latest.apk)（约 4 MB，签名包，侧载安装；备用链接见文末「下载」）
+**下载**：[yournote-latest.apk](https://yournote-apk.pages.dev/yournote-latest.apk)（约 4 MB，签名包，侧载安装；备用链接见文末「下载」）
 
 > **使用范围**：签名 APK 由 CI 自动构建，可直接下载侧载安装；不上架任何应用商店。对外分发或商用需自行完成备案与合规（隐私政策、SDK 清单、境内接入等）。
 
@@ -156,17 +156,17 @@
 
 ## 下载
 
-- 下载页面：<https://yournote-4v0.pages.dev/>
+- 下载页面：<https://yournote-apk.pages.dev/>
 
 **稳定链接（文件名固定，每次发版自动指向最新构建）**：
 
-- Pages（国内直连）：<https://yournote-4v0.pages.dev/yournote-latest.apk>
+- Pages（国内直连）：<https://yournote-apk.pages.dev/yournote-latest.apk>
 - Cloudflare R2（备用）：<https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-latest.apk>
 
 **动态入口**（每次访问重定向到带随机参数的新地址，浏览器不命中旧缓存）：
 
-- Pages：<https://yournote-4v0.pages.dev/api/dl>
-- R2：<https://yournote-4v0.pages.dev/api/dl-r2>
+- Pages：<https://yournote-apk.pages.dev/api/dl>
+- R2：<https://yournote-apk.pages.dev/api/dl-r2>
 
 - [GitHub Releases](https://github.com/arthur1573/yournote/releases)（私有仓库，直链需登录 GitHub）
 

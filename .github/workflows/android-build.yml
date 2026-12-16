@@ -315,6 +315,50 @@ jobs:
             exit 1
           fi
 
+      # Dedicated download-distribution project `yournote-apk` (clean
+      # <yournote-apk>.pages.dev subdomain). It serves the APK static files,
+      # the public download page, version.json, the life-guide chapters and
+      # the two download-only Functions (/api/dl, /api/dl-r2), bound to the
+      # yournote-apk R2 bucket. The main `yournote` project keeps the app
+      # backend, relays, inbox and feedback and stays online as a fallback.
+      - name: Deploy download distribution to yournote-apk project
+        if: github.event_name != 'pull_request'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            echo "::warning::CF_API_TOKEN 未配置，跳过 yournote-apk 项目部署"
+            exit 0
+          fi
+          VERSION=$(git rev-parse --abbrev-ref HEAD)
+          SHORTSHA=$(git rev-parse --short=7 HEAD)
+          mkdir -p cf-apk/functions/api
+          cp build/outputs/apk/release/yournote-release.apk "cf-apk/yournote-${VERSION}.apk"
+          cp build/outputs/apk/release/yournote-release.apk "cf-apk/yournote-${VERSION}-${SHORTSHA}.apk"
+          cp build/outputs/apk/release/yournote-release.apk "cf-apk/yournote-latest.apk"
+          # No-cache rules: fixed-name APK, the download page and the book.
+          printf '/yournote-latest.apk\n  Cache-Control: no-store, no-cache, must-revalidate\n' > cf-apk/_headers
+          printf '/index.html\n  Cache-Control: no-cache\n' >> cf-apk/_headers
+          printf '/book/*\n  Cache-Control: no-cache\n' >> cf-apk/_headers
+          python3 tools/gen_book_manifest.py content/book
+          cp -r content/book cf-apk/book
+          VC=$(cat version.txt)
+          APK_SIZE=$(stat -c%s build/outputs/apk/release/yournote-release.apk)
+          APK_SHA=$(sha256sum build/outputs/apk/release/yournote-release.apk | cut -d' ' -f1)
+          printf '{"versionCode":%s,"versionName":"%s","sha":"%s","apk":"yournote-%s-%s.apk","size":%s,"sha256":"%s","time":"%s"}\n' \
+            "$VC" "${VERSION}" "${SHORTSHA}" "${VERSION}" "${SHORTSHA}" \
+            "$APK_SIZE" "$APK_SHA" \
+            "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > cf-apk/version.json
+          cp site/index.html cf-apk/index.html
+          cp functions/api/dl.js cf-apk/functions/api/dl.js
+          cp functions/api/dl-r2.js cf-apk/functions/api/dl-r2.js
+          # Idempotent: create the project once; wrangler reuses it afterwards.
+          wrangler pages project create yournote-apk --production-branch main 2>/dev/null \
+            && echo "yournote-apk project created" || echo "yournote-apk project exists or skipped"
+          wrangler pages deploy cf-apk --project-name yournote-apk --branch main \
+            --config wrangler.apk.toml --commit-dirty=true
+
       - name: Deploy APK to Cloudflare Pages
         if: github.event_name != 'pull_request'
         env:
