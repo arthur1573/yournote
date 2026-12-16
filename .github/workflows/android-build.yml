@@ -505,9 +505,13 @@ jobs:
           wrangler r2 bucket create yournote-apk >/dev/null 2>&1 && echo "bucket created" || echo "bucket exists or create skipped"
           wrangler r2 object put "yournote-apk/yournote-${VERSION}.apk" --file build/outputs/apk/release/yournote-release.apk --remote
           # Same hashed name version.json advertises, so the app's third mirror
-          # (R2 public host + info.apk) resolves instead of 404ing.
-          SHORTSHA=$(git rev-parse --short HEAD)
-          wrangler r2 object put "yournote-apk/yournote-${VERSION}-${SHORTSHA}.apk" --file build/outputs/apk/release/yournote-release.apk --remote
+          # (R2 public host + info.apk) resolves instead of 404ing. Read the
+          # name from version.json: it was written at deploy time, before the
+          # versionCode reserve commit advances HEAD, so using HEAD here would
+          # otherwise put the R2 hash object under a different SHA than the one
+          # version.json points at.
+          HASH_APK=$(python3 -c "import json;print(json.load(open('cf-deploy/version.json'))['apk'])")
+          wrangler r2 object put "yournote-apk/${HASH_APK}" --file build/outputs/apk/release/yournote-release.apk --remote
           # Fixed-name object: the stable R2 link always serves the newest APK.
           wrangler r2 object put "yournote-apk/yournote-latest.apk" --file build/outputs/apk/release/yournote-release.apk --remote
 
