@@ -62,11 +62,6 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         const val VERSION_MERGE_MS = 5L * 60 * 1000
         const val RUANYIFENG_FEED = "http://www.ruanyifeng.com/blog/atom.xml"
         const val RUANYIFENG_TITLE = "阮一峰的网络日志"
-        // Fallback mirror: the FeedBurner RSS is relayed through a Pages function
-        // because feedburner.com is blocked on the device network. Article
-        // de-dup keys on the link, so this never duplicates the primary source.
-        const val RUANYIFENG_FALLBACK_FEED = "https://yournote-apk.pages.dev/api/ruan-fallback"
-        const val RUANYIFENG_FALLBACK_TITLE = "阮一峰（备用）"
         // Per-source and overall refresh ceilings. A stalled source must hold
         // the spinner only this long, then the refresh stops and reports it.
         const val PER_FEED_TIMEOUT_MS = 30_000L
@@ -214,7 +209,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             // does not linger as a duplicate.
             ensureRelay(RUANYIFENG_TITLE, RUANYIFENG_FEED)
             // Fallback mirror via the Pages relay, kept only as a backup channel.
-            ensureRelay(RUANYIFENG_FALLBACK_TITLE, RUANYIFENG_FALLBACK_FEED)
+            ensureRelay(RuanFallbackFeed.TITLE, RuanFallbackFeed.URL)
         }
         // Bootstrap the full life-guide (one note per chapter + a TOC note).
         // The 34 chapters ship inside the APK (content/ is merged into assets),
