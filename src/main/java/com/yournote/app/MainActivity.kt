@@ -534,8 +534,11 @@ class MainActivity : ComponentActivity() {
             }
         }
         // First run: seed the vault with the README note and the usage guide.
+        // On later launches, refresh the seeded notes in place so existing
+        // users see the latest README / guide text without reinstalling.
         lifecycleScope.launch {
             SeedNotes.seedIfEmpty(this@MainActivity)
+            SeedNotes.sync(this@MainActivity)
         }
         themeState = AppThemeState(settingsManager)
         // Refresh any home-screen widgets on app start: widgets are not

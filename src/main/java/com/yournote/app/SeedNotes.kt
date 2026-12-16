@@ -13,53 +13,37 @@ import kotlinx.coroutines.withContext
 object SeedNotes {
 
     private val README_ZH = """
-yournote · 你的笔记 —— 一款本地优先的 Android 笔记应用（Kotlin + Jetpack Compose + Room 构建）。
+yournote · 你的笔记
 
-数据只保存在设备本地，不依赖任何云端服务；可选端到端加密与端侧大模型。唯一联网能力是手动上传调试日志 / 反馈，以及按需下载本地 AI 模型。
+一款本地优先的 Android 笔记应用（Kotlin + Jetpack Compose + Room 构建）。笔记默认只保存在本机：不注册账号、不上传正文、不依赖云端服务；需要多设备时可手动接上自己的 GitHub 私有仓库，可选端到端加密，密钥不离开设备。
 
-核心功能：
-• 创建、编辑、自动保存；全文搜索多匹配高亮
-• 富文本：加粗 / 斜体 / 删除线 / 待办 / 列表
-• 插入图片（居中、自适应、点击全屏、拍照直插）；录音笔记（m4a）
-• 段落缩进：光标所在段落整段向右/向左缩进（Python 式，保留自动换行）
-• 反向链接 / 未链接提及 / 相关笔记（Obsidian 式）
-• 标签系统 #tag（自动识别、高亮、标签栏筛选）+ 自动标签（端侧 LLM 建议）
-• 任务汇总、笔记统计、命令面板 + 全局搜索
-• 版本历史：每次离开编辑页自动存档，可查看 / 还原任意版本
-• 端到端加密（E2EE）：主密码 + AES-256-GCM，标题/正文/图片加密存储
-• 本地 AI：问我的笔记（9 档模型，完全离线）、笔记朗读（TTS）
-• 导出 PDF / Markdown / TXT / HTML；加密备份 .yournote
-• 分享剪藏（多模式）、快捷记录、主屏小组件、回收站（30 天）
-• 中英双语、自定义主题色、深色模式、字号调节
+主要功能：
+• 查看 / 编辑双模式、自动保存、全文搜索与高亮跳转；富文本（加粗、斜体、待办、列表）、图片插入与录音笔记
+• 双向链接、反向链接、标签 #tag、待办汇总、相关笔记与命令面板
+• 导出 PDF / Markdown / TXT / HTML，口令加密备份与恢复
+• RSS 订阅去重入库，外部笔记按章节导入
+• 版本历史、回收站（30 天可恢复）、可选端到端加密
+• 可选 GitHub 私有仓同步，设置随账号在换机后恢复
+• 主题色、深色模式、字号调节、中英双语、主屏小组件、应用锁
 
-技术栈：Kotlin + Compose (Material 3) · Room (KSP) · llama.cpp（NDK）· minSdk 24 / targetSdk 37
-
-开源：MIT License
+开源：MIT License。未启用加密时正文在本地数据库为明文存储；启用 E2EE 后标题、正文、图片全部加密，锁屏即不可读。
 """.trimIndent()
 
     private val README_EN = """
-yournote · Your Notes — a local-first Android notes app built with Kotlin + Jetpack Compose + Room.
+yournote · Your Notes
 
-All data stays on your device; no cloud service is required. Optional end-to-end encryption and on-device LLM. The only network capabilities are manually uploading debug logs / feedback, and downloading local AI models on demand.
+A local-first Android notes app built with Kotlin, Jetpack Compose and Room. Notes stay on your device by default: no account, no uploaded body, no cloud service. When you need multiple devices, you can optionally sync to your own private GitHub repo with end-to-end encryption; keys never leave the device.
 
-Core features:
-• Create, edit, auto-save; full-text search with multi-match highlight
-• Rich text: bold / italic / strikethrough / to-do / lists
-• Insert images (centered, adaptive, full-screen, camera capture); voice notes (m4a)
-• Paragraph indent: indent / outdent the whole paragraph (Python-style, auto-wrap preserved)
-• Backlinks / unlinked mentions / related notes (Obsidian-style)
-• Tags #tag (auto-detect, highlight, tag bar filter) + auto-tagging (on-device LLM)
-• Tasks overview, statistics, command palette + global search
-• Version history: auto-snapshot on leaving the editor — view / restore any version
-• End-to-end encryption (E2EE): master password + AES-256-GCM, titles/content/images encrypted
-• Local AI: Ask my notes (9 models, fully offline), read aloud (TTS)
-• Export PDF / Markdown / TXT / HTML; encrypted backup .yournote
-• Share capture (multi-mode), quick note, home-screen widget, trash (30 days)
-• Bilingual UI, custom theme colors, dark mode, font size
+Highlights:
+• View / edit modes, autosave, full-text search with highlighted matches; rich text (bold, italic, todos, lists), image insertion and voice notes
+• Wiki links, backlinks, #tag labels, todo summary, related notes and command palette
+• Export PDF / Markdown / TXT / HTML, passphrase-encrypted backup and restore
+• RSS feeds are deduplicated on import; external notes import chapter by chapter
+• Version history, trash (recoverable for 30 days), optional end-to-end encryption
+• Optional sync to a private GitHub repo; settings follow the account across devices
+• Theme color, dark mode, font size, bilingual UI, home-screen widget, app lock
 
-Tech stack: Kotlin + Compose (Material 3) · Room (KSP) · llama.cpp (NDK) · minSdk 24 / targetSdk 37
-
-License: MIT
+Licence: MIT. Without encryption the body is stored in plain text in the local database; with E2EE enabled, titles, bodies and images are all encrypted and unreadable while locked.
 """.trimIndent()
 
     private val USAGE_ZH = """
