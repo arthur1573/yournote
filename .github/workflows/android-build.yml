@@ -317,10 +317,12 @@ jobs:
 
       # Dedicated download-distribution project `yournote-apk` (clean
       # <yournote-apk>.pages.dev subdomain). It serves the APK static files,
-      # the public download page, version.json, the life-guide chapters and
-      # the two download-only Functions (/api/dl, /api/dl-r2), bound to the
-      # yournote-apk R2 bucket. The main `yournote` project keeps the app
-      # backend, relays, inbox and feedback and stays online as a fallback.
+      # the public download page, version.json, the life-guide chapters, the
+      # two download-only Functions (/api/dl, /api/dl-r2) and the three
+      # read-only RSS relays (/api/ruanyifeng, /api/shiye, /api/wyl). The main
+      # `yournote` project keeps the app backend, inbox, feedback, admin and
+      # login relays, bound to the yournote-logs R2 bucket, and stays online as
+      # a fallback.
       - name: Deploy download distribution to yournote-apk project
         if: github.event_name != 'pull_request'
         env:
@@ -351,8 +353,19 @@ jobs:
             "$APK_SIZE" "$APK_SHA" \
             "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > cf-apk/version.json
           cp site/index.html cf-apk/index.html
-          cp functions/api/dl.js cf-apk/functions/api/dl.js
-          cp functions/api/dl-r2.js cf-apk/functions/api/dl-r2.js
+          # Functions that ship to this distribution project: the two download
+          # handlers plus the three read-only RSS relays. Backend / feedback /
+          # inbox / admin functions stay on the main project, which holds the
+          # logs bucket binding and the admin secrets.
+          RELAY_FUNCS="dl.js dl-r2.js ruanyifeng.js shiye.js wyl.js"
+          for f in $RELAY_FUNCS; do cp "functions/api/$f" "cf-apk/functions/api/$f"; done
+          # Pages bundles the root functions/ directory for every project,
+          # regardless of the static output dir. Back up the full function set,
+          # keep only the distribution functions here, then restore on exit so
+          # the main project deploy below still sees the complete tree.
+          mv functions /tmp/functions.main
+          mkdir -p functions/api
+          for f in $RELAY_FUNCS; do cp "/tmp/functions.main/api/$f" "functions/api/$f"; done
           # Pages only reads the default wrangler.toml in the working
           # directory; it does NOT accept a --config custom path. To deploy a
           # second project from this single checkout, back up the main project
@@ -360,7 +373,8 @@ jobs:
           # restore the main config (trap as a safety net).
           cp wrangler.toml /tmp/wrangler.toml.main
           restore_wrangler() { cp /tmp/wrangler.toml.main wrangler.toml; }
-          trap restore_wrangler EXIT
+          restore_functions() { rm -rf functions; mv /tmp/functions.main functions; }
+          trap 'restore_wrangler; restore_functions' EXIT
           cp wrangler.apk.toml wrangler.toml
           # Idempotent: create the project once; wrangler reuses it afterwards.
           wrangler pages project create yournote-apk --production-branch main 2>/dev/null \

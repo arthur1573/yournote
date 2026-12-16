@@ -1,7 +1,7 @@
 // GitHub API relay: /api/gh/<path> -> https://api.github.com/<path>
 //
 // Exists because api.github.com is unreachable from many mainland networks
-// while yournote-4v0.pages.dev is not. It is a fixed relay, not an open
+// while the relay Pages domain is reachable. It is a fixed relay, not an open
 // proxy: the upstream host is hard-coded and every request must carry an
 // Authorization header, so it cannot be borrowed to reach another host or to
 // hammer GitHub anonymously.

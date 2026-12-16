@@ -17,7 +17,7 @@ object ShiyeFeed {
 
     const val TITLE = "wsy"
     /** Relay endpoint the preset feed fetches through; also its internal routing key. */
-    const val URL = "https://yournote-4v0.pages.dev/api/shiye"
+    const val URL = "https://yournote-apk.pages.dev/api/shiye"
 
     /** True when [url] is the built-in preset feed. */
     fun matches(url: String): Boolean =

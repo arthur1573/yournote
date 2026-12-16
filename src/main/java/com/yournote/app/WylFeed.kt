@@ -17,7 +17,7 @@ object WylFeed {
 
     const val TITLE = "wyl"
     /** Relay endpoint the preset feed fetches through; also its internal routing key. */
-    const val URL = "https://yournote-4v0.pages.dev/api/wyl"
+    const val URL = "https://yournote-apk.pages.dev/api/wyl"
 
     /** True when [url] is the built-in preset feed. */
     fun matches(url: String): Boolean =

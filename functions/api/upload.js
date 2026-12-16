@@ -1,7 +1,6 @@
 // Pages Function: receive the debug log or user feedback from the app and
-// store it into the R2 bucket (yournote-logs). Lives on the same origin as
-// the APK downloads (yournote-4v0.pages.dev) so it works in mainland-China
-// networks.
+// store it into the R2 bucket (yournote-logs). Lives on the main project
+// origin so it works in mainland-China networks.
 //
 //   POST /api/upload  (X-Kind: log, default)
 //     -> stores the log, returns its PUBLIC url  /api/logs/<name>

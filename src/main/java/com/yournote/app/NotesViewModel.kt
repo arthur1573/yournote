@@ -60,7 +60,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         // Edits within this window collapse into one version snapshot
         // (OneNote-style edit-session granularity instead of per-keystroke).
         const val VERSION_MERGE_MS = 5L * 60 * 1000
-        const val RUANYIFENG_RELAY = "https://yournote-4v0.pages.dev/api/ruanyifeng"
+        const val RUANYIFENG_RELAY = "https://yournote-apk.pages.dev/api/ruanyifeng"
         const val RUANYIFENG_TITLE = "阮一峰的网络日志"
         // Per-source and overall refresh ceilings. A stalled source must hold
         // the spinner only this long, then the refresh stops and reports it.
