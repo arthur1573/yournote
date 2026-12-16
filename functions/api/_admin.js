@@ -1,4 +1,4 @@
-// Shared admin helpers: TOTP (RFC 6238) + short-lived session tokens.
+// Shared admin helpers: TOTP (RFC 6238) + permanent signed session tokens.
 //
 // Two factors guard the console page:
 //   1. FEEDBACK_ADMIN_TOKEN — the long secret you type once.
@@ -140,6 +140,14 @@ export async function signSession(env, expMs) {
 
 export const SESSION_COOKIE = "yn_admin";
 
+// Permanent session: expMs === 0 means "never expires". Revocation still works
+// instantly by rotating ADMIN_SESSION_KEY (or GITHUB_CLIENT_SECRET /
+// FEEDBACK_ADMIN_TOKEN used as the session key).
+export const PERMANENT_EXP = 0;
+// Browser cookie lifetime for a permanent session (100 years); the signed
+// token itself carries no expiry when PERMANENT_EXP is used.
+export const PERMANENT_COOKIE_MAX_AGE = 100 * 365 * 24 * 60;
+
 export function getCookie(request, name) {
   const raw = request.headers.get("Cookie") || "";
   for (const part of raw.split(";")) {
@@ -169,7 +177,9 @@ export async function validSession(env, value) {
   const dot = raw.indexOf(".");
   if (dot <= 0) return false;
   const exp = Number(raw.slice(0, dot));
-  if (!Number.isFinite(exp) || exp < Date.now()) return false;
+  if (!Number.isFinite(exp)) return false;
+  // exp === 0 is the permanent-session sentinel and skips the expiry check.
+  if (exp !== 0 && exp < Date.now()) return false;
   const expected = await signSession(env, exp);
   if (!expected) return false;
   return sameHex(raw, expected);

@@ -2,17 +2,21 @@
 //
 // GitHub sends the user back here with ?code & ?state. We verify the one-time
 // state against the cookie set by /oauth/start, exchange the code for a user
-// token, confirm the account is the owner's, then hand out a 2-hour signed
+// token, confirm the account is the owner's, then hand out a permanent signed
 // cookie session. No admin password is involved anywhere.
 import {
   getCookie,
   sessionCookie,
   signSession,
+  PERMANENT_EXP,
+  PERMANENT_COOKIE_MAX_AGE,
 } from "../../_admin.js";
+
+// Only this GitHub login may enter the console; ADMIN_GITHUB_LOGIN can override it.
+const ALLOWED_LOGIN = "arthur1573";
 
 const PAGE = "/ops-9m4k7.html";
 const STATE_COOKIE = "yn_state";
-const SESSION_TTL = 365 * 24 * 60 * 60; // one year, seconds
 
 function back(origin, code) {
   return new Response(null, {
@@ -74,13 +78,12 @@ export async function onRequestGet(context) {
   if (!accessToken) return back(origin, "exchange");
 
   const login = await whoami(accessToken);
-  const allowed = String(env.ADMIN_GITHUB_LOGIN || "");
+  const allowed = String(env.ADMIN_GITHUB_LOGIN || ALLOWED_LOGIN);
   if (!allowed || !login || login.toLowerCase() !== allowed.toLowerCase()) {
     return back(origin, "user");
   }
 
-  const exp = Date.now() + SESSION_TTL * 1000;
-  const session = await signSession(env, exp);
+  const session = await signSession(env, PERMANENT_EXP);
   if (!session) return back(origin, "config");
 
   return new Response(null, {
@@ -88,7 +91,7 @@ export async function onRequestGet(context) {
     headers: {
       Location: `${origin}${PAGE}`,
       "Cache-Control": "no-store",
-      "Set-Cookie": sessionCookie(session, SESSION_TTL),
+      "Set-Cookie": sessionCookie(session, PERMANENT_COOKIE_MAX_AGE),
     },
   });
 }
