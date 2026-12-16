@@ -278,28 +278,38 @@ jobs:
             echo "::warning::CF_API_TOKEN 未配置，跳过这一步（配置仓库 Secret 后重跑即可）"
             exit 0
           fi
+          # The same secrets live on both Pages projects: the primary
+          # yournote-apk and the backup yournote. A secret put to one does not
+          # propagate to the other, so sync both.
+          PROJECTS="yournote yournote-apk"
           # wrangler.toml no longer carries the admin token: it is a Pages
           # secret now, so the repo can be opened without leaking it. Skipping
           # is intentional when the repo secret is absent (fresh forks).
           if [ -z "${FEEDBACK_ADMIN_TOKEN:-}" ]; then
             echo "::warning::FEEDBACK_ADMIN_TOKEN repo secret is not set; feedback endpoints will return 401"
           else
-            printf '%s' "$FEEDBACK_ADMIN_TOKEN" | wrangler pages secret put FEEDBACK_ADMIN_TOKEN --project-name yournote
+            for p in $PROJECTS; do
+              printf '%s' "$FEEDBACK_ADMIN_TOKEN" | wrangler pages secret put FEEDBACK_ADMIN_TOKEN --project-name "$p"
+            done
             echo "Pages secret FEEDBACK_ADMIN_TOKEN synced"
           fi
           # GitHub OAuth for the feedback console. /api/admin/oauth/start
           # redirects to ?werr=config until both of these exist on Pages, so the
           # login button is dead in production without them.
           if [ -n "${GITHUB_CLIENT_ID:-}" ] && [ -n "${GITHUB_CLIENT_SECRET:-}" ]; then
-            printf '%s' "$GITHUB_CLIENT_ID" | wrangler pages secret put GITHUB_CLIENT_ID --project-name yournote
-            printf '%s' "$GITHUB_CLIENT_SECRET" | wrangler pages secret put GITHUB_CLIENT_SECRET --project-name yournote
+            for p in $PROJECTS; do
+              printf '%s' "$GITHUB_CLIENT_ID" | wrangler pages secret put GITHUB_CLIENT_ID --project-name "$p"
+              printf '%s' "$GITHUB_CLIENT_SECRET" | wrangler pages secret put GITHUB_CLIENT_SECRET --project-name "$p"
+            done
             echo "Pages secrets GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET synced"
           else
             echo "::warning::OAuth secrets missing; console login will stay on ?werr=config"
           fi
           # Single allowed GitHub login for the console. Unset/empty denies every login.
           if [ -n "${ADMIN_GITHUB_LOGIN:-}" ]; then
-            printf '%s' "$ADMIN_GITHUB_LOGIN" | wrangler pages secret put ADMIN_GITHUB_LOGIN --project-name yournote
+            for p in $PROJECTS; do
+              printf '%s' "$ADMIN_GITHUB_LOGIN" | wrangler pages secret put ADMIN_GITHUB_LOGIN --project-name "$p"
+            done
             echo "Pages secret ADMIN_GITHUB_LOGIN synced"
           else
             echo "::warning::OAUTH_ADMIN_LOGIN repo secret is not set; console GitHub login will deny all"
@@ -315,14 +325,12 @@ jobs:
             exit 1
           fi
 
-      # Dedicated download-distribution project `yournote-apk` (clean
-      # <yournote-apk>.pages.dev subdomain). It serves the APK static files,
-      # the public download page, version.json, the life-guide chapters, the
-      # two download-only Functions (/api/dl, /api/dl-r2) and the three
-      # read-only RSS relays (/api/ruanyifeng, /api/shiye, /api/wyl). The main
-      # `yournote` project keeps the app backend, inbox, feedback, admin and
-      # login relays, bound to the yournote-logs R2 bucket, and stays online as
-      # a fallback.
+      # Primary project `yournote-apk` (clean <yournote-apk>.pages.dev
+      # subdomain). It serves the APK static files, the download page,
+      # version.json, the life-guide chapters, the full Function set (download
+      # handlers, RSS relays, inbox/feedback/log backend, GitHub sign-in relay)
+      # and binds both R2 buckets. The backup `yournote` project keeps the same
+      # full tree and stays online as a fallback.
       - name: Deploy download distribution to yournote-apk project
         if: github.event_name != 'pull_request'
         env:
@@ -353,19 +361,13 @@ jobs:
             "$APK_SIZE" "$APK_SHA" \
             "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > cf-apk/version.json
           cp site/index.html cf-apk/index.html
-          # Functions that ship to this distribution project: the two download
-          # handlers plus the three read-only RSS relays. Backend / feedback /
-          # inbox / admin functions stay on the main project, which holds the
-          # logs bucket binding and the admin secrets.
-          RELAY_FUNCS="dl.js dl-r2.js ruanyifeng.js shiye.js wyl.js"
-          for f in $RELAY_FUNCS; do cp "functions/api/$f" "cf-apk/functions/api/$f"; done
-          # Pages bundles the root functions/ directory for every project,
-          # regardless of the static output dir. Back up the full function set,
-          # keep only the distribution functions here, then restore on exit so
-          # the main project deploy below still sees the complete tree.
-          mv functions /tmp/functions.main
-          mkdir -p functions/api
-          for f in $RELAY_FUNCS; do cp "/tmp/functions.main/api/$f" "functions/api/$f"; done
+          # The feedback/admin console lives on the primary project too. Its
+          # calls are relative /api/... paths, so they follow the origin.
+          if [ -f ops-9m4k7.html ]; then cp ops-9m4k7.html cf-apk/ops-9m4k7.html; fi
+          # Full function set ships here: download handlers, RSS relays, the
+          # inbox/feedback/log backend and the GitHub sign-in relay. This
+          # project binds both R2 buckets; the backup project keeps the same tree.
+          cp -r functions cf-apk/functions/
           # Pages only reads the default wrangler.toml in the working
           # directory; it does NOT accept a --config custom path. To deploy a
           # second project from this single checkout, back up the main project
@@ -373,8 +375,7 @@ jobs:
           # restore the main config (trap as a safety net).
           cp wrangler.toml /tmp/wrangler.toml.main
           restore_wrangler() { cp /tmp/wrangler.toml.main wrangler.toml; }
-          restore_functions() { rm -rf functions; mv /tmp/functions.main functions; }
-          trap 'restore_wrangler; restore_functions' EXIT
+          trap restore_wrangler EXIT
           cp wrangler.apk.toml wrangler.toml
           # Idempotent: create the project once; wrangler reuses it afterwards.
           wrangler pages project create yournote-apk --production-branch main 2>/dev/null \
@@ -612,7 +613,7 @@ jobs:
           if [ -n "${ADMIN_TOKEN:-}" ]; then
             ENC=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1]))' "$ADMIN_TOKEN")
             if curl -sS -o /tmp/bres -w '%{http_code}' --max-time 20 -X POST \
-                 "https://yournote-4v0.pages.dev/api/inbox/broadcast?token=$ENC" \
+                 "https://yournote-apk.pages.dev/api/inbox/broadcast?token=$ENC" \
                  -H 'Content-Type: application/json' --data-binary "@$MSG" | grep -q '^200$'; then
               echo "broadcast ok (api): $(cat /tmp/bres)"
               exit 0

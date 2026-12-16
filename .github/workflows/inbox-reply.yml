@@ -42,7 +42,7 @@ jobs:
           jq -n --arg i "$INSTALL" --arg f "$FBID" --arg t "$TEXT" \
             '{install:$i, feedbackId:$f, text:$t}' > body.json
           code=$(curl -sS -o resp.txt -w '%{http_code}' -X POST \
-            "https://yournote-4v0.pages.dev/api/inbox/reply?token=${TOKEN}" \
+            "https://yournote-apk.pages.dev/api/inbox/reply?token=${TOKEN}" \
             -H 'Content-Type: application/json' --data @body.json)
           echo "HTTP $code"
           cat resp.txt

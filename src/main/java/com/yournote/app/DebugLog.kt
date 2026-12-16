@@ -67,7 +67,7 @@ object DebugLog {
     /** Pages Function that receives the log and stores it into R2. Same origin
      * as the APK downloads, so it works in mainland-China networks. */
     private const val UPLOAD_URL =
-        "https://yournote-4v0.pages.dev/api/upload"
+        "https://yournote-apk.pages.dev/api/upload"
 
     /** Result of saving a log file. uri (Android 10+ MediaStore content uri) or file (fallback). */
     data class SavedLog(val name: String, val uri: String? = null, val file: File? = null) {

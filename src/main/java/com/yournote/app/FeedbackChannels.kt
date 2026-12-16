@@ -42,7 +42,7 @@ object InstallId {
 
 /** Developer replies delivered to this device ("站内信"). */
 object Inbox {
-    private const val BASE = "https://yournote-4v0.pages.dev/api/inbox"
+    private const val BASE = "https://yournote-apk.pages.dev/api/inbox"
     private const val PREFS = "yournote_inbox"
     private const val KEY_READ = "read_ids"
     private const val KEY_CACHE = "cache_json"

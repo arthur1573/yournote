@@ -19,7 +19,7 @@ object GhNet {
 
     private const val ORIGIN_API = "https://api.github.com"
     private const val ORIGIN_WEB = "https://github.com"
-    private const val MIRROR = "https://yournote-4v0.pages.dev/api"
+    private const val MIRROR = "https://yournote-apk.pages.dev/api"
 
     // Application context only; holding it for the process lifetime is safe
     // and keeps the URL helpers callable from static code paths that never

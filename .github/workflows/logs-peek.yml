@@ -34,7 +34,7 @@ jobs:
           fi
           code=$(curl -sS --max-time 30 -o logs.json -w "%{http_code}" \
             -H "X-Admin-Token: $ADMIN_TOKEN" \
-            https://yournote-4v0.pages.dev/api/logs)
+            https://yournote-apk.pages.dev/api/logs)
           echo "HTTP=$code"
           if [ "$code" != "200" ]; then
             echo "::error::list endpoint returned $code"
@@ -85,7 +85,7 @@ jobs:
             exit 0
           fi
           code=$(curl -sS --max-time 30 -o fb.json -w "%{http_code}" \
-            "https://yournote-4v0.pages.dev/api/feedback/all?token=$ADMIN_TOKEN")
+            "https://yournote-apk.pages.dev/api/feedback/all?token=$ADMIN_TOKEN")
           echo "feedback list HTTP=$code"
           if [ "$code" != "200" ]; then
             head -c 300 fb.json || true
@@ -118,7 +118,7 @@ jobs:
             body="not found"
             for t in $tries; do
               code=$(curl -sS --max-time 20 -o fbbody.txt -w "%{http_code}" \
-                "https://yournote-4v0.pages.dev/api/feedback/$t?token=$ADMIN_TOKEN" || echo 000)
+                "https://yournote-apk.pages.dev/api/feedback/$t?token=$ADMIN_TOKEN" || echo 000)
               if [ "$code" = "200" ]; then body=$(cat fbbody.txt); break; fi
             done
             printf '%s\n' "$body" | head -c 3000 || true

@@ -32,7 +32,7 @@ jobs:
           fi
           jq -n --arg t "$TEXT" '{text:$t}' > body.json
           code=$(curl -sS -o resp.txt -w '%{http_code}' -X POST \
-            "https://yournote-4v0.pages.dev/api/inbox/broadcast?token=${TOKEN}" \
+            "https://yournote-apk.pages.dev/api/inbox/broadcast?token=${TOKEN}" \
             -H 'Content-Type: application/json' --data @body.json)
           echo "http ${code}"
           cat resp.txt

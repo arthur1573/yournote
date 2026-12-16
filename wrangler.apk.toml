@@ -1,9 +1,10 @@
-# Config for the dedicated download-distribution Pages project `yournote-apk`.
-# The main app/relay/feedback project (`wrangler.toml`) keeps the yournote-logs
-# bucket; this project only binds the yournote-apk bucket so the download
-# Functions (/api/dl, /api/dl-r2) can list the newest APK. The three RSS
-# relays deployed here (/api/ruanyifeng, /api/shiye, /api/wyl) are read-only
-# and need no bucket binding.
+# Config for the primary Pages project `yournote-apk`. It serves the APK
+# download distribution, the RSS relays, the inbox/feedback/log backend and the
+# GitHub sign-in relay. The backup project (`wrangler.toml`,
+# `yournote-4v0.pages.dev`) keeps the full function set as a fallback.
+#
+# Both account-level R2 buckets are bound here: YOURNOTE_APK for the APK
+# objects and YOURNOTE_LOGS for inbox/feedback/logs/admin data.
 #
 # Pages only reads the default wrangler.toml in the working directory and does
 # NOT accept a --config custom path. The main Android CI backs up the main
@@ -12,6 +13,10 @@
 name = "yournote-apk"
 pages_build_output_dir = "cf-apk"
 compatibility_date = "2025-01-01"
+
+[[r2_buckets]]
+binding = "YOURNOTE_LOGS"
+bucket_name = "yournote-logs"
 
 [[r2_buckets]]
 binding = "YOURNOTE_APK"
