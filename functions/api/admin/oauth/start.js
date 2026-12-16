@@ -6,7 +6,7 @@
 // Required env (Cloudflare Pages -> Settings -> Variables and Secrets):
 //   GITHUB_CLIENT_ID       plain text
 //   GITHUB_CLIENT_SECRET   secret
-//   ADMIN_GITHUB_LOGIN     optional, defaults to arthur1573 (single allowed login)
+//   ADMIN_GITHUB_LOGIN     secret, single allowed GitHub login
 const PAGE = "/ops-9m4k7.html";
 const STATE_COOKIE = "yn_state";
 

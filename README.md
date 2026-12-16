@@ -3,13 +3,9 @@
 > **中文** | [English](README_EN.md)  
 ![CI 状态](https://img.shields.io/endpoint?url=https%3A%2F%2Fpub-a307354ef46d491a977537361a335951.r2.dev%2Fci-status.json&style=flat&logo=github)
 
-**下载**：
-- Windows：[yournote-windows-x64-v62.exe](https://github.com/arthur1573/yournote/releases/download/desktop-v62/yournote-windows-x64-v62.exe)（免安装，双击即用）
-- Android：[yournote-0.8.apk](https://github.com/arthur1573/yournote/releases/download/v0.8/yournote-0.8.apk)（约 4 MB）
-
 一款**本地优先**的 Android 笔记应用，Kotlin + Jetpack Compose + Room 构建。笔记默认只存在本机：不注册账号、不上传正文、不依赖任何云端服务。需要多设备时再手动接上自己的 GitHub 私有仓库（可选端到端加密，密钥不离开设备）。
 
-> **使用范围**：个人自用的离线笔记工具，仓库与下载链接用于作者本人及少数熟人的备份与侧载测试，**不作公开发布，不上架任何应用商店**。由于不面向公众提供服务，未办理 App 备案；若要对外分发或商用，请自行完成备案与合规（隐私政策、SDK 清单、境内接入等）。
+> **使用范围**：本仓库仅公开源代码，**不提供预编译安装包（APK / 桌面版），不对外分发，不上架任何应用商店**。如需使用，请按下方「构建」自行编译；对外分发或商用需自行完成备案与合规（隐私政策、SDK 清单、境内接入等）。
 
 ---
 
@@ -108,7 +104,7 @@
 - C/C++ 原生库 llama.cpp（NDK 编译，端侧小模型推理）
 - Android TextToSpeech（离线朗读）
 - minSdk 24 / targetSdk 37
-- Cloudflare Pages + Functions（APK 分发、GitHub 中转、站内信广播）
+- Cloudflare Pages + Functions（GitHub 中转、站内信广播、反馈中转）
 
 ## 最近几版（v990–v1007）
 
@@ -150,32 +146,17 @@
 ./gradlew assembleDebug
 ```
 
-发布版（签名）由 GitHub Actions 自动构建。流水线：构建 → 上传 GitHub Release → 部署 Cloudflare Pages → 更新 README 下载链接 → 上传 Cloudflare R2 备份 → 更新 CI 健康开关（`ci-status.json`，成功 on / 失败 off，顶部徽章实时显示）。
+发布版（签名）由 GitHub Actions 自动构建。流水线：构建 → 部署 Cloudflare Pages（GitHub 中转、站内信、反馈等函数）→ 更新 CI 健康开关（`ci-status.json`，成功 on / 失败 off，顶部徽章实时显示）。**构建产物不在本公开仓库分发。**
 
 `versionCode` 不再数提交，而是存放在仓库根目录的 `version.txt`：Gradle 构建时直接读它，CI 部署成功后把文件 +1 并提交（`[skip ci]`），所以版本号连续、不会被 `docs:` / `ci:` 提交虚增。`versionName` 取自分支名（当前 `0.8`）。发版站内信与 `version.json` 里的数字都来自同一个文件，公告和 APK 永远一致。
 
 **统一签名**：发布密钥存放在 GitHub Secrets（`ANDROID_KEYSTORE_*`），CI 与本地构建共用同一签名——本地构建只要在项目根放一份 `yournote-release.keystore` + `keystore.properties`，任何机器构建的包都能与正式版互相覆盖安装。
 
-## 下载
+## 获取应用
 
-**稳定链接（文件名固定，每次发版自动指向最新构建）**：
+本仓库**不提供预编译安装包**（APK / 桌面版），也不对外分发。如需使用，请按上方「构建」章节自行编译。
 
-- Pages（国内直连）：<https://yournote-4v0.pages.dev/yournote-latest.apk>
-- Cloudflare R2（备用）：<https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-latest.apk>
-
-**动态入口**（每次访问重定向到带随机参数的新地址，浏览器不命中旧缓存）：
-
-- Pages：<https://yournote-4v0.pages.dev/api/dl>
-- R2：<https://yournote-4v0.pages.dev/api/dl-r2>
-
-**版本化链接**：
-
-- Pages 哈希名：<https://yournote-4v0.pages.dev/yournote-0.8-c87602b.apk>
-- Pages 固定名：<https://yournote-4v0.pages.dev/yournote-0.8.apk>
-- Cloudflare R2：<https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-0.8.apk>
-- [GitHub Releases](https://github.com/arthur1573/yournote/releases)（私有仓库，直链需登录 GitHub）
-
-> 下载后建议核对文件大小：release 版约 4 MB。端侧小模型**不打包进 APK**，首次使用「自动标签」时按清单下载。若大小明显不符，说明下载中断，删掉重下。
+> 端侧小模型**不打包进 APK**，首次使用「自动标签」时按清单下载。
 
 ## 开源
 

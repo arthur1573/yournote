@@ -7,7 +7,7 @@ GitHub Actions 主 CI 直接以容器方式运行，冷启动即可构建，无�
 
 - GHCR（主分发，私有仓库下默认私有）：`ghcr.io/arthur1573/yournote2/build-env`
 - Docker Hub（开源分发）：`docker.io/arthur1573/yournote-build-env`
-- Tag：`:0.2`（当前分支）/ `:latest`
+- Tag：`:0.3`（当前分支）/ `:latest`
 - 内容：
   - JDK 21（openjdk-21-headless）
   - Android SDK：cmdline-tools + platform-tools + platforms;android-37.0 + build-tools 36/37
@@ -18,7 +18,7 @@ GitHub Actions 主 CI 直接以容器方式运行，冷启动即可构建，无�
 
 ## GitHub Actions 自动流程（生产）
 
-- 主 CI（`.github/workflows/android-build.yml`）以 `container: ghcr.io/…/build-env:0.2` 运行。
+- 主 CI（`.github/workflows/android-build.yml`）以 `container: ghcr.io/…/build-env:0.3` 运行。
 - 镜像由 `.github/workflows/build-env.yml` 构建推送：
   - 手动触发（workflow_dispatch）
   - 或 push 命中 `docker/Dockerfile` 时自动重建（`docker/README.md`、`docker-compose.yml` 等文档改动不会触发）
@@ -30,7 +30,7 @@ GitHub Actions 主 CI 直接以容器方式运行，冷启动即可构建，无�
 私有仓库的 GHCR 包需先登录：
 
 ```bash
-docker login ghcr.io -u arthur1573   # 密码用有 packages:read 权限的 PAT
+docker login ghcr.io -u <your-username>   # 密码用有 packages:read 权限的 PAT
 ```
 
 ### 方式一：docker compose 构建（推荐）
@@ -44,11 +44,11 @@ docker compose -f docker-compose.yml up --build
 
 ```bash
 # debug（无需签名）
-docker run --rm -v "$PWD":/src ghcr.io/arthur1573/yournote2/build-env:0.2 \
+docker run --rm -v "$PWD":/src ghcr.io/arthur1573/yournote2/build-env:0.3 \
   bash -c "cd /src && ./gradlew assembleDebug"
 
 # release（需在项目根提供 keystore.properties 与签名文件）
-docker run --rm -v "$PWD":/src ghcr.io/arthur1573/yournote2/build-env:0.2 \
+docker run --rm -v "$PWD":/src ghcr.io/arthur1573/yournote2/build-env:0.3 \
   bash -c "cd /src && ./gradlew assembleRelease"
 ```
 

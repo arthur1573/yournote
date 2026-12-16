@@ -12,9 +12,8 @@ import {
   PERMANENT_COOKIE_MAX_AGE,
 } from "../../_admin.js";
 
-// Only this GitHub login may enter the console; ADMIN_GITHUB_LOGIN can override it.
-const ALLOWED_LOGIN = "arthur1573";
-
+// Only the GitHub login configured in ADMIN_GITHUB_LOGIN may enter the
+// console; if the secret is unset or empty, the console denies every login.
 const PAGE = "/ops-9m4k7.html";
 const STATE_COOKIE = "yn_state";
 
@@ -78,7 +77,7 @@ export async function onRequestGet(context) {
   if (!accessToken) return back(origin, "exchange");
 
   const login = await whoami(accessToken);
-  const allowed = String(env.ADMIN_GITHUB_LOGIN || ALLOWED_LOGIN);
+  const allowed = String(env.ADMIN_GITHUB_LOGIN || "").trim();
   if (!allowed || !login || login.toLowerCase() !== allowed.toLowerCase()) {
     return back(origin, "user");
   }
