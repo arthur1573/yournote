@@ -35,9 +35,8 @@ jobs:
     runs-on: ubuntu-latest
     # 预构建的依赖环境镜像（JDK 21 + Android SDK + Gradle 依赖缓存 + wrangler），
     # 由 .github/workflows/build-env.yml 构建推送，冷启动即复用全部依赖缓存。
-    # 注意：GHCR 包名不随仓库改名而变，这里固定到当前仓库关联的可读包 yournote2/build-env。
     container:
-      image: ghcr.io/arthur1573/yournote2/build-env:0.3
+      image: ghcr.io/arthur1573/yournote/build-env:0.3
 
     steps:
       - name: Checkout

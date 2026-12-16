@@ -70,9 +70,9 @@ jobs:
           context: .
           file: docker/Dockerfile
           push: true
-          # GHCR 包名不随仓库改名而变，固定到当前仓库关联的可读包 yournote2/build-env。
+          # 镜像包对齐当前仓库名 yournote/build-env。
           tags: |
-            ghcr.io/arthur1573/yournote2/build-env:0.3
-            ghcr.io/arthur1573/yournote2/build-env:latest
+            ghcr.io/arthur1573/yournote/build-env:0.3
+            ghcr.io/arthur1573/yournote/build-env:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max

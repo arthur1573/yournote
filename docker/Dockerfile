@@ -2,7 +2,7 @@
 # yournote Android CI 构建环境镜像
 #
 # 由 .github/workflows/build-env.yml 自动构建并推送到 GHCR：
-#   ghcr.io/arthur1573/yournote2/build-env:0.3
+#   ghcr.io/arthur1573/yournote/build-env:0.3
 #
 # 镜像内容（对应项目的真实构建链）：
 #   - JDK 21（Temurin/Ubuntu openjdk-21，与 CI 一致）

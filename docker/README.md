@@ -5,7 +5,7 @@ GitHub Actions 主 CI 直接以容器方式运行，冷启动即可构建，无�
 
 ## 镜像
 
-- GHCR（主分发，私有仓库下默认私有）：`ghcr.io/arthur1573/yournote2/build-env`
+- GHCR（主分发，私有仓库下默认私有）：`ghcr.io/arthur1573/yournote/build-env`
 - Docker Hub（开源分发）：`docker.io/arthur1573/yournote-build-env`
 - Tag：`:0.3`（当前分支）/ `:latest`
 - 内容：
@@ -44,11 +44,11 @@ docker compose -f docker-compose.yml up --build
 
 ```bash
 # debug（无需签名）
-docker run --rm -v "$PWD":/src ghcr.io/arthur1573/yournote2/build-env:0.3 \
+docker run --rm -v "$PWD":/src ghcr.io/arthur1573/yournote/build-env:0.3 \
   bash -c "cd /src && ./gradlew assembleDebug"
 
 # release（需在项目根提供 keystore.properties 与签名文件）
-docker run --rm -v "$PWD":/src ghcr.io/arthur1573/yournote2/build-env:0.3 \
+docker run --rm -v "$PWD":/src ghcr.io/arthur1573/yournote/build-env:0.3 \
   bash -c "cd /src && ./gradlew assembleRelease"
 ```
 
@@ -60,7 +60,7 @@ docker run --rm -v "$PWD":/src ghcr.io/arthur1573/yournote2/build-env:0.3 \
 
 ### 方式一：fork 后自动（零配置）
 
-主 CI 固定使用 `ghcr.io/arthur1573/yournote2/build-env`（GHCR 包名不随仓库改名而变）。
+主 CI 固定使用 `ghcr.io/arthur1573/yournote/build-env`（包名对齐当前仓库名）。
 fork 后需把 `build-env.yml` / `android-build.yml` 里的镜像地址改成**你自己的 GHCR 命名空间**，
 第一次 push 命中 `docker/Dockerfile` 时由 `build-env.yml` 构建推送，主 CI 随即使用。
 
