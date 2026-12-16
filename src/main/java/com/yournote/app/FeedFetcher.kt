@@ -80,9 +80,10 @@ object FeedFetcher {
 
     fun fetch(rawUrl: String): ParsedFeed {
         val normalized = normalizeUrl(rawUrl)
-        // Built-in HTML column (wsy) publishes no RSS; route it to its
-        // own scraper instead of the XML/RSS parser below.
+        // Built-in HTML columns (wsy, wyl) publish no RSS; route each to its
+        // own relay scraper instead of the XML/RSS parser below.
         if (ShiyeFeed.matches(normalized)) return ShiyeFeed.fetch()
+        if (WylFeed.matches(normalized)) return WylFeed.fetch()
         val body = request(normalized)
 
         val parsed = tryParse(body.text)

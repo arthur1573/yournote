@@ -73,7 +73,7 @@ object FeedImport {
         } else {
             a.summary
         }
-        val builtin = ShiyeFeed.matches(feed.url)
+        val builtin = ShiyeFeed.matches(feed.url) || WylFeed.matches(feed.url)
         return buildString {
             append("Source: ").append(if (feed.title.isBlank()) feed.url else feed.title)
             // The built-in source keeps no website address in the note body.

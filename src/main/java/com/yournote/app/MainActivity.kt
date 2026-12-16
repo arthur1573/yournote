@@ -2618,6 +2618,12 @@ private fun parseRichChunks(text: String): List<Block> {
                     sourceText = parsed.text
                 )
             )
+        } else if (line.isEmpty()) {
+            // 空行：先把累计的普通段落落块，再为这一空行补一个独立空块。
+            // 否则列表/标题之间的空行、首尾空行在 split('\n') 后没有任何块
+            // 承载，回填时块间只补一个换行，连续空行被压成单行。
+            flush()
+            out.add(Block.Text(TextFieldValue(""), source = "", sourceText = ""))
         } else {
             if (buf.isNotEmpty()) buf.append('\n')
             buf.append(line)
@@ -4095,9 +4101,12 @@ fun NoteEntryScreen(
         // and buildContent() re-serialized the line without ** / * markers -
         // i.e. tapping the body permanently rewrote the note.
         val merged = mergeTextFieldValue(prev?.value?.annotatedString, value)
-        // A non-first paragraph that has been emptied merges back into the
+        // A non-first paragraph that the user emptied merges back into the
         // previous block instead of sticking around as an undeletable row.
-        if (merged.text.isEmpty() && index > 0 && blocks.getOrNull(index - 1) is Block.Text) {
+        // An already-empty block is a stored blank line: merely focusing it must
+        // not count as an edit that deletes the blank row.
+        val wasNonEmpty = old?.text?.isNotEmpty() == true
+        if (merged.text.isEmpty() && wasNonEmpty && index > 0 && blocks.getOrNull(index - 1) is Block.Text) {
             mergeBlockIntoPrevious(index)
             return
         }
@@ -8342,7 +8351,7 @@ fun SettingsScreen(
                         feeds.forEachIndexed { index, feed ->
                             SettingsRow(
                                 title = feed.title,
-                                subtitle = if (ShiyeFeed.matches(feed.url)) "" else feed.url,
+                                subtitle = if (ShiyeFeed.matches(feed.url) || WylFeed.matches(feed.url)) "" else feed.url,
                                 textColor = textColor,
                                 subtextColor = subtextColor,
                                 onClick = {}

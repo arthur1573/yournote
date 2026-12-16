@@ -47,6 +47,8 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         // Edits within this window collapse into one version snapshot
         // (OneNote-style edit-session granularity instead of per-keystroke).
         const val VERSION_MERGE_MS = 5L * 60 * 1000
+        const val RUANYIFENG_ATOM = "http://www.ruanyifeng.com/blog/atom.xml"
+        const val RUANYIFENG_TITLE = "阮一峰的网络日志"
     }
 
     private val db = AppDatabase.getDatabase(application)
@@ -169,14 +171,26 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                 NoteTemplates.builtin().forEach { dao.insertTemplate(it) }
             }
         }
-        // Built-in wsy source: ensure the preset row exists and carries the
-        // current display name. Deleting the row removes it.
+        // Built-in relay columns: ensure the preset rows exist and carry the
+        // current display name and canonical routing key. Deleting a row
+        // removes it. A row created under an older internal key is repointed
+        // here so it does not linger as a duplicate.
         viewModelScope.launch {
-            val existing = feedDao.findByUrl(ShiyeFeed.URL)
-            when {
-                existing == null -> feedDao.insert(Feed(url = ShiyeFeed.URL, title = ShiyeFeed.TITLE))
-                existing.title != ShiyeFeed.TITLE ->
-                    feedDao.insert(existing.copy(title = ShiyeFeed.TITLE))
+            val rows = feedDao.getAllOnce()
+            suspend fun ensureRelay(title: String, url: String) {
+                val existing = rows.firstOrNull { it.title == title }
+                when {
+                    existing == null -> feedDao.insert(Feed(url = url, title = title))
+                    existing.url != url ->
+                        feedDao.insert(existing.copy(url = url, title = title))
+                }
+            }
+            ensureRelay(ShiyeFeed.TITLE, ShiyeFeed.URL)
+            ensureRelay(WylFeed.TITLE, WylFeed.URL)
+            // Restored third-party RSS subscription: a normal feed row shown
+            // with its own address; inserted only if the user has not removed it.
+            if (rows.none { it.url == RUANYIFENG_ATOM || it.title == RUANYIFENG_TITLE }) {
+                feedDao.insert(Feed(url = RUANYIFENG_ATOM, title = RUANYIFENG_TITLE))
             }
         }
         // Bootstrap the full life-guide (one note per chapter + a TOC note).

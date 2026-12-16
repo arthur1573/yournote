@@ -1,35 +1,30 @@
 package com.yournote.app
 
 import org.json.JSONObject
-import java.net.URL
 
 /**
- * Built-in source for the wsy column on botanwang.com.
+ * Built-in source for the wsy column.
  *
- * The site is DNS-poisoned / blocked on the device network, so the app does
- * not talk to it directly. A Pages function (/api/shiye) fetches the list and
- * the newest article on the Cloudflare edge and returns a plain JSON; this
- * object reads that relay and hands the article to the existing Feed /
- * FeedImport dedupe ledger, so a refresh never writes the same article twice.
+ * The article list and newest body are fetched on the Cloudflare edge by a
+ * Pages function ([URL]); this object reads that relay and hands the article
+ * to the existing Feed / FeedImport dedupe ledger, so a refresh never writes
+ * the same article twice.
  *
- * The source address is an internal routing/dedupe key only: it is never
- * shown in the subscription list or written into the imported note.
+ * The relay address is an internal routing/dedupe key only: it is never shown
+ * in the subscription list or written into the imported note.
  */
 object ShiyeFeed {
 
     const val TITLE = "wsy"
-    /** Internal routing URL for the preset feed; not displayed anywhere. */
-    const val URL = "https://botanwang.com/taxonomy/term/11834"
-    private const val RELAY = "https://yournote-4v0.pages.dev/api/shiye"
+    /** Relay endpoint the preset feed fetches through; also its internal routing key. */
+    const val URL = "https://yournote-4v0.pages.dev/api/shiye"
 
-    /** True when [url] points at this built-in column. */
-    fun matches(url: String): Boolean = runCatching {
-        val u = URL(url)
-        u.host.equals("botanwang.com", true) && u.path.startsWith("/taxonomy/term/11834")
-    }.getOrDefault(false)
+    /** True when [url] is the built-in preset feed. */
+    fun matches(url: String): Boolean =
+        url.trim().equals(URL, ignoreCase = true)
 
     fun fetch(): FeedFetcher.ParsedFeed {
-        val text = FeedFetcher.fetchText(RELAY)
+        val text = FeedFetcher.fetchText(URL)
         val json = JSONObject(text)
         if (json.has("error")) {
             throw FeedFetcher.FeedException(json.optString("error", "中转抓取失败"))
