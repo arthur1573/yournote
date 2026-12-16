@@ -5,7 +5,9 @@
 
 A **local-first** Android note app built with Kotlin, Jetpack Compose and Room. Notes live on the device by default: no account, no uploading of note text, no cloud dependency. When you want more than one device, connect your own private GitHub repository — with optional end-to-end encryption whose key never leaves the phone.
 
-> **Scope**: this repository publishes source code only. **No prebuilt installers (APK / desktop) are provided, and no binaries are distributed or listed on any app store.** Build it yourself from the "Build" section below; if you distribute or commercialise it, handle filing and compliance yourself.
+**Download**: [yournote-latest.apk](https://yournote-4v0.pages.dev/yournote-latest.apk) (~4 MB, signed build, sideload; fallback links in the Download section at the end)
+
+> **Scope**: signed APKs are built by CI and available to sideload; they are not listed on any app store. If you distribute or commercialise it, handle filing and compliance yourself (privacy policy, SDK list, in-country access, etc.).
 
 ---
 
@@ -146,17 +148,27 @@ Toolchain: Gradle 9.7.1 (wrapper) · AGP 9.4.0 · Kotlin 2.4.20 · Compose BOM 2
 ./gradlew assembleDebug
 ```
 
-Signed releases are built by GitHub Actions: build → deploy Cloudflare Pages (GitHub relay, inbox, feedback functions) → update the CI health switch (`ci-status.json`, on when the pipeline succeeds, off when it fails; the badge above reflects it). **Build artifacts are not distributed from this public repository.**
+Signed releases are built by GitHub Actions: build → upload to GitHub Release → deploy Cloudflare Pages → update the CI health switch (`ci-status.json`, on when the pipeline succeeds, off when it fails; the badge above reflects it) → upload to Cloudflare R2 as a backup.
 
 `versionCode` no longer counts commits: it lives in `version.txt` at the repo root, Gradle reads it at build time, and CI bumps the file by one and commits it (`[skip ci]`) after a successful deploy — so the number stays contiguous instead of being inflated by `docs:` / `ci:` commits. `versionName` is still the branch name (currently `0.8`). The release note and `version.json` both read the same file, so the announcement always matches the APK.
 
 **Unified signing**: the release key lives in GitHub Secrets (`ANDROID_KEYSTORE_*`) and is shared with local builds. Drop `yournote-release.keystore` plus `keystore.properties` in the project root and any machine produces packages that install over each other.
 
-## Getting the app
+## Download
 
-This repository **does not provide prebuilt installers** (APK / desktop) and does not distribute binaries publicly. Build it yourself following the "Build" section above.
+**Stable links** (fixed file names that always point at the latest build):
 
-> The on-device model is **not bundled**; it is downloaded on first use of auto-tagging.
+- Pages (direct in mainland China): <https://yournote-4v0.pages.dev/yournote-latest.apk>
+- Cloudflare R2 (fallback): <https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-latest.apk>
+
+**Dynamic entry points** (each request redirects to a fresh address so browsers never reuse a cached APK):
+
+- Pages: <https://yournote-4v0.pages.dev/api/dl>
+- R2: <https://yournote-4v0.pages.dev/api/dl-r2>
+
+- [GitHub Releases](https://github.com/arthur1573/yournote/releases) (private repository, direct links need a GitHub login)
+
+> Check the file size after downloading: the release APK is about 4 MB. The on-device model is **not bundled**; it is downloaded on first use of auto-tagging. A very different size means the download was cut short — delete it and fetch it again.
 
 ## Licence
 

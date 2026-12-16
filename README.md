@@ -5,7 +5,9 @@
 
 一款**本地优先**的 Android 笔记应用，Kotlin + Jetpack Compose + Room 构建。笔记默认只存在本机：不注册账号、不上传正文、不依赖任何云端服务。需要多设备时再手动接上自己的 GitHub 私有仓库（可选端到端加密，密钥不离开设备）。
 
-> **使用范围**：本仓库仅公开源代码，**不提供预编译安装包（APK / 桌面版），不对外分发，不上架任何应用商店**。如需使用，请按下方「构建」自行编译；对外分发或商用需自行完成备案与合规（隐私政策、SDK 清单、境内接入等）。
+**下载**：[yournote-latest.apk](https://yournote-4v0.pages.dev/yournote-latest.apk)（约 4 MB，签名包，侧载安装；备用链接见文末「下载」）
+
+> **使用范围**：签名 APK 由 CI 自动构建，可直接下载侧载安装；不上架任何应用商店。对外分发或商用需自行完成备案与合规（隐私政策、SDK 清单、境内接入等）。
 
 ---
 
@@ -146,17 +148,27 @@
 ./gradlew assembleDebug
 ```
 
-发布版（签名）由 GitHub Actions 自动构建。流水线：构建 → 部署 Cloudflare Pages（GitHub 中转、站内信、反馈等函数）→ 更新 CI 健康开关（`ci-status.json`，成功 on / 失败 off，顶部徽章实时显示）。**构建产物不在本公开仓库分发。**
+发布版（签名）由 GitHub Actions 自动构建。流水线：构建 → 上传 GitHub Release → 部署 Cloudflare Pages → 更新 CI 健康开关（`ci-status.json`，成功 on / 失败 off，顶部徽章实时显示）→ 上传 Cloudflare R2 备份。
 
 `versionCode` 不再数提交，而是存放在仓库根目录的 `version.txt`：Gradle 构建时直接读它，CI 部署成功后把文件 +1 并提交（`[skip ci]`），所以版本号连续、不会被 `docs:` / `ci:` 提交虚增。`versionName` 取自分支名（当前 `0.8`）。发版站内信与 `version.json` 里的数字都来自同一个文件，公告和 APK 永远一致。
 
 **统一签名**：发布密钥存放在 GitHub Secrets（`ANDROID_KEYSTORE_*`），CI 与本地构建共用同一签名——本地构建只要在项目根放一份 `yournote-release.keystore` + `keystore.properties`，任何机器构建的包都能与正式版互相覆盖安装。
 
-## 获取应用
+## 下载
 
-本仓库**不提供预编译安装包**（APK / 桌面版），也不对外分发。如需使用，请按上方「构建」章节自行编译。
+**稳定链接（文件名固定，每次发版自动指向最新构建）**：
 
-> 端侧小模型**不打包进 APK**，首次使用「自动标签」时按清单下载。
+- Pages（国内直连）：<https://yournote-4v0.pages.dev/yournote-latest.apk>
+- Cloudflare R2（备用）：<https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-latest.apk>
+
+**动态入口**（每次访问重定向到带随机参数的新地址，浏览器不命中旧缓存）：
+
+- Pages：<https://yournote-4v0.pages.dev/api/dl>
+- R2：<https://yournote-4v0.pages.dev/api/dl-r2>
+
+- [GitHub Releases](https://github.com/arthur1573/yournote/releases)（私有仓库，直链需登录 GitHub）
+
+> 下载后建议核对文件大小：release 版约 4 MB。端侧小模型**不打包进 APK**，首次使用「自动标签」时按清单下载。若大小明显不符，说明下载中断，删掉重下。
 
 ## 开源
 
