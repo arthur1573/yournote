@@ -9511,45 +9511,6 @@ fun SettingsScreen(
                         textColor = textColor,
                         subtextColor = subtextColor
                     ) {}
-                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
-                    // Author contact: hand off to the mail app when one exists,
-                    // otherwise copy so the address is never lost.
-                    SettingsRow(
-                        title = strings.contactAuthor,
-                        subtitle = "dev@yournote.local",
-                        textColor = textColor,
-                        subtextColor = subtextColor,
-                        onClick = {
-                            DebugLog.action("settings.contact-author")
-                            val mailed = runCatching {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_SENDTO).apply {
-                                        data = Uri.parse("mailto:dev@yournote.local")
-                                    }
-                                )
-                            }.isSuccess
-                            if (!mailed) {
-                                runCatching {
-                                    val cm = context.getSystemService(
-                                        android.content.ClipboardManager::class.java
-                                    )
-                                    cm?.setPrimaryClip(
-                                        android.content.ClipData.newPlainText(
-                                            "email",
-                                            "dev@yournote.local"
-                                        )
-                                    )
-                                }
-                                Toast.makeText(context, strings.emailCopied, Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    ) {
-                        Icon(
-                            Icons.Filled.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = subtextColor
-                        )
-                    }
                 }
             }
         }

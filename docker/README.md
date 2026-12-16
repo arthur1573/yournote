@@ -23,7 +23,7 @@ GitHub Actions 主 CI 直接以容器方式运行，冷启动即可构建，无�
   - 手动触发（workflow_dispatch）
   - 或 push 命中 `docker/Dockerfile` 时自动重建（`docker/README.md`、`docker-compose.yml` 等文档改动不会触发）
   - 同时推送 GHCR 与 Docker Hub 双仓库
-  - Docker Hub 需要仓库 Secret `DOCKERHUB`（支持两种格式：`用户名:访问令牌`，或只填 `访问令牌` 时用户名固定为 arthur1573；令牌在 hub.docker.com → Account Settings → Security 生成）；未配置时登录步骤跳过、docker.io 推送会失败
+  - Docker Hub 需要仓库 Secret `DOCKERHUB`，格式为 `用户名:访问令牌`（令牌在 hub.docker.com → Account Settings → Security 生成）；未配置时登录步骤跳过、docker.io 推送会失败
 
 ## 本地使用（需要本机装有 Docker）
 

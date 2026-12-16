@@ -91,7 +91,7 @@ A **local-first** Android note app built with Kotlin, Jetpack Compose and Room. 
 ### Debugging and feedback (Settings)
 - **Debug log**: on by default, records taps, key events, focus, cursor moves and crashes; can be stored locally or uploaded, producing a permanent public link; file names carry the version; uncaught crashes are written to `crash-*.log`.
 - **Feedback**: write a review, suggestion or bug, upload in one tap, the link stays visible so you can forward it.
-- **About**: version information and the author's address, `dev@yournote.local`.
+- **About**: version, package name, signature and install details.
 
 ---
 

@@ -38,24 +38,23 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Docker Hub 推送（开源分发用）。DOCKERHUB secret 支持两种格式：
-      #   <DockerHub用户名>:<访问令牌>   （推荐）
-      #   <访问令牌>                     （无冒号时用户名固定为 arthur1573）
+      # Docker Hub 推送（开源分发用）。DOCKERHUB secret 必须为格式：
+      #   <DockerHub用户名>:<访问令牌>
       # 未配置该 secret 时跳过登录（后续 docker.io tag 推送会失败，需配置后再跑）。
       - name: Login to Docker Hub
         env:
           DOCKERHUB_CRED: ${{ secrets.DOCKERHUB }}
         run: |
           if [ -z "$DOCKERHUB_CRED" ]; then
-            echo "::warning::DOCKERHUB secret 未配置（格式 用户名:token 或 token），跳过 Docker Hub 登录"
+            echo "::warning::DOCKERHUB secret 未配置（格式 用户名:token），跳过 Docker Hub 登录"
             exit 0
           fi
           if [[ "$DOCKERHUB_CRED" == *:* ]]; then
             HUB_USER="${DOCKERHUB_CRED%%:*}"
             HUB_PASS="${DOCKERHUB_CRED#*:}"
           else
-            HUB_USER="arthur1573"
-            HUB_PASS="$DOCKERHUB_CRED"
+            echo "::error::DOCKERHUB secret 必须为「用户名:访问令牌」格式"
+            exit 1
           fi
           HUB_USER="$(printf '%s' "$HUB_USER" | tr -d '[:space:]')"
           HUB_PASS="$(printf '%s' "$HUB_PASS" | tr -d '\r\n')"

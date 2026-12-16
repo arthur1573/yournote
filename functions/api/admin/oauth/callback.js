@@ -13,7 +13,6 @@ import {
 const PAGE = "/ops-9m4k7.html";
 const STATE_COOKIE = "yn_state";
 const SESSION_TTL = 365 * 24 * 60 * 60; // one year, seconds
-const DEFAULT_LOGIN = "arthur1573";
 
 function back(origin, code) {
   return new Response(null, {
@@ -75,8 +74,8 @@ export async function onRequestGet(context) {
   if (!accessToken) return back(origin, "exchange");
 
   const login = await whoami(accessToken);
-  const allowed = String(env.ADMIN_GITHUB_LOGIN || DEFAULT_LOGIN);
-  if (!login || login.toLowerCase() !== allowed.toLowerCase()) {
+  const allowed = String(env.ADMIN_GITHUB_LOGIN || "");
+  if (!allowed || !login || login.toLowerCase() !== allowed.toLowerCase()) {
     return back(origin, "user");
   }
 

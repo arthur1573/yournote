@@ -404,8 +404,6 @@ class Strings {
     var inspiredByDesc: String = ""
     var aboutStoryTitle: String = ""
     var aboutStory: String = ""
-    var contactAuthor: String = ""
-    var emailCopied: String = ""
     var debugSection: String = ""
     var debugMode: String = ""
     var debugModeDesc: String = ""
@@ -1049,8 +1047,6 @@ val EnglishStrings = Strings().apply {
     version = { v -> "Version $v" }
     inspiredBy = "Inspired by"
     inspiredByDesc = "OneNote · Apple Notes · Jupyter"
-    contactAuthor = "Contact the author"
-    emailCopied = "Email copied"
     aboutStoryTitle = "Why \"yournote\""
     aboutStory = "Because this is your note.\n\n" +
         "Not the platform's, not the algorithm's, not tied to an account. " +
@@ -1678,8 +1674,6 @@ val ChineseStrings = Strings().apply {
     version = { v -> "版本 $v" }
     inspiredBy = "灵感来源"
     inspiredByDesc = "OneNote · Apple Notes · Jupyter"
-    contactAuthor = "联系作者"
-    emailCopied = "邮箱已复制"
     aboutStoryTitle = "为什么叫「你的笔记」"
     aboutStory = "因为这是你的笔记。\n\n" +
         "不是平台的，不是算法的，也不属于任何账号体系。它只在你自己的设备里，加密保存，随时能整份带走。\n\n" +
