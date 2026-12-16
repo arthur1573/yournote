@@ -156,6 +156,8 @@
 
 ## 下载
 
+- 下载页面：<https://yournote-4v0.pages.dev/>
+
 **稳定链接（文件名固定，每次发版自动指向最新构建）**：
 
 - Pages（国内直连）：<https://yournote-4v0.pages.dev/yournote-latest.apk>

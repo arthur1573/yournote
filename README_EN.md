@@ -156,6 +156,8 @@ Signed releases are built by GitHub Actions: build → upload to GitHub Release 
 
 ## Download
 
+- Download page: <https://yournote-4v0.pages.dev/>
+
 **Stable links** (fixed file names that always point at the latest build):
 
 - Pages (direct in mainland China): <https://yournote-4v0.pages.dev/yournote-latest.apk>

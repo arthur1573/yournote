@@ -336,6 +336,8 @@ jobs:
           # points at the newest build; _headers disables CDN caching on it.
           cp build/outputs/apk/release/yournote-release.apk "cf-deploy/yournote-latest.apk"
           printf '/yournote-latest.apk\n  Cache-Control: no-store, no-cache, must-revalidate\n' > cf-deploy/_headers
+          # Download page: no-cache so it always reads the latest version.json.
+          printf '/index.html\n  Cache-Control: no-cache\n' >> cf-deploy/_headers
           # The life-guide chapters are served from here instead of shipping
           # 2.5 MB of markdown inside the APK. no-cache keeps the ETag
           # revalidation cheap while still picking up new content.
@@ -360,6 +362,8 @@ jobs:
           # Ops console ships under a non-guessable name so scanners looking for
           # /admin.html or /admin.php get a 404.
           if [ -f ops-9m4k7.html ]; then cp ops-9m4k7.html cf-deploy/ops-9m4k7.html; fi
+          # Public download page served at the project root.
+          cp site/index.html cf-deploy/index.html
           # Pages Functions (log upload) ship inside the deploy dir; the root
           # wrangler.toml provides the R2 binding for the functions.
           cp -r functions cf-deploy/
