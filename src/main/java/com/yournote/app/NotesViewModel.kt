@@ -62,6 +62,8 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         const val VERSION_MERGE_MS = 5L * 60 * 1000
         const val RUANYIFENG_FEED = "http://www.ruanyifeng.com/blog/atom.xml"
         const val RUANYIFENG_TITLE = "阮一峰的网络日志"
+        // 已下线的备用镜像端点，仅用于清理历史遗留订阅记录
+        const val RUANYIFENG_FALLBACK_URL = "https://yournote-apk.pages.dev/api/ruan-fallback"
         // Per-source and overall refresh ceilings. A stalled source must hold
         // the spinner only this long, then the refresh stops and reports it.
         const val PER_FEED_TIMEOUT_MS = 30_000L
@@ -208,8 +210,8 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             // A row seeded under the old Pages-relay URL is repointed here so it
             // does not linger as a duplicate.
             ensureRelay(RUANYIFENG_TITLE, RUANYIFENG_FEED)
-            // Fallback mirror via the Pages relay, kept only as a backup channel.
-            ensureRelay(RuanFallbackFeed.TITLE, RuanFallbackFeed.URL)
+            // 旧备用镜像已下线，清理历史遗留记录
+            feedDao.deleteByUrl(RUANYIFENG_FALLBACK_URL)
         }
         // Bootstrap the full life-guide (one note per chapter + a TOC note).
         // The 34 chapters ship inside the APK (content/ is merged into assets),
@@ -655,6 +657,8 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteNote(note: Note) {
         viewModelScope.launch {
             dao.softDeleteNote(note.id, System.currentTimeMillis())
+            val seedTitle = E2eeManager.decryptText(note.title)
+            if (SeedNotes.isSeedTitle(seedTitle)) SeedNotes.markDeleted(getApplication(), seedTitle)
             NoteWidgetProvider.notifyChanged(getApplication())
         }
     }
@@ -662,6 +666,8 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     fun restoreNote(note: Note) {
         viewModelScope.launch {
             dao.restoreNote(note.id)
+            val seedTitle = E2eeManager.decryptText(note.title)
+            if (SeedNotes.isSeedTitle(seedTitle)) SeedNotes.markRestored(getApplication(), seedTitle)
             NoteWidgetProvider.notifyChanged(getApplication())
         }
     }

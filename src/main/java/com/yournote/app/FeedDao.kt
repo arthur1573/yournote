@@ -20,6 +20,9 @@ interface FeedDao {
     @Query("DELETE FROM feeds WHERE id = :id")
     suspend fun deleteById(id: Long)
 
+    @Query("DELETE FROM feeds WHERE url = :url")
+    suspend fun deleteByUrl(url: String)
+
     @Delete
     suspend fun delete(feed: Feed)
 

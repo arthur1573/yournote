@@ -6,11 +6,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * First-run seed notes: on an empty vault the app inserts two welcome notes —
- * #1 the README summary, #2 a usage guide — so a fresh install immediately has
- * something to read and to try. Content is chosen by the active UI language.
+ * Welcome notes: the README summary and a usage guide. On first launch the app
+ * makes sure these two notes exist; later launches refresh them in place so
+ * existing users see the latest descriptions without reinstalling.
  */
 object SeedNotes {
+
+    private const val PREFS = "yournote_settings"
+    private const val KEY_DELETED_SEEDS = "deleted_seed_titles"
 
     private val README_ZH = """
 yournote · 你的笔记
@@ -96,43 +99,77 @@ Getting started:
 More details: see the first note (README).
 """.trimIndent()
 
+    /** All built-in seed titles, both languages. */
+    private fun allSeedTitles(): Set<String> = setOf(
+        readmeTitle(zh = true), readmeTitle(zh = false),
+        usageTitle(zh = true), usageTitle(zh = false)
+    )
 
+    /** True when [title] is one of the built-in seed titles (either language). */
+    fun isSeedTitle(title: String?): Boolean {
+        if (title.isNullOrBlank()) return false
+        return title in allSeedTitles()
+    }
 
-    /** Insert the two welcome notes when the vault is empty. Returns true when seeded. */
-    suspend fun seedIfEmpty(context: Context): Boolean {
-        return withContext(Dispatchers.IO) {
+    /** Remember that the user deleted this seed note so it is not re-seeded. */
+    fun markDeleted(context: Context, title: String) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val set = (prefs.getStringSet(KEY_DELETED_SEEDS, emptySet()) ?: emptySet()).toMutableSet()
+        set.add(title)
+        prefs.edit().putStringSet(KEY_DELETED_SEEDS, set).apply()
+    }
+
+    /** Clear the deletion mark when the user restores a seed note from the trash. */
+    fun markRestored(context: Context, title: String) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val set = (prefs.getStringSet(KEY_DELETED_SEEDS, emptySet()) ?: emptySet()).toMutableSet()
+        set.remove(title)
+        prefs.edit().putStringSet(KEY_DELETED_SEEDS, set).apply()
+    }
+
+    /**
+     * Make sure the two welcome notes exist. This matches by decrypted title
+     * instead of counting the vault: the built-in guide import also writes a
+     * visible note on first launch, and an empty-vault-only check let it
+     * suppress the README / usage seeds on a fresh install. Notes the user
+     * deleted are left alone.
+     */
+    suspend fun ensureSeeded(context: Context) {
+        withContext(Dispatchers.IO) {
             val dao = AppDatabase.getDatabase(context).noteDao()
-            if (dao.countActiveNotes() > 0) return@withContext false
             val zh = resolveStrings(SettingsManager(context).language) === ChineseStrings
+            val existing = dao.getActiveNotesOnce()
+                .map { E2eeManager.decryptText(it.title) }.toSet()
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val deleted = prefs.getStringSet(KEY_DELETED_SEEDS, emptySet()) ?: emptySet()
+
             val now = System.currentTimeMillis()
             val base = Note(
                 title = "", content = "",
                 timestamp = now, createdAt = now, updatedAt = now, pinned = false
             )
-            dao.insertNote(
-                base.copy(
-                    uuid = UUID.randomUUID().toString(),
-                    title = E2eeManager.encryptText(readmeTitle(zh)),
-                    content = E2eeManager.encryptText(if (zh) README_ZH else README_EN)
-                )
+            val targets = listOf(
+                readmeTitle(zh) to (if (zh) README_ZH else README_EN),
+                usageTitle(zh) to (if (zh) USAGE_ZH else USAGE_EN)
             )
-            dao.insertNote(
-                base.copy(
-                    uuid = UUID.randomUUID().toString(),
-                    title = E2eeManager.encryptText(usageTitle(zh)),
-                    content = E2eeManager.encryptText(if (zh) USAGE_ZH else USAGE_EN)
+            for ((title, body) in targets) {
+                if (title in existing) continue
+                if (title in deleted) continue
+                dao.insertNote(
+                    base.copy(
+                        uuid = UUID.randomUUID().toString(),
+                        title = E2eeManager.encryptText(title),
+                        content = E2eeManager.encryptText(body)
+                    )
                 )
-            )
-            true
+            }
         }
     }
 
     /**
-     * Keep the seeded notes in sync with the current in-app content: after an
-     * app update the README / usage-guide notes are refreshed in place (title
-     * and body matched by their current title, E2EE-aware), so existing users
-     * see the latest descriptions without reinstalling. If a user renamed or
-     * deleted a seed note, it is left alone.
+     * Refresh the seeded notes in place after an app update (title and body
+     * matched by current title, E2EE-aware). If a user renamed or deleted a
+     * seed note, it is left alone.
      */
     suspend fun sync(context: Context): Boolean {
         return withContext(Dispatchers.IO) {

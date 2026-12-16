@@ -537,7 +537,7 @@ class MainActivity : ComponentActivity() {
         // On later launches, refresh the seeded notes in place so existing
         // users see the latest README / guide text without reinstalling.
         lifecycleScope.launch {
-            SeedNotes.seedIfEmpty(this@MainActivity)
+            SeedNotes.ensureSeeded(this@MainActivity)
             SeedNotes.sync(this@MainActivity)
         }
         themeState = AppThemeState(settingsManager)
@@ -8396,7 +8396,7 @@ fun SettingsScreen(
                         feeds.forEachIndexed { index, feed ->
                             SettingsRow(
                                 title = feed.title,
-                                subtitle = if (ShiyeFeed.matches(feed.url) || WylFeed.matches(feed.url) || RuanFallbackFeed.matches(feed.url)) "" else feed.url,
+                                subtitle = if (ShiyeFeed.matches(feed.url) || WylFeed.matches(feed.url)) "" else feed.url,
                                 textColor = textColor,
                                 subtextColor = subtextColor,
                                 onClick = {}
