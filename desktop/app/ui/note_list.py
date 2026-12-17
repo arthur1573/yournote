@@ -392,6 +392,3 @@ class NoteListPanel(QWidget):
         if ok and text.strip():
             self.batch_add_tag_requested.emit(ids, text.strip().lstrip("#"))
 
-    def current_search_text(self) -> str:
-        """v22: used by File → Export search results as .zip."""
-        return self._search.currentText().strip()

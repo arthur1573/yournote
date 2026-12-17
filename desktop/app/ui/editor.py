@@ -477,22 +477,6 @@ class EditorPanel(QWidget):
         md = self._body.toPlainText()
         self._preview.set_markdown(md, dark)
 
-    def toggle_whitespace(self) -> None:
-        from PySide6.QtWidgets import QTextEdit
-        cur = self._body.textInteractionFlags()
-        # QTextEdit setVisibleWhitespace is not a real property; use setTabChangesFocus-like hack via palette? Simpler: toggle whitespace mode on QTextEdit via document default
-        self._body.setLineWrapMode(QTextEdit.WidgetWidth) if self._body.lineWrapMode() == QTextEdit.NoWrap else self._body.setLineWrapMode(QTextEdit.NoWrap)
-        # real whitespace visibility: QTextEdit doesn't expose it directly; use option
-        from PySide6.QtGui import QTextOption
-        opt = self._body.document().defaultTextOption()
-        flags = opt.flags()
-        from PySide6.QtGui import QTextOption as _O
-        if flags & _O.ShowTabsAndSpaces:
-            opt.setFlags(flags & ~_O.ShowTabsAndSpaces)
-        else:
-            opt.setFlags(flags | _O.ShowTabsAndSpaces)
-        self._body.document().setDefaultTextOption(opt)
-
     def _wrap_selection(self, open_: str, close_: str) -> None:
         cursor = self._body.textCursor()
         if cursor.hasSelection():
@@ -965,17 +949,6 @@ class EditorPanel(QWidget):
         if trimmed != text:
             self._body.setPlainText(trimmed)
 
-    def _copy_selection_as_html(self) -> None:
-        cur = self._body.textCursor()
-        selected = cur.selectedText()
-        if not selected:
-            return
-        from ..ui.preview import md_to_html
-        from PySide6.QtWidgets import QApplication
-        html = md_to_html(selected)
-        QApplication.clipboard().setText(html)
-        self._body.setFocus()
-
     def _wrap_with_marker(self, marker: str) -> None:
         cur = self._body.textCursor()
         selected = cur.selectedText()
@@ -1084,23 +1057,6 @@ class EditorPanel(QWidget):
         text = cur.selectedText()
         lines = sorted(text.splitlines())
         cur.insertText("\n".join(lines))
-
-    def _pick_color(self) -> None:
-        if not self._note or self._note.id is None:
-            return
-        from PySide6.QtWidgets import QColorDialog
-        from PySide6.QtGui import QColor
-        cur = QColor(self._note.color) if self._note.color else QColor("#4a9eff")
-        col = QColorDialog.getColor(cur, self, "选择笔记颜色（取消=清除）")
-        if not col.isValid():
-            return
-        if col == cur and self._note.color:
-            chosen = ""
-        else:
-            chosen = col.name()
-        db.set_color(self._note.id, chosen)
-        self._note.color = chosen
-        self.note_changed.emit()
 
     def _delete_permanent(self) -> None:
         if not self._note or self._note.id is None:

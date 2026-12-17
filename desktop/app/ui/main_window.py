@@ -12,13 +12,11 @@ from PySide6.QtGui import QAction, QKeySequence, QTextDocument, QTextCursor, QAc
 from PySide6.QtPrintSupport import QPrinter
 from PySide6.QtWidgets import (
     QMainWindow, QSplitter, QFileDialog, QMessageBox, QApplication,
+    QSystemTrayIcon,
 )
 
 from .. import db, settings, cloud_sync
 
-def _esc(t: str) -> str:
-    import html as _h
-    return _h.escape(t or '')
 from ..db import _db_dir
 from .editor import EditorPanel
 from .note_list import NoteListPanel
@@ -61,6 +59,7 @@ class _SyncWorker(QThread):
 
 
 class MainWindow(QMainWindow):
+
     def __init__(self, app: QApplication):
         super().__init__()
         self.app = self._app = app
@@ -149,15 +148,6 @@ class MainWindow(QMainWindow):
         # restore sort mode
         saved_sort = self.prefs.get("sort_mode", "updated")
         self.list_panel.set_sort(saved_sort)
-
-        # zoom shortcuts
-        QShortcut(QKeySequence("Ctrl+="), self, self._zoom_in)
-        QShortcut(QKeySequence("Ctrl++"), self, self._zoom_in)
-        QShortcut(QKeySequence("Ctrl+-"), self, self._zoom_out)
-        QShortcut(QKeySequence("Ctrl+0"), self, lambda: (self._apply_font_size(14), self.prefs.update({"editor_font_size": 14}), settings.save(self.prefs)))
-        QShortcut(QKeySequence("F2"), self, self._rename_selected)
-        QShortcut(QKeySequence("Ctrl+Shift+Z"), self, self._undo_delete)
-        QShortcut(QKeySequence("Ctrl+D"), self, self._new_daily_note)
 
         if geom := self.prefs.get("window_geometry"):
             try:
@@ -249,6 +239,7 @@ class MainWindow(QMainWindow):
                 pass
 
     @property
+
     def editor(self):
         """Backward-compatible accessor: always points at the active tab's EditorPanel."""
         return self.tabs.current_editor
@@ -267,14 +258,19 @@ class MainWindow(QMainWindow):
             self.setWindowTitle(f"yournote ({total}) — {note.title or '无标题'}  ({wc} 词){suffix}")
         self._update_statusbar()
 
+    def _reg(self, key: str, action: QAction) -> QAction:
+        """Keep a reference so 设置 → 快捷键 can re-bind this action."""
+        action.setObjectName(f"act_{key}")
+        self._named_actions[key] = action
+        return action
+
     def _build_menu(self) -> None:
         mb = self.menuBar()
+        self._named_actions: dict[str, QAction] = {}
 
         # ---------- 文件 ----------
         m_file = mb.addMenu("文件(&F)")
-        act_new = QAction("新建笔记(&N)", self, shortcut=QKeySequence.New, triggered=self._new_note)
-        act_new.setObjectName("act_new_note")
-        self._named_actions = {"new_note": act_new}
+        act_new = self._reg("new_note", QAction("新建笔记(&N)", self, shortcut=QKeySequence.New, triggered=self._new_note))
 
         m_tpl = m_file.addMenu("从模板新建")
         for name, tpl in [
@@ -288,23 +284,15 @@ class MainWindow(QMainWindow):
             m_tpl.addAction(a)
 
         act_import = QAction("导入 .md/.txt…", self, triggered=self._import_files)
-        act_md = QAction("导出 Markdown…", self, shortcut="Ctrl+E", triggered=self._export_md)
-        act_md.setObjectName("act_export_md")
-        self._named_actions["export_md"] = act_md
+        act_md = self._reg("export_md", QAction("导出 Markdown…", self, shortcut="Ctrl+E", triggered=self._export_md))
         act_txt = QAction("导出文本…", self, triggered=self._export_txt)
         act_html = QAction("导出 HTML…", self, triggered=self._export_html)
         act_pdf = QAction("导出 PDF…", self, triggered=self._export_pdf)
-        act_all = QAction("📦 导出全部笔记（.zip）…", self, triggered=self._export_all_zip)
-        act_all.setObjectName("act_export_all_zip")
-        self._named_actions["export_all_zip"] = act_all
-        act_print = QAction("打印(&P)…", self, shortcut=QKeySequence.Print, triggered=self._print_note)
-        act_print.setObjectName("act_print")
-        self._named_actions["print"] = act_print
-        act_settings = QAction("设置(&S)…", self, shortcut="Ctrl+,", triggered=self._open_settings)
-        act_settings.setObjectName("act_settings")
-        self._named_actions["settings"] = act_settings
+        act_all = self._reg("export_all_zip", QAction("📦 导出全部笔记（.zip）…", self, shortcut="Ctrl+Shift+E", triggered=self._export_all_zip))
+        act_print = self._reg("print", QAction("打印(&P)…", self, shortcut=QKeySequence.Print, triggered=self._print_note))
+        act_settings = self._reg("settings", QAction("设置(&S)…", self, shortcut="Ctrl+,", triggered=self._open_settings))
         act_sync = QAction("🔄 立即同步", self, shortcut="Ctrl+Shift+S", triggered=lambda: self._sync_now())
-        act_sync.setObjectName("act_sync_now")
+        act_daily = self._reg("daily_note", QAction("新建每日笔记", self, shortcut="Ctrl+Alt+N", triggered=self._new_daily_note))
         act_quit = QAction("退出(&Q)", self, shortcut=QKeySequence.Quit, triggered=self.close)
 
         m_file.addAction(act_new)
@@ -314,7 +302,7 @@ class MainWindow(QMainWindow):
         m_file.addAction(act_all)
         m_file.addSeparator()
         m_file.addAction(QAction("从剪贴板新建", self, shortcut="Ctrl+Shift+N", triggered=self._new_from_clipboard))
-        m_file.addAction(QAction("新建每日笔记", self, shortcut="Ctrl+Alt+N", triggered=self._new_daily_note))
+        m_file.addAction(act_daily)
         m_file.addSeparator()
         m_file.addAction(QAction("添加 RSS 订阅…", self, triggered=self._add_feed))
         m_file.addAction(QAction("刷新全部订阅", self, triggered=self._refresh_feeds))
@@ -338,10 +326,11 @@ class MainWindow(QMainWindow):
         m_edit.addAction(act_undo); m_edit.addAction(act_redo)
         m_edit.addSeparator()
         m_edit.addAction(QAction("复制为 Markdown", self, shortcut="Ctrl+Shift+Alt+M", triggered=self._copy_as_markdown))
-        m_edit.addAction(QAction("查找替换…", self, shortcut="Ctrl+Shift+R", triggered=self._find_replace))
+        m_edit.addAction(self._reg("find_replace", QAction("查找替换…", self, shortcut="Ctrl+Shift+R", triggered=self._find_replace)))
         m_edit.addAction(QAction("全选", self, shortcut="Ctrl+A", triggered=lambda: self.editor._body.selectAll()))
         m_edit.addAction(QAction("选中文本新建笔记", self, shortcut="Ctrl+Shift+J", triggered=self._new_from_selection))
         m_edit.addAction(QAction("插入日期", self, shortcut="Ctrl+Shift+T", triggered=self._insert_date))
+        m_edit.addAction(self._reg("undo_delete", QAction("撤销删除", self, shortcut="Ctrl+Shift+Z", triggered=self._undo_delete)))
         m_edit.addSeparator()
         m_edit.addAction(QAction("加粗", self, triggered=self._insert_bold))
         m_edit.addAction(QAction("斜体", self, triggered=self._insert_italic))
@@ -363,7 +352,7 @@ class MainWindow(QMainWindow):
         m_edit.addAction(QAction("增加缩进", self, shortcut="Ctrl+]", triggered=self._indent_menu))
         m_edit.addAction(QAction("减少缩进", self, shortcut="Ctrl+[", triggered=self._outdent_menu))
         m_edit.addAction(QAction("切换注释", self, shortcut="Ctrl+/", triggered=self._toggle_comment_menu))
-        m_edit.addAction(QAction("全局搜索…", self, shortcut="Ctrl+Shift+F", triggered=self._global_search))
+        m_edit.addAction(self._reg("global_search", QAction("全局搜索…", self, shortcut="Ctrl+Shift+F", triggered=self._global_search)))
         m_edit.addSeparator()
         m_edit.addAction(QAction("复制所选行", self, shortcut="Ctrl+Alt+Down", triggered=self._duplicate_line))
         m_edit.addAction(QAction("合并下一行", self, shortcut="Ctrl+J", triggered=self._join_lines))
@@ -379,7 +368,10 @@ class MainWindow(QMainWindow):
         self.act_follow_system.setChecked(self.prefs.get("follow_system_dark", False))
         m_view.addAction(self.act_dark)
         m_view.addAction(self.act_follow_system)
-        m_view.addAction(QAction("切换侧边栏", self, shortcut="Ctrl+B", triggered=self._toggle_sidebar))
+        self.act_sidebar = self._reg("toggle_sidebar", QAction(
+            "显示侧边栏", self, shortcut="Ctrl+B", checkable=True, checked=True,
+            triggered=self._toggle_sidebar))
+        m_view.addAction(self.act_sidebar)
         m_view.addSeparator()
 
         m_sort = m_view.addMenu("笔记排序方式")
@@ -396,16 +388,14 @@ class MainWindow(QMainWindow):
         self.act_trash = QAction("显示回收站", self, checkable=True, triggered=self._toggle_trash)
         self.act_lock = QAction("锁定 / 解锁笔记", self, shortcut="Ctrl+L", triggered=self._toggle_lock)
         act_search = QAction("聚焦搜索", self, shortcut="Ctrl+F", triggered=self._focus_search)
-        act_focus = QAction("专注模式（隐藏侧边栏）", self, shortcut="Ctrl+J", checkable=True, triggered=self._toggle_focus)
         self.act_preview = QAction("显示预览面板", self, checkable=True, checked=True, triggered=self._toggle_preview)
         self.act_on_top = QAction("窗口置顶", self, checkable=True, triggered=self._toggle_on_top)
         m_view.addAction(self.act_trash)
         m_view.addAction(self.act_lock)
         m_view.addAction(act_search)
-        m_view.addAction(act_focus)
         m_view.addAction(self.act_preview)
         m_view.addAction(self.act_on_top)
-        m_view.addAction(QAction("显示字数", self, checkable=True, checked=True, triggered=self._toggle_word_count))
+        m_view.addAction(QAction("显示状态栏", self, checkable=True, checked=True, triggered=self._toggle_word_count))
         m_view.addSeparator()
         m_view.addAction(QAction("放大", self, shortcut="Ctrl++", triggered=self._zoom_in))
         m_view.addAction(QAction("缩小", self, shortcut="Ctrl+-", triggered=self._zoom_out))
@@ -425,24 +415,27 @@ class MainWindow(QMainWindow):
 
         # ---------- 帮助 ----------
         m_help = mb.addMenu("帮助(&H)")
-        m_help.addAction(QAction("关于(&A)", self, triggered=self._about))
-        m_help.addAction(QAction("统计…", self, triggered=self._show_statistics))
-        m_help.addAction(QAction("打开日志文件夹", self, triggered=self._open_logs_folder))
+        m_help.addAction(QAction("使用说明（本地笔记）", self, triggered=self._show_readme_note))
         m_help.addAction(QAction("键盘快捷键", self, triggered=self._show_shortcuts))
+        m_help.addAction(QAction("统计…", self, triggered=self._show_statistics))
+        m_help.addSeparator()
         m_help.addAction(QAction("GitHub 仓库", self, triggered=self._open_github))
         m_help.addAction(QAction("使用文档", self, triggered=self._open_docs))
-        m_help.addAction(QAction("检查更新", self, triggered=self._check_updates))
-        m_help.addAction(QAction("版本说明", self, triggered=self._release_notes))
-        m_help.addAction(QAction("关于 yournote 笔记", self, triggered=self._show_readme_note))
+        m_help.addAction(QAction("检查更新…", self, triggered=self._check_updates))
         m_help.addAction(QAction("反馈问题", self, triggered=self._report_issue))
+        m_help.addSeparator()
+        m_help.addAction(QAction("关于 yournote", self, triggered=self._about))
 
-        QShortcut(QKeySequence("Ctrl+K"), self, self._open_command_palette)
-        QShortcut(QKeySequence("Ctrl+W"), self, self._close_current_note)
-        QShortcut(QKeySequence("Ctrl+Shift+L"), self, lambda: self.editor and self.editor.delete_current_line())
-        QShortcut(QKeySequence("Ctrl+Alt+F"), self, lambda: self.editor and self.editor.trim_trailing_whitespace())
-        QShortcut(QKeySequence("Ctrl+Shift+U"), self, lambda: self.editor and self.editor.uppercase_selection())
-        QShortcut(QKeySequence("F11"), self, self._toggle_fullscreen)
-        QShortcut(QKeySequence("Ctrl+U"), self, lambda: self.editor and self.editor.lowercase_selection())
+        # Shortcuts that have no menu entry of their own; listed in 帮助 → 键盘快捷键.
+        self._extra_shortcuts = [
+            (QShortcut(QKeySequence("Ctrl+K"), self, self._open_command_palette), "命令面板"),
+            (QShortcut(QKeySequence("Ctrl+W"), self, self._close_current_note), "关闭当前标签"),
+            (QShortcut(QKeySequence("F2"), self, self._rename_selected), "重命名所选笔记"),
+            (QShortcut(QKeySequence("Ctrl+Shift+L"), self, lambda: self.editor and self.editor.delete_current_line()), "删除当前行"),
+            (QShortcut(QKeySequence("Ctrl+Alt+F"), self, lambda: self.editor and self.editor.trim_trailing_whitespace()), "去除行尾空白"),
+            (QShortcut(QKeySequence("Ctrl+Shift+U"), self, lambda: self.editor and self.editor.uppercase_selection()), "所选转大写"),
+            (QShortcut(QKeySequence("Ctrl+U"), self, lambda: self.editor and self.editor.lowercase_selection()), "所选转小写"),
+        ]
 
     def _close_current_note(self) -> None:
         if self.editor is None:
@@ -613,22 +606,6 @@ class MainWindow(QMainWindow):
         self.tabs.open_note(db.get_note(nid))
         self.statusBar().showMessage("已从回收站恢复", 2000)
 
-    def _new_daily_note(self) -> None:
-        import time as _t
-        today = _t.strftime("%Y-%m-%d")
-        existing = db.find_by_title(today)
-        if existing:
-            self.list_panel.select_note(existing.id)
-            self.tabs.open_note(existing)
-            self.statusBar().showMessage(f"已打开每日笔记：{today}", 2000)
-            return
-        body = f"# {today}\n\n## Today\n\n- \n\n## Done\n\n- \n"
-        note = db.create_note_with_body(today, body)
-        self.list_panel.refresh()
-        self.list_panel.select_note(note.id)
-        self.tabs.open_note(note)
-        self.statusBar().showMessage(f"已新建每日笔记：{today}", 2000)
-
     def _show_welcome_guide(self) -> None:
         from PySide6.QtWidgets import QDialog, QVBoxLayout, QPushButton, QLabel
         dlg = QDialog(self)
@@ -666,6 +643,7 @@ class MainWindow(QMainWindow):
         self._apply_theme(self.act_dark.isChecked())
 
     # v22: follow-system dark mode
+
     def _toggle_follow_system(self, on: bool) -> None:
         self.prefs["follow_system_dark"] = on
         settings.save(self.prefs)
@@ -701,6 +679,7 @@ class MainWindow(QMainWindow):
         self._apply_theme(dark)
 
     # v22: multi-select batch ops
+
     def _batch_delete(self, ids: list[int]) -> None:
         from PySide6.QtWidgets import QMessageBox
         if not ids:
@@ -745,30 +724,6 @@ class MainWindow(QMainWindow):
         self._on_data_changed()
 
     # v22: export currently-filtered search results as a zip
-    def _export_search_zip(self) -> None:
-        from PySide6.QtWidgets import QFileDialog
-        import zipfile, re as _re
-        q = self.list_panel.current_search_text()
-        notes = db.list_notes(search=q) if q else db.list_notes()
-        if not notes:
-            self.statusBar().showMessage("当前搜索无匹配笔记", 3000)
-            return
-        default_name = "yournote-search.zip" if q else "yournote-export.zip"
-        path, _ = QFileDialog.getSaveFileName(self, "导出搜索结果为 zip", default_name)
-        if not path:
-            return
-        used: dict[str, int] = {}
-        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
-            for n in notes:
-                safe = _re.sub(r'[\\/:*?"<>|]+', "_", n.title or f"note-{n.id}").strip() or f"note-{n.id}"
-                used[safe] = used.get(safe, 0) + 1
-                if used[safe] > 1:
-                    safe = f"{safe}-{used[safe]}"
-                body = n.body or ""
-                if n.tags:
-                    body = "Tags: " + ", ".join(n.tags) + "\n\n" + body
-                z.writestr(f"{safe}.md", body)
-        self.statusBar().showMessage(f"已导出 {len(notes)} 篇笔记 → {path}", 5000)
 
     def _apply_theme(self, dark: bool) -> None:
         styles.apply(self._app, dark)
@@ -810,7 +765,6 @@ class MainWindow(QMainWindow):
         self.list_panel.refresh()
         self.statusBar().showMessage(("笔记已锁定" if new_locked else "笔记已解锁"), 3000)
 
-    # ---- v19: notes with reminders ----
     def _set_reminder_for_note(self, nid: int) -> None:
         from PySide6.QtWidgets import QInputDialog, QDialog, QVBoxLayout, QLabel, QLineEdit, QDialogButtonBox, QDateTimeEdit
         from PySide6.QtCore import QDateTime
@@ -901,43 +855,6 @@ class MainWindow(QMainWindow):
         db.reorder_notes(ids)
         self.list_panel.refresh()
         self.statusBar().showMessage("已移到底部", 3000)
-
-    def _set_reminder(self) -> None:
-        from PySide6.QtWidgets import QInputDialog
-        from PySide6.QtCore import QTimer
-        nid = self.editor.current_note_id()
-        note = db.get_note(nid) if nid else None
-        if not note:
-            return
-        minutes, ok = QInputDialog.getInt(self, "设置提醒", "提醒时间（分钟）：", 15, 1, 1440)
-        if not ok:
-            return
-        t = QTimer(self)
-        t.setSingleShot(True)
-        t.timeout.connect(lambda: self._tray.showMessage(
-            "提醒", f"笔记：{note.title}",
-            QSystemTrayIcon.Information, 5000))
-        t.start(minutes * 60 * 1000)
-        self.statusBar().showMessage(f"已设置 {minutes} 分钟后提醒", 3000)
-
-    def _duplicate_note(self) -> None:
-        nid = self.editor.current_note_id()
-        note = db.get_note(nid) if nid else None
-        if not note:
-            return
-        new = db.create_note_with_body(f"{note.title}（副本）", note.body)
-        db.set_tags(new.id, note.tags)
-        self.list_panel.refresh()
-        self.list_panel.note_selected.emit(new.id)
-        self.statusBar().showMessage("笔记已复制", 3000)
-
-    def _clear_tags(self) -> None:
-        nid = self.editor.current_note_id()
-        if not nid:
-            return
-        db.set_tags(nid, [])
-        self.list_panel.refresh()
-        self.statusBar().showMessage("标签已清空", 3000)
 
     def _duplicate_note_by_id(self, nid: int) -> None:
         note = db.get_note(nid)
@@ -1067,12 +984,6 @@ class MainWindow(QMainWindow):
         QApplication.clipboard().setText(str(wc))
         self.statusBar().showMessage(f"已复制字数：{wc}", 3000)
 
-    def _toggle_fullscreen(self) -> None:
-        if self.isFullScreen():
-            self.showNormal()
-        else:
-            self.showFullScreen()
-
     def _populate_recent(self) -> None:
         self.sender().clear()
         try:
@@ -1100,24 +1011,6 @@ class MainWindow(QMainWindow):
             f"字数：{words}\n"
             f"待办未完成：{todos}\n"
             f"待办已完成：{dones}")
-
-    def _open_logs_folder(self) -> None:
-        from app.db import _db_dir
-        import os, sys
-        d = _db_dir()
-        try:
-            if sys.platform == "win32": os.startfile(d)  # type: ignore
-            elif sys.platform == "darwin": __import__("subprocess").run(["open", str(d)])
-            else: __import__("subprocess").run(["xdg-open", str(d)])
-        except Exception as e:
-            QMessageBox.warning(self, "日志", f"无法打开文件夹：{e}")
-
-    def _about(self) -> None:
-        from PySide6.QtWidgets import QMessageBox
-        QMessageBox.about(self, "关于 yournote",
-                          "yournote v0.7（桌面版）\n\n"
-                          "本地优先的 Markdown 笔记。\n"
-                          "数据保存在本机。")
 
     def _copy_note_wikilink(self, nid: int) -> None:
         note = db.get_note(nid)
@@ -1196,32 +1089,6 @@ class MainWindow(QMainWindow):
         close_btn.clicked.connect(dlg.accept)
         dlg.exec()
 
-    def _export_json(self) -> None:
-        nid = self.editor.current_note_id()
-        note = db.get_note(nid) if nid else None
-        if not note:
-            return
-        import json
-        path, _ = QFileDialog.getSaveFileName(self, "导出 JSON", f"{note.title or 'note'}.json", "JSON (*.json)")
-        if path:
-            data = {"title": note.title, "body": note.body, "tags": note.tags, "created": note.created_at, "modified": note.updated_at}
-            from pathlib import Path
-            Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-            self.statusBar().showMessage(f"已导出到 {path}", 3000)
-
-    def _export_all_json(self) -> None:
-        import json
-        path, _ = QFileDialog.getSaveFileName(self, "导出全部笔记为 JSON", "yournote-export.json", "JSON (*.json)")
-        if path:
-            notes = db.list_notes(include_trash=False)
-            data = [{"title": n.title, "body": n.body, "tags": n.tags, "created": n.created_at, "modified": n.updated_at} for n in notes]
-            from pathlib import Path
-            Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-            self.statusBar().showMessage(f"已导出 {len(data)} 篇笔记到 {path}", 3000)
-
-    def _toggle_focus(self, on: bool) -> None:
-        self.list_panel.setVisible(not on)
-
     def _focus_search(self) -> None:
         self.list_panel._search.lineEdit().setFocus()
         self.list_panel._search.lineEdit().selectAll()
@@ -1235,26 +1102,14 @@ class MainWindow(QMainWindow):
                 f.setPointSize(size)
                 ed._body.setFont(f)
 
-    def _zoom_in(self) -> None:
-        cur = self.prefs.get("editor_font_size", 14)
-        self._apply_font_size(min(28, cur + 1))
-        self.prefs["editor_font_size"] = min(28, cur + 1)
-        settings.save(self.prefs)
-
-    def _zoom_out(self) -> None:
-        cur = self.prefs.get("editor_font_size", 14)
-        self._apply_font_size(max(8, cur - 1))
-        self.prefs["editor_font_size"] = max(8, cur - 1)
-        settings.save(self.prefs)
-
     def _update_statusbar(self) -> None:
-        body = self.editor._body.toPlainText() if self.editor._note else ""
+        body = self.editor._body.toPlainText() if (self.editor and self.editor._note) else ""
         chars = len(body)
         words = len(body.split()) if body.strip() else 0
         mins = max(1, round(words / 200)) if words else 0
         read = f" · 约 {mins} 分钟读完" if mins else ""
         total = len(db.list_notes())
-        nid = self.editor._note.id if self.editor._note else None
+        nid = self.editor._note.id if (self.editor and self.editor._note) else None
         id_str = f" · #{nid}" if nid else ""
         tags = len(db.all_tags())
         tags_str = f" · {tags} 标签"
@@ -1503,97 +1358,23 @@ img{{max-width:100%}}
         if dlg.exec() == QPrintDialog.Accepted:
             doc.print_(printer)
 
-    def _print_preview(self) -> None:
-        from PySide6.QtPrintSupport import QPrintPreviewDialog
-        nid = self.editor.current_note_id()
-        if not nid:
-            return
-        note = db.get_note(nid)
-        doc = QTextDocument()
-        doc.setHtml(md_to_html(note.body))
-        printer = QPrinter(QPrinter.HighResolution)
-        dlg = QPrintPreviewDialog(printer, self)
-        dlg.paintRequested.connect(doc.print_)
-        dlg.exec()
-
-    def _open_data_folder(self) -> None:
-        from ..db import _db_dir
-        import os, subprocess
-        path = str(_db_dir())
-        try:
-            if sys.platform.startswith("win"):
-                os.startfile(path)  # type: ignore[attr-defined]
-            elif sys.platform == "darwin":
-                subprocess.Popen(["open", path])
-            else:
-                subprocess.Popen(["xdg-open", path])
-            self.statusBar().showMessage(f"已打开 {path}", 3000)
-        except Exception as e:
-            self.statusBar().showMessage(f"无法打开文件夹：{e}", 3000)
-
-    def _reload_from_disk(self) -> None:
-        nid = self.editor.current_note_id()
-        if not nid:
-            return
-        note = db.get_note(nid)
-        if note:
-            self.editor.set_content(note.body)
-            self.statusBar().showMessage("已从磁盘重新加载", 3000)
-
-    def _save_copy(self) -> None:
-        nid = self.editor.current_note_id()
-        if not nid:
-            return
-        note = db.get_note(nid)
-        if not note:
-            return
-        new_title = (note.title or "无标题") + "（副本）"
-        new_note = db.create_note_with_body(new_title, note.body)
-        self.list_panel.refresh()
-        self.list_panel.note_selected.emit(new_note.id)
-        self.statusBar().showMessage("已保存副本", 3000)
-
     def _about(self) -> None:
+        from app.version import VERSION
+        import os
+        size = os.path.getsize(db.DB_PATH) // 1024 if os.path.exists(db.DB_PATH) else 0
         QMessageBox.information(
-            self, "yournote",
-            "yournote 桌面版 v28\nPython {}\nPySide6 {}\n系统：{}\n\n".format(
-                __import__("sys").version.split()[0],
-                __import__("PySide6.QtCore").QtCore.__version__,
-                __import__("platform").system() + " " + __import__("platform").release(),
-            ) +
-            f"数据库：{db.DB_PATH}\n大小：{__import__('os').path.getsize(db.DB_PATH) // 1024} KB",
+            self, "关于 yournote",
+            f"yournote {VERSION}（桌面版）\n\n"
+            "本地优先的 Markdown 笔记，数据只保存在本机。\n\n"
+            f"Python {__import__('sys').version.split()[0]}\n"
+            f"PySide6 {__import__('PySide6.QtCore').QtCore.__version__}\n"
+            f"系统：{__import__('platform').system()} {__import__('platform').release()}\n\n"
+            f"数据库：{db.DB_PATH}\n大小：{size} KB",
         )
-
-    def _open_data_folder(self) -> None:
-        import os, subprocess
-        folder = os.path.dirname(db.DB_PATH)
-        try:
-            if sys.platform == "win32":
-                os.startfile(folder)  # type: ignore[attr-defined]
-            elif sys.platform == "darwin":
-                subprocess.Popen(["open", folder])
-            else:
-                subprocess.Popen(["xdg-open", folder])
-        except Exception as e:
-            QMessageBox.warning(self, "错误", f"无法打开文件夹：{e}")
 
     def _backup_now(self) -> None:
         auto_backup()
         self.statusBar().showMessage("备份已创建", 3000)
-
-    def _open_images_folder(self) -> None:
-        import os, subprocess
-        folder = os.path.join(os.path.dirname(db.DB_PATH), "images")
-        os.makedirs(folder, exist_ok=True)
-        try:
-            if sys.platform == "win32":
-                os.startfile(folder)  # type: ignore[attr-defined]
-            elif sys.platform == "darwin":
-                subprocess.Popen(["open", folder])
-            else:
-                subprocess.Popen(["xdg-open", folder])
-        except Exception as e:
-            self.statusBar().showMessage(f"无法打开文件夹：{e}", 4000)
 
     def _open_backup_folder(self) -> None:
         import os, subprocess
@@ -1608,25 +1389,6 @@ img{{max-width:100%}}
                 subprocess.Popen(["xdg-open", folder])
         except Exception as e:
             QMessageBox.warning(self, "错误", f"无法打开文件夹：{e}")
-
-    def _reload_db(self) -> None:
-        self.editor.flush()
-        db.close()
-        db.init_db()
-        self.list_panel.refresh()
-        self.statusBar().showMessage("数据库已重新加载", 3000)
-
-    def _new_from_clipboard(self) -> None:
-        from PySide6.QtWidgets import QApplication
-        text = QApplication.clipboard().text().strip()
-        if not text:
-            self.statusBar().showMessage("剪贴板为空", 3000)
-            return
-        title = text.split("\n")[0][:50] or "无标题"
-        note = db.create_note_with_body(title, text)
-        self.list_panel.refresh()
-        self.list_panel.note_selected.emit(note.id)
-        self.statusBar().showMessage("已从剪贴板新建笔记", 3000)
 
     def _toggle_line_numbers(self, on: bool) -> None:
         if self.editor is None:
@@ -1653,21 +1415,8 @@ img{{max-width:100%}}
         else:
             self.showFullScreen()
 
-    def _toggle_status_bar(self, on: bool) -> None:
-        self.statusBar().setVisible(on)
-
     def _toggle_word_count(self, on: bool) -> None:
         self.statusBar().setVisible(on)
-
-    def _copy_as_html(self) -> None:
-        nid = self.editor.current_note_id()
-        note = db.get_note(nid) if nid else None
-        if not note:
-            return
-        from PySide6.QtWidgets import QApplication
-        html = md_to_html(note.body)
-        QApplication.clipboard().setText(html)
-        self.statusBar().showMessage("已复制 HTML 到剪贴板", 2000)
 
     def _copy_as_markdown(self) -> None:
         nid = self.editor.current_note_id()
@@ -1678,24 +1427,6 @@ img{{max-width:100%}}
         QApplication.clipboard().setText(note.body)
         self.statusBar().showMessage("已复制 Markdown 到剪贴板", 2000)
 
-    def _toggle_distraction_free(self, on: bool) -> None:
-        self.list_panel.setVisible(not on)
-        self.editor._outline.setVisible(not on)
-
-    def _show_shortcuts(self) -> None:
-        QMessageBox.information(self, "键盘快捷键",
-            "Ctrl+N        新建笔记\n"
-            "Ctrl+E        导出 Markdown\n"
-            "Ctrl+F        编辑器内查找\n"
-            "Ctrl+K        命令面板\n"
-            "Ctrl+J        专注模式\n"
-            "Ctrl+H        版本历史\n"
-            "Ctrl+M        设置提醒\n"
-            "Ctrl+B/I/`    加粗 / 斜体 / 行内代码\n"
-            "Ctrl+P        打印\n"
-            "Ctrl+Shift+D  插入时间戳\n"
-            "Ctrl+L        锁定 / 解锁笔记")
-
     def _open_github(self) -> None:
         import webbrowser
         webbrowser.open("https://github.com/arthur1573/yournote")
@@ -1705,102 +1436,25 @@ img{{max-width:100%}}
         webbrowser.open("https://github.com/arthur1573/yournote/wiki")
 
     def _check_updates(self) -> None:
+        from app.version import VERSION
         import webbrowser
         webbrowser.open("https://github.com/arthur1573/yournote/releases")
-        QMessageBox.information(self, "检查更新", "正在打开发布页…\n当前版本：v28")
-
-    def _release_notes(self) -> None:
-        import webbrowser
-        webbrowser.open("https://github.com/arthur1573/yournote/releases/latest")
+        QMessageBox.information(
+            self, "检查更新",
+            f"当前版本：{VERSION}（桌面版）\n\n"
+            "已打开发布页。桌面版暂不支持应用内自动升级，"
+            "有新版本时请从发布页下载新的压缩包。",
+        )
 
     def _show_readme_note(self) -> None:
         from app import db
         for n in db.list_notes():
             title = n.title or ""
             if "关于 yournote" in title or "README" in title.upper():
-                self._load_note(n.id)
+                self.list_panel.select_note(n.id)
                 return
         self.statusBar().showMessage("未找到 README 笔记", 2000)
 
-    def _duplicate_line(self) -> None:
-        cursor = self.editor.textCursor()
-        cursor.movePosition(cursor.StartOfBlock)
-        cursor.movePosition(cursor.EndOfBlock, cursor.KeepAnchor)
-        line = cursor.selectedText()
-        cursor.movePosition(cursor.EndOfBlock)
-        cursor.insertText("\n" + line)
-
-    def _join_lines(self) -> None:
-        cursor = self.editor.textCursor()
-        cursor.movePosition(cursor.EndOfBlock)
-        cursor.deleteChar()
-
-    def _new_from_selection(self) -> None:
-        text = self.editor.textCursor().selectedText().replace("\u2029", "\n")
-        if not text.strip():
-            self.statusBar().showMessage("未选中内容", 2000)
-            return
-        from app import db
-        nid = db.create_note(title=text[:40], body=text)
-        self._refresh_list()
-        self._load_note(nid)
-        self.statusBar().showMessage("已从选中文本新建笔记", 2000)
-
-    def _select_line(self) -> None:
-        cursor = self.editor.textCursor()
-        cursor.movePosition(cursor.StartOfBlock)
-        cursor.movePosition(cursor.EndOfBlock, cursor.KeepAnchor)
-        self.editor.setTextCursor(cursor)
-
-    def _transpose_chars(self) -> None:
-        cursor = self.editor.textCursor()
-        pos = cursor.position()
-        if pos <= 0:
-            return
-        cursor.setPosition(pos - 1, cursor.KeepAnchor)
-        left = cursor.selectedText()
-        cursor.setPosition(pos)
-        cursor.setPosition(pos + 1, cursor.KeepAnchor)
-        right = cursor.selectedText()
-        if not right:
-            return
-        cursor.setPosition(pos - 1, cursor.KeepAnchor)
-        cursor.insertText(right + left)
-
-    def _expand_to_word(self) -> None:
-        cursor = self.editor.textCursor()
-        cursor.select(cursor.WordUnderCursor)
-        self.editor.setTextCursor(cursor)
-
-    def _toggle_comment(self) -> None:
-        cursor = self.editor.textCursor()
-        cursor.movePosition(cursor.StartOfBlock)
-        cursor.movePosition(cursor.EndOfBlock, cursor.KeepAnchor)
-        line = cursor.selectedText()
-        if line.startswith("# "):
-            cursor.removeSelectedText()
-            cursor.insertText(line[2:])
-        else:
-            cursor.removeSelectedText()
-            cursor.insertText("# " + line)
-
-    def _delete_line(self) -> None:
-        cursor = self.editor.textCursor()
-        cursor.movePosition(cursor.StartOfBlock)
-        cursor.movePosition(cursor.EndOfBlock, cursor.KeepAnchor)
-        cursor.removeSelectedText()
-        cursor.deleteChar()
-
-    def _move_line(self, delta: int) -> None:
-        cursor = self.editor.textCursor()
-        cursor.movePosition(cursor.StartOfBlock)
-        cursor.movePosition(cursor.EndOfBlock, cursor.KeepAnchor)
-        line = cursor.selectedText()
-        cursor.removeSelectedText()
-        cursor.deleteChar()
-        cursor.movePosition(cursor.Up if delta < 0 else cursor.Down)
-        cursor.movePosition(cursor.EndOfBlock)
-        cursor.insertText(("\n" if delta > 0 else "") + line + ("" if delta > 0 else "\n"))
 
     def closeEvent(self, e) -> None:
         self.tabs.flush_all()
@@ -1813,62 +1467,6 @@ img{{max-width:100%}}
         self.hide()
         self._tray.showMessage("yournote", "已最小化到系统托盘，右键托盘图标可退出。",
                                QSystemTrayIcon.Information, 2000)
-
-    # ---- v39 new features ----
-
-    def _export_note_zip(self) -> None:
-        import re, zipfile
-        from pathlib import Path
-        nid = self.editor.current_note_id()
-        if not nid:
-            self.statusBar().showMessage("未选中笔记", 2000)
-            return
-        note = db.get_note(nid)
-        if not note:
-            return
-        from PySide6.QtWidgets import QFileDialog
-        default_name = (note.title or "note").strip().replace("/", "_") + ".zip"
-        path, _ = QFileDialog.getSaveFileName(self, "导出笔记为 .zip", default_name, "ZIP (*.zip)")
-        if not path:
-            return
-        body = note.body or ""
-        images_dir = db._db_dir() / "images"
-        refs = re.findall(r'!\[[^\]]*\]\((images/[^)\s]+)\)', body)
-        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
-            z.writestr("note.md", f"# {note.title or ''}\n\n{body}")
-            seen = set()
-            for rel in refs:
-                if rel in seen:
-                    continue
-                seen.add(rel)
-                src = db._db_dir() / rel
-                if src.exists():
-                    z.write(src, arcname=rel)
-        self.statusBar().showMessage(f"已导出 {path}（{len(seen)} 张图片）", 4000)
-
-    def _compact_db(self) -> None:
-        try:
-            new_size = db.compact_db()
-            kb = new_size / 1024
-            self.statusBar().showMessage(f"数据库已整理：{kb:.0f} KB", 4000)
-        except Exception as e:
-            self.statusBar().showMessage(f"数据库整理失败：{e}", 4000)
-
-    def _lock_all(self) -> None:
-        from PySide6.QtWidgets import QInputDialog, QLineEdit
-        pw, ok = QInputDialog.getText(self, "锁定全部笔记",
-                                      "锁定全部笔记的密码：",
-                                      QLineEdit.Password)
-        if not ok or not pw:
-            return
-        n = db.set_all_locked(True, pw)
-        self.list_panel.refresh()
-        self.statusBar().showMessage(f"已锁定 {n} 篇笔记", 4000)
-
-    def _unlock_all(self) -> None:
-        n = db.set_all_locked(False, "")
-        self.list_panel.refresh()
-        self.statusBar().showMessage(f"已解锁 {n} 篇笔记", 4000)
 
     def _goto_next_note(self) -> None:
         self._goto_relative(1)
@@ -1892,59 +1490,6 @@ img{{max-width:100%}}
             idx = max(0, min(len(ids) - 1, idx))
         self.list_panel.select_note(ids[idx])
 
-    # ---- v40 new features ----
-
-    def _import_from_url(self) -> None:
-        import urllib.request, re, html as ihtml
-        from PySide6.QtWidgets import QInputDialog
-        url, ok = QInputDialog.getText(self, "从链接导入", "文章链接：")
-        if not ok or not url.strip():
-            return
-        url = url.strip()
-        try:
-            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 yournote"})
-            with urllib.request.urlopen(req, timeout=20) as r:
-                raw = r.read(1_000_000).decode("utf-8", errors="ignore")
-        except Exception as e:
-            self.statusBar().showMessage(f"抓取失败：{e}", 5000)
-            return
-        m = re.search(r"<title[^>]*>(.*?)</title>", raw, re.I | re.S)
-        title = ihtml.unescape(m.group(1).strip()) if m else "已导入"
-        # crude body extract: strip scripts/styles/tags
-        body = re.sub(r"<script.*?</script>", "", raw, flags=re.I | re.S)
-        body = re.sub(r"<style.*?</style>", "", body, flags=re.I | re.S)
-        body = re.sub(r"<[^>]+>", "\n", body)
-        body = ihtml.unescape(body)
-        body = re.sub(r"\n{3,}", "\n\n", body).strip()
-        note = db.create_note_with_body(title, f"Imported from {url}\n\n{body}")
-        self.list_panel.refresh()
-        self.list_panel.select_note(note.id)
-        self.statusBar().showMessage(f"已导入「{title}」", 4000)
-
-    def _export_all_html(self) -> None:
-        from PySide6.QtWidgets import QFileDialog
-        path, _ = QFileDialog.getSaveFileName(self, "导出全部笔记为单个 HTML",
-                                              "yournote-all.html", "HTML (*.html)")
-        if not path:
-            return
-        notes = [n for n in db.list_notes(include_trashed=False) if not n.trashed]
-        parts = ["<html><head><meta charset='utf-8'><title>yournote export</title>",
-                 "<style>body{font-family:sans-serif;max-width:800px;margin:2em auto;padding:0 1em;line-height:1.6}"
-                 "h1{border-bottom:1px solid #ccc;padding-bottom:.3em}"
-                 "nav{background:#f5f5f5;padding:1em;border-radius:4px;margin-bottom:2em}</style></head><body>"]
-        parts.append("<nav><h2>All notes</h2><ol>")
-        for n in notes:
-            parts.append(f"<li><a href='#n{n.id}'>{_esc(n.title)}</a></li>")
-        parts.append("</ol></nav>")
-        for n in notes:
-            parts.append(f"<h1 id='n{n.id}'>{_esc(n.title)}</h1>")
-            parts.append(f"<pre style='white-space:pre-wrap'>{_esc(n.body or '')}</pre><hr>")
-        parts.append("</body></html>")
-        Path(path).write_text("\n".join(parts), encoding="utf-8")
-        self.statusBar().showMessage(f"已导出 {len(notes)} 篇笔记到 {path}", 4000)
-
-    # ---- v41 new features ----
-
     def _toggle_list(self) -> None:
         self.list_panel.setVisible(not self.list_panel.isVisible())
 
@@ -1965,15 +1510,6 @@ img{{max-width:100%}}
         if nid:
             self._rename_note(nid)
 
-    # ---- v42 new features ----
-
-    def _insert_checkbox(self) -> None:
-        self.editor._body.textCursor().insertText("- [ ] ")
-
-    def _insert_divider(self) -> None:
-        cur = self.editor._body.textCursor()
-        cur.insertText("\n---\n")
-
     def _new_daily_note(self) -> None:
         import datetime
         today = datetime.date.today().isoformat()
@@ -1989,48 +1525,47 @@ img{{max-width:100%}}
 
     def _show_shortcuts(self) -> None:
         from PySide6.QtWidgets import QDialog, QVBoxLayout, QTextEdit
+        from PySide6.QtGui import QKeySequence as _KS
+
+        def seq(a: QAction) -> str:
+            return a.shortcut().toString(_KS.NativeText)
+
+        lines: list[str] = []
+        for top in self.menuBar().actions():
+            menu = top.menu()
+            if menu is None:
+                continue
+            rows: list[tuple[str, str]] = []
+            for a in menu.actions():
+                if a.isSeparator():
+                    continue
+                if a.menu() is not None:
+                    for sub in a.menu().actions():
+                        if not sub.isSeparator() and seq(sub):
+                            rows.append((seq(sub), f"{a.text().replace('&', '')} › {sub.text()}"))
+                elif seq(a):
+                    rows.append((seq(a), a.text().replace("&", "")))
+            if rows:
+                lines.append(menu.title().replace("&", ""))
+                for key, label in rows:
+                    lines.append(f"  {key:<18}{label}")
+                lines.append("")
+
+        extras = [(s.key().toString(_KS.NativeText), name)
+                  for s, name in getattr(self, "_extra_shortcuts", [])]
+        if extras:
+            lines.append("其他")
+            for key, label in extras:
+                lines.append(f"  {key:<18}{label}")
+
         d = QDialog(self)
         d.setWindowTitle("键盘快捷键")
-        d.resize(560, 600)
+        d.resize(560, 620)
         te = QTextEdit(readOnly=True)
-        te.setPlainText("""通用
-  Ctrl+N            新建笔记
-  Ctrl+Shift+N      从剪贴板新建笔记
-  Ctrl+Alt+N        新建每日笔记
-  Ctrl+S / Ctrl+E   导出笔记
-  Ctrl+P            打印
-  Ctrl+K            命令面板
-  F2                重命名所选笔记
-  F11               全屏
-  Ctrl+\\            显示 / 隐藏笔记列表
-
-编辑
-  Ctrl+B / I / `    加粗 / 斜体 / 行内代码
-  Ctrl+Shift+K      插入待办
-  Ctrl+Shift+U      插入分割线
-  Ctrl+Shift+D      插入时间戳
-  Ctrl+F            笔记内查找
-  Ctrl+/            切换注释
-  Ctrl+D / Del      删除行
-  Ctrl+Shift+上/下  上移 / 下移当前行
-  Ctrl+G            跳转到行
-  Ctrl+Z / Y        撤销 / 重做
-  Tab               插入 4 个空格
-
-导航
-  Alt+下 / 上       下一篇 / 上一篇笔记
-  Ctrl+J            专注模式
-  Ctrl+H            版本历史
-  Ctrl+L            锁定 / 解锁笔记
-
-视图
-  Ctrl+= / - / 0    放大 / 缩小 / 重置缩放
-""")
+        te.setPlainText("\n".join(lines) + "\n\n提示：设置 → 快捷键 里可以改键。")
         lay = QVBoxLayout(d)
         lay.addWidget(te)
         d.exec()
-
-    # ---- v43 new features ----
 
     def _find_replace(self) -> None:
         from PySide6.QtWidgets import QInputDialog
@@ -2046,18 +1581,6 @@ img{{max-width:100%}}
         self.editor._body.setPlainText(new)
         self.statusBar().showMessage(f"已替换 {count} 处", 4000)
 
-    def _transform_selection(self, mode: str) -> None:
-        cur = self.editor._body.textCursor()
-        if not cur.hasSelection():
-            return
-        t = cur.selectedText()
-        if mode == "upper":
-            cur.insertText(t.upper())
-        else:
-            cur.insertText(t.lower())
-
-    # ---- v44 new features ----
-
     def _new_from_selection(self) -> None:
         cur = self.editor._body.textCursor()
         text = cur.selectedText().strip() if cur.hasSelection() else ""
@@ -2070,28 +1593,13 @@ img{{max-width:100%}}
         self.list_panel.select_note(note.id)
         self.statusBar().showMessage(f"已从选中文本新建笔记「{first}」", 3000)
 
-    # ---- v45 new features ----
-
     def _open_data_folder(self) -> None:
         from PySide6.QtGui import QDesktopServices
         from PySide6.QtCore import QUrl
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(db.DB_PATH.parent)))
 
-    def _insert_date(self) -> None:
-        import datetime
-        self.editor._body.textCursor().insertText(datetime.date.today().isoformat())
-
-    def _clear_note(self) -> None:
-        from PySide6.QtWidgets import QMessageBox
-        if QMessageBox.question(self, "清空笔记正文", "确定删除这篇笔记的全部内容？") == QMessageBox.Yes:
-            self.editor._body.clear()
-
-    # ---- v46 new features ----
-
     def _insert_syntax(self, text: str) -> None:
         self.editor._body.textCursor().insertText(text)
-
-    # ---- v67 new features ----
 
     def _duplicate_line(self) -> None:
         cur = self.editor._body.textCursor()
@@ -2111,16 +1619,10 @@ img{{max-width:100%}}
         lines = sorted(text.splitlines(), key=str.lower)
         cur.insertText("\n".join(lines))
 
-    def _trim_trailing_whitespace_menu(self) -> None:
-        self.editor.trim_trailing_whitespace()
-        self.statusBar().showMessage("已去除行尾空白", 2000)
-
     def _report_issue(self) -> None:
         from PySide6.QtGui import QDesktopServices
         from PySide6.QtCore import QUrl
         QDesktopServices.openUrl(QUrl("https://github.com/arthur1573/yournote/issues/new"))
-
-    # ---- v68: global search & comment toggle ----
 
     def _toggle_comment_menu(self) -> None:
         self.editor._toggle_comment()
@@ -2157,8 +1659,6 @@ img{{max-width:100%}}
         results.itemDoubleClicked.connect(open_item)
         dlg.exec()
 
-    # ---- v69: line movement & indent menus ----
-
     def _move_line_up(self) -> None:
         self.editor._move_line(-1)
 
@@ -2171,25 +1671,6 @@ img{{max-width:100%}}
     def _outdent_menu(self) -> None:
         self.editor._outdent_lines()
 
-    # ---- v70: goto line & word ops ----
-
-    def _goto_line_menu(self) -> None:
-        self.editor._goto_line()
-
-    def _select_word(self) -> None:
-        from PySide6.QtGui import QTextCursor
-        cur = self.editor._body.textCursor()
-        cur.select(QTextCursor.WordUnderCursor)
-        self.editor._body.setTextCursor(cur)
-
-    def _delete_word(self) -> None:
-        from PySide6.QtGui import QTextCursor
-        cur = self.editor._body.textCursor()
-        cur.movePosition(QTextCursor.NextWord, QTextCursor.KeepAnchor)
-        cur.removeSelectedText()
-
-    # ---- v71: zoom & join lines ----
-
     def _zoom_in(self) -> None:
         self.editor.set_font_size(self.editor._body.font().pointSize() + 1)
 
@@ -2199,85 +1680,15 @@ img{{max-width:100%}}
     def _zoom_reset(self) -> None:
         self.editor.set_font_size(14)
 
+    def _delete_line(self) -> None:
+        self.editor._delete_line()
+
     def _join_lines(self) -> None:
         from PySide6.QtGui import QTextCursor
         cur = self.editor._body.textCursor()
         cur.movePosition(cur.EndOfBlock)
         cur.deleteChar()
         cur.insertText(" ")
-
-    # ---- v72: time & line utils ----
-
-    def _insert_time(self) -> None:
-        import datetime
-        self.editor._body.textCursor().insertText(datetime.datetime.now().strftime("%H:%M"))
-
-    def _sort_lines_desc(self) -> None:
-        cur = self.editor._body.textCursor()
-        if not cur.hasSelection():
-            return
-        lines = sorted(cur.selectedText().splitlines(), key=str.lower, reverse=True)
-        cur.insertText("\n".join(lines))
-
-    def _remove_duplicate_lines(self) -> None:
-        cur = self.editor._body.textCursor()
-        text = cur.selectedText() if cur.hasSelection() else self.editor._body.toPlainText()
-        seen = set()
-        out = []
-        for line in text.splitlines():
-            if line not in seen:
-                seen.add(line)
-                out.append(line)
-        if cur.hasSelection():
-            cur.insertText("\n".join(out))
-        else:
-            self.editor._body.setPlainText("\n".join(out))
-
-    # ---- v73: case & wrap ops ----
-
-    def _swap_case(self) -> None:
-        cur = self.editor._body.textCursor()
-        if cur.hasSelection():
-            cur.insertText(cur.selectedText().swapcase())
-
-    def _wrap_quotes(self) -> None:
-        cur = self.editor._body.textCursor()
-        if cur.hasSelection():
-            t = cur.selectedText()
-            cur.insertText(f'"{t}"')
-
-    def _wrap_parens(self) -> None:
-        cur = self.editor._body.textCursor()
-        if cur.hasSelection():
-            t = cur.selectedText()
-            cur.insertText(f"({t})")
-
-    # ---- v74: line transforms ----
-
-    def _tabs_to_spaces(self) -> None:
-        cur = self.editor._body.textCursor()
-        text = cur.selectedText() if cur.hasSelection() else self.editor._body.toPlainText()
-        out = text.replace("\t", "    ")
-        if cur.hasSelection():
-            cur.insertText(out)
-        else:
-            self.editor._body.setPlainText(out)
-
-    def _sort_lines_by_length(self) -> None:
-        cur = self.editor._body.textCursor()
-        if not cur.hasSelection():
-            return
-        lines = sorted(cur.selectedText().splitlines(), key=len)
-        cur.insertText("\n".join(lines))
-
-    def _reverse_lines(self) -> None:
-        cur = self.editor._body.textCursor()
-        if not cur.hasSelection():
-            return
-        lines = cur.selectedText().splitlines()
-        cur.insertText("\n".join(reversed(lines)))
-
-    # ---- v75: case transforms ----
 
     def _upper(self) -> None:
         cur = self.editor._body.textCursor()
@@ -2289,188 +1700,8 @@ img{{max-width:100%}}
         if cur.hasSelection():
             cur.insertText(cur.selectedText().lower())
 
-    def _capitalize(self) -> None:
-        cur = self.editor._body.textCursor()
-        if cur.hasSelection():
-            cur.insertText(cur.selectedText().title())
-
-    # ---- v76: markdown inserts ----
-
-    def _insert_link(self) -> None:
-        cur = self.editor._body.textCursor()
-        if cur.hasSelection():
-            t = cur.selectedText()
-            cur.insertText(f"[{t}](https://)")
-        else:
-            cur.insertText("[text](https://)")
-
-    def _insert_image(self) -> None:
-        self.editor._body.textCursor().insertText("![alt](path/to/image.png)")
-
-    def _insert_table(self) -> None:
-        self.editor._body.textCursor().insertText("\n| Col1 | Col2 | Col3 |\n|---|---|---|\n|  |  |  |\n")
-
-    # ---- v77: markdown blocks ----
-
-    def _insert_code_block(self) -> None:
-        self.editor._body.textCursor().insertText("\n```\ncode\n```\n")
-
-    def _insert_blockquote(self) -> None:
-        self.editor._body.textCursor().insertText("\n> quote\n")
-
-    def _insert_ul(self) -> None:
-        self.editor._body.textCursor().insertText("\n- item 1\n- item 2\n- item 3\n")
-
-    def _insert_ol(self) -> None:
-        self.editor._body.textCursor().insertText("\n1. item 1\n2. item 2\n3. item 3\n")
-
-    # ---- v78: inline styles ----
-
-    def _strikethrough(self) -> None:
-        cur = self.editor._body.textCursor()
-        t = cur.selectedText() or "text"
-        cur.insertText(f"~~{t}~~")
-
-    def _highlight(self) -> None:
-        cur = self.editor._body.textCursor()
-        t = cur.selectedText() or "text"
-        cur.insertText(f"=={t}==")
-
-    def _underline(self) -> None:
-        cur = self.editor._body.textCursor()
-        t = cur.selectedText() or "text"
-        cur.insertText(f"<u>{t}</u>")
-
-    def _task_item(self) -> None:
-        self.editor._body.textCursor().insertText("- [ ] task\n")
-
-    # ---- v79: more inserts ----
-
     def _insert_divider(self) -> None:
         self.editor._body.textCursor().insertText("\n---\n")
-
-    def _insert_footnote(self) -> None:
-        cur = self.editor._body.textCursor()
-        cur.insertText("[^1]")
-        cur.insertText("\n\n[^1]: note\n")
-
-    def _insert_superscript(self) -> None:
-        cur = self.editor._body.textCursor()
-        t = cur.selectedText() or "x"
-        cur.insertText(f"<sup>{t}</sup>")
-
-    def _insert_subscript(self) -> None:
-        cur = self.editor._body.textCursor()
-        t = cur.selectedText() or "x"
-        cur.insertText(f"<sub>{t}</sub>")
-
-    # ---- v80: date inserts ----
-
-    def _insert_date(self) -> None:
-        import datetime
-        self.editor._body.textCursor().insertText(datetime.date.today().strftime("%Y-%m-%d"))
-
-    def _insert_weekday(self) -> None:
-        import datetime
-        self.editor._body.textCursor().insertText(datetime.date.today().strftime("%A"))
-
-    def _insert_year(self) -> None:
-        import datetime
-        self.editor._body.textCursor().insertText(datetime.date.today().strftime("%Y"))
-
-    def _insert_month(self) -> None:
-        import datetime
-        self.editor._body.textCursor().insertText(datetime.date.today().strftime("%B"))
-
-    # ---- v81: emoji & misc ----
-
-    def _insert_emoji(self) -> None:
-        self.editor._body.textCursor().insertText("😀")
-
-    def _insert_emoji_picker(self) -> None:
-        emojis = "😀 😁 😂 🤣 😃 😄 😅 😆 😉 😊 😋 😎 🥳 😍 🤩 😘 😗 😙 😚 😇 🤪 🤨 🧐 🤓 😕 😟 🙁 😮 😯 😲 😳 🥺 😦 😧 😨 😰 😥 😢 😭 😱 🤯 😤 😡 😠 🥶 🥵 😳 🥵 🥶"
-        self.editor._body.textCursor().insertText(emojis)
-
-    def _insert_today(self) -> None:
-        import datetime
-        self.editor._body.textCursor().insertText(datetime.date.today().strftime("%A, %B %d, %Y"))
-
-    # ---- v82: callouts ----
-
-    def _insert_checklist(self) -> None:
-        self.editor._body.textCursor().insertText("\n- [ ] task 1\n- [ ] task 2\n- [x] done\n")
-
-    def _insert_callout(self) -> None:
-        self.editor._body.textCursor().insertText('\n> [!NOTE]\n> note text\n')
-
-    def _insert_tip(self) -> None:
-        self.editor._body.textCursor().insertText('\n> [!TIP]\n> tip text\n')
-
-    def _insert_warning(self) -> None:
-        self.editor._body.textCursor().insertText('\n> [!WARNING]\n> warning text\n')
-
-    # ---- v83: inserts ----
-
-    def _insert_blockquote(self) -> None:
-        self.editor._body.textCursor().insertText("\n> quote\n")
-
-    def _insert_code_block(self) -> None:
-        self.editor._body.textCursor().insertText("\n```python\ndef hello():\n    print('hello')\n```\n")
-
-    def _insert_table(self) -> None:
-        self.editor._body.textCursor().insertText("\n| col1 | col2 |\n| --- | --- |\n| a | b |\n| c | d |\n")
-
-    def _insert_link(self) -> None:
-        cur = self.editor._body.textCursor()
-        t = cur.selectedText() or "link"
-        cur.insertText(f"[{t}](https://example.com)")
-
-    # ---- v84: more inserts ----
-
-    def _insert_image(self) -> None:
-        self.editor._body.textCursor().insertText("![image](https://example.com/image.png)")
-
-    def _insert_ul(self) -> None:
-        self.editor._body.textCursor().insertText("\n- item 1\n- item 2\n- item 3\n")
-
-    def _insert_ol(self) -> None:
-        self.editor._body.textCursor().insertText("\n1. step 1\n2. step 2\n3. step 3\n")
-
-    def _insert_hr(self) -> None:
-        self.editor._body.textCursor().insertText("\n---\n")
-
-    # ---- v85: math & footnote ----
-
-    def _insert_footnote_ref(self) -> None:
-        cur = self.editor._body.textCursor()
-        cur.insertText("[^1]")
-        cur.movePosition(cur.Right, cur.MoveAnchor, 3)
-        cur.insertText("\n\n[^1]: footnote text\n")
-
-    def _insert_math_inline(self) -> None:
-        cur = self.editor._body.textCursor()
-        t = cur.selectedText() or "E=mc^2"
-        cur.insertText(f"${t}$")
-
-    def _insert_math_block(self) -> None:
-        self.editor._body.textCursor().insertText("\n$$\nE = mc^2\n$$\n")
-
-    def _insert_strikethrough(self) -> None:
-        cur = self.editor._body.textCursor()
-        t = cur.selectedText() or "text"
-        cur.insertText(f"~~{t}~~")
-
-    # ---- v86: inline styles ----
-
-    def _insert_highlight(self) -> None:
-        cur = self.editor._body.textCursor()
-        t = cur.selectedText() or "highlight"
-        cur.insertText(f"=={t}==")
-
-    def _insert_underline(self) -> None:
-        cur = self.editor._body.textCursor()
-        t = cur.selectedText() or "underline"
-        cur.insertText(f"<u>{t}</u>")
 
     def _insert_bold(self) -> None:
         cur = self.editor._body.textCursor()
@@ -2482,189 +1713,18 @@ img{{max-width:100%}}
         t = cur.selectedText() or "italic"
         cur.insertText(f"*{t}*")
 
-    # ---- v87: more inserts ----
-
     def _insert_task(self) -> None:
         self.editor._body.textCursor().insertText("\n- [ ] task\n")
 
-    def _insert_task_done(self) -> None:
-        self.editor._body.textCursor().insertText("\n- [x] done\n")
+    def _toggle_sidebar(self, checked: bool | None = None) -> None:
+        visible = checked if isinstance(checked, bool) else not self.list_panel.isVisible()
+        self.list_panel.setVisible(visible)
+        act = getattr(self, "act_sidebar", None)
+        if act is not None and act.isChecked() != visible:
+            act.setChecked(visible)
 
-    def _insert_superscript(self) -> None:
-        cur = self.editor._body.textCursor()
-        t = cur.selectedText() or "2"
-        cur.insertText(f"^{t}^")
-
-    def _insert_subscript(self) -> None:
-        cur = self.editor._body.textCursor()
-        t = cur.selectedText() or "2"
-        cur.insertText(f"~{t}~")
-
-    # ---- v88: date inserts ----
-
-    def _insert_date(self) -> None:
-        from datetime import datetime
-        self.editor._body.textCursor().insertText(datetime.now().strftime("%Y-%m-%d"))
-
-    def _insert_weekday(self) -> None:
-        from datetime import datetime
-        self.editor._body.textCursor().insertText(datetime.now().strftime("%A"))
-
-    def _insert_year(self) -> None:
-        from datetime import datetime
-        self.editor._body.textCursor().insertText(datetime.now().strftime("%Y"))
-
-    def _insert_month(self) -> None:
-        from datetime import datetime
-        self.editor._body.textCursor().insertText(datetime.now().strftime("%Y-%m"))
-
-    # ---- v89: emoji ----
-
-    def _insert_emoji(self) -> None:
-        self.editor._body.textCursor().insertText("🎉")
-
-    def _insert_emoji_picker(self) -> None:
-        from PySide6.QtWidgets import QInputDialog
-        emojis = "😀 😃 😄 😁 😆 😅 😂 🤣 😊 😇 🙂 🙃 😉 😌 😍 🥰 😘 😗 😙 😚 😋 😛 😝 😜 🤪 🤨 🧐 🤓 😎 🥳 🤩 😏 😒 😞 😔 😟 😕 🙁 😣 😖 😫 😩 🥺 😢 😭 😤 😠 😡 🤬 🤯 😳 🥵 🥶 😱 😨 😰 😥 😓 🤗 🤔 🤭 🤫 🤥 😶 😐 😑 😬 🙄 😯 😦 😧 😮 😲 🥱 😴 🤤 😪 😵 🤐 🥴 🤢 🤮 🤧 😷 🤒 🤡"
-        e, ok = QInputDialog.getItem(self, "选择表情", "表情：", emojis.split(), 0, False)
-        if ok and e:
-            self.editor._body.textCursor().insertText(e.strip())
-
-    def _insert_today_long(self) -> None:
-        from datetime import datetime
-        self.editor._body.textCursor().insertText(datetime.now().strftime("%B %d, %Y"))
-
-    # ---- v90: callouts ----
-
-    def _insert_callout_note(self) -> None:
-        self.editor._body.textCursor().insertText('\n> [!NOTE]\n> note text\n')
-
-    def _insert_callout_tip(self) -> None:
-        self.editor._body.textCursor().insertText('\n> [!TIP]\n> tip text\n')
-
-    def _insert_callout_warning(self) -> None:
-        self.editor._body.textCursor().insertText('\n> [!WARNING]\n> warning text\n')
-
-    def _insert_callout_caution(self) -> None:
-        self.editor._body.textCursor().insertText('\n> [!CAUTION]\n> caution text\n')
-
-    # ---- v91: more inserts ----
-
-    def _insert_checklist(self) -> None:
-        self.editor._body.textCursor().insertText("\n- [ ] task 1\n- [ ] task 2\n- [ ] task 3\n")
-
-    def _insert_details(self) -> None:
-        self.editor._body.textCursor().insertText("\n<details>\n<summary>Click to expand</summary>\n\nhidden content\n\n</details>\n")
-
-    def _insert_hr(self) -> None:
-        self.editor._body.textCursor().insertText("\n---\n")
-
-    def _insert_blockquote(self) -> None:
-        self.editor._body.textCursor().insertText("\n> quote\n")
-
-    # ---- v92: more inserts ----
-
-    def _insert_code_block(self) -> None:
-        self.editor._body.textCursor().insertText("\n```python\ndef hello():\n    print('hello')\n```\n")
-
-    def _insert_blockquote(self) -> None:
-        self.editor._body.textCursor().insertText("\n> quote\n")
-
-    def _insert_table(self) -> None:
-        self.editor._body.textCursor().insertText("\n| col1 | col2 |\n| --- | --- |\n| a | b |\n| c | d |\n")
-
-    def _insert_link(self) -> None:
-        cur = self.editor._body.textCursor()
-        t = cur.selectedText() or "link"
-        cur.insertText(f"[{t}](https://example.com)")
-
-    # ---- v93: sidebar toggle ----
-
-    def _toggle_sidebar(self) -> None:
-        self.note_list.setVisible(not self.note_list.isVisible())
-
-    # ---- v94: lists & image ----
-
-    def _insert_ul(self) -> None:
-        self.editor._body.textCursor().insertText("\n- item 1\n- item 2\n- item 3\n")
-
-    def _insert_ol(self) -> None:
-        self.editor._body.textCursor().insertText("\n1. item 1\n2. item 2\n3. item 3\n")
-
-    def _insert_image(self) -> None:
-        self.editor._body.textCursor().insertText("![alt](https://example.com/image.png)")
-
-    def _insert_hr(self) -> None:
-        self.editor._body.textCursor().insertText("\n---\n")
-
-    # ---- v95: footnote & math ----
-
-    def _insert_footnote(self) -> None:
-        cur = self.editor._body.textCursor()
-        t = cur.selectedText() or "note"
-        cur.insertText(f"[^{t}]")
-        self.editor._body.textCursor().insertText(f"\n[^{t}]: footnote text\n")
-
-    def _insert_math_inline(self) -> None:
-        cur = self.editor._body.textCursor()
-        t = cur.selectedText() or "E=mc^2"
-        cur.insertText(f"${t}$")
-
-    def _insert_math_block(self) -> None:
-        self.editor._body.textCursor().insertText("\n$$\n\\int_0^\\infty e^{-x^2} dx = \\frac{\\sqrt{\\pi}}{2}\n$$\n")
-
-    def _insert_strikethrough(self) -> None:
-        cur = self.editor._body.textCursor()
-        t = cur.selectedText() or "strike"
-        cur.insertText(f"~~{t}~~")
-
-    # ---- v96: more inserts ----
-
-    def _insert_date_long(self) -> None:
-        from datetime import datetime
-        self.editor._body.textCursor().insertText(datetime.now().strftime("%B %d, %Y"))
-
-    def _insert_time(self) -> None:
-        from datetime import datetime
-        self.editor._body.textCursor().insertText(datetime.now().strftime("%H:%M"))
-
-    def _insert_datetime(self) -> None:
-        from datetime import datetime
-        self.editor._body.textCursor().insertText(datetime.now().strftime("%Y-%m-%d %H:%M"))
-
-    def _insert_weekday_long(self) -> None:
-        from datetime import datetime
-        self.editor._body.textCursor().insertText(datetime.now().strftime("%A, %B %d, %Y"))
-
-    # ---- v97: more inserts ----
-
-    def _insert_note(self) -> None:
-        self.editor._body.textCursor().insertText("\n> [!NOTE]\n> note text\n")
-
-    def _insert_tip(self) -> None:
-        self.editor._body.textCursor().insertText("\n> [!TIP]\n> tip text\n")
-
-    def _insert_warning(self) -> None:
-        self.editor._body.textCursor().insertText("\n> [!WARNING]\n> warning text\n")
-
-    def _insert_caution(self) -> None:
-        self.editor._body.textCursor().insertText("\n> [!CAUTION]\n> caution text\n")
-
-    # ---- v98: more inserts ----
-
-    def _insert_note(self) -> None:
-        self.editor._body.textCursor().insertText("\n> [!NOTE]\n> note text\n")
-
-    def _insert_tip(self) -> None:
-        self.editor._body.textCursor().insertText("\n> [!TIP]\n> tip text\n")
-
-    def _insert_warning(self) -> None:
-        self.editor._body.textCursor().insertText("\n> [!WARNING]\n> warning text\n")
-
-    def _insert_caution(self) -> None:
-        self.editor._body.textCursor().insertText("\n> [!CAUTION]\n> caution text\n")
-
-    # ---- v99: more inserts ----
+    def _toggle_list(self) -> None:
+        self._toggle_sidebar()
 
     def _insert_ul(self) -> None:
         self.editor._body.textCursor().insertText("\n- item 1\n- item 2\n- item 3\n")
@@ -2680,66 +1740,10 @@ img{{max-width:100%}}
         t = cur.selectedText() or "link"
         cur.insertText(f"[{t}](https://example.com)")
 
-    # ---- v100: more inserts ----
-
-    def _insert_footnote(self) -> None:
-        cur = self.editor._body.textCursor()
-        t = cur.selectedText() or "note"
-        cur.insertText(f"[^{t}]")
-        self.editor._body.textCursor().insertText(f"\n[^{t}]: footnote text\n")
-
-    def _insert_math_inline(self) -> None:
-        cur = self.editor._body.textCursor()
-        t = cur.selectedText() or "E=mc^2"
-        cur.insertText(f"${t}$")
-
-    def _insert_math_block(self) -> None:
-        self.editor._body.textCursor().insertText("\n$$\n\\int_0^\\infty e^{-x^2} dx = \\frac{\\sqrt{\\pi}}{2}\n$$\n")
-
     def _insert_strikethrough(self) -> None:
         cur = self.editor._body.textCursor()
         t = cur.selectedText() or "strike"
         cur.insertText(f"~~{t}~~")
-
-    # ---- v101: more inserts ----
-
-    def _insert_date(self) -> None:
-        from datetime import datetime
-        self.editor._body.textCursor().insertText(datetime.now().strftime("%Y-%m-%d"))
-
-    def _insert_weekday(self) -> None:
-        from datetime import datetime
-        self.editor._body.textCursor().insertText(datetime.now().strftime("%A"))
-
-    def _insert_year(self) -> None:
-        from datetime import datetime
-        self.editor._body.textCursor().insertText(str(datetime.now().year))
-
-    def _insert_month(self) -> None:
-        from datetime import datetime
-        self.editor._body.textCursor().insertText(datetime.now().strftime("%B"))
-
-    # ---- v102: more inserts ----
-
-    def _insert_note(self) -> None:
-        self.editor._body.textCursor().insertText("\n> [!NOTE]\n> note text\n")
-
-    def _insert_tip(self) -> None:
-        self.editor._body.textCursor().insertText("\n> [!TIP]\n> tip text\n")
-
-    def _insert_warning(self) -> None:
-        self.editor._body.textCursor().insertText("\n> [!WARNING]\n> warning text\n")
-
-    def _insert_caution(self) -> None:
-        self.editor._body.textCursor().insertText("\n> [!CAUTION]\n> caution text\n")
-
-    # ---- v103: more inserts ----
-
-    def _insert_checklist(self) -> None:
-        self.editor._body.textCursor().insertText("\n- [ ] task 1\n- [ ] task 2\n- [ ] task 3\n")
-
-    def _insert_details(self) -> None:
-        self.editor._body.textCursor().insertText("\n<details>\n<summary>Click to expand</summary>\n\nhidden content\n\n</details>\n")
 
     def _insert_code_block(self) -> None:
         self.editor._body.textCursor().insertText('\n```python\ndef hello():\n    print("Hello, world!")\n```\n')
@@ -2747,125 +1751,9 @@ img{{max-width:100%}}
     def _insert_table(self) -> None:
         self.editor._body.textCursor().insertText("\n| Column 1 | Column 2 |\n|----------|----------|\n| Cell 1   | Cell 2   |\n| Cell 3   | Cell 4   |\n")
 
-    # ---- v104: more inserts ----
-
-    def _insert_subscript(self) -> None:
-        cur = self.editor._body.textCursor()
-        t = cur.selectedText() or "sub"
-        cur.insertText(f"H<sub>{t}</sub>O")
-
-    def _insert_superscript(self) -> None:
-        cur = self.editor._body.textCursor()
-        t = cur.selectedText() or "2"
-        cur.insertText(f"x<sup>{t}</sup>")
-
-    def _insert_emoji(self) -> None:
-        self.editor._body.textCursor().insertText("😀 🎉 ✨ 📝 ✅")
-
     def _insert_blockquote(self) -> None:
         self.editor._body.textCursor().insertText("\n> quote text\n> \n> second line\n")
-
-    # ---- v105: more inserts ----
-
-    def _insert_hr(self) -> None:
-        self.editor._body.textCursor().insertText("\n---\n")
-
-    def _insert_task_list(self) -> None:
-        self.editor._body.textCursor().insertText("\n- [ ] task 1\n- [x] task 2\n- [ ] task 3\n")
-
-    def _insert_def_list(self) -> None:
-        self.editor._body.textCursor().insertText("\nTerm 1\n: definition 1\n\nTerm 2\n: definition 2\n")
-
-    def _insert_footnote_ref(self) -> None:
-        cur = self.editor._body.textCursor()
-        t = cur.selectedText() or "note"
-        cur.insertText(f"[^{t}]")
-
-    # ---- v106: more inserts ----
-
-    def _insert_task_list_done(self) -> None:
-        self.editor._body.textCursor().insertText("\n- [x] task 1\n- [x] task 2\n- [ ] task 3\n")
-
-    def _insert_nested_list(self) -> None:
-        self.editor._body.textCursor().insertText("\n- item 1\n  - nested 1\n  - nested 2\n- item 2\n")
-
-    def _insert_html_comment(self) -> None:
-        self.editor._body.textCursor().insertText("<!-- comment -->")
-
-    def _insert_image_alt(self) -> None:
-        self.editor._body.textCursor().insertText("![alt text](https://example.com/image.png \"title\")")
-
-    # ---- v107: more inserts ----
-
-    def _insert_code_block_python(self) -> None:
-        self.editor._body.textCursor().insertText('\n```python\ndef hello():\n    print("Hello")\n```\n')
-
-    def _insert_code_block_js(self) -> None:
-        self.editor._body.textCursor().insertText('\n```javascript\nconsole.log("Hello");\n```\n')
-
-    def _insert_code_block_html(self) -> None:
-        self.editor._body.textCursor().insertText('\n```html\n<p>Hello</p>\n```\n')
-
-    def _insert_code_block_css(self) -> None:
-        self.editor._body.textCursor().insertText('\n```css\nbody { margin: 0; }\n```\n')
-
-    # ---- v108: more inserts ----
-
-    def _insert_code_block_json(self) -> None:
-        self.editor._body.textCursor().insertText('\n```json\n{\n  "key": "value"\n}\n```\n')
-
-    def _insert_code_block_yaml(self) -> None:
-        self.editor._body.textCursor().insertText('\n```yaml\nkey: value\nlist:\n  - item1\n  - item2\n```\n')
-
-    def _insert_code_block_shell(self) -> None:
-        self.editor._body.textCursor().insertText('\n```bash\n#!/bin/bash\necho "Hello"\n```\n')
-
-    def _insert_code_block_sql(self) -> None:
-        self.editor._body.textCursor().insertText('\n```sql\nSELECT * FROM notes WHERE id = 1;\n```\n')
-
-    # ---- v109: more inserts ----
-
-    def _insert_callout_note(self) -> None:
-        self.editor._body.textCursor().insertText("\n> [!NOTE]\n> note text\n")
-
-    def _insert_callout_tip(self) -> None:
-        self.editor._body.textCursor().insertText("\n> [!TIP]\n> tip text\n")
-
-    def _insert_callout_warning(self) -> None:
-        self.editor._body.textCursor().insertText("\n> [!WARNING]\n> warning text\n")
-
-    def _insert_callout_caution(self) -> None:
-        self.editor._body.textCursor().insertText("\n> [!CAUTION]\n> caution text\n")
-
-    # ---- v110: more inserts ----
 
     def _insert_date(self) -> None:
         from datetime import datetime
         self.editor._body.textCursor().insertText(datetime.now().strftime("%Y-%m-%d"))
-
-    def _insert_weekday(self) -> None:
-        from datetime import datetime
-        days = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"]
-        self.editor._body.textCursor().insertText(days[datetime.now().weekday()])
-
-    def _insert_year(self) -> None:
-        from datetime import datetime
-        self.editor._body.textCursor().insertText(str(datetime.now().year))
-
-    def _insert_month(self) -> None:
-        from datetime import datetime
-        self.editor._body.textCursor().insertText(datetime.now().strftime("%Y-%m"))
-
-    # ---- v111: more inserts ----
-
-    def _insert_subscript(self) -> None:
-        self.editor._body.textCursor().insertText("H₂O")
-
-    def _insert_superscript(self) -> None:
-        self.editor._body.textCursor().insertText("x²")
-
-    def _insert_emoji(self) -> None:
-        self.editor._body.textCursor().insertText("😀")
-
-    def _insert_emoji_heart(self) -> None:
-        self.editor._body.textCursor().insertText("❤️")

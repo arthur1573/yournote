@@ -14,16 +14,18 @@ from .. import cloud_sync
 
 # Customizable actions: key -> (label, default shortcut)
 CUSTOMIZABLE_SHORTCUTS = [
-    ("new_note",        "新建笔记",                "Ctrl+N"),
-    ("export_md",       "导出为 Markdown",         "Ctrl+E"),
-    ("export_zip",      "导出为 .zip",             "Ctrl+Shift+E"),
-    ("find",            "编辑器内查找",             "Ctrl+F"),
-    ("focus_mode",      "专注模式",                "Ctrl+J"),
-    ("daily_note",      "新建每日笔记",             "Ctrl+Alt+N"),
-    ("print",           "打印",                     "Ctrl+P"),
-    ("undo_delete",     "撤销删除（恢复）",         "Ctrl+Shift+Z"),
-    ("new_from_tpl",    "从模板新建笔记",          "Ctrl+Shift+T"),
-    ("settings",        "打开设置",                 "Ctrl+,"),
+    # Only actions registered in MainWindow._named_actions can be re-bound;
+    # keep this list in sync with that dict.
+    ("new_note",         "新建笔记",          "Ctrl+N"),
+    ("daily_note",       "新建每日笔记",      "Ctrl+Alt+N"),
+    ("export_md",        "导出为 Markdown",   "Ctrl+E"),
+    ("export_all_zip",   "导出全部笔记(.zip)", "Ctrl+Shift+E"),
+    ("find_replace",     "查找替换",          "Ctrl+Shift+R"),
+    ("global_search",    "全局搜索",          "Ctrl+Shift+F"),
+    ("undo_delete",      "撤销删除",          "Ctrl+Shift+Z"),
+    ("toggle_sidebar",   "显示/隐藏侧边栏",    "Ctrl+B"),
+    ("print",            "打印",              "Ctrl+P"),
+    ("settings",         "打开设置",          "Ctrl+,"),
 ]
 
 

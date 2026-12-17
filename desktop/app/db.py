@@ -323,11 +323,6 @@ def delete_note_permanent(note_id: int) -> None:
         c.execute("DELETE FROM notes WHERE id=?", (note_id,))
 
 
-def set_color(note_id: int, color: str) -> None:
-    with connect() as c:
-        c.execute("UPDATE notes SET color=? WHERE id=?", (color, note_id))
-
-
 def reorder_notes(ordered_ids: list[int]) -> None:
     """Persist manual drag-drop order: lower index = higher priority."""
     with connect() as c:
@@ -456,25 +451,6 @@ def touch_feed(feed_id: int) -> None:
         c.execute("UPDATE feeds SET last_fetched=? WHERE id=?", (time.time(), feed_id))
 
 
-def compact_db() -> int:
-    """Run VACUUM; returns db file size in bytes after vacuum."""
-    import os
-    with connect() as c:
-        c.execute("VACUUM")
-    return os.path.getsize(DB_PATH)
-
-
-def set_all_locked(locked: bool, password: str = "") -> int:
-    """Lock/unlock all non-trashed notes. Returns count updated."""
-    h = hash_password(password) if (locked and password) else ""
-    with connect() as c:
-        cur = c.execute(
-            "UPDATE notes SET locked=?, password=? WHERE trashed=0",
-            (1 if locked else 0, h),
-        )
-        return cur.rowcount
-
-
 README_TITLE = "📖 关于 yournote"
 
 README_BODY = """# yournote · 你的笔记
@@ -535,12 +511,3 @@ def list_due_reminders(now: int | None = None) -> list[Note]:
         return [_row_to_note(r, c) for r in rows]
 
 
-def list_upcoming_reminders(now: int | None = None) -> list[Note]:
-    """Return non-trashed notes with a future reminder_at, sorted ascending."""
-    now = int(now if now is not None else time.time())
-    with connect() as c:
-        rows = c.execute(
-            "SELECT * FROM notes WHERE trashed=0 AND reminder_at>? ORDER BY reminder_at ASC",
-            (now,),
-        ).fetchall()
-        return [_row_to_note(r, c) for r in rows]
