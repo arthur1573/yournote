@@ -2,6 +2,7 @@ package com.yournote.app
 
 import android.content.Context
 import android.net.Uri
+import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -103,6 +104,43 @@ object ImportSources {
 
     /** Virtual built-in source id for the app README / usage-guide seed notes. */
     const val APP_README_ID = "app-readme"
+
+    /**
+     * Developer repository the README seed note mirrors. This is the public
+     * app repo (not the user's private `yournote-notes` sync repo): the
+     * README shows the app's own description, refreshed from upstream.
+     */
+    private const val README_REPO_OWNER = "arthur1573"
+    private const val README_REPO_NAME = "yournote"
+    private const val README_REPO_BRANCH = "0.8"
+
+    /** Raw README URL for the requested language (zh = README.md, en = README_EN.md). */
+    private fun readmeRawUrl(zh: Boolean): String {
+        val file = if (zh) "README.md" else "README_EN.md"
+        return "https://raw.githubusercontent.com/$README_REPO_OWNER/$README_REPO_NAME/$README_REPO_BRANCH/$file"
+    }
+
+    /**
+     * Fetches the upstream README. The Contents API (JSON base64) is tried
+     * first through the same GitHub base as note sync, using the stored token
+     * when present; the raw file is the fallback for unauthenticated or
+     * API-unreachable networks.
+     */
+    private fun fetchReadmeContent(
+        zh: Boolean,
+        token: String?
+    ): String? {
+        val file = if (zh) "README.md" else "README_EN.md"
+        val apiUrl = "${GhNet.apiBase()}/repos/$README_REPO_OWNER/$README_REPO_NAME/" +
+            "contents/$file?ref=$README_REPO_BRANCH"
+        runCatching {
+            val body = httpGet(apiUrl, token)
+            val b64 = JSONObject(body).optString("content").replace("\n", "")
+            if (b64.isBlank()) return@runCatching
+            return String(Base64.decode(b64, Base64.NO_WRAP), Charsets.UTF_8)
+        }
+        return runCatching { httpGet(readmeRawUrl(zh)) }.getOrNull()
+    }
 
     /** Title prefix shared by every chapter note of the guide. */
     const val CHAPTER_TITLE_PREFIX = "📚 高性价比人生指南·"
@@ -697,7 +735,7 @@ object ImportSources {
             val source = load(context).firstOrNull { it.id == record.sourceId }
                 ?: return@withContext SyncOutcome.Unsupported
             when {
-                source.id == APP_README_ID -> syncAppReadme(context)
+                source.id == APP_README_ID -> syncAppReadme(context, zh)
                 source.type == "github_multi" -> syncMultiChapters(source, context, dao, zh)
                 else -> syncSingle(source, record, context, dao)
             }
@@ -705,9 +743,45 @@ object ImportSources {
     }
 
     /** Refreshes the bundled README / usage guide from the latest in-app text. */
-    private suspend fun syncAppReadme(context: Context): SyncOutcome {
-        val updated = SeedNotes.refreshInPlace(context)
+    /**
+     * Refreshes the README seed note from the developer repo's raw README,
+     * and aligns the usage-guide note from the bundled static text. The
+     * README title match accepts either language title so a note kept in the
+     * other UI language is still updated.
+     */
+    private suspend fun syncAppReadme(context: Context, zh: Boolean): SyncOutcome {
+        val dao = AppDatabase.getDatabase(context).noteDao()
+        // Pull the upstream README; a network/HTTP failure must not clobber the
+        // local note, so report Failed and leave the current body untouched.
+        val token = GitHubAuth.notesSession(context)?.token
+        val remote = fetchReadmeContent(zh, token) ?: return SyncOutcome.Failed
+
+        val readmeTitles = listOf(
+            SeedNotes.seedTitles(zh).first,
+            SeedNotes.seedTitles(!zh).first
+        )
+        val note = dao.getActiveNotesWithHiddenOnce().firstOrNull {
+            val title = runCatching { E2eeManager.decryptText(it.title) }.getOrNull()
+            title in readmeTitles
+        }
+
         val now = System.currentTimeMillis()
+        var changed = 0
+        if (note != null) {
+            val current = runCatching { E2eeManager.decryptText(note.content) }.getOrNull()
+            if (current != remote) {
+                dao.updateNote(
+                    note.copy(
+                        content = E2eeManager.encryptText(remote),
+                        updatedAt = now
+                    )
+                )
+                changed++
+            }
+        }
+        // Offline usage guide: align to the bundled static copy after an update.
+        SeedNotes.refreshUsageInPlace(context)
+
         writeSyncMeta(
             context,
             SyncMeta(
@@ -716,7 +790,8 @@ object ImportSources {
             )
         )
         runCatching { NoteWidgetProvider.notifyChanged(context) }
-        return if (updated > 0) SyncOutcome.Done(updated, 0, 2) else SyncOutcome.UpToDate
+        if (note == null) return SyncOutcome.Failed
+        return if (changed > 0) SyncOutcome.Done(changed, 0, 2) else SyncOutcome.UpToDate
     }
 
     private suspend fun syncMultiChapters(
@@ -1001,7 +1076,7 @@ object ImportSources {
         val notModified: Boolean
     )
 
-    private fun httpFetch(urlStr: String, etag: String? = null): FetchResult {
+    private fun httpFetch(urlStr: String, etag: String? = null, token: String? = null): FetchResult {
         // Percent-encode non-ASCII path segments (中文文件名 GitHub 400 问题).
         val encoded = runCatching {
             val u = URL(urlStr)
@@ -1012,6 +1087,9 @@ object ImportSources {
         val conn = encoded.openConnection() as HttpURLConnection
         conn.connectTimeout = 20000
         conn.readTimeout = 30000
+        if (!token.isNullOrBlank()) {
+            conn.setRequestProperty("Authorization", "Bearer $token")
+        }
         // Article hosts (bilibili especially) answer 412/403 to the default
         // Java client, so identify as a normal mobile browser.
         conn.setRequestProperty(
@@ -1046,8 +1124,8 @@ object ImportSources {
         return FetchResult(body, newEtag, false)
     }
 
-    private fun httpGet(urlStr: String): String {
-        val res = httpFetch(urlStr)
+    private fun httpGet(urlStr: String, token: String? = null): String {
+        val res = httpFetch(urlStr, token = token)
         return res.body ?: throw IllegalStateException("empty body")
     }
 
