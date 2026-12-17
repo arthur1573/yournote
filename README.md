@@ -22,6 +22,12 @@
 - 可选 GitHub 私有仓同步，设置随账号在换机后恢复。
 - 主题色、深色模式、字号调节、中英双语、主屏小组件、应用锁。
 
+## Windows 桌面版
+
+`desktop/` 是同一账号体系的桌面客户端（Python 3.10+ / PySide6），数据存在本机 SQLite，可选与 Android 端共用同一个 GitHub 私有仓同步。
+
+构建：在 `desktop/` 下双击 `build.bat`，产物为 `dist\yournote\yournote.exe`（单目录模式）。
+
 ## 开源
 
 MIT License，见 [LICENSE](LICENSE)。未启用加密时正文在本地数据库为明文存储；启用 E2EE 后标题、正文、图片全部加密，锁屏即不可读。

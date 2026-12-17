@@ -4,7 +4,7 @@ on:
   push:
     # Only the live branches are left in the repo; the older 0.0.x–0.6
     # branches were deleted, so triggering on them would only be dead config.
-    branches: [ '0.7', '0.8', '0.9' ]
+    branches: [ '0.7', '0.8', '0.9', '0.10' ]
     paths-ignore:
       - 'README.md'
       - 'README_EN.md'
