@@ -1,7 +1,9 @@
-# Root config used by `wrangler pages deploy` in CI: turns this repo into a
-# Pages project with an R2 binding, so functions/api/*.js can store logs.
-name = "yournote"
-pages_build_output_dir = "cf-deploy"
+# Root config used by `wrangler pages deploy` in CI: the single Pages project
+# `yournote-apk` with the R2 bindings, so functions/api/*.js can store logs.
+# The former backup project `yournote` (yournote-4v0.pages.dev) is no longer
+# deployed from this workflow.
+name = "yournote-apk"
+pages_build_output_dir = "cf-apk"
 compatibility_date = "2025-01-01"
 
 [vars]
@@ -11,7 +13,7 @@ compatibility_date = "2025-01-01"
 # FEEDBACK_ADMIN_TOKEN (guards GET /api/feedback/* and /api/upload?token=...)
 # is a Cloudflare secret, injected at deploy time by the "Sync Pages secrets"
 # CI step from the FEEDBACK_ADMIN_TOKEN repository secret. To set it by hand:
-#   wrangler pages secret put FEEDBACK_ADMIN_TOKEN --project-name yournote
+#   wrangler pages secret put FEEDBACK_ADMIN_TOKEN --project-name yournote-apk
 # For `wrangler pages dev`, put it in .dev.vars (git-ignored).
 
 [[r2_buckets]]

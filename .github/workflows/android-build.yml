@@ -277,10 +277,10 @@ jobs:
             echo "::warning::CF_API_TOKEN 未配置，跳过这一步（配置仓库 Secret 后重跑即可）"
             exit 0
           fi
-          # The same secrets live on both Pages projects: the primary
-          # yournote-apk and the backup yournote. A secret put to one does not
-          # propagate to the other, so sync both.
-          PROJECTS="yournote yournote-apk"
+          # Secrets only live on the primary Pages project yournote-apk. The
+          # former backup project `yournote` (yournote-4v0.pages.dev) is no
+          # longer deployed from this workflow.
+          PROJECTS="yournote-apk"
           # wrangler.toml no longer carries the admin token: it is a Pages
           # secret now, so the repo can be opened without leaking it. Skipping
           # is intentional when the repo secret is absent (fresh forks).
@@ -328,8 +328,7 @@ jobs:
       # subdomain). It serves the APK static files, the download page,
       # version.json, the life-guide chapters, the full Function set (download
       # handlers, RSS relays, inbox/feedback/log backend, GitHub sign-in relay)
-      # and binds both R2 buckets. The backup `yournote` project keeps the same
-      # full tree and stays online as a fallback.
+      # and binds both R2 buckets. The former backup project is no longer deployed.
       - name: Deploy download distribution to yournote-apk project
         if: github.event_name != 'pull_request'
         env:
@@ -365,75 +364,12 @@ jobs:
           if [ -f ops-9m4k7.html ]; then cp ops-9m4k7.html cf-apk/ops-9m4k7.html; fi
           # Full function set ships here: download handlers, RSS relays, the
           # inbox/feedback/log backend and the GitHub sign-in relay. This
-          # project binds both R2 buckets; the backup project keeps the same tree.
+          # project binds both R2 buckets.
           cp -r functions cf-apk/functions/
-          # Pages only reads the default wrangler.toml in the working
-          # directory; it does NOT accept a --config custom path. To deploy a
-          # second project from this single checkout, back up the main project
-          # config, drop the yournote-apk config in its place, deploy, then
-          # restore the main config (trap as a safety net).
-          cp wrangler.toml /tmp/wrangler.toml.main
-          restore_wrangler() { cp /tmp/wrangler.toml.main wrangler.toml; }
-          trap restore_wrangler EXIT
-          cp wrangler.apk.toml wrangler.toml
           # Idempotent: create the project once; wrangler reuses it afterwards.
           wrangler pages project create yournote-apk --production-branch main 2>/dev/null \
             && echo "yournote-apk project created" || echo "yournote-apk project exists or skipped"
           wrangler pages deploy cf-apk --project-name yournote-apk --branch main --commit-dirty=true
-
-      - name: Deploy APK to Cloudflare Pages
-        if: github.event_name != 'pull_request'
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
-        run: |
-          set -euo pipefail
-          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
-            echo "::warning::CF_API_TOKEN 未配置，跳过这一步（配置仓库 Secret 后重跑即可）"
-            exit 0
-          fi
-          VERSION=$(git rev-parse --abbrev-ref HEAD)
-          SHORTSHA=$(git rev-parse --short=7 HEAD)
-          mkdir -p cf-deploy
-          cp build/outputs/apk/release/yournote-release.apk "cf-deploy/yournote-${VERSION}.apk"
-          # Second file named with the build hash: a brand-new filename each
-          # release, so browsers never serve a cached copy of an older file.
-          cp build/outputs/apk/release/yournote-release.apk "cf-deploy/yournote-${VERSION}-${SHORTSHA}.apk"
-          # Fixed-name file so the stable link (yournote-latest.apk) always
-          # points at the newest build; _headers disables CDN caching on it.
-          cp build/outputs/apk/release/yournote-release.apk "cf-deploy/yournote-latest.apk"
-          printf '/yournote-latest.apk\n  Cache-Control: no-store, no-cache, must-revalidate\n' > cf-deploy/_headers
-          # Download page: no-cache so it always reads the latest version.json.
-          printf '/index.html\n  Cache-Control: no-cache\n' >> cf-deploy/_headers
-          # The life-guide chapters are served from here instead of shipping
-          # 2.5 MB of markdown inside the APK. no-cache keeps the ETag
-          # revalidation cheap while still picking up new content.
-          printf '/book/*\n  Cache-Control: no-cache\n' >> cf-deploy/_headers
-          python3 tools/gen_book_manifest.py content/book
-          cp -r content/book cf-deploy/book
-          # Machine-readable build info the app's "check for updates" reads.
-          # versionCode is the same number Gradle bakes into the APK
-          # (read from version.txt), so comparing it is exact.
-          VC=$(cat version.txt)
-          # size + sha256 let the app verify the download end to end: size
-          # catches a truncated stream, sha256 catches a wrong-but-same-size
-          # file (the mirror that answered with something else).
-          APK_SIZE=$(stat -c%s build/outputs/apk/release/yournote-release.apk)
-          APK_SHA=$(sha256sum build/outputs/apk/release/yournote-release.apk | cut -d' ' -f1)
-          printf '{"versionCode":%s,"versionName":"%s","sha":"%s","apk":"yournote-%s-%s.apk","size":%s,"sha256":"%s","time":"%s"}\n' \
-            "$VC" "${VERSION}" "${SHORTSHA}" "${VERSION}" "${SHORTSHA}" \
-            "$APK_SIZE" "$APK_SHA" \
-            "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > cf-deploy/version.json
-          cat cf-deploy/version.json
-          # Author console for reading feedback and replying to it.
-          # Ops console ships under a non-guessable name so scanners looking for
-          # /admin.html or /admin.php get a 404.
-          if [ -f ops-9m4k7.html ]; then cp ops-9m4k7.html cf-deploy/ops-9m4k7.html; fi
-          # Public download page served at the project root.
-          cp site/index.html cf-deploy/index.html
-          # Pages Functions (log upload) ship inside the deploy dir; the root
-          # wrangler.toml provides the R2 binding for the functions.
-          cp -r functions cf-deploy/
-          wrangler pages deploy cf-deploy --project-name yournote --branch main
 
       - name: Update README download link to current version
         if: github.event_name != 'pull_request'
@@ -524,7 +460,7 @@ jobs:
           # versionCode reserve commit advances HEAD, so using HEAD here would
           # otherwise put the R2 hash object under a different SHA than the one
           # version.json points at.
-          HASH_APK=$(python3 -c "import json;print(json.load(open('cf-deploy/version.json'))['apk'])")
+          HASH_APK=$(python3 -c "import json;print(json.load(open('cf-apk/version.json'))['apk'])")
           wrangler r2 object put "yournote-apk/${HASH_APK}" --file build/outputs/apk/release/yournote-release.apk --remote
           # Fixed-name object: the stable R2 link always serves the newest APK.
           wrangler r2 object put "yournote-apk/yournote-latest.apk" --file build/outputs/apk/release/yournote-release.apk --remote
@@ -580,8 +516,8 @@ jobs:
           # commit count: the steps between the build and this one add docs/ci
           # commits, so `git rev-list --count HEAD` here used to announce one
           # or two versions ahead of the binary a user could actually install.
-          if [ -f cf-deploy/version.json ]; then
-            CODE=$(python3 -c "import json;print(json.load(open('cf-deploy/version.json'))['versionCode'])")
+          if [ -f cf-apk/version.json ]; then
+            CODE=$(python3 -c "import json;print(json.load(open('cf-apk/version.json'))['versionCode'])")
           else
             CODE=$(cat version.txt)
           fi
