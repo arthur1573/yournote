@@ -1,4 +1,4 @@
-// Shared admin helpers: TOTP (RFC 6238) + permanent signed session tokens.
+// Shared admin helpers: TOTP (RFC 6238) + one-month signed session tokens.
 //
 // Two factors guard the console page:
 //   1. FEEDBACK_ADMIN_TOKEN — the long secret you type once.
@@ -140,13 +140,18 @@ export async function signSession(env, expMs) {
 
 export const SESSION_COOKIE = "yn_admin";
 
-// Permanent session: expMs === 0 means "never expires". Revocation still works
-// instantly by rotating ADMIN_SESSION_KEY (or GITHUB_CLIENT_SECRET /
-// FEEDBACK_ADMIN_TOKEN used as the session key).
+// Session lifetime: one month. The signed token carries an absolute expiry
+// (expMs = epoch millis); when it passes the console must log in again.
+// Revocation still works instantly by rotating ADMIN_SESSION_KEY (or
+// GITHUB_CLIENT_SECRET / FEEDBACK_ADMIN_TOKEN used as the session key).
+export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+// Browser cookie lifetime for the session (same 30 days, in seconds).
+export const SESSION_COOKIE_MAX_AGE = 30 * 24 * 60 * 60;
+
+// Deprecated: kept exported only so older imports do not break. The old
+// permanent sentinel (expMs === 0) is no longer accepted by validSession.
 export const PERMANENT_EXP = 0;
-// Browser cookie lifetime for a permanent session (100 years); the signed
-// token itself carries no expiry when PERMANENT_EXP is used.
-export const PERMANENT_COOKIE_MAX_AGE = 100 * 365 * 24 * 60;
+export const PERMANENT_COOKIE_MAX_AGE = SESSION_COOKIE_MAX_AGE;
 
 export function getCookie(request, name) {
   const raw = request.headers.get("Cookie") || "";
@@ -178,11 +183,23 @@ export async function validSession(env, value) {
   if (dot <= 0) return false;
   const exp = Number(raw.slice(0, dot));
   if (!Number.isFinite(exp)) return false;
-  // exp === 0 is the permanent-session sentinel and skips the expiry check.
-  if (exp !== 0 && exp < Date.now()) return false;
+  // The old permanent sentinel (0) is retired: expired or legacy permanent
+  // sessions both fall through to a fresh login.
+  if (exp === 0 || exp < Date.now()) return false;
   const expected = await signSession(env, exp);
   if (!expected) return false;
   return sameHex(raw, expected);
+}
+
+/**
+ * Mint a signed session that expires one month from now.
+ * Returns `{ session, exp }`; `exp` is the epoch-millis deadline the token
+ * was signed against.
+ */
+export async function issueSession(env) {
+  const exp = Date.now() + SESSION_TTL_MS;
+  const session = await signSession(env, exp);
+  return { session, exp };
 }
 
 /**

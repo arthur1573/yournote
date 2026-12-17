@@ -2,14 +2,13 @@
 //
 // GitHub sends the user back here with ?code & ?state. We verify the one-time
 // state against the cookie set by /oauth/start, exchange the code for a user
-// token, confirm the account is the owner's, then hand out a permanent signed
+// token, confirm the account is the owner's, then hand out a one-month signed
 // cookie session. No admin password is involved anywhere.
 import {
   getCookie,
   sessionCookie,
-  signSession,
-  PERMANENT_EXP,
-  PERMANENT_COOKIE_MAX_AGE,
+  issueSession,
+  SESSION_COOKIE_MAX_AGE,
 } from "../../_admin.js";
 
 // Only the GitHub login configured in ADMIN_GITHUB_LOGIN may enter the
@@ -82,7 +81,7 @@ export async function onRequestGet(context) {
     return back(origin, "user");
   }
 
-  const session = await signSession(env, PERMANENT_EXP);
+  const { session } = await issueSession(env);
   if (!session) return back(origin, "config");
 
   return new Response(null, {
@@ -90,7 +89,7 @@ export async function onRequestGet(context) {
     headers: {
       Location: `${origin}${PAGE}`,
       "Cache-Control": "no-store",
-      "Set-Cookie": sessionCookie(session, PERMANENT_COOKIE_MAX_AGE),
+      "Set-Cookie": sessionCookie(session, SESSION_COOKIE_MAX_AGE),
     },
   });
 }

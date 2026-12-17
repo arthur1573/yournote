@@ -100,7 +100,7 @@
   <div class="login" id="login">
     <button id="ghlogin">用 GitHub 登录</button>
     <div class="msg" id="loginmsg" style="flex:1 1 100%"></div>
-    <div class="hint" style="flex:1 1 100%">仅管理员 GitHub 账号可登录，登录状态永久有效，随时可退出。</div>
+    <div class="hint" style="flex:1 1 100%">仅管理员 GitHub 账号可登录，登录状态 30 天有效，到期需重新登录。</div>
     <details style="flex:1 1 100%;margin-top:4px">
       <summary class="hint" style="cursor:pointer">备用：口令 + 动态码</summary>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
@@ -2452,7 +2452,7 @@ var qrcode = function() {
 
 <script>
 const $ = (id) => document.getElementById(id);
-// The page never keeps the admin token: it swaps it for a permanent signed
+// The page never keeps the admin token: it swaps it for a one-month signed
 // session, kept in localStorage so a browser restart does not
 // ask for the token and the TOTP again.
 const SKEY = "yournote.admin.session";
@@ -2826,7 +2826,7 @@ $("filter").oninput = () => render();
   // replayed to the API just to collect a 403.
   const savedExp = Number(localStorage.getItem(EKEY) || 0);
   const saved = localStorage.getItem(SKEY);
-  if (saved && (!savedExp || savedExp > Date.now())) {
+  if (saved && savedExp > Date.now()) {
     session = saved;
   } else if (saved) {
     localStorage.removeItem(SKEY);
