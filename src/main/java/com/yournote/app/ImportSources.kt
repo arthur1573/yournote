@@ -121,7 +121,7 @@ object ImportSources {
      */
     private const val README_REPO_OWNER = "arthur1573"
     private const val README_REPO_NAME = "yournote"
-    private const val README_REPO_BRANCH = "0.8"
+    private const val README_REPO_BRANCH = "0.9"
 
     /** Raw README URL for the requested language (zh = README.md, en = README_EN.md). */
     private fun readmeRawUrl(zh: Boolean): String {
