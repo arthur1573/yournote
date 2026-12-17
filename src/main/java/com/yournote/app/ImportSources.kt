@@ -101,6 +101,9 @@ object ImportSources {
     /** Fixed TOC note title for the multi-chapter guide import. */
     const val GUIDE_TOC_TITLE = "📚 高性价比人生指南（完整版·目录）"
 
+    /** Virtual built-in source id for the app README / usage-guide seed notes. */
+    const val APP_README_ID = "app-readme"
+
     /** Title prefix shared by every chapter note of the guide. */
     const val CHAPTER_TITLE_PREFIX = "📚 高性价比人生指南·"
 
@@ -693,12 +696,27 @@ object ImportSources {
             val dao = AppDatabase.getDatabase(context).noteDao()
             val source = load(context).firstOrNull { it.id == record.sourceId }
                 ?: return@withContext SyncOutcome.Unsupported
-            if (source.type == "github_multi") {
-                syncMultiChapters(source, context, dao, zh)
-            } else {
-                syncSingle(source, record, context, dao)
+            when {
+                source.id == APP_README_ID -> syncAppReadme(context)
+                source.type == "github_multi" -> syncMultiChapters(source, context, dao, zh)
+                else -> syncSingle(source, record, context, dao)
             }
         }
+    }
+
+    /** Refreshes the bundled README / usage guide from the latest in-app text. */
+    private suspend fun syncAppReadme(context: Context): SyncOutcome {
+        val updated = SeedNotes.refreshInPlace(context)
+        val now = System.currentTimeMillis()
+        writeSyncMeta(
+            context,
+            SyncMeta(
+                sourceId = APP_README_ID,
+                lastCheckAt = now, lastSyncAt = now, state = STATE_UP_TO_DATE
+            )
+        )
+        runCatching { NoteWidgetProvider.notifyChanged(context) }
+        return if (updated > 0) SyncOutcome.Done(updated, 0, 2) else SyncOutcome.UpToDate
     }
 
     private suspend fun syncMultiChapters(
@@ -895,9 +913,19 @@ object ImportSources {
         dao.updateNote(toc.copy(content = E2eeManager.encryptText(newBody)))
     }
 
+    /** Virtual built-in source for the app README / usage-guide seed notes. */
+    private fun appReadmeSource(): Source = Source(
+        id = APP_README_ID,
+        title = "📖 关于 yournote",
+        titleEn = "📖 About yournote",
+        desc = "应用说明与使用方法，内置在安装包内，可在本页同步刷新。",
+        descEn = "App overview and usage guide, bundled in the APK — refreshable here.",
+        type = "builtin"
+    )
+
     /** Parses assets/import_sources.json into an ordered list. */
     fun load(context: Context): List<Source> {
-        return try {
+        val parsed = runCatching {
             val text = context.assets.open("import_sources.json").bufferedReader().use { it.readText() }
             val arr = JSONObject(text).getJSONArray("sources")
             val out = mutableListOf<Source>()
@@ -925,9 +953,12 @@ object ImportSources {
                 )
             }
             out
-        } catch (e: Exception) {
-            emptyList()
-        }
+        }.getOrElse { mutableListOf() }
+        // The app README / usage guide ships as seed notes in code rather than
+        // an asset file; expose it here so it behaves like any other curated
+        // source (import, sync, cascade-delete).
+        parsed.add(appReadmeSource())
+        return parsed
     }
 
     /** Fetches the source content (builtin asset or remote text). */
@@ -1031,6 +1062,9 @@ object ImportSources {
         force: Boolean = false,
         onProgress: (ImportProgress) -> Unit = {}
     ): ImportResult {
+        if (source.id == APP_README_ID) {
+            return importAppReadme(context, zh, force, onProgress)
+        }
         if (source.type == "github_multi") {
             return importMultiChapters(
                 source, context, force, en = !zh, onProgress = onProgress
@@ -1065,6 +1099,73 @@ object ImportSources {
             recordImport(context, source.id, title, title)
             ImportResult.Ok(title)
         }
+    }
+
+    /**
+     * Imports the bundled README + usage-guide seed notes (no network: the
+     * bodies live in [SeedNotes]). Existing notes are left alone unless
+     * [force] refreshes their bodies from the latest bundled text.
+     */
+    private suspend fun importAppReadme(
+        context: Context,
+        zh: Boolean,
+        force: Boolean,
+        onProgress: (ImportProgress) -> Unit
+    ): ImportResult = withContext(Dispatchers.IO) {
+        if (E2eeManager.isLocked(context)) return@withContext ImportResult.Failed
+        val dao = AppDatabase.getDatabase(context).noteDao()
+        val (readme, usage) = SeedNotes.seedTitles(zh)
+        val (readmeBody, usageBody) = SeedNotes.seedBodies(zh)
+        val current = dao.getActiveNotesWithHiddenOnce()
+            .mapNotNull { n ->
+                runCatching { E2eeManager.decryptText(n.title) }.getOrNull()?.let { it to n }
+            }.toMap()
+        val readmeNote = current[readme]
+        val usageNote = current[usage]
+        if (readmeNote != null && usageNote != null && !force) {
+            return@withContext ImportResult.Exists
+        }
+        onProgress(ImportProgress(Phase.WRITE))
+        val now = System.currentTimeMillis()
+        val targets = listOf(
+            Triple(readme, readmeBody, readmeNote),
+            Triple(usage, usageBody, usageNote)
+        )
+        for ((title, body, existing) in targets) {
+            if (existing != null) {
+                if (force) {
+                    dao.updateNote(
+                        existing.copy(
+                            content = E2eeManager.encryptText(body),
+                            updatedAt = now
+                        )
+                    )
+                }
+                continue
+            }
+            dao.insertNote(
+                Note(
+                    title = E2eeManager.encryptText(title),
+                    content = E2eeManager.encryptText(body),
+                    timestamp = now, createdAt = now, updatedAt = now,
+                    uuid = UUID.randomUUID().toString()
+                )
+            )
+        }
+        recordImport(
+            context, APP_README_ID, readme, readme, listOf(readme, usage)
+        )
+        listOf(readme, usage).forEach { runCatching { SeedNotes.markRestored(context, it) } }
+        writeSyncMeta(
+            context,
+            SyncMeta(
+                sourceId = APP_README_ID,
+                lastCheckAt = now, lastSyncAt = now, state = STATE_UP_TO_DATE
+            )
+        )
+        runCatching { NoteWidgetProvider.notifyChanged(context) }
+        onProgress(ImportProgress(Phase.DONE))
+        ImportResult.Ok(readme)
     }
 
     /** Parsed custom target from arbitrary user input. */
@@ -1161,7 +1262,9 @@ object ImportSources {
         val sourceId: String,
         val displayTitle: String,
         val titlePrefix: String,
-        val importedAt: Long
+        val importedAt: Long,
+        /** Extra title prefixes this import owns (e.g. README + usage guide). */
+        val titlePrefixes: List<String> = emptyList()
     )
 
     private const val PREFS = "yournote_imports"
@@ -1195,11 +1298,14 @@ object ImportSources {
         context: Context,
         sourceId: String,
         displayTitle: String,
-        titlePrefix: String
+        titlePrefix: String,
+        titlePrefixes: List<String> = emptyList()
     ) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val records = getImportRecords(context).filterNot { it.sourceId == sourceId }.toMutableList()
-        records.add(ImportRecord(sourceId, displayTitle, titlePrefix, System.currentTimeMillis()))
+        records.add(
+            ImportRecord(sourceId, displayTitle, titlePrefix, System.currentTimeMillis(), titlePrefixes)
+        )
         prefs.edit().putString(KEY_RECORDS, recordsToJson(records)).apply()
     }
 
@@ -1212,12 +1318,17 @@ object ImportSources {
             val out = mutableListOf<ImportRecord>()
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
+                val prefixes = mutableListOf<String>()
+                o.optJSONArray("titlePrefixes")?.let { pa ->
+                    for (j in 0 until pa.length()) prefixes.add(pa.optString(j))
+                }
                 out.add(
                     ImportRecord(
                         sourceId = o.optString("sourceId"),
                         displayTitle = o.optString("displayTitle"),
                         titlePrefix = o.optString("titlePrefix"),
-                        importedAt = o.optLong("importedAt")
+                        importedAt = o.optLong("importedAt"),
+                        titlePrefixes = prefixes.ifEmpty { listOf(o.optString("titlePrefix")) }
                     )
                 )
             }
@@ -1230,11 +1341,15 @@ object ImportSources {
     private fun recordsToJson(records: List<ImportRecord>): String {
         val arr = JSONArray()
         records.forEach { r ->
+            val prefixes = r.titlePrefixes.ifEmpty { listOf(r.titlePrefix) }
+            val pa = JSONArray()
+            prefixes.forEach { pa.put(it) }
             arr.put(
                 JSONObject()
                     .put("sourceId", r.sourceId)
                     .put("displayTitle", r.displayTitle)
                     .put("titlePrefix", r.titlePrefix)
+                    .put("titlePrefixes", pa)
                     .put("importedAt", r.importedAt)
             )
         }
@@ -1251,9 +1366,10 @@ object ImportSources {
             if (E2eeManager.isLocked(context)) return@withContext -1
             val dao = AppDatabase.getDatabase(context).noteDao()
             val notes = dao.getActiveNotesWithHiddenOnce()
+            val prefixes = record.titlePrefixes.ifEmpty { listOf(record.titlePrefix) }
             val target = notes.filter {
-                runCatching { E2eeManager.decryptText(it.title) }
-                    .getOrNull()?.startsWith(record.titlePrefix) == true
+                val title = runCatching { E2eeManager.decryptText(it.title) }.getOrNull()
+                title != null && prefixes.any { p -> title.startsWith(p) }
             }
             // Deleting the import has to take the repository copies too:
             // clearing only the local rows left every imported file in the
@@ -1295,6 +1411,15 @@ object ImportSources {
                 if (root.has(record.sourceId)) {
                     root.remove(record.sourceId)
                     prefs.edit().putString(KEY_SYNC_META, root.toString()).apply()
+                }
+            }
+            // The README / usage guide is otherwise re-seeded on next launch;
+            // remember the deletion so ensureSeeded leaves it alone.
+            if (record.sourceId == APP_README_ID) {
+                target.forEach { note ->
+                    runCatching {
+                        SeedNotes.markDeleted(context, E2eeManager.decryptText(note.title))
+                    }
                 }
             }
             runCatching { NoteWidgetProvider.notifyChanged(context) }

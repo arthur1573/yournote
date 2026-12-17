@@ -539,6 +539,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             SeedNotes.ensureSeeded(this@MainActivity)
             SeedNotes.sync(this@MainActivity)
+            SeedNotes.ensureImportedRecord(this@MainActivity)
         }
         themeState = AppThemeState(settingsManager)
         // Refresh any home-screen widgets on app start: widgets are not
@@ -5583,6 +5584,89 @@ fun NoteEntryScreen(
                                 // Affordance: without a trailing chevron the chip
                                 // reads as a status label, not a button.
                                 if (!guideBusy) {
+                                    Icon(
+                                        Icons.Filled.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    // The bundled README / usage guide keeps an import record
+                    // too; show the same tap-to-sync chip here, not only on the
+                    // import screen. Sync refreshes the in-app bundled text.
+                    if (SeedNotes.isSeedTitle(title.trim())) {
+                        var readmeMeta by remember(title) {
+                            mutableStateOf(
+                                ImportSources.readSyncMeta(context, ImportSources.APP_README_ID)
+                            )
+                        }
+                        var readmeBusy by remember(title) { mutableStateOf(false) }
+                        val readmeSynced = readmeMeta.lastSyncAt > 0L
+                        Spacer(Modifier.height(8.dp))
+                        Surface(
+                            color = (if (readmeSynced) primary else subtextColor)
+                                .copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(50),
+                            contentColor = if (readmeSynced) primary else subtextColor,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable(enabled = !readmeBusy) {
+                                    DebugLog.action("editor.readme-sync")
+                                    readmeBusy = true
+                                    scope.launch {
+                                        var msg = ""
+                                        try {
+                                            val zh = resolveStrings(themeState.language) === ChineseStrings
+                                            val rec = ImportSources.getImportRecords(context)
+                                                .firstOrNull { it.sourceId == ImportSources.APP_README_ID }
+                                                ?: ImportSources.ImportRecord(
+                                                    ImportSources.APP_README_ID, title, title, 0L
+                                                )
+                                            msg = when (val out = ImportSources.syncImport(context, rec, zh)) {
+                                                is ImportSources.SyncOutcome.Done ->
+                                                    if (out.added > 0) strings.importSyncAdded.format(out.added)
+                                                    else strings.importSyncDone.format(out.updated)
+                                                ImportSources.SyncOutcome.UpToDate -> strings.importSyncUpToDate
+                                                else -> strings.importSyncFailed
+                                            }
+                                        } catch (e: Exception) {
+                                            msg = strings.importSyncFailed
+                                        } finally {
+                                            readmeMeta = ImportSources.readSyncMeta(
+                                                context, ImportSources.APP_README_ID
+                                            )
+                                            readmeBusy = false
+                                            if (msg.isNotEmpty()) {
+                                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    }
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(if (readmeSynced) primary else subtextColor)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    when {
+                                        readmeBusy -> strings.importChecking
+                                        readmeSynced -> strings.importSyncLast.format(
+                                            ImportSources.formatTime(readmeMeta.lastSyncAt)
+                                        )
+                                        else -> strings.importSyncNever
+                                    },
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                                if (!readmeBusy) {
                                     Icon(
                                         Icons.Filled.KeyboardArrowRight,
                                         contentDescription = null,

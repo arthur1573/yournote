@@ -100,7 +100,7 @@ More details: see the first note (README).
 """.trimIndent()
 
     /** All built-in seed titles, both languages. */
-    private fun allSeedTitles(): Set<String> = setOf(
+    fun allSeedTitles(): Set<String> = setOf(
         readmeTitle(zh = true), readmeTitle(zh = false),
         usageTitle(zh = true), usageTitle(zh = false)
     )
@@ -110,6 +110,14 @@ More details: see the first note (README).
         if (title.isNullOrBlank()) return false
         return title in allSeedTitles()
     }
+
+    /** Current-language seed titles: README title and usage-guide title. */
+    fun seedTitles(zh: Boolean): Pair<String, String> =
+        readmeTitle(zh) to usageTitle(zh)
+
+    /** Current-language seed bodies: README body and usage-guide body. */
+    fun seedBodies(zh: Boolean): Pair<String, String> =
+        (if (zh) README_ZH else README_EN) to (if (zh) USAGE_ZH else USAGE_EN)
 
     /** Remember that the user deleted this seed note so it is not re-seeded. */
     fun markDeleted(context: Context, title: String) {
@@ -169,9 +177,9 @@ More details: see the first note (README).
     /**
      * Refresh the seeded notes in place after an app update (title and body
      * matched by current title, E2EE-aware). If a user renamed or deleted a
-     * seed note, it is left alone.
+     * seed note, it is left alone. Returns how many notes were updated.
      */
-    suspend fun sync(context: Context): Boolean {
+    suspend fun refreshInPlace(context: Context): Int {
         return withContext(Dispatchers.IO) {
             val zh = resolveStrings(SettingsManager(context).language) === ChineseStrings
             val dao = AppDatabase.getDatabase(context).noteDao()
@@ -180,7 +188,7 @@ More details: see the first note (README).
                 readmeTitle(zh) to (if (zh) README_ZH else README_EN),
                 usageTitle(zh) to (if (zh) USAGE_ZH else USAGE_EN)
             )
-            var changed = false
+            var changed = 0
             for ((expectedTitle, expectedBody) in targets) {
                 val note = notes.firstOrNull {
                     E2eeManager.decryptText(it.title) == expectedTitle
@@ -193,9 +201,45 @@ More details: see the first note (README).
                         updatedAt = System.currentTimeMillis()
                     )
                 )
-                changed = true
+                changed++
             }
             changed
+        }
+    }
+
+    /** Compatibility wrapper kept for the launch-time refresh call. */
+    suspend fun sync(context: Context): Boolean = refreshInPlace(context) > 0
+
+    /**
+     * Backfill the import record for the README / usage guide so these seed
+     * notes show up as a managed import on already-installed devices (delete
+     * and sync from the import screen, like the life guide). Does nothing
+     * when either seed note is missing or a record already exists.
+     */
+    suspend fun ensureImportedRecord(context: Context) {
+        withContext(Dispatchers.IO) {
+            val dao = AppDatabase.getDatabase(context).noteDao()
+            val zh = resolveStrings(SettingsManager(context).language) === ChineseStrings
+            val (readme, usage) = seedTitles(zh)
+            val existing = dao.getActiveNotesOnce()
+                .map { E2eeManager.decryptText(it.title) }.toSet()
+            if (readme !in existing || usage !in existing) return@withContext
+            if (ImportSources.getImportRecords(context)
+                    .any { it.sourceId == ImportSources.APP_README_ID }
+            ) return@withContext
+            val now = System.currentTimeMillis()
+            ImportSources.recordImport(
+                context, ImportSources.APP_README_ID, readme, readme,
+                listOf(readme, usage)
+            )
+            ImportSources.writeSyncMeta(
+                context,
+                ImportSources.SyncMeta(
+                    sourceId = ImportSources.APP_README_ID,
+                    lastCheckAt = now, lastSyncAt = now,
+                    state = ImportSources.STATE_UP_TO_DATE
+                )
+            )
         }
     }
 

@@ -77,25 +77,26 @@ class ImportSourcesTest {
     fun `load returns the curated sources`() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         val sources = ImportSources.load(ctx)
-        // The library ships exactly one curated entry: the life guide.
-        assertEquals(1, sources.size)
+        // One curated life guide plus the bundled README / usage guide.
+        assertEquals(2, sources.size)
         val ids = sources.map { it.id }.toSet()
         assertTrue(ids.contains("guide-full"))
+        assertTrue(ids.contains("app-readme"))
         // Dropped entries must not come back.
         assertFalse(ids.contains("yournote-readme"))
         assertFalse(ids.contains("awesome-list"))
     }
 
     @Test
-    fun `library keeps only the life guide and no readme source`() {
+    fun `library keeps only the life guide and the bundled readme`() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         val sources = ImportSources.load(ctx)
-        // The repo's own README was dropped: it is private, so a token-less
-        // fetch returned 404 on devices.
+        // The repo's own old README source was dropped; only the bundled
+        // app README / usage guide remains as a builtin entry.
         assertTrue(sources.none { it.type == "github_readme" })
         assertTrue(sources.none { it.id == "yournote-readme" })
-        // No source ships as a builtin asset any more.
-        assertTrue(sources.none { it.type == "builtin" })
+        val builtin = sources.filter { it.type == "builtin" }
+        assertEquals(listOf("app-readme"), builtin.map { it.id })
         val guide = sources.first()
         assertEquals("github_multi", guide.type)
         assertEquals("guide_full.json", guide.chapters)
@@ -235,8 +236,8 @@ class SourceRefTest {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         val byId = ImportSources.load(ctx).associateBy { it.id }
         assertEquals("https://github.com/eternity4719/HowToLiveBetter", byId["guide-full"]!!.sourceUrl)
-        // Only one curated source remains in the library.
-        assertEquals(setOf("guide-full"), byId.keys)
+        // Curated guide plus the bundled app README entry.
+        assertEquals(setOf("guide-full", "app-readme"), byId.keys)
     }
 
     @Test
