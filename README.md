@@ -11,7 +11,6 @@
 - Pages（直链，发版自动指向最新构建）：<https://yournote-apk.pages.dev/yournote-latest.apk>
 - Cloudflare R2（备用）：<https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-latest.apk>
 
-签名包约 4 MB，侧载安装；不上架任何应用商店。
 
 ## 主要功能
 
