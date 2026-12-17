@@ -927,10 +927,8 @@ object ImportSources {
         }
     }
 
-    /** Refreshes the bundled README / usage guide from the latest in-app text. */
     /**
-     * Refreshes the README seed note from the developer repo's raw README,
-     * and aligns the usage-guide note from the bundled static text. The
+     * Refreshes the README seed note from the developer repo's raw README. The
      * README title match accepts either language title so a note kept in the
      * other UI language is still updated.
      */
@@ -942,8 +940,8 @@ object ImportSources {
         val remote = fetchReadmeContent(zh, token) ?: return SyncOutcome.Failed
 
         val readmeTitles = listOf(
-            SeedNotes.seedTitles(zh).first,
-            SeedNotes.seedTitles(!zh).first
+            SeedNotes.readmeTitle(zh),
+            SeedNotes.readmeTitle(!zh)
         )
         val note = dao.getActiveNotesWithHiddenOnce().firstOrNull {
             val title = runCatching { E2eeManager.decryptText(it.title) }.getOrNull()
@@ -964,9 +962,6 @@ object ImportSources {
                 changed++
             }
         }
-        // Offline usage guide: align to the bundled static copy after an update.
-        SeedNotes.refreshUsageInPlace(context)
-
         writeSyncMeta(
             context,
             SyncMeta(
@@ -976,7 +971,7 @@ object ImportSources {
         )
         runCatching { NoteWidgetProvider.notifyChanged(context) }
         if (note == null) return SyncOutcome.Failed
-        return if (changed > 0) SyncOutcome.Done(changed, 0, 2) else SyncOutcome.UpToDate
+        return if (changed > 0) SyncOutcome.Done(changed, 0, 1) else SyncOutcome.UpToDate
     }
 
     private suspend fun syncMultiChapters(
@@ -1184,8 +1179,8 @@ object ImportSources {
         id = APP_README_ID,
         title = "📖 关于 yournote",
         titleEn = "📖 About yournote",
-        desc = "应用说明与使用方法，内置在安装包内，可在本页同步刷新。",
-        descEn = "App overview and usage guide, bundled in the APK — refreshable here.",
+        desc = "应用说明，内置在安装包内，可在本页同步刷新。",
+        descEn = "App overview, bundled in the APK — refreshable here.",
         type = "builtin"
     )
 
@@ -1375,9 +1370,9 @@ object ImportSources {
     }
 
     /**
-     * Imports the bundled README + usage-guide seed notes (no network: the
-     * bodies live in [SeedNotes]). Existing notes are left alone unless
-     * [force] refreshes their bodies from the latest bundled text.
+     * Imports the bundled README seed note (no network: the body lives in
+     * [SeedNotes]). An existing note is left alone unless [force] refreshes
+     * its body from the latest bundled text.
      */
     private suspend fun importAppReadme(
         context: Context,
@@ -1387,48 +1382,41 @@ object ImportSources {
     ): ImportResult = withContext(Dispatchers.IO) {
         if (E2eeManager.isLocked(context)) return@withContext ImportResult.Failed
         val dao = AppDatabase.getDatabase(context).noteDao()
-        val (readme, usage) = SeedNotes.seedTitles(zh)
-        val (readmeBody, usageBody) = SeedNotes.seedBodies(zh)
+        val readme = SeedNotes.readmeTitle(zh)
+        val readmeBody = SeedNotes.readmeBody(zh)
         val current = dao.getActiveNotesWithHiddenOnce()
             .mapNotNull { n ->
                 runCatching { E2eeManager.decryptText(n.title) }.getOrNull()?.let { it to n }
             }.toMap()
         val readmeNote = current[readme]
-        val usageNote = current[usage]
-        if (readmeNote != null && usageNote != null && !force) {
+        if (readmeNote != null && !force) {
             return@withContext ImportResult.Exists
         }
         onProgress(ImportProgress(Phase.WRITE))
         val now = System.currentTimeMillis()
-        val targets = listOf(
-            Triple(readme, readmeBody, readmeNote),
-            Triple(usage, usageBody, usageNote)
-        )
-        for ((title, body, existing) in targets) {
-            if (existing != null) {
-                if (force) {
-                    dao.updateNote(
-                        existing.copy(
-                            content = E2eeManager.encryptText(body),
-                            updatedAt = now
-                        )
+        if (readmeNote != null) {
+            if (force) {
+                dao.updateNote(
+                    readmeNote.copy(
+                        content = E2eeManager.encryptText(readmeBody),
+                        updatedAt = now
                     )
-                }
-                continue
+                )
             }
+        } else {
             dao.insertNote(
                 Note(
-                    title = E2eeManager.encryptText(title),
-                    content = E2eeManager.encryptText(body),
+                    title = E2eeManager.encryptText(readme),
+                    content = E2eeManager.encryptText(readmeBody),
                     timestamp = now, createdAt = now, updatedAt = now,
                     uuid = UUID.randomUUID().toString()
                 )
             )
         }
         recordImport(
-            context, APP_README_ID, readme, readme, listOf(readme, usage)
+            context, APP_README_ID, readme, readme, listOf(readme)
         )
-        listOf(readme, usage).forEach { runCatching { SeedNotes.markRestored(context, it) } }
+        runCatching { SeedNotes.markRestored(context, readme) }
         writeSyncMeta(
             context,
             SyncMeta(

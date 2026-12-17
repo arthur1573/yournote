@@ -6,9 +6,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Welcome notes: the README summary and a usage guide. On first launch the app
- * makes sure these two notes exist; later launches refresh them in place so
- * existing users see the latest descriptions without reinstalling.
+ * Welcome note: the README summary. On first launch the app makes sure this
+ * note exists; later launches refresh it in place so existing users see the
+ * latest description without reinstalling. The former built-in usage-guide
+ * note is pruned from upgraded devices.
  */
 object SeedNotes {
 
@@ -76,60 +77,9 @@ Signed APK, about 4 MB; sideload to install. Not published to any app store.
 MIT License, see [LICENSE](LICENSE). Without encryption the body is stored in plain text in the local database; with E2EE enabled, titles, bodies and images are all encrypted and unreadable while locked.
 """.trimIndent()
 
-    private val USAGE_ZH = """
-快速上手：
-• 新建笔记：主界面右下角 +（或命令面板 → 新建）
-• 搜索：主界面顶部搜索框，全文多匹配高亮，点击可跳转
-• 待办：编辑栏 ☑ 按钮插入，点击复选框直接勾选/取消
-• 双链：输入 [[ 选择目标笔记；反向链接 / 未链接提及在编辑菜单
-• 标签：正文写 #标签 自动识别，主界面标签栏点击筛选
-• 录音：编辑栏麦克风；图片：编辑栏相册 / 相机（拍照直插）
-• 缩进：编辑栏 ← → 图标整段缩进（Python 式，换行自动接续）
-• 置顶：编辑菜单 → 置顶笔记
-• 版本历史：编辑菜单 → 版本历史，可查看 / 还原任意版本
-• 导出：编辑菜单 → 另存为 PDF / 导出 Markdown / TXT / HTML
-• 朗读：编辑菜单 → 朗读全文（离线 TTS）
-• 问我的笔记：主界面菜单 → 端侧 LLM 离线问答（首次使用按需下载模型，可选 9 档大小）
-• 自动标签：编辑菜单 → 自动标签（端侧 LLM 建议，一键应用）
-• 快捷记录：设置 → 快捷记录，开启后通知栏直接记一条
-• 分享剪藏：其他 App 分享文本 → 新建 / 追加到今日笔记 / 存为书签
-• 主屏小组件：长按桌面添加，随尺寸自适应显示 1–N 条笔记
-• 加密：设置 → 笔记加密（E2EE），启用后全量加密，锁屏即不可读
-• 备份：设置 → 加密备份，导出 / 导入 .yournote 文件
-• 反馈：设置 → 反馈——提交的报告仅开发者可见
-
-更多：详细功能说明见第一条笔记（README）。
-""".trimIndent()
-
-    private val USAGE_EN = """
-Getting started:
-• New note: + on the home screen (or command palette → New)
-• Search: the search bar on top — full-text, multi-match highlight, tap to jump
-• To-dos: ☑ button in the editor bar; tap the checkbox to check / uncheck
-• Links: type [[ to pick a target note; backlinks / unlinked mentions live in the editor menu
-• Tags: type #tag in the body — auto-detected; tap a tag in the home tag bar to filter
-• Voice: mic in the editor bar; images: gallery / camera (straight into the note)
-• Indent: ← → icons in the editor bar indent the whole paragraph (Python-style, wrapping follows)
-• Pin: editor menu → Pin note
-• Version history: editor menu → view / restore any past version
-• Export: editor menu → Save as PDF / Markdown / TXT / HTML
-• Read aloud: editor menu → reads the whole note (offline TTS)
-• Ask my notes: home menu → on-device LLM Q&A, fully offline (model downloaded on first use; 9 sizes)
-• Auto-tagging: editor menu → suggest tags with the on-device LLM
-• Quick note: Settings → Quick note; a notification lets you jot from anywhere
-• Share capture: share text from other apps → New note / Append to today's note / Save as bookmark
-• Home widget: long-press the desktop to add; shows 1–N notes depending on size
-• Encryption: Settings → Encrypt notes (E2EE) — full migration, unreadable while locked
-• Backup: Settings → Encrypted backup, export / import .yournote files
-• Feedback: Settings → Feedback — submitted reports are visible only to the developer
-
-More details: see the first note (README).
-""".trimIndent()
-
     /** All built-in seed titles, both languages. */
     fun allSeedTitles(): Set<String> = setOf(
-        readmeTitle(zh = true), readmeTitle(zh = false),
-        usageTitle(zh = true), usageTitle(zh = false)
+        readmeTitle(zh = true), readmeTitle(zh = false)
     )
 
     /** True when [title] is one of the built-in seed titles (either language). */
@@ -138,13 +88,18 @@ More details: see the first note (README).
         return title in allSeedTitles()
     }
 
-    /** Current-language seed titles: README title and usage-guide title. */
-    fun seedTitles(zh: Boolean): Pair<String, String> =
-        readmeTitle(zh) to usageTitle(zh)
+    /** Current-language README seed title. */
+    fun readmeTitle(zh: Boolean): String =
+        if (zh) "📖 关于 yournote" else "📖 About yournote"
 
-    /** Current-language seed bodies: README body and usage-guide body. */
-    fun seedBodies(zh: Boolean): Pair<String, String> =
-        (if (zh) README_ZH else README_EN) to (if (zh) USAGE_ZH else USAGE_EN)
+    /** Current-language README seed body. */
+    fun readmeBody(zh: Boolean): String =
+        if (zh) README_ZH else README_EN
+
+    /** The former usage-guide seed titles (both languages), kept to prune
+     *  notes already created on devices upgrading from an older build. */
+    private fun legacyUsageTitles(): Set<String> =
+        setOf("📝 使用方法", "📝 Usage guide")
 
     /** Remember that the user deleted this seed note so it is not re-seeded. */
     fun markDeleted(context: Context, title: String) {
@@ -163,15 +118,16 @@ More details: see the first note (README).
     }
 
     /**
-     * Make sure the two welcome notes exist. This matches by decrypted title
+     * Make sure the README welcome note exists. This matches by decrypted title
      * instead of counting the vault: the built-in guide import also writes a
      * visible note on first launch, and an empty-vault-only check let it
-     * suppress the README / usage seeds on a fresh install. Notes the user
-     * deleted are left alone.
+     * suppress the README seed on a fresh install. Notes the user deleted are
+     * left alone. Legacy usage-guide notes are pruned first.
      */
     suspend fun ensureSeeded(context: Context) {
         withContext(Dispatchers.IO) {
             val dao = AppDatabase.getDatabase(context).noteDao()
+            pruneLegacyUsage(context, dao)
             val zh = resolveStrings(SettingsManager(context).language) === ChineseStrings
             val existing = dao.getActiveNotesOnce()
                 .map { E2eeManager.decryptText(it.title) }.toSet()
@@ -183,10 +139,7 @@ More details: see the first note (README).
                 title = "", content = "",
                 timestamp = now, createdAt = now, updatedAt = now, pinned = false
             )
-            val targets = listOf(
-                readmeTitle(zh) to (if (zh) README_ZH else README_EN),
-                usageTitle(zh) to (if (zh) USAGE_ZH else USAGE_EN)
-            )
+            val targets = listOf(readmeTitle(zh) to (if (zh) README_ZH else README_EN))
             for ((title, body) in targets) {
                 if (title in existing) continue
                 if (title in deleted) continue
@@ -202,6 +155,22 @@ More details: see the first note (README).
     }
 
     /**
+     * Soft-delete the legacy usage-guide notes on devices upgrading from an
+     * older build. They are no longer seeded; existing copies are moved to the
+     * trash and marked deleted so nothing re-creates them.
+     */
+    private suspend fun pruneLegacyUsage(context: Context, dao: NoteDao) {
+        val now = System.currentTimeMillis()
+        dao.getActiveNotesWithHiddenOnce().forEach { note ->
+            val title = runCatching { E2eeManager.decryptText(note.title) }.getOrNull()
+            if (title != null && title in legacyUsageTitles()) {
+                dao.softDeleteNote(note.id, now)
+                markDeleted(context, title)
+            }
+        }
+    }
+
+    /**
      * Refresh the seeded notes in place after an app update (title and body
      * matched by current title, E2EE-aware). If a user renamed or deleted a
      * seed note, it is left alone. Returns how many notes were updated.
@@ -211,25 +180,7 @@ More details: see the first note (README).
             val zh = resolveStrings(SettingsManager(context).language) === ChineseStrings
             val dao = AppDatabase.getDatabase(context).noteDao()
             val notes = dao.getActiveNotesOnce()
-            val targets = listOf(
-                readmeTitle(zh) to (if (zh) README_ZH else README_EN),
-                usageTitle(zh) to (if (zh) USAGE_ZH else USAGE_EN)
-            )
-            refreshTargets(dao, notes, targets)
-        }
-    }
-
-    /**
-     * Refresh only the usage-guide seed from the bundled static text. The
-     * README note itself is refreshed from the remote repo in ImportSources;
-     * this keeps the offline guide aligned after an app update.
-     */
-    suspend fun refreshUsageInPlace(context: Context): Int {
-        return withContext(Dispatchers.IO) {
-            val zh = resolveStrings(SettingsManager(context).language) === ChineseStrings
-            val dao = AppDatabase.getDatabase(context).noteDao()
-            val notes = dao.getActiveNotesOnce()
-            val targets = listOf(usageTitle(zh) to (if (zh) USAGE_ZH else USAGE_EN))
+            val targets = listOf(readmeTitle(zh) to (if (zh) README_ZH else README_EN))
             refreshTargets(dao, notes, targets)
         }
     }
@@ -261,26 +212,26 @@ More details: see the first note (README).
     suspend fun sync(context: Context): Boolean = refreshInPlace(context) > 0
 
     /**
-     * Backfill the import record for the README / usage guide so these seed
-     * notes show up as a managed import on already-installed devices (delete
-     * and sync from the import screen, like the life guide). Does nothing
-     * when either seed note is missing or a record already exists.
+     * Backfill the import record for the README seed note so it shows up as a
+     * managed import on already-installed devices (delete and sync from the
+     * import screen, like the life guide). Does nothing when the README note
+     * is missing or a record already exists.
      */
     suspend fun ensureImportedRecord(context: Context) {
         withContext(Dispatchers.IO) {
             val dao = AppDatabase.getDatabase(context).noteDao()
             val zh = resolveStrings(SettingsManager(context).language) === ChineseStrings
-            val (readme, usage) = seedTitles(zh)
+            val readme = readmeTitle(zh)
             val existing = dao.getActiveNotesOnce()
                 .map { E2eeManager.decryptText(it.title) }.toSet()
-            if (readme !in existing || usage !in existing) return@withContext
+            if (readme !in existing) return@withContext
             if (ImportSources.getImportRecords(context)
                     .any { it.sourceId == ImportSources.APP_README_ID }
             ) return@withContext
             val now = System.currentTimeMillis()
             ImportSources.recordImport(
                 context, ImportSources.APP_README_ID, readme, readme,
-                listOf(readme, usage)
+                listOf(readme)
             )
             ImportSources.writeSyncMeta(
                 context,
@@ -292,8 +243,5 @@ More details: see the first note (README).
             )
         }
     }
-
-    private fun readmeTitle(zh: Boolean) = if (zh) "📖 关于 yournote" else "📖 About yournote"
-    private fun usageTitle(zh: Boolean) = if (zh) "📝 使用方法" else "📝 Usage guide"
 
 }
