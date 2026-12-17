@@ -475,30 +475,47 @@ def set_all_locked(locked: bool, password: str = "") -> int:
         return cur.rowcount
 
 
-def ensure_welcome_note() -> None:
-    """On first launch (empty db), create a welcome note."""
+README_TITLE = "📖 关于 yournote"
+
+README_BODY = """# yournote · 你的笔记
+
+> **中文** | [English](README_EN.md)  
+> ![CI 状态](https://img.shields.io/endpoint?url=https%3A%2F%2Fpub-a307354ef46d491a977537361a335951.r2.dev%2Fci-status.json&style=flat&logo=github)
+
+一款**本地优先**的 Android 笔记应用，Kotlin + Jetpack Compose + Room 构建。笔记默认只存在本机：不注册账号、不上传正文、不依赖云端服务。需要多设备时再手动接上自己的 GitHub 私有仓库，可选端到端加密，密钥不离开设备。
+
+## 下载
+
+- 下载页面：<https://yournote-apk.pages.dev/>
+- Pages（直链，发版自动指向最新构建）：<https://yournote-apk.pages.dev/yournote-latest.apk>
+- Cloudflare R2（备用）：<https://pub-a307354ef46d491a977537361a335951.r2.dev/yournote-latest.apk>
+
+## 主要功能
+
+- 查看 / 编辑双模式、自动保存、全文搜索与高亮跳转；富文本（加粗、斜体、待办、列表）、图片插入与录音笔记。
+- 双向链接、反向链接、标签 `#tag`、待办汇总、相关笔记与命令面板。
+- 导出 PDF / Markdown / TXT / HTML，口令加密备份与恢复。
+- RSS 订阅去重入库，外部笔记按章节导入。
+- 版本历史、回收站（30 天可恢复）、可选端到端加密。
+- 可选 GitHub 私有仓同步，设置随账号在换机后恢复。
+- 主题色、深色模式、字号调节、中英双语、主屏小组件、应用锁。
+
+## 开源
+
+MIT License，见 [LICENSE](LICENSE)。未启用加密时正文在本地数据库为明文存储；启用 E2EE 后标题、正文、图片全部加密，锁屏即不可读。
+"""
+
+
+def ensure_readme_note() -> None:
+    """On first launch (empty db), seed the README note. No other built-in
+    sample notes are created; if the README was already deleted, leave it out."""
     with connect() as c:
         n = c.execute("SELECT COUNT(*) FROM notes WHERE trashed=0").fetchone()[0]
         if n > 0:
             return
-    body = (
-        "# 欢迎使用 yournote\n\n"
-        "yournote 是一款本地优先的 Markdown 笔记应用。\n\n"
-        "## 快速开始\n\n"
-        "- Ctrl+N / 文件 → 新建笔记\n"
-        "- Ctrl+K：命令面板\n"
-        "- Ctrl+F：笔记内查找\n"
-        "- Ctrl+E：导出 Markdown\n"
-        "- [[双链]]：输入 [[ 后选择笔记标题\n"
-        "- 输入 #标签 进行归类\n"
-        "- Ctrl+D：插入时间戳\n"
-        "- F11：全屏\n\n"
-        "## 小提示\n\n"
-        "- 可直接从剪贴板粘贴图片\n"
-        "- 右键笔记列表可查看更多操作\n"
-        "- 所有数据保存在本机数据文件夹（文件 → 打开数据文件夹）\n"
-    )
-    create_note_with_body("欢迎使用 yournote", body)
+    if find_by_title(README_TITLE) is not None:
+        return
+    create_note_with_body(README_TITLE, README_BODY)
 
 
 def set_reminder(note_id: int, ts: int) -> None:

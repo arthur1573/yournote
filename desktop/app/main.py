@@ -26,7 +26,7 @@ def main() -> int:
     except Exception as e:
         print(f"[cloud-sync] pull error: {e}")
 
-    db.ensure_welcome_note()
+    db.ensure_readme_note()
     app = QApplication(sys.argv)
     app.setApplicationName("yournote")
 

@@ -433,7 +433,7 @@ class MainWindow(QMainWindow):
         m_help.addAction(QAction("使用文档", self, triggered=self._open_docs))
         m_help.addAction(QAction("检查更新", self, triggered=self._check_updates))
         m_help.addAction(QAction("版本说明", self, triggered=self._release_notes))
-        m_help.addAction(QAction("显示欢迎笔记", self, triggered=self._show_welcome_note))
+        m_help.addAction(QAction("关于 yournote 笔记", self, triggered=self._show_readme_note))
         m_help.addAction(QAction("反馈问题", self, triggered=self._report_issue))
 
         QShortcut(QKeySequence("Ctrl+K"), self, self._open_command_palette)
@@ -1713,13 +1713,14 @@ img{{max-width:100%}}
         import webbrowser
         webbrowser.open("https://github.com/arthur1573/yournote/releases/latest")
 
-    def _show_welcome_note(self) -> None:
+    def _show_readme_note(self) -> None:
         from app import db
-        for n in db.all_notes():
-            if "欢迎" in (n.title or "") or "welcome" in (n.title or "").lower():
+        for n in db.list_notes():
+            title = n.title or ""
+            if "关于 yournote" in title or "README" in title.upper():
                 self._load_note(n.id)
                 return
-        self.statusBar().showMessage("未找到欢迎笔记", 2000)
+        self.statusBar().showMessage("未找到 README 笔记", 2000)
 
     def _duplicate_line(self) -> None:
         cursor = self.editor.textCursor()
