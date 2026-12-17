@@ -1,121 +1,152 @@
-"""Cloud sync via Cloudflare Worker relay to R2.
+"""Cloud sync against the GitHub mirror.
 
-The Worker exposes GET / and PUT / on a fixed key (yournote.db),
-with Bearer-token auth. R2 binding lives on the Worker side; this
-client only needs the Worker URL and the shared token.
+The desktop app shares the same account model as the Android app: a signed-in
+GitHub token writes notes into the user's own private `yournote-notes`
+repository (one Markdown file per note). This module wires that session to the
+local SQLite database.
+
+Sync model: per-uuid last-writer-wins. Each round-trip:
+  1. ensure the private repo exists,
+  2. fetch remote notes,
+  3. merge with local (by uuid, newer updatedAt wins),
+  4. write remote-only / newer notes back locally,
+  5. push the merged local set back up.
 """
 from __future__ import annotations
 
-import os
-import shutil
-import time
-import urllib.request
-import urllib.error
-
-from . import db
-from . import settings
+from . import db, settings
+from . import github_notes as gh
 
 TIMEOUT = 30
 
 
-def _config() -> tuple[str, str]:
+def session() -> dict:
     prefs = settings.load()
-    return prefs.get("cloud_worker_url", "").rstrip("/"), prefs.get("cloud_worker_token", "")
+    return {
+        "token": prefs.get("gh_token", "").strip(),
+        "login": prefs.get("gh_login", "").strip(),
+        "proxy": bool(prefs.get("gh_proxy", False)),
+    }
 
 
-def _headers(token: str, extra: dict | None = None) -> dict:
-    h = {"Authorization": f"Bearer {token}"}
-    if extra:
-        h.update(extra)
-    return h
+def configured() -> bool:
+    s = session()
+    return bool(s["token"] and s["login"])
 
 
-def remote_etag() -> str | None:
-    """Return remote ETag, or None on any failure / 404."""
-    url, token = _config()
-    if not url or not token:
-        return None
-    req = urllib.request.Request(url, method="GET", headers=_headers(token))
-    try:
-        with urllib.request.urlopen(req, timeout=10) as r:
-            return r.headers.get("ETag")
-    except urllib.error.HTTPError as e:
-        if e.code == 404:
-            return None
-        return None
-    except Exception:
-        return None
+def verify_token(token: str, proxy: bool) -> tuple[bool, str, str]:
+    """Check a PAT against GitHub. Returns (ok, login, error_message)."""
+    token = token.strip()
+    if len(token) < 20:
+        return False, "", "令牌过短"
+    api = gh._api_base(proxy)
+    code, body = gh._request("GET", f"{api}/user", token)
+    if code not in (200, 299):
+        return False, "", f"HTTP {code} {body[:120]}"
+    login = gh._json_loads(body).get("login", "")
+    if not login:
+        return False, "", "no login in /user response"
+    return True, login, ""
+
+
+def _load_local() -> list[db.Note]:
+    return db.list_notes(include_trashed=True)
+
+
+def _apply_remote(remote: list[gh.RemoteNote]) -> int:
+    """Write merged remote notes back locally. Returns count applied."""
+    count = 0
+    for r in remote:
+        db.upsert_remote(
+            uuid=r.uuid,
+            title=r.title,
+            body=r.content,
+            created_at=r.created_at,
+            updated_at=r.updated_at,
+            pinned=r.pinned,
+            tags=r.tags,
+            reminder_at=r.reminder_at,
+        )
+        count += 1
+    return count
+
+
+def sync_now() -> dict:
+    """One manual / periodic two-way sync round-trip.
+
+    Returns a dict:
+        status: "uploaded" | "error" | "disabled"
+        message: short human-readable text
+        up: notes pushed up
+        down: notes pulled down
+        http_code: last HTTP status, -1 on network failure
+    """
+    s = session()
+    if not s["token"] or not s["login"]:
+        return {"status": "disabled", "message": "请先登录 GitHub（设置）",
+                "up": 0, "down": 0, "http_code": 0}
+
+    token, login, proxy = s["token"], s["login"], s["proxy"]
+
+    ok, msg, code = gh.ensure_repo(token, login, proxy)
+    if not ok:
+        return {"status": "error", "message": f"仓库：{msg}", "up": 0, "down": 0,
+                "http_code": code}
+
+    local = _load_local()
+    remote = gh.fetch(token, login, proxy, local)
+    if remote is None:
+        return {"status": "error", "message": "无法连接 GitHub",
+                "up": 0, "down": 0, "http_code": -1}
+
+    upload, to_local = gh.merge(local, remote)
+    down = _apply_remote(to_local)
+
+    ok, msg, _ = gh.push(token, login, proxy, upload)
+    if not ok:
+        return {"status": "error", "message": f"上传：{msg}", "up": 0, "down": down,
+                "http_code": -1}
+
+    up = len(upload)
+    return {"status": "uploaded",
+            "message": f"已同步：上传 {up} 篇，下载 {down} 篇",
+            "up": up, "down": down, "http_code": 200}
 
 
 def pull_if_newer() -> str:
-    """Download remote db if ETag differs from last_etag.
+    """Startup pull: fetch, merge, write remote notes locally.
 
-    Returns one of: "downloaded", "up-to-date", "disabled", "error".
+    Returns a short status string for the startup log.
     """
-    url, token = _config()
-    if not url or not token:
+    if not configured():
         return "disabled"
-    prefs = settings.load()
-    last_etag = prefs.get("cloud_last_etag", "")
-
     try:
-        req = urllib.request.Request(url, headers=_headers(token))
-        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
-            data = r.read()
-            etag = r.headers.get("ETag", "")
-    except urllib.error.HTTPError as e:
-        if e.code == 404:
-            return "up-to-date"  # remote empty, nothing to pull
-        return "error"
-    except Exception:
-        return "error"
-
-    if not data:
-        return "up-to-date"
-    if etag and etag == last_etag:
-        return "up-to-date"
-
-    # Backup local before overwrite
-    try:
-        if os.path.exists(db.DB_PATH):
-            backup = f"{db.DB_PATH}.bak-{int(time.time())}"
-            shutil.copy2(db.DB_PATH, backup)
-    except Exception:
-        pass
-
-    try:
-        tmp = f"{db.DB_PATH}.tmp"
-        with open(tmp, "wb") as f:
-            f.write(data)
-        os.replace(tmp, db.DB_PATH)
-        prefs["cloud_last_etag"] = etag
-        settings.save(prefs)
-        return "downloaded"
-    except Exception:
-        return "error"
+        s = session()
+        ok, _, code = gh.ensure_repo(s["token"], s["login"], s["proxy"])
+        if not ok:
+            return f"error ({code})"
+        local = _load_local()
+        remote = gh.fetch(s["token"], s["login"], s["proxy"], local)
+        if remote is None:
+            return "error (fetch)"
+        _, to_local = gh.merge(local, remote)
+        _apply_remote(to_local)
+        return "downloaded" if to_local else "up-to-date"
+    except Exception as e:
+        return f"error ({e})"
 
 
 def push() -> str:
-    """Upload local db to remote. Returns ok/error/disabled."""
-    url, token = _config()
-    if not url or not token:
+    """Quit-time push: upload the non-trashed local set.
+
+    Returns ok/error/disabled.
+    """
+    if not configured():
         return "disabled"
-    if not os.path.exists(db.DB_PATH):
-        return "error"
     try:
-        with open(db.DB_PATH, "rb") as f:
-            data = f.read()
-        req = urllib.request.Request(
-            url,
-            data=data,
-            method="PUT",
-            headers=_headers(token, {"Content-Type": "application/octet-stream"}),
-        )
-        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
-            etag = r.headers.get("ETag", "")
-            prefs = settings.load()
-            prefs["cloud_last_etag"] = etag
-            settings.save(prefs)
-            return "ok"
-    except Exception:
-        return "error"
+        s = session()
+        local = [n for n in _load_local() if not n.trashed]
+        ok, msg, _ = gh.push(s["token"], s["login"], s["proxy"], local)
+        return "ok" if ok else f"error: {msg}"
+    except Exception as e:
+        return f"error: {e}"

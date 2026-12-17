@@ -4,7 +4,7 @@ Usage:
     cd desktop
     python build.py
 Output:
-    dist\yournote\yournote.exe
+    dist/yournote/yournote.exe
 """
 import subprocess
 import sys
@@ -14,13 +14,15 @@ ROOT = Path(__file__).parent
 
 
 def main() -> int:
+    sep = ";" if sys.platform == "win32" else ":"
     cmd = [
         sys.executable, "-m", "PyInstaller",
         "--noconfirm",
         "--clean",
         "--name", "yournote",
         "--windowed",
-        "--add-data", f"app{';' if sys.platform=='win32' else ':'}app",
+        "--add-data", f"app{sep}app",
+        "--hidden-import", "feedparser",
         "run.py",
     ]
     print(">", " ".join(cmd))

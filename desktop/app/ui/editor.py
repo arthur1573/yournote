@@ -325,13 +325,13 @@ class EditorPanel(QWidget):
         self._save_timer.timeout.connect(self._save)
 
         self._title = QLineEdit()
-        self._title.setPlaceholderText("Title")
+        self._title.setPlaceholderText("标题")
         f = self._title.font(); f.setPointSize(16); f.setBold(True)
         self._title.setFont(f)
         self._title.textChanged.connect(self._mark_dirty)
 
         self._body = _BodyEdit()
-        self._body.setPlaceholderText("Start writing in Markdown…  try [[Note Title]] for a link")
+        self._body.setPlaceholderText("用 Markdown 书写，输入 [[笔记标题]] 可建立链接")
         self._body.textChanged.connect(self._on_body_changed)
         self._body.image_pasted.connect(self._insert_image)
         self._body.file_dropped.connect(self._import_file)
@@ -358,7 +358,7 @@ class EditorPanel(QWidget):
 
         self._tags_label = QLabel("")
         self._tags_label.setObjectName("tag")
-        self._tags_btn = QPushButton("Edit tags")
+        self._tags_btn = QPushButton("编辑标签")
         self._tags_btn.clicked.connect(self._edit_tags)
 
         self._info = QLabel("")
@@ -374,33 +374,30 @@ class EditorPanel(QWidget):
         self._attach_lay = QHBoxLayout(self._attach_bar)
         self._attach_lay.setContentsMargins(0, 0, 0, 0)
         self._attach_lay.setSpacing(6)
-        self._attach_lbl = QLabel("Images:")
+        self._attach_lbl = QLabel("图片：")
         self._attach_lbl.setStyleSheet("color:#8b949e;font-size:11px;")
         self._attach_lay.addWidget(self._attach_lbl)
         self._attach_bar.setVisible(False)
 
-        self._pin_btn = QPushButton("📌 Pin")
+        self._pin_btn = QPushButton("📌 置顶")
         self._pin_btn.clicked.connect(self._toggle_pin)
-        self._trash_btn = QPushButton("🗑 Trash")
+        self._trash_btn = QPushButton("🗑 删除")
         self._trash_btn.clicked.connect(self._trash)
-        self._restore_btn = QPushButton("♻ Restore")
+        self._restore_btn = QPushButton("♻ 恢复")
         self._restore_btn.clicked.connect(self._restore)
         self._restore_btn.hide()
-        self._delete_perm_btn = QPushButton("🗑 Delete forever")
+        self._delete_perm_btn = QPushButton("🗑 永久删除")
         self._delete_perm_btn.clicked.connect(self._delete_permanent)
         self._delete_perm_btn.hide()
-        self._preview_btn = QPushButton("👁 Preview")
+        self._preview_btn = QPushButton("👁 预览")
         self._preview_btn.setCheckable(True)
         self._preview_btn.setChecked(True)
         self._preview_btn.toggled.connect(self._toggle_preview)
-        self._color_btn = QPushButton("🎨 Color")
-        self._color_btn.clicked.connect(self._pick_color)
 
         bar = QHBoxLayout()
         bar.addWidget(self._tags_label, 1)
         bar.addWidget(self._tags_btn)
         bar.addWidget(self._preview_btn)
-        bar.addWidget(self._color_btn)
         bar.addWidget(self._pin_btn)
         bar.addWidget(self._restore_btn)
         bar.addWidget(self._delete_perm_btn)
@@ -408,7 +405,7 @@ class EditorPanel(QWidget):
 
         from PySide6.QtWidgets import QLineEdit as _QLineEdit
         self._find = _QLineEdit()
-        self._find.setPlaceholderText("Find in note…  (Enter = next, Shift+Enter = prev, Esc = close)")
+        self._find.setPlaceholderText("在笔记中查找… （回车=下一个，Shift+回车=上一个，Esc=关闭）")
         self._find.setMaximumHeight(28)
         self._find.hide()
         self._find.textChanged.connect(self._do_find)
@@ -580,7 +577,7 @@ class EditorPanel(QWidget):
     def _goto_line(self) -> None:
         from PySide6.QtWidgets import QInputDialog
         total = self._body.document().blockCount()
-        line, ok = QInputDialog.getInt(self, "Go to line", f"Line number (1-{total}):", 1, 1, total)
+        line, ok = QInputDialog.getInt(self, "跳转到行", f"行号（1-{total}）：", 1, 1, total)
         if not ok:
             return
         block = self._body.document().findBlockByNumber(line - 1)
@@ -685,29 +682,25 @@ class EditorPanel(QWidget):
         menu = self._body.createStandardContextMenu(e.pos())
         menu.addSeparator()
         from PySide6.QtGui import QAction
-        menu.addAction(QAction("Insert timestamp", self, triggered=self._insert_timestamp))
-        menu.addAction(QAction("Insert date only", self, triggered=self._insert_date_only))
-        menu.addAction(QAction("Toggle checkbox on current line", self, triggered=self._toggle_checkbox))
-        menu.addAction(QAction("Toggle markdown todo (Ctrl+Shift+T)", self, triggered=self._toggle_todo))
-        menu.addAction(QAction("Sort selected lines A-Z", self, triggered=self._sort_selected_lines))
-        menu.addAction(QAction("Go to line…", self, triggered=self._goto_line))
-        menu.addAction(QAction("Wrap in code block", self, triggered=self._wrap_code_block))
+        menu.addAction(QAction("加粗", self, triggered=lambda: self._wrap_selection("**", "**")))
+        menu.addAction(QAction("斜体", self, triggered=lambda: self._wrap_selection("*", "*")))
+        menu.addAction(QAction("删除线", self, triggered=lambda: self._wrap_with_marker("~~")))
+        menu.addAction(QAction("行内代码", self, triggered=lambda: self._wrap_with_marker("`")))
+        menu.addAction(QAction("代码块", self, triggered=self._wrap_code_block))
+        menu.addAction(QAction("引用", self, triggered=self._wrap_as_quote))
         menu.addSeparator()
-        heading_menu = menu.addMenu("Convert to heading")
+        heading_menu = menu.addMenu("转换为标题")
         for level, label in [(1, "H1"), (2, "H2"), (3, "H3")]:
             heading_menu.addAction(QAction(label, self, triggered=lambda l=level: self._convert_to_heading(l)))
-        menu.addAction(QAction("Insert link…", self, triggered=self._insert_link))
-        wrap_menu = menu.addMenu("Wrap selection")
-        wrap_menu.addAction(QAction("Italic (*text*)", self, triggered=lambda: self._wrap_with_marker("*")))
-        wrap_menu.addAction(QAction("Bold (**text**)", self, triggered=lambda: self._wrap_with_marker("**")))
-        wrap_menu.addAction(QAction("Strikethrough (~~text~~)", self, triggered=lambda: self._wrap_with_marker("~~")))
-        wrap_menu.addAction(QAction("Underline (<u>text</u>)", self, triggered=lambda: self._wrap_selection("<u>", "</u>")))
-        wrap_menu.addAction(QAction("Highlight (==text==)", self, triggered=lambda: self._wrap_with_marker("==")))
-        wrap_menu.addAction(QAction("Quote (> text)", self, triggered=self._wrap_as_quote))
+        menu.addAction(QAction("插入链接…", self, triggered=self._insert_link))
         menu.addSeparator()
-        menu.addAction(QAction("Copy as HTML", self, triggered=self._copy_selection_as_html))
-        menu.addAction(QAction("Copy as Markdown", self, triggered=self._copy_selection_as_markdown))
-        menu.addAction(QAction("Search web for selection", self, triggered=self._search_web))
+        menu.addAction(QAction("插入时间戳", self, triggered=self._insert_timestamp))
+        menu.addAction(QAction("插入日期", self, triggered=self._insert_date_only))
+        menu.addAction(QAction("勾选当前行", self, triggered=self._toggle_checkbox))
+        menu.addAction(QAction("切换待办项", self, triggered=self._toggle_todo))
+        menu.addSeparator()
+        menu.addAction(QAction("复制为 Markdown", self, triggered=self._copy_selection_as_markdown))
+        menu.addAction(QAction("在网页搜索所选", self, triggered=self._search_web))
         menu.exec(e.globalPos())
 
     def load_note(self, note: Note | None) -> None:
@@ -731,10 +724,10 @@ class EditorPanel(QWidget):
             self._body.setPlainText(note.body)
             self._preview.set_markdown(note.body, self._dark)
             self._render_tags(note.tags)
-            self._pin_btn.setText("📌 Unpin" if note.pinned else "📌 Pin")
+            self._pin_btn.setText("📌 取消置顶" if note.pinned else "📌 置顶")
             ctime = time.strftime("%Y-%m-%d %H:%M", time.localtime(note.created_at))
             utime = time.strftime("%Y-%m-%d %H:%M", time.localtime(note.updated_at))
-            self._info.setText(f"Created {ctime}   ·   Modified {utime}")
+            self._info.setText(f"创建 {ctime}   ·   修改 {utime}")
             self._refresh_backlinks(note.title)
             in_trash = note.trashed
             self._trash_btn.setVisible(not in_trash)
@@ -753,8 +746,8 @@ class EditorPanel(QWidget):
         if not links:
             self._backlinks.setText("")
             return
-        items = " · ".join(f'<a href="{n.title}">{n.title or "(untitled)"}</a>' for n in links)
-        self._backlinks.setText(f"Linked from: {items}")
+        items = " · ".join(f'<a href="{n.title}">{n.title or "(无标题)"}</a>' for n in links)
+        self._backlinks.setText(f"被以下笔记引用：{items}")
 
     def highlight_search(self, text: str) -> None:
         doc = self._body.document()
@@ -775,7 +768,7 @@ class EditorPanel(QWidget):
         self._body.setExtraSelections(extra)
 
     def _render_tags(self, tags: list[str]) -> None:
-        self._tags_label.setText("  ".join(f"#{t}" for t in tags) if tags else "no tags")
+        self._tags_label.setText("  ".join(f"#{t}" for t in tags) if tags else "无标签")
 
     def _on_body_changed(self) -> None:
         md = self._body.toPlainText()
@@ -802,7 +795,7 @@ class EditorPanel(QWidget):
             self._attach_bar.setVisible(False)
             return
         self._attach_bar.setVisible(True)
-        self._attach_lbl.setText(f"Images ({len(uniq)}):")
+        self._attach_lbl.setText(f"图片（{len(uniq)}）：")
         for u in uniq[:12]:
             label = u.split("/")[-1]
             btn = QPushButton(f"🖼 {label}")
@@ -879,7 +872,7 @@ class EditorPanel(QWidget):
         if not self._note or self._note.id is None:
             return
         current = ", ".join(self._note.tags)
-        text, ok = QInputDialog.getText(self, "Edit tags", "Tags (comma separated):", text=current)
+        text, ok = QInputDialog.getText(self, "编辑标签", "标签（用逗号分隔）：", text=current)
         if not ok:
             return
         tags = [t.strip() for t in text.split(",") if t.strip()]
@@ -894,13 +887,13 @@ class EditorPanel(QWidget):
         new_pinned = not self._note.pinned
         db.update_note(self._note.id, self._title.text().strip(), self._body.toPlainText(), pinned=new_pinned)
         self._note.pinned = new_pinned
-        self._pin_btn.setText("📌 Unpin" if new_pinned else "📌 Pin")
+        self._pin_btn.setText("📌 取消置顶" if new_pinned else "📌 置顶")
         self.note_changed.emit()
 
     def _trash(self) -> None:
         if not self._note or self._note.id is None:
             return
-        if QMessageBox.question(self, "Move to trash?", "Move this note to trash?",
+        if QMessageBox.question(self, "移入回收站？", "确定将这篇笔记移入回收站？",
                                QMessageBox.Yes | QMessageBox.No) != QMessageBox.Yes:
             return
         db.trash_note(self._note.id)
@@ -1014,11 +1007,11 @@ class EditorPanel(QWidget):
 
     def _insert_link(self) -> None:
         from PySide6.QtWidgets import QInputDialog, QLineEdit
-        url, ok = QInputDialog.getText(self, "Insert link", "URL:", QLineEdit.Normal, "https://")
+        url, ok = QInputDialog.getText(self, "插入链接", "网址：", QLineEdit.Normal, "https://")
         if not ok or not url.strip():
             return
         cur = self._body.textCursor()
-        text = cur.selectedText() or "link"
+        text = cur.selectedText() or "链接"
         cur.insertText(f"[{text}]({url.strip()})")
 
     def _convert_to_heading(self, level: int) -> None:
@@ -1098,7 +1091,7 @@ class EditorPanel(QWidget):
         from PySide6.QtWidgets import QColorDialog
         from PySide6.QtGui import QColor
         cur = QColor(self._note.color) if self._note.color else QColor("#4a9eff")
-        col = QColorDialog.getColor(cur, self, "Pick note color (Cancel = clear)")
+        col = QColorDialog.getColor(cur, self, "选择笔记颜色（取消=清除）")
         if not col.isValid():
             return
         if col == cur and self._note.color:
@@ -1113,8 +1106,8 @@ class EditorPanel(QWidget):
         if not self._note or self._note.id is None:
             return
         if QMessageBox.question(
-            self, "Delete forever?",
-            f"Permanently delete '{self._note.title}'? This cannot be undone.",
+            self, "永久删除？",
+            f"将永久删除「{self._note.title}」，此操作无法撤销。",
             QMessageBox.Yes | QMessageBox.No,
         ) != QMessageBox.Yes:
             return

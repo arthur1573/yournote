@@ -17,13 +17,13 @@ def _fmt_relative(ts: int) -> str:
     """Human-friendly relative time: just now / 5m ago / 2h ago / 3d ago, else date."""
     diff = max(0, int(time.time()) - int(ts))
     if diff < 60:
-        return "just now"
+        return "刚刚"
     if diff < 3600:
-        return f"{diff // 60}m ago"
+        return f"{diff // 60} 分钟前"
     if diff < 86400:
-        return f"{diff // 3600}h ago"
+        return f"{diff // 3600} 小时前"
     if diff < 86400 * 30:
-        return f"{diff // 86400}d ago"
+        return f"{diff // 86400} 天前"
     return time.strftime("%Y-%m-%d", time.localtime(ts))
 
 
@@ -67,7 +67,7 @@ class NoteListPanel(QWidget):
         from PySide6.QtWidgets import QComboBox
         self._search = QComboBox()
         self._search.setEditable(True)
-        self._search.setPlaceholderText("Search…  tag:work  created:>2026-10-01  updated:<2026-09")
+        self._search.setPlaceholderText("搜索…  tag:工作  created:>2026-10-01  updated:<2026-09")
         self._search.setInsertPolicy(QComboBox.NoInsert)
         self._search.editTextChanged.connect(self.refresh)
         self._search.lineEdit().returnPressed.connect(self._save_search_history)
@@ -105,7 +105,7 @@ class NoteListPanel(QWidget):
         self._results.setVisible(False)
         self._results_label.setVisible(False)
 
-        self._new_btn = QPushButton("+ New note")
+        self._new_btn = QPushButton("+ 新建笔记")
         self._new_btn.setObjectName("primary")
         self._new_btn.clicked.connect(self.new_note_requested.emit)
 
@@ -115,7 +115,7 @@ class NoteListPanel(QWidget):
         layout.addWidget(self._search)
         self._clear_btn = QPushButton("×")
         self._clear_btn.setFixedWidth(28)
-        self._clear_btn.setToolTip("Clear search")
+        self._clear_btn.setToolTip("清除搜索")
         self._clear_btn.clicked.connect(lambda: (self._search.setEditText(""), self._search.lineEdit().setFocus()))
         layout.addWidget(self._clear_btn)
         layout.addWidget(self._chips_row)
@@ -241,7 +241,7 @@ class NoteListPanel(QWidget):
         notes = db.list_notes(include_trashed=self._show_trashed, search=search, tag=tags, sort=self._sort,
                               **{k: v for k, v in date_filters.items() if v is not None})
         for n in notes:
-            title = n.title.strip() or "(untitled)"
+            title = n.title.strip() or "(无标题)"
             ts = _fmt_relative(n.updated_at)
             prefix = ""
             if n.trashed:
@@ -252,7 +252,7 @@ class NoteListPanel(QWidget):
             color_dot = f"<span style='color:{n.color or 'transparent'}'>●</span> " if n.color else ""
             lock_icon = "🔒 " if n.locked else ""
             rem_icon = "⏰ " if n.reminder_at else ""
-            display_title = "(Locked)" if n.locked else title
+            display_title = "🔒 已锁定" if n.locked else title
             wc = len(n.body.split())
             rem_txt = ""
             if n.reminder_at:
@@ -263,7 +263,7 @@ class NoteListPanel(QWidget):
             import time as _t
             c_str = _t.strftime("%Y-%m-%d %H:%M", _t.localtime(n.created_at))
             u_str = _t.strftime("%Y-%m-%d %H:%M", _t.localtime(n.updated_at))
-            item.setToolTip(f"Created: {c_str}\nModified: {u_str}\nTags: {', '.join(n.tags) or '(none)'}")
+            item.setToolTip(f"创建：{c_str}\n修改：{u_str}\n标签：{', '.join(n.tags) or '无'}")
             if n.color:
                 item.setForeground(QColor(n.color))
             self._list.addItem(item)
@@ -275,9 +275,9 @@ class NoteListPanel(QWidget):
         self._results.blockSignals(True)
         if search:
             snippets = db.search_snippets(search, limit=20)
-            self._results_label.setText(f"Results in {len(snippets)} note(s):")
+            self._results_label.setText(f"在 {len(snippets)} 篇笔记中找到：")
             for snip in snippets:
-                title = snip['title'] or '(untitled)'
+                title = snip['title'] or '(无标题)'
                 snippet = snip['snippet'][:80].replace('\n', ' ')
                 ts = _fmt_relative(snip.get('updated_at', 0))
                 tags = "  ".join(f"#{t}" for t in snip.get('tags', []))
@@ -326,15 +326,15 @@ class NoteListPanel(QWidget):
         if len(selected_ids) > 1:
             # Batch menu
             menu = QMenu(self)
-            menu.addAction(f"Delete {len(selected_ids)} notes…",
+            menu.addAction(f"删除 {len(selected_ids)} 篇笔记…",
                            lambda: self.batch_delete_requested.emit(selected_ids))
-            tag_menu = menu.addMenu("Add tag to selected…")
+            tag_menu = menu.addMenu("为所选添加标签…")
             for t in db.all_tags() or []:
                 tag_menu.addAction(f"#{t}", lambda _=False, tag=t:
                                    self.batch_add_tag_requested.emit(selected_ids, tag))
             tag_menu.addSeparator()
-            tag_menu.addAction("New tag…", lambda: self._prompt_new_tag(selected_ids))
-            rm_menu = menu.addMenu("Remove tag from selected…")
+            tag_menu.addAction("新建标签…", lambda: self._prompt_new_tag(selected_ids))
+            rm_menu = menu.addMenu("从所选移除标签…")
             any_tag = False
             for t in db.all_tags() or []:
                 any_tag = True
@@ -346,29 +346,29 @@ class NoteListPanel(QWidget):
             return
         nid = item.data(Qt.UserRole)
         menu = QMenu(self)
-        menu.addAction("Rename", lambda: self.rename_requested.emit(nid))
-        menu.addAction("Pin / unpin", lambda: self.pin_requested.emit(nid))
-        menu.addAction("Move to top", lambda: self.move_top_requested.emit(nid))
-        menu.addAction("Move to bottom", lambda: self.move_bottom_requested.emit(nid))
-        menu.addAction("Lock / unlock", lambda: self.lock_requested.emit(nid))
-        menu.addAction("Reminder…", lambda: self.reminder_requested.emit(nid))
-        menu.addAction("Duplicate", lambda: self.duplicate_requested.emit(nid))
-        menu.addAction("Export as Markdown", lambda: self.export_md_requested.emit(nid))
-        menu.addAction("Copy title", lambda: self.copy_title_requested.emit(nid))
-        menu.addAction("Copy content", lambda: self.copy_content_requested.emit(nid))
-        menu.addAction("Copy as [[wiki link]]", lambda: self.copy_wikilink_requested.emit(nid))
-        menu.addAction("Copy created date", lambda: self.copy_created_requested.emit(nid))
-        menu.addAction("Copy modified date", lambda: self.copy_modified_requested.emit(nid))
-        menu.addAction("Copy word count", lambda: self.copy_wordcount_requested.emit(nid))
-        menu.addAction("Export as JSON", lambda: self.export_json_requested.emit(nid))
-        menu.addAction("Export as HTML", lambda: self.export_html_requested.emit(nid))
-        menu.addAction("Open in browser", lambda: self.open_browser_requested.emit(nid))
+        menu.addAction("重命名", lambda: self.rename_requested.emit(nid))
+        menu.addAction("置顶 / 取消置顶", lambda: self.pin_requested.emit(nid))
+        menu.addAction("移到顶部", lambda: self.move_top_requested.emit(nid))
+        menu.addAction("移到底部", lambda: self.move_bottom_requested.emit(nid))
+        menu.addAction("锁定 / 解锁", lambda: self.lock_requested.emit(nid))
+        menu.addAction("提醒…", lambda: self.reminder_requested.emit(nid))
+        menu.addAction("复制", lambda: self.duplicate_requested.emit(nid))
+        menu.addAction("导出 Markdown", lambda: self.export_md_requested.emit(nid))
+        menu.addAction("复制标题", lambda: self.copy_title_requested.emit(nid))
+        menu.addAction("复制内容", lambda: self.copy_content_requested.emit(nid))
+        menu.addAction("复制为 [[wiki 链接]]", lambda: self.copy_wikilink_requested.emit(nid))
+        menu.addAction("复制创建日期", lambda: self.copy_created_requested.emit(nid))
+        menu.addAction("复制修改日期", lambda: self.copy_modified_requested.emit(nid))
+        menu.addAction("复制字数", lambda: self.copy_wordcount_requested.emit(nid))
+        menu.addAction("导出 JSON", lambda: self.export_json_requested.emit(nid))
+        menu.addAction("导出 HTML", lambda: self.export_html_requested.emit(nid))
+        menu.addAction("在浏览器打开", lambda: self.open_browser_requested.emit(nid))
         menu.addSeparator()
-        menu.addAction("Sort by title A-Z", lambda: self.sort_by_title_requested.emit())
-        menu.addAction("Sort by created (newest first)", lambda: self.sort_by_created_requested.emit())
-        menu.addAction("Sort by updated (newest first)", lambda: self.sort_by_updated_requested.emit())
-        menu.addAction("Open data folder", lambda: self.open_data_requested.emit())
-        menu.addAction("Delete", lambda: self.delete_requested.emit(nid))
+        menu.addAction("按标题排序", lambda: self.sort_by_title_requested.emit())
+        menu.addAction("按创建时间排序", lambda: self.sort_by_created_requested.emit())
+        menu.addAction("按修改时间排序", lambda: self.sort_by_updated_requested.emit())
+        menu.addAction("打开数据文件夹", lambda: self.open_data_requested.emit())
+        menu.addAction("删除", lambda: self.delete_requested.emit(nid))
         menu.exec(self._list.viewport().mapToGlobal(pos))
 
     def _on_rows_moved(self, *_) -> None:
@@ -388,7 +388,7 @@ class NoteListPanel(QWidget):
 
     def _prompt_new_tag(self, ids: list[int]) -> None:
         from PySide6.QtWidgets import QInputDialog
-        text, ok = QInputDialog.getText(self, "Add tag to selected", "Tag name:")
+        text, ok = QInputDialog.getText(self, "为所选添加标签", "标签名称：")
         if ok and text.strip():
             self.batch_add_tag_requested.emit(ids, text.strip().lstrip("#"))
 

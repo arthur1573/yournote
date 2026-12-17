@@ -12,9 +12,14 @@ DEFAULTS = {
     "dark_mode": False,
     "editor_font_size": 14,
     "window_geometry": None,  # [x, y, w, h]
-    "cloud_worker_url": "",
-    "cloud_worker_token": "",
-    "cloud_last_etag": "",
+    # GitHub mirror session (same account model as the Android app).
+    "gh_token": "",
+    "gh_login": "",
+    "gh_method": "token",  # "token" = pasted PAT; "oauth" = device flow (not yet on desktop)
+    "gh_proxy": False,  # route GitHub through the Pages relay when direct route is blocked
+    # Optional periodic two-way sync.
+    "cloud_auto_sync": False,
+    "cloud_sync_interval_min": 5,
 }
 
 

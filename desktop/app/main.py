@@ -12,15 +12,15 @@ from .ui.main_window import MainWindow
 def main() -> int:
     db.init_db()
 
-    # Cloud sync: pull remote db if newer (before any local write)
+    # GitHub mirror: pull remote notes before any local write.
     try:
         result = cloud_sync.pull_if_newer()
         if result == "downloaded":
-            print("[cloud-sync] downloaded remote db")
+            print("[cloud-sync] downloaded remote notes")
         elif result == "up-to-date":
             print("[cloud-sync] up-to-date")
         elif result == "disabled":
-            pass  # no worker configured
+            pass  # not signed in
         else:
             print(f"[cloud-sync] pull: {result}")
     except Exception as e:
@@ -30,7 +30,7 @@ def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName("yournote")
 
-    # Push local db on quit
+    # Push local notes on quit.
     def _on_quit():
         try:
             r = cloud_sync.push()

@@ -49,7 +49,7 @@ class NoteTabs(QTabWidget):
         ed = EditorPanel()
         ed.load_note(note)
         self._editors[nid] = ed
-        title = (note.title or "Untitled")[:24]
+        title = (note.title or "无标题")[:24]
         self.addTab(ed, title)
         self.setCurrentWidget(ed)
         # Forward signals from this editor.
@@ -67,7 +67,7 @@ class NoteTabs(QTabWidget):
         idx = self.indexOf(ed)
         if idx < 0:
             return
-        t = ed._title.text().strip() or "Untitled"
+        t = ed._title.text().strip() or "无标题"
         self.setTabText(idx, t[:24])
 
     def _close_tab(self, idx: int) -> None:

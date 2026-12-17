@@ -9,6 +9,7 @@ import os
 import sqlite3
 import time
 import hashlib
+import uuid as _uuid
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -39,6 +40,9 @@ class Note:
     locked: bool = False
     password: str = ""
     reminder_at: int = 0
+    # Stable cross-device identifier, used to match notes when syncing to the
+    # GitHub mirror. Existing local notes are back-filled in _migrate.
+    uuid: str = ""
 
 
 SCHEMA = """
@@ -50,7 +54,8 @@ CREATE TABLE IF NOT EXISTS notes (
     updated_at INTEGER NOT NULL,
     pinned INTEGER NOT NULL DEFAULT 0,
     trashed INTEGER NOT NULL DEFAULT 0,
-    color TEXT NOT NULL DEFAULT ''
+    color TEXT NOT NULL DEFAULT '',
+    uuid TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS tags (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -101,6 +106,12 @@ def _migrate(c: sqlite3.Connection) -> None:
         c.execute("ALTER TABLE notes ADD COLUMN password TEXT NOT NULL DEFAULT ''")
     if "reminder_at" not in cols:
         c.execute("ALTER TABLE notes ADD COLUMN reminder_at INTEGER NOT NULL DEFAULT 0")
+    if "uuid" not in cols:
+        c.execute("ALTER TABLE notes ADD COLUMN uuid TEXT NOT NULL DEFAULT ''")
+    # Back-fill a stable uuid for notes created before the uuid column existed.
+    rows = c.execute("SELECT id, uuid FROM notes WHERE uuid = '' OR uuid IS NULL").fetchall()
+    for r in rows:
+        c.execute("UPDATE notes SET uuid=? WHERE id=?", (_new_uuid(), r["id"]))
     # v21: one-time migration — convert legacy plaintext passwords to SHA-256 hash.
     # Before v20, set_password stored the raw string. After v20, verify_password compares
     # against SHA-256(password), so legacy plaintext rows would fail to unlock.
@@ -120,6 +131,16 @@ def init_db() -> None:
     with connect() as c:
         c.executescript(SCHEMA)
         _migrate(c)
+
+
+def close() -> None:
+    """Compatibility no-op: connections are opened per-call, so there is no
+    global handle to close. Kept because callers may invoke db.close()."""
+    return None
+
+
+def _new_uuid() -> str:
+    return str(_uuid.uuid4())
 
 
 def _row_to_note(row: sqlite3.Row, c: sqlite3.Connection) -> Note:
@@ -143,6 +164,7 @@ def _row_to_note(row: sqlite3.Row, c: sqlite3.Connection) -> Note:
         locked=bool(row["locked"]) if "locked" in row.keys() else False,
         password=row["password"] if "password" in row.keys() else "",
         reminder_at=int(row["reminder_at"]) if "reminder_at" in row.keys() else 0,
+        uuid=row["uuid"] if "uuid" in row.keys() and row["uuid"] else "",
     )
 
 
@@ -231,12 +253,13 @@ def get_note(note_id: int) -> Note | None:
 
 def create_note(title: str = "", body: str = "") -> Note:
     now = int(time.time())
+    uid = _new_uuid()
     with connect() as c:
         cur = c.execute(
-            "INSERT INTO notes (title, body, created_at, updated_at, pinned, trashed) VALUES (?,?,?,?,0,0)",
-            (title, body, now, now),
+            "INSERT INTO notes (title, body, created_at, updated_at, pinned, trashed, uuid) VALUES (?,?,?,?,0,0,?)",
+            (title, body, now, now, uid),
         )
-        return Note(id=cur.lastrowid, title=title, body=body, created_at=now, updated_at=now)
+        return Note(id=cur.lastrowid, title=title, body=body, created_at=now, updated_at=now, uuid=uid)
 
 
 def update_note(note_id: int, title: str, body: str, pinned: bool | None = None) -> None:
@@ -337,14 +360,62 @@ def find_by_title(title: str) -> Note | None:
         return _row_to_note(r, c) if r else None
 
 
-def create_note_with_body(title: str, body: str) -> Note:
+def get_by_uuid(uuid: str) -> Note | None:
+    if not uuid:
+        return None
+    with connect() as c:
+        r = c.execute("SELECT * FROM notes WHERE uuid=? LIMIT 1", (uuid,)).fetchone()
+        return _row_to_note(r, c) if r else None
+
+
+def upsert_remote(
+    uuid: str,
+    title: str,
+    body: str,
+    created_at: int,
+    updated_at: int,
+    pinned: bool,
+    tags: list[str],
+    reminder_at: int = 0,
+) -> Note:
+    """Insert or update a note coming from the GitHub mirror.
+
+    Matches by uuid. Existing local notes keep their local lock/password/color;
+    only synced fields are overwritten. Tags are re-associated through the
+    many-to-many table.
+    """
+    existing = get_by_uuid(uuid)
     now = int(time.time())
     with connect() as c:
+        if existing is not None:
+            c.execute(
+                "UPDATE notes SET title=?, body=?, created_at=?, updated_at=?, pinned=?, reminder_at=? WHERE id=?",
+                (title, body, created_at, updated_at, 1 if pinned else 0, int(reminder_at), existing.id),
+            )
+            note_id = existing.id
+        else:
+            cur = c.execute(
+                "INSERT INTO notes (title, body, created_at, updated_at, pinned, trashed, reminder_at, uuid) "
+                "VALUES (?,?,?,?,?,0,?,?)",
+                (title, body, created_at, updated_at, 1 if pinned else 0, int(reminder_at), uuid),
+            )
+            note_id = cur.lastrowid
+    if tags:
+        set_tags(note_id, tags)
+    return get_by_uuid(uuid) or Note(id=note_id, title=title, body=body,
+                                      created_at=created_at, updated_at=updated_at,
+                                      pinned=pinned, tags=tags, reminder_at=reminder_at, uuid=uuid)
+
+
+def create_note_with_body(title: str, body: str) -> Note:
+    now = int(time.time())
+    uid = _new_uuid()
+    with connect() as c:
         cur = c.execute(
-            "INSERT INTO notes (title, body, created_at, updated_at, pinned, trashed) VALUES (?,?,?,?,0,0)",
-            (title, body, now, now),
+            "INSERT INTO notes (title, body, created_at, updated_at, pinned, trashed, uuid) VALUES (?,?,?,?,0,0,?)",
+            (title, body, now, now, uid),
         )
-        return Note(id=cur.lastrowid, title=title, body=body, created_at=now, updated_at=now)
+        return Note(id=cur.lastrowid, title=title, body=body, created_at=now, updated_at=now, uuid=uid)
 
 
 def backlinks_to(title: str) -> list[Note]:
@@ -411,23 +482,23 @@ def ensure_welcome_note() -> None:
         if n > 0:
             return
     body = (
-        "# Welcome to yournote\n\n"
-        "yournote is a local-first Markdown note app.\n\n"
-        "## Quick start\n\n"
-        "- Ctrl+N / File → New note\n"
-        "- Ctrl+K: command palette\n"
-        "- Ctrl+F: find in note\n"
-        "- Ctrl+E: export as Markdown\n"
-        "- [[wiki]] links: type [[ and pick a note title\n"
-        "- Type #tag to organize\n"
-        "- Ctrl+D: insert timestamp\n"
-        "- F11: fullscreen\n\n"
-        "## Tips\n\n"
-        "- Paste images directly from clipboard\n"
-        "- Right-click the note list for more actions\n"
-        "- All data lives in your local data folder (File → Open data folder)\n"
+        "# 欢迎使用 yournote\n\n"
+        "yournote 是一款本地优先的 Markdown 笔记应用。\n\n"
+        "## 快速开始\n\n"
+        "- Ctrl+N / 文件 → 新建笔记\n"
+        "- Ctrl+K：命令面板\n"
+        "- Ctrl+F：笔记内查找\n"
+        "- Ctrl+E：导出 Markdown\n"
+        "- [[双链]]：输入 [[ 后选择笔记标题\n"
+        "- 输入 #标签 进行归类\n"
+        "- Ctrl+D：插入时间戳\n"
+        "- F11：全屏\n\n"
+        "## 小提示\n\n"
+        "- 可直接从剪贴板粘贴图片\n"
+        "- 右键笔记列表可查看更多操作\n"
+        "- 所有数据保存在本机数据文件夹（文件 → 打开数据文件夹）\n"
     )
-    create_note_with_body("Welcome to yournote", body)
+    create_note_with_body("欢迎使用 yournote", body)
 
 
 def set_reminder(note_id: int, ts: int) -> None:
