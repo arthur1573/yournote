@@ -33,12 +33,21 @@ SOURCES = [
     {
         "source_url": "https://github.com/eternity4719/HowToLiveBetter",
         "id": "guide-full",
-        "title": "高性价比人生指南（完整版·34 章）",
-        "title_en": "Cost-effective Life Guide (full, 34 chapters)",
-        "desc": "完整版全书 34 章，每章导入为一条笔记，共 34 条 + 1 条目录笔记，可互相跳转。内容随版本更新。",
-        "desc_en": "All 34 chapters, one note each (34 notes + a TOC note with cross-navigation). Updated with each release.",
+        "title": "高性价比人生指南（完整版）",
+        "title_en": "Cost-effective Life Guide (full)",
+        "desc": "完整版全书，每章导入为一条笔记 + 1 条目录笔记，可互相跳转。同步时直连上游仓库拉取最新章节，内置快照作离线兜底。",
+        "desc_en": "The full guide, one note per chapter plus a TOC note with cross-navigation. Sync pulls the latest chapters straight from the upstream repo; the bundled snapshot is the offline fallback.",
         "type": "github_multi",
         "chapters": "guide_full.json",
+        "owner": "eternity4719",
+        "repo": "HowToLiveBetter",
+        "branch": "main",
+        "path": "book",
+        "chapters_en": "guide_en.json",
+        "en_owner": "parveen0029",
+        "en_repo": "The-Evidence-Based-Life",
+        "en_branch": "main",
+        "en_path": "book",
         "order": 0,
     },
 ]
@@ -85,6 +94,7 @@ def main() -> None:
 
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump({"version": 1, "sources": sources}, f, ensure_ascii=False, indent=2)
+        f.write("\n")
     print(f"[ok] wrote {OUT} ({len(sources)} sources)")
 
 

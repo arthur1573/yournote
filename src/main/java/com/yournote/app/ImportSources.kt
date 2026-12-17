@@ -54,6 +54,11 @@ object ImportSources {
         val repo: String? = null,
         val branch: String? = null,
         val path: String? = null,
+        /** English-edition upstream repo (separate from the Chinese one). */
+        val enOwner: String? = null,
+        val enRepo: String? = null,
+        val enBranch: String? = null,
+        val enPath: String? = null,
         val url: String? = null,
         val sourceUrl: String? = null,
         val chapters: String? = null,
@@ -90,7 +95,11 @@ object ImportSources {
         val num: String,
         val file: String,
         val title: String,
-        val url: String
+        val url: String,
+        /** Upstream repo-relative path (book/NN-标题.md); null when bundled-only. */
+        val remotePath: String? = null,
+        /** Raw download URL from the upstream repo; null when bundled-only. */
+        val remoteUrl: String? = null
     )
 
     sealed class ImportResult {
@@ -212,7 +221,9 @@ object ImportSources {
                         num = o.optString("num"),
                         file = o.optString("file"),
                         title = o.optString("title"),
-                        url = o.optString("url")
+                        url = o.optString("url"),
+                        remotePath = o.optString("remotePath").ifBlank { null },
+                        remoteUrl = o.optString("remoteUrl").ifBlank { null }
                     )
                 )
             }
@@ -504,7 +515,12 @@ object ImportSources {
         return withContext(Dispatchers.IO) {
             if (E2eeManager.isLocked(context)) return@withContext ImportResult.Failed
             val dao = AppDatabase.getDatabase(context).noteDao()
-            val chapters = loadChapters(context, source, en) ?: return@withContext ImportResult.Failed
+            val token = GitHubAuth.notesSession(context)?.token
+            val bundled = loadChapters(context, source, en)
+            // Pull the latest chapter listing straight from the upstream repo;
+            // fall back to the bundled list when offline or unreachable.
+            val chapters = fetchUpstreamChapters(source, bundled, token, en) ?: bundled
+                ?: return@withContext ImportResult.Failed
             if (chapters.isEmpty()) return@withContext ImportResult.Failed
             val current = dao.getActiveNotesWithHiddenOnce()
             val byTitle = current.associateBy {
@@ -519,7 +535,7 @@ object ImportSources {
             val bodies = mutableMapOf<String, String>()
             for ((index, ch) in chapters.withIndex()) {
                 onProgress(ImportProgress(Phase.CHAPTERS, index, chapters.size))
-                val res = fetchChapter(ch, context, null)
+                val res = fetchChapter(source, ch, context, null, token, en)
                 val raw = res.body ?: continue
                 hashes[ch.num] = hashOf(raw)
                 res.etag?.let { etags[ch.num] = it }
@@ -615,14 +631,148 @@ object ImportSources {
     }
 
     /** Reads one chapter body: bundled asset or network fetch. */
-    private fun readRawChapter(ch: Chapter, context: Context): String? =
-        fetchChapter(ch, context, null).body
+    private fun readRawChapter(source: Source, ch: Chapter, context: Context, token: String?, en: Boolean): String? =
+        fetchChapter(source, ch, context, null, token, en).body
 
-    /** Chapter fetch with an optional ETag: a 304 returns [FetchResult.notModified]. */
-    private fun fetchChapter(ch: Chapter, context: Context, etag: String?): FetchResult {
+    /** Strips the upstream "back to index" navigation line(s) from the top. */
+    private fun cleanUpstreamBody(text: String): String {
+        val lines = text.split("\n").toMutableList()
+        while (lines.isNotEmpty() &&
+            (lines[0].contains("回总目录") || lines[0].trimStart().startsWith("[←"))
+        ) {
+            lines.removeAt(0)
+        }
+        return lines.joinToString("\n").trim()
+    }
+
+    /** Title derived from a upstream file name ("01-不要早死.md" -> "不要早死"). */
+    private fun titleFromFileName(name: String): String =
+        Regex("^\\d+-").replace(name, "").removeSuffix(".md").trim()
+
+    /** Upstream repo coordinates for the requested language edition. */
+    private fun remoteRepo(source: Source, en: Boolean): Array<String>? {
+        val owner = (if (en) source.enOwner else source.owner)?.takeIf { it.isNotBlank() }
+            ?: return null
+        val repo = (if (en) source.enRepo else source.repo)?.takeIf { it.isNotBlank() }
+            ?: return null
+        val branch = (if (en) source.enBranch else source.branch) ?: "main"
+        val path = (if (en) source.enPath else source.path) ?: "book"
+        return arrayOf(owner, repo, branch, path)
+    }
+
+    /** Raw.githubusercontent URL for one upstream chapter. */
+    private fun rawUrl(source: Source, ch: Chapter, en: Boolean): String {
+        val coords = remoteRepo(source, en) ?: return rawFallback(source, ch)
+        val (owner, repo, branch, dir) = coords
+        val path = ch.remotePath ?: "$dir/${ch.file}"
+        return "https://raw.githubusercontent.com/$owner/$repo/$branch/$path"
+    }
+
+    /** Last-resort raw URL built straight from the source fields (remoteRepo null). */
+    private fun rawFallback(source: Source, ch: Chapter): String {
+        val owner = source.owner ?: ""
+        val repo = source.repo ?: ""
+        val branch = source.branch ?: "main"
+        val dir = source.path ?: "book"
+        val path = ch.remotePath ?: "$dir/${ch.file}"
+        return "https://raw.githubusercontent.com/$owner/$repo/$branch/$path"
+    }
+
+    /**
+     * Fetches one chapter from the upstream repo through the GitHub Contents
+     * API (JSON base64, reachable through the relay when enabled). Returns null
+     * when the API is unreachable or the body is empty.
+     */
+    private fun fetchChapterFromApi(
+        source: Source,
+        remotePath: String?,
+        token: String?,
+        en: Boolean
+    ): String? {
+        val (owner, repo, branch, _) = remoteRepo(source, en) ?: return null
+        val path = remotePath ?: return null
+        val apiUrl = "${GhNet.apiBase()}/repos/$owner/$repo/contents/$path?ref=$branch"
+        return runCatching {
+            val body = httpGet(apiUrl, token)
+            val b64 = JSONObject(body).optString("content").replace("\n", "")
+            if (b64.isBlank()) return@runCatching null
+            String(Base64.decode(b64, Base64.NO_WRAP), Charsets.UTF_8)
+        }.getOrNull()
+    }
+
+    /**
+     * Pulls the latest chapter listing from the upstream repo over the Contents
+     * API. New chapters added upstream (e.g. a later volume) appear here, so a
+     * sync can discover them instead of being limited to the bundled list.
+     *
+     * @param bundled the bundled chapter list (kept for titles / offline fallback).
+     * Returns null when the source has no repo, or the listing is unreachable.
+     */
+    private fun fetchUpstreamChapters(
+        source: Source,
+        bundled: List<Chapter>?,
+        token: String?,
+        en: Boolean
+    ): List<Chapter>? {
+        val (owner, repo, branch, dir) = remoteRepo(source, en) ?: return null
+        val bundledDir = if (en) "book_en" else "book"
+        val apiUrl = "${GhNet.apiBase()}/repos/$owner/$repo/contents/$dir?ref=$branch"
+        val arr = runCatching { JSONArray(httpGet(apiUrl, token)) }.getOrNull() ?: return null
+        val bundledByNum = bundled?.associateBy { it.num }
+        val out = mutableListOf<Chapter>()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            if (o.optString("type") != "file") continue
+            val name = o.optString("name")
+            if (!name.endsWith(".md")) continue
+            val num = name.split("-").firstOrNull() ?: continue
+            val path = o.optString("path").ifBlank { null }
+            val download = o.optString("download_url").ifBlank { null }
+            val bundledCh = bundledByNum?.get(num)
+            out.add(
+                Chapter(
+                    num = num,
+                    file = "$num.md",
+                    title = bundledCh?.title?.takeIf { it.isNotBlank() } ?: titleFromFileName(name),
+                    url = "asset://$bundledDir/$num.md",
+                    remotePath = path,
+                    remoteUrl = download
+                )
+            )
+        }
+        if (out.isEmpty()) return null
+        out.sortBy { it.num }
+        return out
+    }
+
+    /**
+     * Chapter fetch with an optional ETag: a 304 returns [FetchResult.notModified].
+     * Network first: when the chapter has an upstream remote address, the latest
+     * body is pulled over the network; a network/HTTP failure falls back to the
+     * bundled asset so an offline or unreachable device still keeps its content.
+     */
+    private fun fetchChapter(
+        source: Source,
+        ch: Chapter,
+        context: Context,
+        etag: String?,
+        token: String?,
+        en: Boolean
+    ): FetchResult {
         if (ch.url.startsWith("file://")) {
             val body = runCatching { File(ch.url.removePrefix("file://")).readText() }.getOrNull()
             return FetchResult(body, null, false)
+        }
+        // Network-first: fetch the upstream body when a remote address is known.
+        if (!ch.remotePath.isNullOrBlank() || !ch.remoteUrl.isNullOrBlank()) {
+            val remote = runCatching {
+                fetchChapterFromApi(source, ch.remotePath, token, en)
+                    ?.let { FetchResult(cleanUpstreamBody(it), null, false) }
+                    ?: httpFetch(ch.remoteUrl ?: rawUrl(source, ch, en), etag, token)
+            }.getOrElse { FetchResult(null, null, false) }
+            val remoteBody = remote.body
+            if (!remoteBody.isNullOrBlank()) return remote
+            // Fall through to the bundled snapshot when the network fails.
         }
         if (ch.url.startsWith("asset://")) {
             val body = runCatching {
@@ -631,7 +781,7 @@ object ImportSources {
             }.getOrNull()
             return FetchResult(body, null, false)
         }
-        return runCatching { httpFetch(ch.url, etag) }
+        return runCatching { httpFetch(ch.url, etag, token) }
             .getOrElse { FetchResult(null, null, false) }
     }
 
@@ -678,6 +828,18 @@ object ImportSources {
     }
 
     /**
+     * True when the upstream chapter number set differs from what is stored
+     * locally (a chapter was added upstream, or a local chapter is missing).
+     * Used by the lightweight update probe so it compares against the real
+     * upstream repo instead of the stale relay manifest.
+     */
+    fun chapterSetChanged(stored: Map<String, String>, upstream: Set<String>): Boolean {
+        if (upstream.isEmpty()) return false
+        if (stored.isEmpty()) return true
+        return stored.keys != upstream
+    }
+
+    /**
      * Checks the published manifest and records the result in [SyncMeta.state],
      * so the note screen can show "an update is available" without the user
      * having to run a full sync first. Throttled to one network hit per [minGapMs].
@@ -695,11 +857,21 @@ object ImportSources {
         if (now - meta.lastCheckAt in 0 until minGapMs) {
             return@withContext meta.state == STATE_NEEDS_UPDATE
         }
-        val url = manifestUrl(context, source) ?: return@withContext false
-        val body = runCatching { httpGet(url) }.getOrNull()
-            ?: return@withContext (meta.state == STATE_NEEDS_UPDATE)
-        val manifest = parseManifest(body) ?: return@withContext false
-        val pending = isUpdatePending(meta.chapterHashes, manifest)
+        val token = GitHubAuth.notesSession(context)?.token
+        val bundled = loadChapters(context, source)
+        // Prefer the real upstream repo: compare the chapter number set so a
+        // newly added chapter is noticed without re-downloading every body.
+        val upstream = runCatching {
+            fetchUpstreamChapters(source, bundled, token, false)
+                ?.map { it.num }?.toSet()
+        }.getOrNull()
+        val pending = if (upstream != null) {
+            chapterSetChanged(meta.chapterHashes, upstream)
+        } else {
+            // Fall back to the relay manifest when the upstream listing is
+            // unreachable, so an offline device keeps its last state.
+            fallbackManifestPending(context, source, meta)
+        }
         writeSyncMeta(
             context,
             meta.copy(
@@ -708,6 +880,19 @@ object ImportSources {
             )
         )
         pending
+    }
+
+    /** Relay-manifest fallback used when the upstream listing is unreachable. */
+    private fun fallbackManifestPending(
+        context: Context,
+        source: Source,
+        meta: SyncMeta
+    ): Boolean {
+        val url = manifestUrl(context, source) ?: return meta.state == STATE_NEEDS_UPDATE
+        val body = runCatching { httpGet(url) }.getOrNull()
+            ?: return meta.state == STATE_NEEDS_UPDATE
+        val manifest = parseManifest(body) ?: return false
+        return isUpdatePending(meta.chapterHashes, manifest)
     }
 
     sealed class SyncOutcome {
@@ -800,7 +985,13 @@ object ImportSources {
         dao: NoteDao,
         zh: Boolean
     ): SyncOutcome {
-        val chapters = loadChapters(context, source) ?: return SyncOutcome.Failed
+        val token = GitHubAuth.notesSession(context)?.token
+        val bundled = loadChapters(context, source)
+        // Re-pull the latest listing from the upstream repo; fall back to the
+        // bundled list when offline or unreachable.
+        val en = !zh
+        val chapters = fetchUpstreamChapters(source, bundled, token, en) ?: bundled
+            ?: return SyncOutcome.Failed
         if (chapters.isEmpty()) return SyncOutcome.Failed
         val prev = readSyncMeta(context, source.id)
         val now = System.currentTimeMillis()
@@ -814,11 +1005,11 @@ object ImportSources {
         val etags = mutableMapOf<String, String>()
         for (ch in chapters) {
             val title0 = chapterNoteTitle(ch)
-            var res = fetchChapter(ch, context, prev.chapterEtags[ch.num])
+            var res = fetchChapter(source, ch, context, prev.chapterEtags[ch.num], token, en)
             // A 304 only proves the upstream is unchanged; if the local note is
             // gone (cascade-deleted) we still need the body to restore it.
             if (res.notModified && byTitle[title0] == null) {
-                res = fetchChapter(ch, context, null)
+                res = fetchChapter(source, ch, context, null, token, en)
             }
             if (res.notModified) {
                 // Unchanged upstream: no download, no hash work, note untouched.
@@ -1019,6 +1210,10 @@ object ImportSources {
                         repo = o.optString("repo").ifBlank { null },
                         branch = o.optString("branch").ifBlank { null },
                         path = o.optString("path").ifBlank { null },
+                        enOwner = o.optString("en_owner").ifBlank { null },
+                        enRepo = o.optString("en_repo").ifBlank { null },
+                        enBranch = o.optString("en_branch").ifBlank { null },
+                        enPath = o.optString("en_path").ifBlank { null },
                         url = o.optString("url").ifBlank { null },
                         sourceUrl = o.optString("source_url").ifBlank { null },
                         chapters = o.optString("chapters").ifBlank { null },

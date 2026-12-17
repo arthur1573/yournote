@@ -36,8 +36,8 @@ open class PersistenceHarness {
     @Before
     fun harnessSetUp() {
         app = ApplicationProvider.getApplicationContext()
-        // Keep the guide import out of the test database: it downloads 34
-        // chapters, slows every test and adds noise to list assertions. This
+        // Keep the guide import out of the test database: it downloads the
+        // bundled chapters, slows every test and adds noise to list assertions. This
         // must be the switch the app actually reads — the old
         // `guide_user_removed` flag no longer gates the bootstrap.
         ImportSources.setAutoImportEnabled(app, false)

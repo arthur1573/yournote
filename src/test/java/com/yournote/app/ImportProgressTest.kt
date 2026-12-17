@@ -12,6 +12,7 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.json.JSONObject
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -32,13 +33,19 @@ class ImportProgressTest {
     }
 
     /** Robolectric keeps the note database for the whole JVM run, so a real
-     *  import here would leak 35 notes into unrelated test classes. */
+     *  import here would leak the imported notes into unrelated test classes. */
     @After
     fun tearDown() = wipeNotes()
 
     private fun wipeNotes() = runBlocking {
         val dao = AppDatabase.getDatabase(ctx).noteDao()
         dao.getAllNotesRaw().forEach { dao.deleteNote(it) }
+    }
+
+    /** Chapters in the bundled guide list, tracked instead of a hard-coded number. */
+    private fun chapterCount(): Int {
+        val text = ctx.assets.open("guide_full.json").bufferedReader().use { it.readText() }
+        return JSONObject(text).getJSONArray("chapters").length()
     }
 
     @Test
@@ -51,11 +58,11 @@ class ImportProgressTest {
         assertTrue("progress must be reported", events.isNotEmpty())
         assertEquals(ImportSources.Phase.CHAPTERS, events.first().phase)
         assertEquals(0, events.first().current)
-        assertEquals(34, events.first().total)
+        assertEquals(chapterCount(), events.first().total)
 
         val chapters = events.filter { it.phase == ImportSources.Phase.CHAPTERS }
-        assertEquals("one tick per chapter", 34, chapters.size)
-        assertEquals(33, chapters.last().current)
+        assertEquals("one tick per chapter", chapterCount(), chapters.size)
+        assertEquals(chapterCount() - 1, chapters.last().current)
 
         assertEquals(ImportSources.Phase.WRITE, events[events.size - 2].phase)
         assertEquals(ImportSources.Phase.DONE, events.last().phase)

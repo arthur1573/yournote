@@ -9,6 +9,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.json.JSONObject
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlinx.coroutines.runBlocking
@@ -263,11 +264,18 @@ class GuideFullTest {
         ApplicationProvider.getApplicationContext<Context>()
     ).first { it.type == "github_multi" }
 
+    /** Chapters in the bundled Chinese guide list, tracked dynamically. */
+    private fun chapterCount(): Int {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val text = ctx.assets.open("guide_full.json").bufferedReader().use { it.readText() }
+        return JSONObject(text).getJSONArray("chapters").length()
+    }
+
     @Test
-    fun `chapter list contains all 34 chapters`() {
+    fun `chapter list contains all bundled chapters`() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         val chapters = ImportSources.loadChapters(ctx, guideFullSource())!!
-        assertEquals(34, chapters.size)
+        assertEquals(chapterCount(), chapters.size)
         assertEquals("01", chapters.first().num)
         assertTrue(chapters.first().title.contains("早死"))
         // The chapters ship inside the APK again (content/ merged into assets):
@@ -280,7 +288,7 @@ class GuideFullTest {
     fun `every bundled chapter is readable from the apk`() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         val chapters = ImportSources.loadChapters(ctx, guideFullSource())!!
-        assertEquals(34, chapters.size)
+        assertEquals(chapterCount(), chapters.size)
         val empty = chapters.filter { ch ->
             ctx.assets.open(ch.url.removePrefix("asset://")).use { it.readBytes().size < 100 }
         }

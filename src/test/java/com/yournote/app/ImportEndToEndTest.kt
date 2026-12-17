@@ -15,6 +15,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.json.JSONObject
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -57,6 +58,13 @@ class ImportEndToEndTest {
 
     private fun guide() = BookFixture.source(ctx)
 
+    /** Number of chapters in the bundled guide list, so assertions track the
+     *  upstream chapter count instead of a hard-coded number. */
+    private fun chapterCount(): Int {
+        val text = ctx.assets.open("guide_full.json").bufferedReader().use { it.readText() }
+        return JSONObject(text).getJSONArray("chapters").length()
+    }
+
     @Test
     fun `fresh import creates the toc and every chapter`() = runTest {
         val src = guide()
@@ -67,8 +75,8 @@ class ImportEndToEndTest {
         assertTrue("TOC note must exist", titles.contains(ImportSources.GUIDE_TOC_TITLE))
 
         val chapters = titles.filter { it.startsWith(ImportSources.CHAPTER_TITLE_PREFIX) }
-        assertEquals("one note per chapter", 34, chapters.size)
-        assertEquals("TOC + 34 chapters, and nothing else", 35, titles.size)
+        assertEquals("one note per chapter", chapterCount(), chapters.size)
+        assertEquals("TOC + chapters, and nothing else", chapterCount() + 1, titles.size)
 
         // Chapters are stored but hidden: they must not pollute the note list.
         val hidden = runBlocking {
@@ -76,7 +84,7 @@ class ImportEndToEndTest {
                 runCatching { E2eeManager.decryptText(it.title) }.getOrNull()
             }
         }
-        assertEquals("all chapters hidden", 34, hidden.size)
+        assertEquals("all chapters hidden", chapterCount(), hidden.size)
         assertFalse("TOC stays visible", hidden.contains(ImportSources.GUIDE_TOC_TITLE))
     }
 
@@ -88,7 +96,7 @@ class ImportEndToEndTest {
 
         val deleted = ImportSources.deleteImport(ctx, record)
 
-        assertEquals("delete must remove the TOC and its 34 chapters", 35, deleted)
+        assertEquals("delete must remove the TOC and its chapters", chapterCount() + 1, deleted)
         assertEquals(0, titles().size)
         assertTrue(
             "record must be gone",
@@ -113,7 +121,7 @@ class ImportEndToEndTest {
         val result = ImportSources.import(src, ctx, zh = true, force = force) { events += it }
 
         assertTrue("re-import must actually run, got $result", result is ImportSources.ImportResult.Ok)
-        assertEquals("all 35 notes back", 35, titles().size)
+        assertEquals("all notes back", chapterCount() + 1, titles().size)
         assertTrue("TOC back", titles().contains(ImportSources.GUIDE_TOC_TITLE))
         assertEquals("progress must reach DONE", ImportSources.Phase.DONE, events.last().phase)
         assertTrue("record written again", ImportSources.hasImportedOnce(ctx, src.id))
@@ -134,7 +142,7 @@ class ImportEndToEndTest {
 
         ImportSources.import(src, ctx, zh = true, force = true)
 
-        assertEquals("no extra notes", 35, titles().size)
+        assertEquals("no extra notes", chapterCount() + 1, titles().size)
         val second = runBlocking {
             dao.getActiveNotesWithHiddenOnce()
                 .map { it.id to E2eeManager.decryptText(it.title) }
@@ -145,7 +153,7 @@ class ImportEndToEndTest {
     /**
      * The reported bug: the guide is auto-imported in the background on launch
      * and the user taps "导入" before that download finishes. Both runs used to
-     * read an empty table and both wrote a TOC note + the same 34 chapters,
+     * read an empty table and both wrote a TOC note + the same chapters,
      * so the list showed two identical "人生指南" notes.
      */
     @Test
@@ -167,10 +175,10 @@ class ImportEndToEndTest {
         assertEquals("exactly one TOC note", 1, titles.count { it == ImportSources.GUIDE_TOC_TITLE })
         assertEquals(
             "exactly one note per chapter",
-            34,
+            chapterCount(),
             titles.filter { it.startsWith(ImportSources.CHAPTER_TITLE_PREFIX) }.size
         )
-        assertEquals("35 notes, no copies", 35, titles.size)
+        assertEquals("TOC + chapters, no copies", chapterCount() + 1, titles.size)
     }
 
     /** Installations already hit by the race get repaired, not just prevented. */
@@ -204,7 +212,7 @@ class ImportEndToEndTest {
             1,
             titles().count { it == ImportSources.GUIDE_TOC_TITLE }
         )
-        assertEquals("chapters untouched", 34, titles().count {
+        assertEquals("chapters untouched", chapterCount(), titles().count {
             it.startsWith(ImportSources.CHAPTER_TITLE_PREFIX)
         })
     }
@@ -215,6 +223,6 @@ class ImportEndToEndTest {
         ImportSources.import(src, ctx, zh = true)
         val result = ImportSources.import(src, ctx, zh = true, force = false)
         assertTrue("must not duplicate silently", result is ImportSources.ImportResult.Exists)
-        assertEquals("still 35 notes", 35, titles().size)
+        assertEquals("still TOC + chapters", chapterCount() + 1, titles().size)
     }
 }
