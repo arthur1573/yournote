@@ -44,6 +44,30 @@ object DebugLog {
         ""
     }
 
+    /**
+     * Build metadata stamped into every log header: versionName (git branch,
+     * e.g. "0.9") and versionCode (version.txt number). The code maps back to
+     * the exact APK / sha on the update page, so a shared log identifies the
+     * build even when the user never quotes the version.
+     */
+    fun buildInfo(context: Context): String = try {
+        val pm = context.packageManager
+        val info = if (Build.VERSION.SDK_INT >= 33) {
+            pm.getPackageInfo(
+                context.packageName,
+                android.content.pm.PackageManager.PackageInfoFlags.of(0)
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getPackageInfo(context.packageName, 0)
+        }
+        val code = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode
+            else { @Suppress("DEPRECATION") info.versionCode.toLong() }
+        "version=${info.versionName ?: ""} code=$code"
+    } catch (e: Exception) {
+        "version=unknown code=-1"
+    }
+
     private val buffer = StringBuilder(4096)
     private val lock = Any()
     var enabled = false
@@ -89,6 +113,7 @@ object DebugLog {
             buffer.setLength(0)
             buffer.appendLine("== YourNote debug log ==")
             buffer.appendLine("time=${System.currentTimeMillis()} (${stamp()}) started=${Date().toString()}")
+            buffer.appendLine(buildInfo(context))
             enabled = true
             autoCtx = context.applicationContext
             lastFlushAt = 0L // force an immediate initial file
@@ -385,6 +410,7 @@ object DebugLog {
                 throwable.printStackTrace(PrintWriter(sw))
                 val msg = "CRASH thread=${thread.name}\n${sw}"
                 synchronized(lock) {
+                    appendLineInternal("build", buildInfo(context))
                     appendLineInternal("crash", msg)
                 }
                 saveCrash(context, "crash-" +
