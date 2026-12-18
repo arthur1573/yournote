@@ -286,6 +286,15 @@ object ImportSources {
         return digest.take(8).joinToString("") { String.format("%02x", it) }
     }
 
+    /** Reads the bundled snapshot body for one chapter (asset://), null when unavailable. */
+    private fun bundleBody(context: Context, ch: Chapter, en: Boolean): String? {
+        if (!ch.url.startsWith("asset://")) return null
+        return runCatching {
+            context.assets.open(ch.url.removePrefix("asset://"))
+                .bufferedReader().use { it.readText() }
+        }.getOrNull()
+    }
+
     /** Reads the sync metadata of one import (empty meta when unknown). */
     /** Fingerprint of the bundled content of a github_multi source, so an
      *  app update that ships new chapters can refresh the notes by itself. */
@@ -536,7 +545,7 @@ object ImportSources {
             for ((index, ch) in chapters.withIndex()) {
                 onProgress(ImportProgress(Phase.CHAPTERS, index, chapters.size))
                 val res = fetchChapter(source, ch, context, null, token, en)
-                val raw = res.body ?: continue
+                val raw = res.body ?: bundleBody(context, ch, en) ?: continue
                 hashes[ch.num] = hashOf(raw)
                 res.etag?.let { etags[ch.num] = it }
                 bodies[ch.num] = buildChapterBody(ch, raw, source.sourceUrl, en)
@@ -1017,7 +1026,9 @@ object ImportSources {
             if (raw.isNullOrBlank()) {
                 // Keep the last known hash so a transient network failure does
                 // not make every chapter look "changed" on the next sync.
-                prev.chapterHashes[ch.num]?.let { hashes[ch.num] = it }
+                val prevHash = prev.chapterHashes[ch.num]
+                val fallback = prevHash ?: bundleBody(context, ch, en)?.let { hashOf(it) }
+                fallback?.let { hashes[ch.num] = it }
                 prev.chapterEtags[ch.num]?.let { etags[ch.num] = it }
                 continue
             }
