@@ -7,15 +7,19 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: '要发版的 tag（如 v0.8.2），需已存在于仓库'
+        description: '要发版的 tag（如 v0.10），需已存在于仓库'
         required: true
         type: string
 
 permissions:
   contents: write
 
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
 jobs:
-  release:
+  # ---------------------------------------------------------------- Android --
+  android:
     runs-on: ubuntu-latest
 
     steps:
@@ -23,7 +27,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          ref: ${{ inputs.tag || github.ref_name }}
+          ref: ${{ env.TAG }}
 
       - name: Set up JDK 21
         uses: actions/setup-java@v5
@@ -71,25 +75,130 @@ jobs:
 
       - name: Build signed release APK
         env:
-          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+          RELEASE_TAG: ${{ env.TAG }}
         run: |
           chmod +x ./gradlew
           ./gradlew assembleRelease --build-cache -x lintVitalRelease -x lintVitalAnalyzeRelease -x lintVitalReportRelease
 
-      - name: Create or update GitHub Release with versioned APK
+      - name: Stage versioned APK
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          cp build/outputs/apk/release/yournote-release.apk "yournote-${VERSION}.apk"
+          ls -lh "yournote-${VERSION}.apk"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: yournote-*.apk
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------- Windows --
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: desktop/requirements.txt
+
+      - name: Install deps
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Build Windows exe
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          pyinstaller --noconfirm --clean --windowed --onefile \
+            --name "yournote-windows-x64-${VERSION}" \
+            --collect-submodules app \
+            --hidden-import feedparser \
+            run.py
+
+      - name: Smoke test the exe
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          ls -lh dist/*.exe
+          # one-file exe: launch, give it 8s to unpack Qt, then close it.
+          # A crashed startup (missing module) exits non-zero on its own.
+          EXE=$(ls dist/*.exe | head -1)
+          "$EXE" &
+          PID=$!
+          sleep 8
+          if ! kill -0 "$PID" 2>/dev/null; then
+            echo "::error::yournote.exe exited during startup"
+            exit 1
+          fi
+          taskkill //F //PID "$PID" || true
+          echo "exe started and stayed alive"
+
+      - name: Upload EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-exe
+          path: desktop/dist/*.exe
+          if-no-files-found: error
+
+  # ----------------------------------------------------------------- Publish --
+  publish:
+    needs: [android, windows]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download APK
+        uses: actions/download-artifact@v4
+        with:
+          name: android-apk
+          path: dist
+
+      - name: Download Windows exe
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-exe
+          path: dist
+
+      - name: Create or update GitHub Release with APK + Windows exe
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG="${{ inputs.tag || github.ref_name }}"
           VERSION="${TAG#v}"
-          RELEASE_APK="build/outputs/apk/release/yournote-${VERSION}.apk"
-          cp build/outputs/apk/release/yournote-release.apk "$RELEASE_APK"
+          ls -lh dist
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release $TAG already exists; updating asset"
-            gh release upload "$TAG" "$RELEASE_APK" --repo "$GITHUB_REPOSITORY" --clobber
+            echo "Release $TAG already exists; updating assets"
+            gh release upload "$TAG" dist/*.apk dist/*.exe --repo "$GITHUB_REPOSITORY" --clobber
           else
             echo "Creating release $TAG"
-            gh release create "$TAG" "$RELEASE_APK" --repo "$GITHUB_REPOSITORY" \
+            gh release create "$TAG" dist/*.apk dist/*.exe --repo "$GITHUB_REPOSITORY" \
               --title "yournote v${VERSION}" --generate-notes
           fi
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets \
+            --jq '.assets[] | "\(.name)  \(.size) bytes"'
+
+      - name: Mirror Windows exe to R2 (download page)
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          EXE=$(ls dist/*.exe | head -1)
+          npx --yes wrangler@4 r2 object put "yournote-apk/yournote-windows-x64-${VERSION}.exe" --file "$EXE" --remote
+          npx --yes wrangler@4 r2 object put "yournote-apk/yournote-windows-x64-latest.exe" --file "$EXE" --remote
