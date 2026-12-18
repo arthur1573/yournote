@@ -9081,6 +9081,9 @@ fun SettingsScreen(
                     var showFeedbackDialog by remember { mutableStateOf(false) }
                     var feedbackText by remember { mutableStateOf("") }
                     var feedbackBusy by remember { mutableStateOf(false) }
+                    // Public board opt-in: off by default, so a feedback stays
+                    // developer-only unless the user explicitly shares it.
+                    var feedbackPublic by remember { mutableStateOf(false) }
                     var lastFeedbackLinkState by remember { mutableStateOf(settingsManager.lastFeedbackLink) }
                     // Optional GitHub identity for feedback. Off by default;
                     // the report still submits anonymously if left alone.
@@ -9289,6 +9292,21 @@ fun SettingsScreen(
                                     modifier = Modifier.fillMaxWidth()
                                 )
                                 Spacer(Modifier.height(8.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(strings.feedbackPublic, fontSize = 13.sp)
+                                    Spacer(Modifier.weight(1f))
+                                    Switch(
+                                        checked = feedbackPublic,
+                                        onCheckedChange = { feedbackPublic = it },
+                                        modifier = Modifier.testTag("switch_feedback_public")
+                                    )
+                                }
+                                Text(
+                                    strings.feedbackPublicHint,
+                                    fontSize = 11.sp,
+                                    color = textColor.copy(alpha = 0.55f)
+                                )
+                                Spacer(Modifier.height(8.dp))
                                 // Optional GitHub identity. Submitting works
                                 // exactly as before when this is left alone;
                                 // linking just replaces the throwaway installId
@@ -9376,7 +9394,7 @@ fun SettingsScreen(
                                                         body,
                                                         "feedback-${DebugLog.appVersion(context).ifBlank { "unknown" }}-$fbTs.txt",
                                                         "feedback",
-                                                        false
+                                                        feedbackPublic
                                                     )
                                                 }
                                             } else null
@@ -9385,9 +9403,10 @@ fun SettingsScreen(
                                         if (link != null) {
                                             // Private channel: the link needs the admin token to open,
                                             // so do not surface it in the UI.
+                                            val thanks = if (feedbackPublic) strings.feedbackThanks else strings.feedbackThanksPrivate
                                             Toast.makeText(
                                                 context,
-                                                strings.feedbackThanksPrivate,
+                                                thanks,
                                                 Toast.LENGTH_LONG
                                             ).show()
                                         } else {

@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>yournote · 反馈墙</title>
+<meta name="description" content="yournote 用户主动公开的反馈列表，匿名浏览，不含设备或账号信息。">
+<style>
+  :root {
+    --bg: #f7f7f5;
+    --card: #ffffff;
+    --text: #1c1c1e;
+    --muted: #6b6b70;
+    --dimmer: #9b9ba2;
+    --line: #e3e3e0;
+    --accent: #2f6b4f;
+    --accent-soft: #e8f1ec;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141416;
+      --card: #1e1e21;
+      --text: #ececef;
+      --muted: #9b9ba2;
+      --dimmer: #6f6f75;
+      --line: #2d2d31;
+      --accent: #6fbf95;
+      --accent-soft: #1f2f27;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--text); min-height: 100%;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans SC", "PingFang SC", sans-serif;
+    padding: 40px 20px 64px; line-height: 1.65; -webkit-font-smoothing: antialiased;
+  }
+  main { width: 100%; max-width: 640px; margin: 0 auto; }
+
+  .head { text-align: center; margin-bottom: 26px; }
+  h1 { font-size: 24px; font-weight: 700; letter-spacing: .2px; }
+  .lede { color: var(--muted); font-size: 13.5px; margin-top: 8px; }
+
+  .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 16px; }
+  .count { color: var(--muted); font-size: 13px; }
+  .refresh {
+    color: var(--accent); background: var(--card); border: 1px solid var(--line);
+    border-radius: 999px; padding: 7px 14px; font-size: 13px; cursor: pointer;
+  }
+  .refresh:hover { border-color: var(--dimmer); }
+
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 16px 18px; margin-bottom: 14px;
+  }
+  .card .time { color: var(--dimmer); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .card .body { margin-top: 8px; font-size: 14.5px; white-space: pre-wrap; word-break: break-word; }
+  .card .body.empty { color: var(--dimmer); }
+
+  .state { text-align: center; color: var(--dimmer); font-size: 13.5px; padding: 40px 0; }
+
+  .back { display: block; text-align: center; margin-top: 26px; }
+  .back a { color: var(--muted); text-decoration: none; font-size: 13px; }
+  .back a:hover { color: var(--text); }
+</style>
+</head>
+<body>
+<main>
+  <div class="head">
+    <h1>反馈墙</h1>
+    <p class="lede">以下为用户主动公开的反馈，匿名展示，不含设备或账号信息。</p>
+  </div>
+
+  <div class="toolbar">
+    <span class="count" id="count"></span>
+    <button class="refresh" id="refresh">刷新</button>
+  </div>
+
+  <div id="list"><div class="state">读取中…</div></div>
+
+  <div class="back"><a href="/">← 返回下载页</a></div>
+</main>
+
+<script>
+  var list = document.getElementById("list");
+  var countEl = document.getElementById("count");
+
+  function esc(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function fmt(t) {
+    if (!t) return "时间未知";
+    var d = new Date(t);
+    var p = function (n) { return String(n).padStart(2, "0"); };
+    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) +
+      " " + p(d.getHours()) + ":" + p(d.getMinutes());
+  }
+
+  function showState(text) {
+    list.innerHTML = '<div class="state">' + esc(text) + "</div>";
+    countEl.textContent = "";
+  }
+
+  function card(it, body) {
+    var el = document.createElement("div");
+    el.className = "card";
+    var time = document.createElement("div");
+    time.className = "time";
+    time.textContent = fmt(it.t);
+    var b = document.createElement("div");
+    b.className = "body" + (body ? "" : " empty");
+    b.textContent = body || "（无正文）";
+    el.appendChild(time);
+    el.appendChild(b);
+    return el;
+  }
+
+  function load() {
+    showState("读取中…");
+    fetch("/api/feedback/public")
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (items) {
+        if (!Array.isArray(items)) items = [];
+        list.innerHTML = "";
+        if (!items.length) {
+          showState("还没有公开反馈");
+          return;
+        }
+        countEl.textContent = "共 " + items.length + " 条";
+        // Fetch each public body; a single failure only blanks that card.
+        items.forEach(function (it) {
+          var c = card(it, "");
+          list.appendChild(c);
+          fetch("/api/feedback/public/" + encodeURIComponent(it.id))
+            .then(function (r) { return r.ok ? r.text() : ""; })
+            .then(function (text) {
+              c.querySelector(".body").textContent = text.trim() || "（无正文）";
+              c.querySelector(".body").classList.remove("empty");
+            })
+            .catch(function () {
+              c.querySelector(".body").textContent = "正文读取失败";
+            });
+        });
+      })
+      .catch(function (e) {
+        showState("读取失败：" + e.message);
+      });
+  }
+
+  document.getElementById("refresh").onclick = load;
+  load();
+</script>
+</body>
+</html>

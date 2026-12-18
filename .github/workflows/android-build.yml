@@ -359,6 +359,8 @@ jobs:
             "$APK_SIZE" "$APK_SHA" \
             "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > cf-apk/version.json
           cp site/index.html cf-apk/index.html
+          # Public feedback board: anonymous list of public feedback items.
+          if [ -f site/board.html ]; then cp site/board.html cf-apk/board.html; fi
           # The feedback/admin console lives on the primary project too. Its
           # calls are relative /api/... paths, so they follow the origin.
           if [ -f ops-9m4k7.html ]; then cp ops-9m4k7.html cf-apk/ops-9m4k7.html; fi
