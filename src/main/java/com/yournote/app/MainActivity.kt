@@ -1445,6 +1445,7 @@ fun NotesScreen(
                     syncBusy = true
                     scope.launch {
                         var outcome: NotesSync.Outcome? = null
+                        var cancelled = false
                         try {
                             // Hard cap. A stalled GitHub request must never
                             // leave the wheel spinning forever: 90 seconds is
@@ -1459,8 +1460,18 @@ fun NotesScreen(
                             // appears, and with debug mode off the old line left
                             // no trace of why.
                             DebugLog.event("sync", "pull timeout (90s)")
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            // The refresh scope was cancelled (navigation, recomposition)
+                            // after the sync had already finished; do not misread it
+                            // as a network failure.
+                            cancelled = true
+                            DebugLog.event("sync", "sync cancelled: ${e.message}")
                         } catch (e: Throwable) {
-                            DebugLog.event("sync", "pull error ${e.javaClass.simpleName}")
+                            // Full class name + message + first frame: an obfuscated
+                            // short name alone cannot be mapped back without the
+                            // matching release mapping.
+                            val frame = e.stackTrace.firstOrNull()?.toString() ?: ""
+                            DebugLog.event("sync", "pull error ${e.javaClass.name}: ${e.message} @ $frame")
                         }
                         // 下拉同步顺带刷新全部 RSS 订阅。RSS 不依赖登录态，
                         // 源失败只记日志，不影响同步结果提示；转圈持续到 RSS
@@ -1468,16 +1479,19 @@ fun NotesScreen(
                         try {
                             viewModel.refreshAllFeeds()
                         } catch (e: Throwable) {
-                            DebugLog.event("feed", "pull rss error ${e.javaClass.simpleName}")
+                            val frame = e.stackTrace.firstOrNull()?.toString() ?: ""
+                            DebugLog.event("feed", "pull rss error ${e.javaClass.name}: ${e.message} @ $frame")
                         } finally {
                             syncBusy = false
                             remoteIndex = SyncIndex.load(context)
                         }
                         val res = outcome
                         if (res == null) {
-                            DebugLog.event("sync", "pull dialog=timeout")
-                            DebugLog.dialog("notes.sync-timeout")
-                            Toast.makeText(context, strings.notesSyncTimeout, Toast.LENGTH_LONG).show()
+                            if (!cancelled) {
+                                DebugLog.event("sync", "pull dialog=timeout")
+                                DebugLog.dialog("notes.sync-timeout")
+                                Toast.makeText(context, strings.notesSyncTimeout, Toast.LENGTH_LONG).show()
+                            }
                         } else {
                             // Neither 403 nor a 401 drops the stored login: a
                             // rejected token is shown as "needs re-auth" so the
@@ -8160,6 +8174,7 @@ fun SettingsScreen(
                                                     val syncStartedMs = System.currentTimeMillis()
                                                     scope.launch {
                                                         var outcome: NotesSync.Outcome? = null
+                                                        var cancelled = false
                                                         try {
                                                             // Same hard cap as the home pull: a stalled
                                                             // request must never leave the button disabled.
@@ -8173,13 +8188,18 @@ fun SettingsScreen(
                                                             }
                                                         } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
                                                             DebugLog.event("sync", "settings timeout (90s)")
+                                                        } catch (e: kotlinx.coroutines.CancellationException) {
+                                                            cancelled = true
+                                                            DebugLog.event("sync", "settings cancelled: ${e.message}")
                                                         } catch (e: Throwable) {
-                                                            DebugLog.event("sync", "settings error ${e.javaClass.simpleName}")
+                                                            val frame = e.stackTrace.firstOrNull()?.toString() ?: ""
+                                                            DebugLog.event("sync", "settings error ${e.javaClass.name}: ${e.message} @ $frame")
                                                         } finally {
                                                             notesSyncBusy = false
                                                         }
                                                         val res = outcome
                                                         val kind = when {
+                                                            cancelled -> "ok"
                                                             res == null -> "timeout"
                                                             res.ok -> "ok"
                                                             res.authExpired -> "auth"

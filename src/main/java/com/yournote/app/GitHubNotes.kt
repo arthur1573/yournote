@@ -216,6 +216,25 @@ object GitHubNotes {
         notesForRepo: List<Note>,
         dropLegacy: Boolean
     ): Result {
+        var once = pushRepoOnce(token, login, repoName, notesForRepo, dropLegacy)
+        // A non-fast-forward (409/422) means the cached head was stale: another
+        // client advanced the branch between our listing and the ref update.
+        // Drop the cached head/tree and replay once against the latest commit.
+        if (!once.ok && (once.httpCode == 409 || once.httpCode == 422)) {
+            metaByRepo.remove("$login/$repoName")
+            treeCacheByRepo.remove("$login/$repoName")
+            once = pushRepoOnce(token, login, repoName, notesForRepo, dropLegacy)
+        }
+        return once
+    }
+
+    private fun pushRepoOnce(
+        token: String,
+        login: String,
+        repoName: String,
+        notesForRepo: List<Note>,
+        dropLegacy: Boolean
+    ): Result {
         val repo = "$login/$repoName"
         val m = metaFor(token, repo) ?: return Result(false, "repository lookup failed", repo)
         val branch = m.branch
