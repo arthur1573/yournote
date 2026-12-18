@@ -28,24 +28,31 @@ import java.util.concurrent.TimeUnit
  * as an undo log no matter how many notes changed.
  */
 object GitHubNotes {
+    /** Main (recent notes) repository. */
     const val REPO_NAME = "yournote-notes"
-    /** Folder holding one file per note. */
+    /** Archive (older notes) repository, kept separate so the main repo does
+     *  not grow without bound. Notes older than [ARCHIVE_AFTER_MS] live here. */
+    const val REPO_ARCHIVE = "yournote-notes-archive"
+    /** Folder holding one file per note, inside either repository. */
     private const val DIR = "notes"
     /** The single-file bundle this format replaced; kept only for migration. */
     private const val LEGACY = "notes.json"
+    /** Notes whose createdAt is older than this land in the archive repo. */
+    private const val ARCHIVE_AFTER_DAYS = 365
+    private const val ARCHIVE_AFTER_MS = ARCHIVE_AFTER_DAYS * 24 * 3600_000L
     // Resolved per call so the Settings switch can move every request onto
     // the Pages relay without restarting anything.
     private val API: String get() = GhNet.apiBase()
 
     /** One sync reads branch/head/tree in both directions; caching them for a
      *  minute turns four repository lookups into one. Cleared after a
-     *  successful push so the next sync sees the new commit. */
-    @Volatile private var meta: Meta? = null
+     *  successful push so the next sync sees the new commit. Keyed per repo. */
+    private val metaByRepo = HashMap<String, Meta>()
     private const val META_TTL_MS = 60_000L
 
     /** One sync lists the same tree twice (fetch, then push's change check).
      *  Keeping the last listing by tree sha makes the second one free. */
-    @Volatile private var treeCache: Pair<String, Map<String, String>>? = null
+    private val treeCacheByRepo = HashMap<String, Pair<String, Map<String, String>>>()
 
     private data class Meta(
         val repo: String,
@@ -75,13 +82,25 @@ object GitHubNotes {
      * repository, because the branch has no first commit to parent it.
      */
     fun ensureRepo(token: String, login: String): Result {
-        val repo = "$login/$REPO_NAME"
-        // A sync that just talked to this repository does not need to prove it
-        // exists again; the token is still exercised by the tree/blob calls.
-        val recent = meta
-        if (recent != null && recent.repo == repo &&
-            System.currentTimeMillis() - recent.at < META_TTL_MS
-        ) return Result(true, "exists", repo, 200)
+        val main = ensureOneRepo(token, login, REPO_NAME, "YourNote notes (synced from the Android app)")
+        if (!main.ok) return main
+        // The archive repo is best-effort: if it cannot be created, old notes
+        // still land in the main repo instead of blocking the whole sync.
+        ensureOneRepo(token, login, REPO_ARCHIVE, "YourNote archived notes")
+        return main
+    }
+
+    private fun ensureOneRepo(
+        token: String,
+        login: String,
+        name: String,
+        description: String
+    ): Result {
+        val repo = "$login/$name"
+        val recent = metaByRepo[repo]
+        if (recent != null && System.currentTimeMillis() - recent.at < META_TTL_MS) {
+            return Result(true, "exists", repo, 200)
+        }
         val (code, _) = request("GET", "$API/repos/$repo", token, null)
         if (code == 200) return Result(true, "exists", repo, code)
         // 404 is the normal "no repository yet" answer; anything else is a
@@ -89,9 +108,9 @@ object GitHubNotes {
         if (code != 404) return Result(false, "lookup failed (HTTP $code)", repo, code)
 
         val body = JSONObject()
-            .put("name", REPO_NAME)
+            .put("name", name)
             .put("private", true)
-            .put("description", "YourNote notes (synced from the Android app)")
+            .put("description", description)
             .put("auto_init", true)
             .toString()
         val (created, text) = request("POST", "$API/user/repos", token, body)
@@ -150,24 +169,56 @@ object GitHubNotes {
     }
 
     /**
-     * Write the whole note set as one commit. Blocking; call from IO.
+     * Write the whole note set, split by age across the main and archive
+     * repositories. Blocking; call from IO.
      *
      * Unchanged files are skipped by comparing their git blob hash with what
      * the tree already holds, so a sync that only edits one note uploads one
      * blob instead of the entire notebook.
      */
     fun push(token: String, login: String, notes: List<Note>): Result {
-        val repo = "$login/$REPO_NAME"
-        // Follow the repository's own default branch instead of assuming
-        // `main`: accounts created before GitHub switched still get `master`,
-        // and committing to a branch that does not exist fails with 422.
-        val m = metaFor(token, repo)
-            ?: return Result(false, "repository lookup failed", repo)
+        val mainRepo = "$login/$REPO_NAME"
+        // If the archive repo is unreachable, fall back to the old single-repo
+        // behaviour: keep every note in the main repo rather than dropping the
+        // old ones from it without a destination.
+        val archiveAvailable = metaFor(token, "$login/$REPO_ARCHIVE") != null
+        val mainNotes: List<Note>
+        val archiveNotes: List<Note>
+        if (archiveAvailable) {
+            mainNotes = notes.filter { !isArchive(it) }
+            archiveNotes = notes.filter { isArchive(it) }
+        } else {
+            mainNotes = notes
+            archiveNotes = emptyList()
+        }
+
+        val rMain = pushRepo(token, login, REPO_NAME, mainNotes, dropLegacy = true)
+        if (!rMain.ok) return rMain
+        val rArch = if (archiveAvailable) {
+            pushRepo(token, login, REPO_ARCHIVE, archiveNotes, dropLegacy = false)
+        } else null
+
+        val files = LinkedHashMap<String, String>()
+        rMain.files?.let { files.putAll(it) }
+        rArch?.files?.let { files.putAll(it) }
+        return Result(true, "pushed", mainRepo, 200, files)
+    }
+
+    /**
+     * Rebuild one repository's `notes/` directory from [notesForRepo]. Files
+     * this app owns but the merged set no longer holds are removed (a deleted
+     * note, a title rename, or a note that moved to the other bucket).
+     */
+    private fun pushRepo(
+        token: String,
+        login: String,
+        repoName: String,
+        notesForRepo: List<Note>,
+        dropLegacy: Boolean
+    ): Result {
+        val repo = "$login/$repoName"
+        val m = metaFor(token, repo) ?: return Result(false, "repository lookup failed", repo)
         val branch = m.branch
-        // An emptied or freshly created repository has no commits at all:
-        // default_branch answers "main" while /commits/main is a 404. That is
-        // the normal first push, not a failure, so head/tree stay nullable and
-        // the commit below is created without parents.
         val head = m.head
         val tree = m.tree
         val existing = if (tree == null) emptyMap() else treeFiles(token, repo, tree)
@@ -176,15 +227,12 @@ object GitHubNotes {
         // Soft-deleted notes stay local-only: the repository is what other
         // readers see, and a tombstone file would just look like a note.
         val desired = LinkedHashMap<String, String>()
-        for (n in notes) {
+        for (n in notesForRepo) {
             if (n.deletedAt != null) continue
             desired[pathFor(n)] = render(n)
         }
 
-        // Upload only the files whose blob hash changed, and do it in
-        // parallel: on a first sync every note costs one round-trip, which
-        // dwarfs the tree/commit calls around it. Eight lanes bring a
-        // 60-note notebook down to roughly eight round-trips.
+        // Upload only the files whose blob hash changed, in parallel lanes.
         val changes = desired.filter { (path, text) -> existing[path] != blobSha(text) }
         val entries = JSONArray()
         var changed = 0
@@ -207,8 +255,8 @@ object GitHubNotes {
             }
         }
         // Files this app owns but the merged set no longer contains: a note
-        // deleted on another device, or a title edit that renamed the file.
-        // A null sha removes the path from the new tree.
+        // deleted on another device, a title rename, or a note that moved to the
+        // other bucket. A null sha removes the path from the new tree.
         for (path in existing.keys) {
             if (!path.startsWith("$DIR/")) continue
             if (desired.containsKey(path)) continue
@@ -216,9 +264,7 @@ object GitHubNotes {
             after.remove(path)
             changed++
         }
-        // One-time migration: leaving the old bundle behind would double
-        // every note for anything that reads the repository.
-        if (existing.containsKey(LEGACY)) {
+        if (dropLegacy && existing.containsKey(LEGACY)) {
             entries.put(entry(LEGACY, null))
             after.remove(LEGACY)
             changed++
@@ -260,13 +306,11 @@ object GitHubNotes {
             )
         }
         return if (refCode in 200..299) {
-            // Cache the commit we just created: the caller reads the remote file
-            // list right after this and would otherwise pay three more calls.
-            meta = Meta(repo, branch, newCommit, newTree, System.currentTimeMillis())
-            treeCache = newTree to after
+            metaByRepo[repo] = Meta(repo, branch, newCommit, newTree, System.currentTimeMillis())
+            treeCacheByRepo[repo] = newTree to after
             Result(true, "pushed", repo, refCode, noteFiles)
         } else {
-            meta = null
+            metaByRepo.remove(repo)
             Result(false, "ref update failed (HTTP $refCode)", repo, refCode)
         }
     }
@@ -281,10 +325,31 @@ object GitHubNotes {
      */
     fun deleteRemote(token: String, login: String, paths: List<String>): Boolean {
         if (paths.isEmpty()) return true
-        val repo = "$login/$REPO_NAME"
-        val m = metaFor(token, repo) ?: return false
-        val head = m.head ?: return false
-        val tree = m.tree ?: return false
+        val mainRepo = "$login/$REPO_NAME"
+        val archRepo = "$login/$REPO_ARCHIVE"
+        val mainM = metaFor(token, mainRepo)
+        val archM = metaFor(token, archRepo)
+        val mainFiles = mainM?.tree?.let { treeFiles(token, mainRepo, it) }?.keys.orEmpty()
+        val archFiles = archM?.tree?.let { treeFiles(token, archRepo, it) }?.keys.orEmpty()
+        // A path lives in the main repo unless it is known to be archived.
+        val mainPaths = paths.filter { it in mainFiles || it !in archFiles }
+        val archPaths = paths.filter { it in archFiles && it !in mainFiles }
+        var ok = true
+        if (mainPaths.isNotEmpty()) ok = deleteFromRepo(token, mainRepo, mainM, mainPaths) && ok
+        if (archPaths.isNotEmpty()) ok = deleteFromRepo(token, archRepo, archM, archPaths) && ok
+        return ok
+    }
+
+    private fun deleteFromRepo(
+        token: String,
+        repo: String,
+        m: Meta?,
+        paths: List<String>
+    ): Boolean {
+        if (paths.isEmpty()) return true
+        val meta = m ?: return false
+        val head = meta.head ?: return false
+        val tree = meta.tree ?: return false
         val entries = JSONArray()
         for (p in paths) entries.put(entry(p, null))
         val newTree = post(
@@ -303,15 +368,15 @@ object GitHubNotes {
         ) ?: return false
         val (code, _) = request(
             "PATCH",
-            "$API/repos/$repo/git/refs/heads/${m.branch}",
+            "$API/repos/$repo/git/refs/heads/${meta.branch}",
             token,
             JSONObject().put("sha", newCommit).put("force", false).toString()
         )
         return if (code in 200..299) {
-            meta = Meta(repo, m.branch, newCommit, newTree, System.currentTimeMillis())
+            metaByRepo[repo] = Meta(repo, meta.branch, newCommit, newTree, System.currentTimeMillis())
             true
         } else {
-            meta = null
+            metaByRepo.remove(repo)
             false
         }
     }
@@ -321,46 +386,55 @@ object GitHubNotes {
      * An empty list means the repository holds no notes yet.
      */
     fun fetch(token: String, login: String, local: List<Note> = emptyList()): List<Note>? {
-        val repo = "$login/$REPO_NAME"
-        val m = metaFor(token, repo) ?: return null
-        val branch = m.branch
-        val head = m.head ?: return emptyList()
-        val tree = m.tree ?: return null
-        val files = treeFiles(token, repo, tree)
+        val repos = listOf(REPO_NAME, REPO_ARCHIVE)
+        val metas = repos.mapNotNull { r ->
+            metaFor(token, "$login/$r")?.let { "$login/$r" to it }
+        }
+        if (metas.isEmpty()) return null
 
-        val noteFiles = files.filterKeys { it.startsWith("$DIR/") && it.endsWith(".md") }
-        if (noteFiles.isEmpty()) {
+        // path -> (repo it belongs to, blob sha)
+        val files = LinkedHashMap<String, Pair<String, String>>()
+        for ((repo, m) in metas) {
+            if (m.tree == null) continue
+            treeFiles(token, repo, m.tree).forEach { (p, sha) ->
+                if (p.startsWith("$DIR/") && p.endsWith(".md")) files[p] = repo to sha
+            }
+        }
+        if (files.isEmpty()) {
             // Migration path: a repository synced by the previous build still
             // only has the JSON bundle. Read it once; the next push replaces
             // it with per-note files.
-            return fetchLegacy(token, repo, branch) ?: emptyList()
+            val mainRepo = "$login/$REPO_NAME"
+            val mainBranch = metas.firstOrNull { it.first == mainRepo }?.second?.branch
+            return if (mainBranch != null) fetchLegacy(token, mainRepo, mainBranch) ?: emptyList()
+            else emptyList()
         }
         // A file whose blob sha equals the payload this device would upload is
         // already identical on both sides: reuse the local note instead of
-        // spending a round-trip on its content. On a routine sync of 70 notes
-        // where one changed, this turns 70 downloads into zero.
+        // spending a round-trip on its content.
         val localByPath = local.associateBy { pathFor(it) }
-        val reused = ArrayList<Note>(noteFiles.size)
-        val toRead = LinkedHashMap<String, String>()
-        for ((path, sha) in noteFiles) {
+        val reused = ArrayList<Note>(files.size)
+        val toRead = LinkedHashMap<String, Pair<String, String>>()
+        for ((path, pair) in files) {
             val l = localByPath[path]
-            if (l != null && sha == blobSha(render(l))) reused += l else toRead[path] = sha
+            if (l != null && pair.second == blobSha(render(l))) reused += l else toRead[path] = pair
         }
         if (toRead.isEmpty()) {
             DebugLog.event("sync", "blobs reused=${reused.size} downloaded=0")
             return reused
         }
-        val downloaded = readAll(token, repo, toRead) ?: return null
+        val downloaded = readAll(token, toRead) ?: return null
         DebugLog.event("sync", "blobs reused=${reused.size} downloaded=${toRead.size}")
         return downloaded + reused
     }
 
-    private fun readAll(token: String, repo: String, files: Map<String, String>): List<Note>? {
+    private fun readAll(token: String, files: Map<String, Pair<String, String>>): List<Note>? {
         // One request per note is unavoidable with per-file storage. Eight
         // lanes keep a large notebook from turning a sync into a stall.
         val pool = Executors.newFixedThreadPool(8)
         return try {
-            val tasks = files.map { (path, sha) ->
+            val tasks = files.map { (path, pair) ->
+                val (repo, sha) = pair
                 java.util.concurrent.Callable {
                     val (code, body) = request("GET", "$API/repos/$repo/git/blobs/$sha", token, null)
                     if (code != 200) null
@@ -439,7 +513,7 @@ object GitHubNotes {
 
     /** path -> blob sha for every blob in the tree. */
     private fun treeFiles(token: String, repo: String, treeSha: String): Map<String, String> {
-        treeCache?.let { (sha, files) -> if (sha == treeSha) return files }
+        treeCacheByRepo[repo]?.let { (sha, files) -> if (sha == treeSha) return files }
         val (code, body) = request("GET", "$API/repos/$repo/git/trees/$treeSha?recursive=1", token, null)
         if (code != 200) return emptyMap()
         val files = runCatching {
@@ -453,7 +527,7 @@ object GitHubNotes {
             }
             out
         }.getOrElse { emptyMap() }
-        if (files.isNotEmpty()) treeCache = treeSha to files
+        if (files.isNotEmpty()) treeCacheByRepo[repo] = treeSha to files
         return files
     }
 
@@ -490,27 +564,22 @@ object GitHubNotes {
     }
 
     private fun metaFor(token: String, repo: String): Meta? {
-        val cached = meta
-        if (cached != null && cached.repo == repo &&
-            System.currentTimeMillis() - cached.at < META_TTL_MS
-        ) return cached
-        val branch = defaultBranch(token, repo)
-        // One call for both the head and its tree: GET /commits/{branch}
-        // carries commit.sha and commit.tree.sha, where the old path spent
-        // three round-trips (repo, ref, commit).
-        val head = branchHead(token, repo, branch)
-        val tree = head?.second
-        val headSha = head?.first
-        val fresh = Meta(repo, branch, headSha, tree, System.currentTimeMillis())
-        meta = fresh
-        return fresh
-    }
-
-    private fun defaultBranch(token: String, repo: String): String {
+        metaByRepo[repo]?.let { cached ->
+            if (System.currentTimeMillis() - cached.at < META_TTL_MS) return cached
+        }
         val (code, body) = request("GET", "$API/repos/$repo", token, null)
-        if (code != 200) return "main"
-        return runCatching { JSONObject(body).optString("default_branch") }
+        if (code != 200) {
+            metaByRepo.remove(repo)
+            return null
+        }
+        val branch = runCatching { JSONObject(body).optString("default_branch") }
             .getOrNull()?.takeIf { it.isNotBlank() } ?: "main"
+        // One call for both the head and its tree: GET /commits/{branch}
+        // carries commit.sha and commit.tree.sha.
+        val head = branchHead(token, repo, branch)
+        val fresh = Meta(repo, branch, head?.first, head?.second, System.currentTimeMillis())
+        metaByRepo[repo] = fresh
+        return fresh
     }
 
     /**
@@ -540,6 +609,14 @@ object GitHubNotes {
 
     // ---- file format -------------------------------------------------------
 
+    /** A note belongs to the archive when its creation time is older than the
+     *  bucket threshold. Creation time — not the last edit — keeps a frequently
+     *  edited note from bouncing between repositories. */
+    private fun isArchive(n: Note): Boolean {
+        val ref = if (n.createdAt > 0) n.createdAt else n.timestamp
+        return System.currentTimeMillis() - ref > ARCHIVE_AFTER_MS
+    }
+
     /** `<title>-<uuid8>.md`: readable in the repository listing, still unique. */
     fun pathFor(n: Note): String = "$DIR/${slug(n.title, n.uuid)}.md"
 
@@ -549,13 +626,20 @@ object GitHubNotes {
      *  so their ciphertext can never be reproduced locally. */
     fun localSha(n: Note): String = blobSha(render(n))
 
-    /** Path -> blob sha for every note file in the remote tree. */
+    /** Path -> blob sha for every note file in both remote trees. */
     fun remoteFiles(token: String, login: String): Map<String, String>? {
-        val repo = "$login/$REPO_NAME"
-        val m = metaFor(token, repo) ?: return null
-        val tree = m.tree ?: return emptyMap()
-        return treeFiles(token, repo, tree)
-            .filterKeys { it.startsWith("$DIR/") && it.endsWith(".md") }
+        val out = LinkedHashMap<String, String>()
+        var any = false
+        for (r in listOf(REPO_NAME, REPO_ARCHIVE)) {
+            val repo = "$login/$r"
+            val m = metaFor(token, repo) ?: continue
+            any = true
+            val tree = m.tree ?: continue
+            treeFiles(token, repo, tree).forEach { (p, sha) ->
+                if (p.startsWith("$DIR/") && p.endsWith(".md")) out[p] = sha
+            }
+        }
+        return if (any) out else null
     }
 
     /** Read one note file by path, for the "not downloaded" rows. */
@@ -574,33 +658,36 @@ object GitHubNotes {
      * resolves. Asking for the path lets GitHub find the current file.
      */
     fun downloadByPath(token: String, login: String, path: String): Download {
-        val repo = "$login/$REPO_NAME"
-        val branch = metaFor(token, repo)?.branch ?: "main"
-        // Each segment is encoded on its own so the slashes stay intact; note
-        // names carry spaces, emoji and quotes that break a raw URL.
-        val encoded = path.split("/").joinToString("/") { seg ->
-            java.net.URLEncoder.encode(seg, "UTF-8").replace("+", "%20")
+        for (r in listOf(REPO_NAME, REPO_ARCHIVE)) {
+            val repo = "$login/$r"
+            val branch = metaFor(token, repo)?.branch ?: continue
+            // Each segment is encoded on its own so the slashes stay intact;
+            // note names carry spaces, emoji and quotes that break a raw URL.
+            val encoded = path.split("/").joinToString("/") { seg ->
+                java.net.URLEncoder.encode(seg, "UTF-8").replace("+", "%20")
+            }
+            val (code, text) = requestRaw("$API/repos/$repo/contents/$encoded?ref=$branch", token)
+            if (code != 200 || text.isBlank()) continue
+            val note = runCatching { parseFile(text) }.getOrNull() ?: continue
+            return Download(note, 200)
         }
-        val (code, text) = requestRaw("$API/repos/$repo/contents/$encoded?ref=$branch", token)
-        if (code != 200 || text.isBlank()) {
-            DebugLog.log("dl", "path ($path) -> $code")
-            return Download(null, if (code == 200) 0 else code)
-        }
-        val note = runCatching { parseFile(text) }.getOrNull()
-        if (note == null) {
-            DebugLog.log("dl", "path ($path) -> unparsable body")
-            return Download(null, 0)
-        }
-        return Download(note, 200)
+        DebugLog.log("dl", "path ($path) -> not found")
+        return Download(null, 0)
     }
 
     fun downloadOne(token: String, login: String, path: String, sha: String): Download {
-        val repo = "$login/$REPO_NAME"
-        val (code, body) = request("GET", "$API/repos/$repo/git/blobs/$sha", token, null)
-        if (code != 200) {
-            DebugLog.log("dl", "blob ${sha.take(7)} ($path) -> $code")
-            return Download(null, code)
+        for (r in listOf(REPO_NAME, REPO_ARCHIVE)) {
+            val note = blobNote(token, "$login/$r", sha) ?: continue
+            return Download(note, 200)
         }
+        DebugLog.log("dl", "blob ${sha.take(7)} ($path) -> not found")
+        return Download(null, 0)
+    }
+
+    /** Parse one git blob from [repo]; null when it is absent or unusable. */
+    private fun blobNote(token: String, repo: String, sha: String): Note? {
+        val (code, body) = request("GET", "$API/repos/$repo/git/blobs/$sha", token, null)
+        if (code != 200) return null
         val json = runCatching { JSONObject(body) }.getOrNull()
         val b64 = json?.optString("content")?.replace("\n", "").orEmpty()
         val text = if (b64.isNotBlank()) {
@@ -611,9 +698,7 @@ object GitHubNotes {
             val (rc, raw) = requestRaw("$API/repos/$repo/git/blobs/$sha", token)
             if (rc == 200 && raw.isNotBlank()) raw else null
         }
-        val note = text?.let { runCatching { parseFile(it) }.getOrNull() }
-        if (note == null) DebugLog.log("dl", "blob ${sha.take(7)} ($path) -> unparsable body")
-        return Download(note, if (note == null) 0 else code)
+        return text?.let { runCatching { parseFile(it) }.getOrNull() }
     }
 
     private fun slug(title: String, uuid: String): String {
