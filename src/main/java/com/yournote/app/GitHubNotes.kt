@@ -527,7 +527,10 @@ object GitHubNotes {
             if (l == null) {
                 localByUuid[r.uuid] = r
                 toLocal += r
-            } else if (r.updatedAt > l.updatedAt) {
+            } else if (r.updatedAt > l.updatedAt || (l.content.isBlank() && r.content.isNotBlank())) {
+                // A local empty shell (body blank) must not mask a remote note
+                // that still has content: treat the remote body as the winner
+                // and restore it, even when the local row was stamped later.
                 localByUuid[r.uuid] = r
                 toLocal += r.copy(id = l.id)
             }
