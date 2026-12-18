@@ -3,6 +3,8 @@
 > [中文](README.md) | **English**  
 > ![CI status](https://img.shields.io/endpoint?url=https%3A%2F%2Fpub-a307354ef46d491a977537361a335951.r2.dev%2Fci-status.json&style=flat&logo=github)
 
+![Star History](docs/star-history.svg)
+
 A **local-first** Android notes app built with Kotlin, Jetpack Compose and Room. Notes stay on the device by default: no account, no uploaded body, no cloud service. When you need multiple devices, you can optionally sync to your own private GitHub repo with end-to-end encryption; keys never leave the device.
 
 ## Download

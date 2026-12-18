@@ -106,6 +106,10 @@ seg_pids.txt
 # Kotlin build metadata cache
 .kotlin/
 
+# Python bytecode cache
+__pycache__/
+*.pyc
+
 # Wrangler local secrets (never commit real values)
 .dev.vars
 .env
