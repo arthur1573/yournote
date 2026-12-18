@@ -28,16 +28,18 @@ import java.util.concurrent.TimeUnit
  * as an undo log no matter how many notes changed.
  */
 object GitHubNotes {
-    /** Main (current-year notes) repository. */
+    /** Main (newest notes) repository. */
     const val REPO_NAME = "yournote-notes"
-    /** Prefix for per-year archived repositories: `yournote-notes-2025`, ...
-     *  A note created before the current year lands in the repository named
-     *  after its own creation year, so the bucket a note belongs to never
-     *  changes and notes do not bounce between repositories on every sync. */
+    /** Prefix for rolled archive repositories: `yournote-notes-1`, `-2`, ...
+     *  also matches the older per-year repos (`-2025`) kept for migration. */
     const val ARCHIVE_PREFIX = "yournote-notes-"
     /** Legacy single archive repo from the two-bucket build; kept only so a
      *  sync can still read and migrate its old files. */
     private const val REPO_ARCHIVE = "yournote-notes-archive"
+    /** Soft cap on one repository's uploaded markdown payload before the next
+     *  private repo is rolled out. Frontmatter bytes count toward the total. */
+    private const val ARCHIVE_MAX_MB = 500L
+    private val ARCHIVE_MAX_BYTES = ARCHIVE_MAX_MB * 1024 * 1024
     /** Folder holding one file per note, inside either repository. */
     private const val DIR = "notes"
     /** The single-file bundle this format replaced; kept only for migration. */
@@ -167,26 +169,49 @@ object GitHubNotes {
     }
 
     /**
-     * Write the whole note set, split by creation year across the main and
-     * per-year archive repositories. Blocking; call from IO.
+     * Write the whole note set, split by payload size across the main repo
+     * and rolled archive repos. Blocking; call from IO.
      *
-     * Unchanged files are skipped by comparing their git blob hash with what
-     * the tree already holds, so a sync that only edits one note uploads one
-     * blob instead of the entire notebook.
+     * Notes are ordered oldest-first and packed into size-capped batches; the
+     * newest batch goes to the main repo, older batches roll into
+     * `yournote-notes-1`, `-2`, ... Unchanged files are skipped by comparing
+     * their git blob hash with what the tree already holds.
      */
     fun push(token: String, login: String, notes: List<Note>): Result {
-        val now = System.currentTimeMillis()
-        val groups = notes.filter { it.deletedAt == null }
-            .groupBy { repoNameFor(it, now) }
+        val batches = bucketBySize(notes.filter { it.deletedAt == null })
         val files = LinkedHashMap<String, String>()
         var failure: Result? = null
-        for ((repoName, group) in groups) {
+        val n = batches.size
+        for ((idx, batch) in batches.withIndex()) {
+            val slot = n - 1 - idx // 0 = newest (main), 1 = first archive, ...
+            val repoName = if (slot == 0) REPO_NAME else "$ARCHIVE_PREFIX$slot"
             ensureOneRepo(token, login, repoName, "YourNote archived notes")
-            val r = pushRepo(token, login, repoName, group, dropLegacy = repoName == REPO_NAME)
+            val r = pushRepo(token, login, repoName, batch, dropLegacy = slot == 0)
             if (!r.ok) { failure = r; break }
             r.files?.let { files.putAll(it) }
         }
         return failure ?: Result(true, "pushed", "$login/$REPO_NAME", 200, files)
+    }
+
+    /** Split notes into size-capped batches, oldest first. A single note over
+     *  the cap still forms its own batch rather than being cut in half. */
+    private fun bucketBySize(notes: List<Note>): List<List<Note>> {
+        val ordered = notes.sortedBy { if (it.createdAt > 0) it.createdAt else it.timestamp }
+        val buckets = mutableListOf<MutableList<Note>>()
+        var cur = mutableListOf<Note>()
+        var bytes = 0L
+        for (n in ordered) {
+            val b = render(n).toByteArray(Charsets.UTF_8).size
+            if (bytes + b > ARCHIVE_MAX_BYTES && cur.isNotEmpty()) {
+                buckets.add(cur)
+                cur = mutableListOf()
+                bytes = 0
+            }
+            cur.add(n)
+            bytes += b
+        }
+        if (cur.isNotEmpty()) buckets.add(cur)
+        return buckets
     }
 
     /**
@@ -617,23 +642,9 @@ object GitHubNotes {
 
     // ---- file format -------------------------------------------------------
 
-    private fun yearOf(ts: Long): Int {
-        val cal = java.util.Calendar.getInstance()
-        cal.timeInMillis = if (ts > 0) ts else System.currentTimeMillis()
-        return cal.get(java.util.Calendar.YEAR)
-    }
-
-    /** Repository holding this note: current year in the main repo, otherwise
-     *  the archive repo named after its creation year. Routing uses creation
-     *  time, not the last edit, so a frequently edited note never bounces
-     *  between repositories. */
-    private fun repoNameFor(n: Note, now: Long): String {
-        val ts = if (n.createdAt > 0) n.createdAt else n.timestamp
-        return if (yearOf(ts) >= yearOf(now)) REPO_NAME else "$ARCHIVE_PREFIX${yearOf(ts)}"
-    }
-
-    /** All note repositories reachable for this account: main, per-year
-     *  archives, and the legacy single archive repo (read-only migration). */
+    /** All note repositories reachable for this account: main, rolled archive
+     *  repos, the legacy single archive, and older per-year repos (read-only
+     *  migration). */
     private fun listNoteRepos(token: String, login: String): List<String> {
         val out = LinkedHashSet<String>()
         out += REPO_NAME
