@@ -151,6 +151,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -1443,7 +1444,9 @@ fun NotesScreen(
                 } else if (!syncBusy) {
                     DebugLog.action("home.pull-sync")
                     syncBusy = true
-                    scope.launch {
+                    // 同步挂在 ViewModel 作用域：离开列表页（进入编辑等）不会取消后台任务，
+                    // 避免任务跑完却因 composition 销毁被记成 cancelled / 误判网络失败。
+                    viewModel.viewModelScope.launch {
                         var outcome: NotesSync.Outcome? = null
                         var cancelled = false
                         try {
@@ -8172,7 +8175,8 @@ fun SettingsScreen(
                                                     notesSyncBusy = true
                                                     notesSyncMsg = null
                                                     val syncStartedMs = System.currentTimeMillis()
-                                                    scope.launch {
+                                                    // 同步挂在 ViewModel 作用域：离开设置页不会取消后台任务。
+                                                    viewModel.viewModelScope.launch {
                                                         var outcome: NotesSync.Outcome? = null
                                                         var cancelled = false
                                                         try {
