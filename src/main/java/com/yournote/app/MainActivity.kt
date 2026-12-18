@@ -1461,6 +1461,14 @@ fun NotesScreen(
                             DebugLog.event("sync", "pull timeout (90s)")
                         } catch (e: Throwable) {
                             DebugLog.event("sync", "pull error ${e.javaClass.simpleName}")
+                        }
+                        // 下拉同步顺带刷新全部 RSS 订阅。RSS 不依赖登录态，
+                        // 源失败只记日志，不影响同步结果提示；转圈持续到 RSS
+                        // 刷新结束再复位。
+                        try {
+                            viewModel.refreshAllFeeds()
+                        } catch (e: Throwable) {
+                            DebugLog.event("feed", "pull rss error ${e.javaClass.simpleName}")
                         } finally {
                             syncBusy = false
                             remoteIndex = SyncIndex.load(context)
