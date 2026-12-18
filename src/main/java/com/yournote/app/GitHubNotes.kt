@@ -28,18 +28,20 @@ import java.util.concurrent.TimeUnit
  * as an undo log no matter how many notes changed.
  */
 object GitHubNotes {
-    /** Main (recent notes) repository. */
+    /** Main (current-year notes) repository. */
     const val REPO_NAME = "yournote-notes"
-    /** Archive (older notes) repository, kept separate so the main repo does
-     *  not grow without bound. Notes older than [ARCHIVE_AFTER_MS] live here. */
-    const val REPO_ARCHIVE = "yournote-notes-archive"
+    /** Prefix for per-year archived repositories: `yournote-notes-2025`, ...
+     *  A note created before the current year lands in the repository named
+     *  after its own creation year, so the bucket a note belongs to never
+     *  changes and notes do not bounce between repositories on every sync. */
+    const val ARCHIVE_PREFIX = "yournote-notes-"
+    /** Legacy single archive repo from the two-bucket build; kept only so a
+     *  sync can still read and migrate its old files. */
+    private const val REPO_ARCHIVE = "yournote-notes-archive"
     /** Folder holding one file per note, inside either repository. */
     private const val DIR = "notes"
     /** The single-file bundle this format replaced; kept only for migration. */
     private const val LEGACY = "notes.json"
-    /** Notes whose createdAt is older than this land in the archive repo. */
-    private const val ARCHIVE_AFTER_DAYS = 365
-    private const val ARCHIVE_AFTER_MS = ARCHIVE_AFTER_DAYS * 24 * 3600_000L
     // Resolved per call so the Settings switch can move every request onto
     // the Pages relay without restarting anything.
     private val API: String get() = GhNet.apiBase()
@@ -83,10 +85,6 @@ object GitHubNotes {
      */
     fun ensureRepo(token: String, login: String): Result {
         val main = ensureOneRepo(token, login, REPO_NAME, "YourNote notes (synced from the Android app)")
-        if (!main.ok) return main
-        // The archive repo is best-effort: if it cannot be created, old notes
-        // still land in the main repo instead of blocking the whole sync.
-        ensureOneRepo(token, login, REPO_ARCHIVE, "YourNote archived notes")
         return main
     }
 
@@ -169,39 +167,26 @@ object GitHubNotes {
     }
 
     /**
-     * Write the whole note set, split by age across the main and archive
-     * repositories. Blocking; call from IO.
+     * Write the whole note set, split by creation year across the main and
+     * per-year archive repositories. Blocking; call from IO.
      *
      * Unchanged files are skipped by comparing their git blob hash with what
      * the tree already holds, so a sync that only edits one note uploads one
      * blob instead of the entire notebook.
      */
     fun push(token: String, login: String, notes: List<Note>): Result {
-        val mainRepo = "$login/$REPO_NAME"
-        // If the archive repo is unreachable, fall back to the old single-repo
-        // behaviour: keep every note in the main repo rather than dropping the
-        // old ones from it without a destination.
-        val archiveAvailable = metaFor(token, "$login/$REPO_ARCHIVE") != null
-        val mainNotes: List<Note>
-        val archiveNotes: List<Note>
-        if (archiveAvailable) {
-            mainNotes = notes.filter { !isArchive(it) }
-            archiveNotes = notes.filter { isArchive(it) }
-        } else {
-            mainNotes = notes
-            archiveNotes = emptyList()
-        }
-
-        val rMain = pushRepo(token, login, REPO_NAME, mainNotes, dropLegacy = true)
-        if (!rMain.ok) return rMain
-        val rArch = if (archiveAvailable) {
-            pushRepo(token, login, REPO_ARCHIVE, archiveNotes, dropLegacy = false)
-        } else null
-
+        val now = System.currentTimeMillis()
+        val groups = notes.filter { it.deletedAt == null }
+            .groupBy { repoNameFor(it, now) }
         val files = LinkedHashMap<String, String>()
-        rMain.files?.let { files.putAll(it) }
-        rArch?.files?.let { files.putAll(it) }
-        return Result(true, "pushed", mainRepo, 200, files)
+        var failure: Result? = null
+        for ((repoName, group) in groups) {
+            ensureOneRepo(token, login, repoName, "YourNote archived notes")
+            val r = pushRepo(token, login, repoName, group, dropLegacy = repoName == REPO_NAME)
+            if (!r.ok) { failure = r; break }
+            r.files?.let { files.putAll(it) }
+        }
+        return failure ?: Result(true, "pushed", "$login/$REPO_NAME", 200, files)
     }
 
     /**
@@ -344,18 +329,22 @@ object GitHubNotes {
      */
     fun deleteRemote(token: String, login: String, paths: List<String>): Boolean {
         if (paths.isEmpty()) return true
-        val mainRepo = "$login/$REPO_NAME"
-        val archRepo = "$login/$REPO_ARCHIVE"
-        val mainM = metaFor(token, mainRepo)
-        val archM = metaFor(token, archRepo)
-        val mainFiles = mainM?.tree?.let { treeFiles(token, mainRepo, it) }?.keys.orEmpty()
-        val archFiles = archM?.tree?.let { treeFiles(token, archRepo, it) }?.keys.orEmpty()
-        // A path lives in the main repo unless it is known to be archived.
-        val mainPaths = paths.filter { it in mainFiles || it !in archFiles }
-        val archPaths = paths.filter { it in archFiles && it !in mainFiles }
+        val repos = listNoteRepos(token, login)
+        val metas = repos.mapNotNull { r ->
+            val repo = "$login/$r"
+            metaFor(token, repo)?.let { repo to it }
+        }
+        val filesByRepo = metas.associate { (repo, m) ->
+            repo to (m.tree?.let { treeFiles(token, repo, it) }?.keys.orEmpty())
+        }
         var ok = true
-        if (mainPaths.isNotEmpty()) ok = deleteFromRepo(token, mainRepo, mainM, mainPaths) && ok
-        if (archPaths.isNotEmpty()) ok = deleteFromRepo(token, archRepo, archM, archPaths) && ok
+        for ((repo, repoPaths) in paths.groupBy { p ->
+            filesByRepo.entries.firstOrNull { p in it.value }?.key
+        }) {
+            if (repo == null) continue
+            val m = metas.firstOrNull { it.first == repo }?.second
+            if (!deleteFromRepo(token, repo, m, repoPaths)) ok = false
+        }
         return ok
     }
 
@@ -405,7 +394,7 @@ object GitHubNotes {
      * An empty list means the repository holds no notes yet.
      */
     fun fetch(token: String, login: String, local: List<Note> = emptyList()): List<Note>? {
-        val repos = listOf(REPO_NAME, REPO_ARCHIVE)
+        val repos = listNoteRepos(token, login)
         val metas = repos.mapNotNull { r ->
             metaFor(token, "$login/$r")?.let { "$login/$r" to it }
         }
@@ -628,12 +617,37 @@ object GitHubNotes {
 
     // ---- file format -------------------------------------------------------
 
-    /** A note belongs to the archive when its creation time is older than the
-     *  bucket threshold. Creation time — not the last edit — keeps a frequently
-     *  edited note from bouncing between repositories. */
-    private fun isArchive(n: Note): Boolean {
-        val ref = if (n.createdAt > 0) n.createdAt else n.timestamp
-        return System.currentTimeMillis() - ref > ARCHIVE_AFTER_MS
+    private fun yearOf(ts: Long): Int {
+        val cal = java.util.Calendar.getInstance()
+        cal.timeInMillis = if (ts > 0) ts else System.currentTimeMillis()
+        return cal.get(java.util.Calendar.YEAR)
+    }
+
+    /** Repository holding this note: current year in the main repo, otherwise
+     *  the archive repo named after its creation year. Routing uses creation
+     *  time, not the last edit, so a frequently edited note never bounces
+     *  between repositories. */
+    private fun repoNameFor(n: Note, now: Long): String {
+        val ts = if (n.createdAt > 0) n.createdAt else n.timestamp
+        return if (yearOf(ts) >= yearOf(now)) REPO_NAME else "$ARCHIVE_PREFIX${yearOf(ts)}"
+    }
+
+    /** All note repositories reachable for this account: main, per-year
+     *  archives, and the legacy single archive repo (read-only migration). */
+    private fun listNoteRepos(token: String, login: String): List<String> {
+        val out = LinkedHashSet<String>()
+        out += REPO_NAME
+        val (code, body) = request(
+            "GET", "$API/user/repos?per_page=100&type=private&sort=full_name", token, null
+        )
+        if (code == 200) runCatching {
+            val arr = JSONArray(body)
+            for (i in 0 until arr.length()) {
+                val name = arr.optJSONObject(i)?.optString("name") ?: continue
+                if (name == REPO_ARCHIVE || name.startsWith(ARCHIVE_PREFIX)) out += name
+            }
+        }
+        return out.toList()
     }
 
     /** `<title>-<uuid8>.md`: readable in the repository listing, still unique. */
@@ -649,7 +663,7 @@ object GitHubNotes {
     fun remoteFiles(token: String, login: String): Map<String, String>? {
         val out = LinkedHashMap<String, String>()
         var any = false
-        for (r in listOf(REPO_NAME, REPO_ARCHIVE)) {
+        for (r in listNoteRepos(token, login)) {
             val repo = "$login/$r"
             val m = metaFor(token, repo) ?: continue
             any = true
@@ -677,7 +691,7 @@ object GitHubNotes {
      * resolves. Asking for the path lets GitHub find the current file.
      */
     fun downloadByPath(token: String, login: String, path: String): Download {
-        for (r in listOf(REPO_NAME, REPO_ARCHIVE)) {
+        for (r in listNoteRepos(token, login)) {
             val repo = "$login/$r"
             val branch = metaFor(token, repo)?.branch ?: continue
             // Each segment is encoded on its own so the slashes stay intact;
@@ -695,7 +709,7 @@ object GitHubNotes {
     }
 
     fun downloadOne(token: String, login: String, path: String, sha: String): Download {
-        for (r in listOf(REPO_NAME, REPO_ARCHIVE)) {
+        for (r in listNoteRepos(token, login)) {
             val note = blobNote(token, "$login/$r", sha) ?: continue
             return Download(note, 200)
         }
