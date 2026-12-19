@@ -124,4 +124,31 @@ class FeedImportTest {
         assertEquals("title:No link", FeedImport.itemKey(FeedArticle("No link", "", "body")))
         assertTrue(FeedImport.itemKey(FeedArticle("", "", "only body")).startsWith("hash:"))
     }
+
+    @Test
+    fun normalizeLinkStripsTrackingParamsAndLowercasesHost() {
+        assertEquals(
+            "https://example.com/a",
+            FeedImport.normalizeFeedLink("HTTPS://EXAMPLE.com/a/?utm_source=rss&utm_medium=feed")
+        )
+        // Non-tracking query survives.
+        assertEquals(
+            "https://example.com/a?keep=1",
+            FeedImport.normalizeFeedLink("https://example.com/a?keep=1&ref=abc")
+        )
+        // Same post under different tracking params maps to one key.
+        assertEquals(
+            FeedImport.itemKey(FeedArticle("t", "https://example.com/a?utm_source=1", "")),
+            FeedImport.itemKey(FeedArticle("t", "https://example.com/a?utm_source=2", ""))
+        )
+    }
+
+    @Test
+    fun duplicateArticleInOneBatchImportsOnce() = runBlocking {
+        val feed = insertFeed(newFeed())
+        val dup = FeedArticle("Same post", "https://example.com/dup", "body")
+        val added = FeedImport.importArticles(noteDao, feedDao, feed, listOf(dup, dup))
+        assertEquals(1, added)
+        assertEquals(1, noteDao.getActiveNotesOnce().size)
+    }
 }

@@ -57,11 +57,45 @@ object FeedImport {
         return sb.toString().replace(Regex("\n{3,}"), "\n\n")
     }
 
+    /**
+     * Query keys that only carry tracking/session identity and never identify
+     * an article. Two fetches of the same post can differ only here, so keeping
+     * them in the dedupe key made the same article arrive a second time.
+     */
+    private val TRACKING_PARAMS = setOf(
+        "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content",
+        "ref", "from", "source", "spm", "fbclid", "gclid", "mc_cid", "mc_eid",
+        "feed", "share", "fromsource"
+    )
+
+    /** Normalizes a link so the same post maps to one stable dedupe key. */
+    internal fun normalizeFeedLink(link: String): String {
+        val raw = link.trim()
+        if (raw.isEmpty()) return ""
+        val schemeIdx = raw.indexOf("://")
+        if (schemeIdx < 0) return raw.trimEnd('/')
+        val scheme = raw.substring(0, schemeIdx).lowercase()
+        val rest = raw.substring(schemeIdx + 3)
+        val slashIdx = rest.indexOf('/')
+        val hostPart = if (slashIdx >= 0) rest.substring(0, slashIdx) else rest
+        val pathPart = if (slashIdx >= 0) rest.substring(slashIdx) else ""
+        val qIdx = pathPart.indexOf('?')
+        val path = if (qIdx >= 0) pathPart.substring(0, qIdx) else pathPart
+        val query = if (qIdx >= 0) pathPart.substring(qIdx + 1) else ""
+        val kept = query.split('&')
+            .filter { it.substringBefore('=').lowercase() !in TRACKING_PARAMS }
+            .joinToString("&")
+        val host = hostPart.lowercase().trimEnd('.')
+        var out = "$scheme://$host${path.trimEnd('/')}"
+        if (kept.isNotEmpty()) out += "?$kept"
+        return out
+    }
+
     /** Stable identity of an article: its link, else its title, else a digest. */
     fun itemKey(article: FeedArticle): String {
-        val link = article.link.trim().trimEnd('/')
+        val link = normalizeFeedLink(article.link)
         if (link.isNotEmpty()) return link
-        val title = article.title.trim()
+        val title = article.title.trim().replace(Regex("\\s+"), " ")
         if (title.isNotEmpty()) return "title:$title"
         return "hash:" + article.summary.take(160).hashCode()
     }
@@ -97,8 +131,12 @@ object FeedImport {
     ): Int {
         var added = 0
         val now = System.currentTimeMillis()
+        // Same batch: a source that lists one post twice, or a parser that
+        // emits it twice, must still land as a single note.
+        val seen = HashSet<String>()
         for (a in articles.take(limit)) {
             val key = itemKey(a)
+            if (!seen.add(key)) continue
             val title = a.title.trim().ifBlank { a.link.trim() }.ifBlank { "(untitled)" }
             val body = articleBody(feed, a).let { text ->
                 if (loadImage != null) embedRemoteImages(text, loadImage) else text
