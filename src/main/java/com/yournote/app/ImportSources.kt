@@ -898,6 +898,27 @@ object ImportSources {
         pending
     }
 
+    /**
+     * Detects a stale TOC that the chapter-hash-set comparison misses: the
+     * sync meta may already carry the full chapter number set while the TOC
+     * note body still lists an older chapter set (or the TOC row is missing).
+     * Used as an extra "needs update" gate on the toc-check tap.
+     */
+    suspend fun tocNeedsRebuild(context: Context, sourceId: String, en: Boolean = false): Boolean {
+        val source = load(context).firstOrNull { it.id == sourceId } ?: return false
+        val chapters = loadChapters(context, source, en) ?: return false
+        val expected = chapters.map { it.num }.toSet()
+        val dao = AppDatabase.getDatabase(context).noteDao()
+        val tocTitle = guideTocTitle(en)
+        val toc = dao.getActiveNotesWithHiddenOnce().firstOrNull {
+            runCatching { E2eeManager.decryptText(it.title) }.getOrNull() == tocTitle
+        } ?: return true
+        val body = runCatching { E2eeManager.decryptText(toc.content) }.getOrNull() ?: return true
+        val actual = Regex("\\[\\[[^\\]]*·(\\d{2})[^\\]]*\\]\\]")
+            .findAll(body).map { it.groupValues[1] }.toSet()
+        return actual != expected
+    }
+
     /** Relay-manifest fallback used when the upstream listing is unreachable. */
     private fun fallbackManifestPending(
         context: Context,

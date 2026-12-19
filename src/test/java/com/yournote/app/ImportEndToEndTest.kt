@@ -279,4 +279,34 @@ class ImportEndToEndTest {
         val pending = ImportSources.checkForUpdate(ctx, src.id, minGapMs = 0L)
         assertTrue("bundled snapshot must expose the missing chapter", pending)
     }
+
+    /**
+     * The TOC body can lag while the chapter-hash book already lists every
+     * chapter: the hash-set check then answers "up to date" and the stale
+     * body is never rebuilt. tocNeedsRebuild compares the actual TOC link
+     * set against the current listing, so it flags exactly that case.
+     */
+    @Test
+    fun `tocNeedsRebuild flags a stale directory body even when hashes match`() = runTest {
+        val src = guide()
+        ImportSources.import(src, ctx, zh = true)
+        val toc = dao.getActiveNotesWithHiddenOnce().first {
+            runCatching { E2eeManager.decryptText(it.title) }.getOrNull() == ImportSources.GUIDE_TOC_TITLE
+        }
+
+        assertFalse("fresh TOC matches the bundled listing", ImportSources.tocNeedsRebuild(ctx, src.id))
+
+        // 旧安装：目录正文只挂到前 34 章，第 35 章链接缺失。
+        val stale = buildString {
+            append("高性价比人生指南 · 完整版（34 章）\n\n")
+            repeat(34) { i ->
+                val num = String.format("%02d", i + 1)
+                append("[[📚 高性价比人生指南·$num 旧标题]]")
+                if (i < 33) append("\n\n")
+            }
+        }
+        dao.updateNote(toc.copy(content = E2eeManager.encryptText(stale)))
+
+        assertTrue("stale TOC body must be flagged", ImportSources.tocNeedsRebuild(ctx, src.id))
+    }
 }

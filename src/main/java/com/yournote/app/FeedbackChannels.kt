@@ -247,6 +247,55 @@ object Inbox {
     }
 }
 
+/** Public feedback board: items the user opted to share, anonymous on display. */
+object PublicBoard {
+    private const val BASE = "https://yournote-apk.pages.dev/api/feedback/public"
+
+    data class Item(val id: String, val t: Long, val text: String)
+
+    /** Blocking network call — must run off the main thread. Empty on failure. */
+    fun fetch(): List<Item> = runCatching { fetchRaw() }.getOrElse { emptyList() }
+
+    private fun fetchRaw(): List<Item> {
+        val list = try {
+            val conn = URL(BASE).openConnection() as HttpURLConnection
+            conn.requestMethod = "GET"
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 25_000
+            if (conn.responseCode !in 200..299) return emptyList()
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            if (body.isBlank()) return emptyList()
+            JSONArray(body)
+        } catch (e: Exception) {
+            return emptyList()
+        }
+
+        val out = ArrayList<Item>(list.length())
+        for (i in 0 until list.length()) {
+            val o = list.optJSONObject(i) ?: continue
+            val id = o.optString("id")
+            if (id.isBlank()) continue
+            out.add(Item(id = id, t = o.optLong("t"), text = fetchBody(id)))
+        }
+        return out.sortedByDescending { it.t }
+    }
+
+    /** Per-item body; a single failure only blanks that card, like the web board. */
+    private fun fetchBody(id: String): String {
+        return try {
+            val conn = URL("$BASE/${java.net.URLEncoder.encode(id, "UTF-8")}")
+                .openConnection() as HttpURLConnection
+            conn.requestMethod = "GET"
+            conn.connectTimeout = 12_000
+            conn.readTimeout = 20_000
+            if (conn.responseCode !in 200..299) return ""
+            conn.inputStream.bufferedReader().use { it.readText().trim() }
+        } catch (e: Exception) {
+            ""
+        }
+    }
+}
+
 /** Reads the build info the CI publishes next to the APK and compares versions. */
 object UpdateCheck {
     private const val META_URL = "https://yournote-apk.pages.dev/version.json"

@@ -848,6 +848,12 @@ class MainActivity : ComponentActivity() {
                             onNavigateUp = { navController.navigateUp() }
                         )
                     }
+                    composable("board") {
+                        BoardScreen(
+                            themeState = themeState,
+                            onNavigateUp = { navController.navigateUp() }
+                        )
+                    }
                     // One page per Settings tool. Each is a real screen (back
                     // arrow in its own bar), not a sheet over the list.
                     composable("tool/{kind}") { entry ->
@@ -5562,6 +5568,13 @@ fun NoteEntryScreen(
                                             val rec = ImportSources.getImportRecords(context)
                                                 .firstOrNull { it.sourceId == "guide-full" }
                                             DebugLog.log("guide", "toc-check stored=${meta.chapterHashes.size} rec=${rec != null}")
+                                            // A stale TOC body can slip past the
+                                            // hash-set check: meta already lists
+                                            // every chapter while the TOC note
+                                            // still links an older set.
+                                            val tocStale = ImportSources.tocNeedsRebuild(
+                                                context, "guide-full", en = !zh
+                                            )
                                             // First tap on a never-synced install has
                                             // no chapter hashes to compare, so go
                                             // straight to the pull.
@@ -5572,11 +5585,11 @@ fun NoteEntryScreen(
                                                 // hit; the default six-hour
                                                 // throttle would answer from cache
                                                 // and look like nothing happened.
-                                                ImportSources.checkForUpdate(
+                                                tocStale || ImportSources.checkForUpdate(
                                                     context, "guide-full", minGapMs = 0L
                                                 )
                                             }
-                                            DebugLog.log("guide", "toc-check hasUpdate=$hasUpdate")
+                                            DebugLog.log("guide", "toc-check staleToc=$tocStale hasUpdate=$hasUpdate")
                                             msg = when {
                                                 rec == null -> strings.importSyncFailed
                                                 !hasUpdate -> strings.importSyncUpToDate
@@ -9237,6 +9250,20 @@ fun SettingsScreen(
                         ) {
                             Text(if (feedbackBusy) strings.processing else strings.feedbackSubmit, color = primary)
                         }
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    // Public board: read feedback other users chose to share.
+                    SettingsRow(
+                        title = strings.board,
+                        subtitle = strings.boardDesc,
+                        textColor = textColor,
+                        subtextColor = subtextColor,
+                        onClick = {
+                            DebugLog.action("settings.board")
+                            onNavigate("board")
+                        }
+                    ) {
+                        Icon(Icons.Filled.KeyboardArrowRight, contentDescription = null, tint = subtextColor)
                     }
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                     // Auto update used to run unconditionally at every launch;
