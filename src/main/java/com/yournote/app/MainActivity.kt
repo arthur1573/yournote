@@ -2491,6 +2491,18 @@ private data class EditorSnapshot(val title: String, val blocks: List<Block>, va
  *  silently demote a heading to body text or drop a bullet. */
 internal data class LineRole(val heading: Int, val bullet: Boolean, val quote: Boolean)
 
+/**
+ * Whether the "start typing" placeholder may stand in for the block at [index].
+ * It only appears for a truly empty note: if any later block holds real text,
+ * leading blank lines must not hide the paragraphs that follow them.
+ */
+internal fun showPlaceholder(blocks: List<Block>, index: Int): Boolean {
+    if (index != 0) return false
+    if (blocks.any { it is Block.Text && it.value.text.isNotBlank() }) return false
+    val first = blocks.firstOrNull() as? Block.Text ?: return false
+    return first.value.text.isBlank()
+}
+
 internal fun markdownLineRole(text: String): LineRole {
     if (text.indexOf('\n') >= 0) return LineRole(0, false, false)
     val heading = HEADING_LINE_REGEX.find(text)?.groupValues?.get(1)?.length ?: 0
@@ -3284,9 +3296,11 @@ fun NoteEntryScreen(
     val openStartedAt = remember(noteId) { System.nanoTime() }
     var openFirstFrameAt by remember(noteId) { mutableLongStateOf(0L) }
     LaunchedEffect(noteId, blocks.size) {
+        val nonEmpty = blocks.count { it is Block.Text && it.value.text.isNotBlank() }
         DebugLog.log(
             "open",
-            "note=$noteId chars=${initialContent.length} blocks=${blocks.size} " +
+            "note=$noteId chars=${initialContent.length} trim=${initialContent.trim().length} " +
+                "nonEmpty=$nonEmpty blocks=${blocks.size} " +
                 "read=$readMode setupMs=${(System.nanoTime() - openStartedAt) / 1_000_000}"
         )
     }
@@ -6122,7 +6136,7 @@ fun NoteEntryScreen(
                                 cursorBrush = SolidColor(if (themeState.darkMode) Color.White else primary),
                                 decorationBox = { innerTextField ->
                                     Box {
-                                        if (index == 0 && block.value.text.isEmpty()) {
+                                        if (showPlaceholder(blocks, index)) {
                                             Text(
                                                 strings.contentPlaceholder,
                                                 style = MaterialTheme.typography.bodyLarge.copy(
