@@ -5582,7 +5582,7 @@ fun NoteEntryScreen(
                                                 true
                                             } else {
                                                 // minGap = 0 forces a real manifest
-                                                // hit; the default six-hour
+                                                // hit; the default 24-hour
                                                 // throttle would answer from cache
                                                 // and look like nothing happened.
                                                 tocStale || ImportSources.checkForUpdate(

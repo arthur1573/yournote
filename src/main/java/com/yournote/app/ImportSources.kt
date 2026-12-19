@@ -856,7 +856,7 @@ object ImportSources {
     suspend fun checkForUpdate(
         context: Context,
         sourceId: String,
-        minGapMs: Long = 6 * 60 * 60 * 1000L
+        minGapMs: Long = 24L * 60 * 60 * 1000L
     ): Boolean = withContext(Dispatchers.IO) {
         val source = load(context).firstOrNull { it.id == sourceId }
             ?: return@withContext false
