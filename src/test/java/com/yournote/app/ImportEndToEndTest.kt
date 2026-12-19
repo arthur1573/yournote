@@ -225,4 +225,44 @@ class ImportEndToEndTest {
         assertTrue("must not duplicate silently", result is ImportSources.ImportResult.Exists)
         assertEquals("still TOC + chapters", chapterCount() + 1, titles().size)
     }
+
+    @Test
+    fun `sync refreshes toc body and drops retired chapters`() = runTest {
+        val src = guide()
+        ImportSources.import(src, ctx, zh = true)
+        val rec = ImportSources.getImportRecords(ctx).first { it.sourceId == src.id }
+
+        // 旧安装：TOC 还停在旧清单，另有一章上游已废弃。
+        val now = System.currentTimeMillis()
+        dao.insertNote(
+            Note(
+                title = E2eeManager.encryptText("📚 高性价比人生指南·99 已废弃章节"),
+                content = E2eeManager.encryptText("old"),
+                timestamp = now, createdAt = now, updatedAt = now,
+                uuid = java.util.UUID.randomUUID().toString(), hidden = true
+            )
+        )
+        val toc = dao.getActiveNotesWithHiddenOnce().first {
+            runCatching { E2eeManager.decryptText(it.title) }.getOrNull() == ImportSources.GUIDE_TOC_TITLE
+        }
+        dao.updateNote(
+            toc.copy(content = E2eeManager.encryptText("高性价比人生指南 · 完整版（34 章）\n\n[[旧链接]]"))
+        )
+
+        val out = ImportSources.syncImport(ctx, rec, zh = true)
+        assertTrue("sync must run, got $out", out is ImportSources.SyncOutcome.Done)
+
+        val active = dao.getActiveNotesWithHiddenOnce().mapNotNull {
+            runCatching { E2eeManager.decryptText(it.title) }.getOrNull()
+        }
+        assertFalse("retired chapter removed", active.any { it.contains("99") })
+
+        val tocAfter = dao.getActiveNotesWithHiddenOnce().first {
+            runCatching { E2eeManager.decryptText(it.title) }.getOrNull() == ImportSources.GUIDE_TOC_TITLE
+        }
+        val body = E2eeManager.decryptText(tocAfter.content)
+        assertTrue("toc refreshed to current chapter count", body.contains("（${chapterCount()} 章）"))
+        assertTrue("last chapter link present", body.contains("·${chapterCount()} "))
+        assertFalse("stale placeholder gone", body.contains("旧链接"))
+    }
 }

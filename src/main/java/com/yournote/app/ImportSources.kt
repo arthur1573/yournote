@@ -1087,6 +1087,49 @@ object ImportSources {
             }
         }
         if (fetched == 0) return SyncOutcome.Failed
+
+        // Rebuild the TOC body so its chapter count and [[link]] list follow the
+        // upstream listing; an old install kept its 34-chapter TOC after the guide
+        // added a 35th chapter. Preserve any existing status line.
+        val tocTitle = guideTocTitle(en)
+        val newTocBody = buildTocBody(chapters, source.sourceUrl, en)
+        val existingToc = byTitle[tocTitle]
+        val keepTitles = chapters.map { chapterNoteTitle(it, en) }.toHashSet()
+        var tocChanged = false
+        if (existingToc != null) {
+            val existingBody = runCatching { E2eeManager.decryptText(existingToc.content) }.getOrNull()
+            val body = if (existingBody != null) {
+                val existingStatus = Regex(
+                    "(?m)^(?:$TOC_STATUS_PREFIX|${Regex.escape(TOC_STATUS_PREFIX_EN)})[^\\n]*$"
+                ).find(existingBody)?.value
+                if (existingStatus != null) replaceStatusLine(newTocBody, existingStatus) else newTocBody
+            } else newTocBody
+            if (body != existingBody) {
+                dao.updateNote(existingToc.copy(content = E2eeManager.encryptText(body), updatedAt = now))
+                tocChanged = true
+            }
+        } else {
+            dao.insertNote(
+                Note(
+                    title = E2eeManager.encryptText(tocTitle),
+                    content = E2eeManager.encryptText(newTocBody),
+                    timestamp = now, createdAt = now, updatedAt = now,
+                    uuid = UUID.randomUUID().toString()
+                )
+            )
+            added++
+        }
+        // Soft-delete retired chapter notes this run did not keep.
+        var removed = 0
+        for (note in byTitle.values) {
+            val title = runCatching { E2eeManager.decryptText(note.title) }.getOrNull() ?: continue
+            if (title.startsWith(CHAPTER_TITLE_PREFIX) && title !in keepTitles) {
+                dao.softDeleteNote(note.id, now)
+                removed++
+            }
+        }
+        DebugLog.log("guide", "sync chapters=${chapters.size} updated=$updated added=$added removed=$removed fetched=$fetched tocChanged=$tocChanged")
+
         val meta = SyncMeta(
             sourceId = source.id,
             lastCheckAt = now,
@@ -1097,7 +1140,7 @@ object ImportSources {
         )
         writeSyncMeta(context, meta)
         runCatching { NoteWidgetProvider.notifyChanged(context) }
-        return if (updated + added > 0) {
+        return if (updated + added + removed > 0 || tocChanged) {
             SyncOutcome.Done(updated, added, chapters.size)
         } else {
             SyncOutcome.UpToDate
