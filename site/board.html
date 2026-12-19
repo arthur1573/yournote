@@ -56,6 +56,13 @@
   .card .body { margin-top: 8px; font-size: 14.5px; white-space: pre-wrap; word-break: break-word; }
   .card .body.empty { color: var(--dimmer); }
 
+  .card .reply {
+    margin-top: 12px; padding: 12px 14px; border-radius: 12px;
+    background: var(--accent-soft);
+  }
+  .card .reply-label { color: var(--accent); font-size: 12px; font-weight: 600; }
+  .card .reply-body { margin-top: 4px; font-size: 14px; white-space: pre-wrap; word-break: break-word; }
+
   .state { text-align: center; color: var(--dimmer); font-size: 13.5px; padding: 40px 0; }
 
   .back { display: block; text-align: center; margin-top: 26px; }
@@ -103,7 +110,7 @@
     countEl.textContent = "";
   }
 
-  function card(it, body) {
+  function card(it, body, reply) {
     var el = document.createElement("div");
     el.className = "card";
     var time = document.createElement("div");
@@ -114,6 +121,19 @@
     b.textContent = body || "（无正文）";
     el.appendChild(time);
     el.appendChild(b);
+    if (reply) {
+      var r = document.createElement("div");
+      r.className = "reply";
+      var rl = document.createElement("div");
+      rl.className = "reply-label";
+      rl.textContent = "作者回复";
+      var rb = document.createElement("div");
+      rb.className = "reply-body";
+      rb.textContent = reply;
+      r.appendChild(rl);
+      r.appendChild(rb);
+      el.appendChild(r);
+    }
     return el;
   }
 
@@ -131,7 +151,7 @@
         countEl.textContent = "共 " + items.length + " 条";
         // Fetch each public body; a single failure only blanks that card.
         items.forEach(function (it) {
-          var c = card(it, "");
+          var c = card(it, "", it.reply || "");
           list.appendChild(c);
           fetch("/api/feedback/public/" + encodeURIComponent(it.id))
             .then(function (r) { return r.ok ? r.text() : ""; })

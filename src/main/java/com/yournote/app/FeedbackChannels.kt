@@ -250,8 +250,15 @@ object Inbox {
 /** Public feedback board: items the user opted to share, anonymous on display. */
 object PublicBoard {
     private const val BASE = "https://yournote-apk.pages.dev/api/feedback/public"
+    private const val REPLY_URL = "https://yournote-apk.pages.dev/api/feedback/reply"
 
-    data class Item(val id: String, val t: Long, val text: String)
+    data class Item(
+        val id: String,
+        val t: Long,
+        val text: String,
+        val reply: String = "",
+        val replyT: Long = 0L,
+    )
 
     /** Blocking network call — must run off the main thread. Empty on failure. */
     fun fetch(): List<Item> = runCatching { fetchRaw() }.getOrElse { emptyList() }
@@ -275,7 +282,15 @@ object PublicBoard {
             val o = list.optJSONObject(i) ?: continue
             val id = o.optString("id")
             if (id.isBlank()) continue
-            out.add(Item(id = id, t = o.optLong("t"), text = fetchBody(id)))
+            out.add(
+                Item(
+                    id = id,
+                    t = o.optLong("t"),
+                    text = fetchBody(id),
+                    reply = o.optString("reply"),
+                    replyT = o.optLong("replyT"),
+                )
+            )
         }
         return out.sortedByDescending { it.t }
     }
@@ -292,6 +307,31 @@ object PublicBoard {
             conn.inputStream.bufferedReader().use { it.readText().trim() }
         } catch (e: Exception) {
             ""
+        }
+    }
+
+    /**
+     * Admin-only: post (or clear, when [text] is blank) the developer reply
+     * attached to a feedback item. Returns true on a 2xx. The admin token is
+     * sent over TLS and is not persisted here.
+     */
+    fun reply(target: String, text: String, adminToken: String): Boolean {
+        return try {
+            val conn = URL(REPLY_URL).openConnection() as HttpURLConnection
+            conn.requestMethod = "POST"
+            conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            if (adminToken.isNotBlank()) conn.setRequestProperty("X-Admin-Token", adminToken)
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 25_000
+            val payload = JSONObject()
+                .put("target", target)
+                .put("text", text.trim())
+                .toString()
+            conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+            conn.responseCode in 200..299
+        } catch (e: Exception) {
+            false
         }
     }
 }

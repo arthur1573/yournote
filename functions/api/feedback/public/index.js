@@ -16,6 +16,21 @@ export async function onRequestGet(context) {
   };
 
   try {
+    // Developer replies live under feedback/reply/<target>; load them once and
+    // attach each to its feedback. A missing reply serialises to null.
+    const replyList = await env.YOURNOTE_LOGS.list({ prefix: "feedback/reply/", limit: 200 });
+    const replies = {};
+    for (const obj of replyList.objects) {
+      const rid = obj.key.split("/").pop();
+      if (!rid) continue;
+      try {
+        const data = JSON.parse(await obj.text());
+        replies[rid] = { t: data.t || null, text: data.text || "" };
+      } catch (e) {
+        replies[rid] = { t: null, text: "" };
+      }
+    }
+
     const listed = await env.YOURNOTE_LOGS.list({ prefix: "feedback/public/", limit: 200 });
     const items = [];
     for (const obj of listed.objects) {
@@ -25,10 +40,13 @@ export async function onRequestGet(context) {
       const parts = obj.key.split("/");
       const id = parts[parts.length - 1];
       if (!id) continue;
+      const reply = replies[id];
       items.push({
         id,
         t: obj.uploaded ? new Date(obj.uploaded).getTime() : null,
         v: null,
+        reply: reply ? reply.text : null,
+        replyT: reply ? reply.t : null,
       });
     }
     items.sort((a, b) => {
