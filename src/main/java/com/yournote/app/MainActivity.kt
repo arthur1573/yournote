@@ -5561,6 +5561,7 @@ fun NoteEntryScreen(
                                             val zh = resolveStrings(themeState.language) === ChineseStrings
                                             val rec = ImportSources.getImportRecords(context)
                                                 .firstOrNull { it.sourceId == "guide-full" }
+                                            DebugLog.log("guide", "toc-check stored=${meta.chapterHashes.size} rec=${rec != null}")
                                             // First tap on a never-synced install has
                                             // no chapter hashes to compare, so go
                                             // straight to the pull.
@@ -5575,15 +5576,24 @@ fun NoteEntryScreen(
                                                     context, "guide-full", minGapMs = 0L
                                                 )
                                             }
+                                            DebugLog.log("guide", "toc-check hasUpdate=$hasUpdate")
                                             msg = when {
                                                 rec == null -> strings.importSyncFailed
                                                 !hasUpdate -> strings.importSyncUpToDate
                                                 else -> when (val out = ImportSources.syncImport(context, rec, zh)) {
-                                                    is ImportSources.SyncOutcome.Done ->
+                                                    is ImportSources.SyncOutcome.Done -> {
+                                                        DebugLog.log("guide", "sync Done updated=${out.updated} added=${out.added} total=${out.total}")
                                                         if (out.added > 0) strings.importSyncAdded.format(out.added)
                                                         else strings.importSyncDone.format(out.updated)
-                                                    ImportSources.SyncOutcome.UpToDate -> strings.importSyncUpToDate
-                                                    else -> strings.importSyncFailed
+                                                    }
+                                                    ImportSources.SyncOutcome.UpToDate -> {
+                                                        DebugLog.log("guide", "sync UpToDate")
+                                                        strings.importSyncUpToDate
+                                                    }
+                                                    else -> {
+                                                        DebugLog.log("guide", "sync Failed/Locked/Unsupported")
+                                                        strings.importSyncFailed
+                                                    }
                                                 }
                                             }
                                         } catch (e: Exception) {

@@ -265,4 +265,18 @@ class ImportEndToEndTest {
         assertTrue("last chapter link present", body.contains("·${chapterCount()} "))
         assertFalse("stale placeholder gone", body.contains("旧链接"))
     }
+
+    @Test
+    fun `checkForUpdate flags bundled-missing chapter when upstream unreachable`() = runTest {
+        val src = guide()
+        ImportSources.import(src, ctx, zh = true)
+        // 模拟旧安装：本地只认到前 34 章，内置快照已是最新。
+        val oldHashes = ImportSources.readSyncMeta(ctx, src.id).chapterHashes
+            .filterKeys { it != chapterCount().toString() }
+        ImportSources.writeSyncMeta(
+            ctx, ImportSources.SyncMeta(sourceId = src.id, lastCheckAt = 0L, chapterHashes = oldHashes)
+        )
+        val pending = ImportSources.checkForUpdate(ctx, src.id, minGapMs = 0L)
+        assertTrue("bundled snapshot must expose the missing chapter", pending)
+    }
 }

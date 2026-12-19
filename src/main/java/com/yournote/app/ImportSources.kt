@@ -874,13 +874,20 @@ object ImportSources {
             fetchUpstreamChapters(source, bundled, token, false)
                 ?.map { it.num }?.toSet()
         }.getOrNull()
-        val pending = if (upstream != null) {
-            chapterSetChanged(meta.chapterHashes, upstream)
+        // When the upstream listing is unreachable, fall back to the bundled
+        // snapshot shipped in the APK instead of reusing the stale cached
+        // state — otherwise a network hiccup looks like "up to date" and the
+        // sync that would refresh the TOC never runs.
+        val compareSet = upstream ?: bundled?.map { it.num }?.toSet()
+        val pending = if (compareSet != null) {
+            chapterSetChanged(meta.chapterHashes, compareSet)
         } else {
-            // Fall back to the relay manifest when the upstream listing is
-            // unreachable, so an offline device keeps its last state.
             fallbackManifestPending(context, source, meta)
         }
+        DebugLog.log(
+            "guide",
+            "check stored=${meta.chapterHashes.keys.sorted()} upstream=${upstream?.sorted() ?: "null"} bundled=${bundled?.map { it -> it.num }?.sorted() ?: "null"} pending=$pending"
+        )
         writeSyncMeta(
             context,
             meta.copy(
