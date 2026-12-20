@@ -141,7 +141,12 @@ object FeedImport {
             val body = articleBody(feed, a).let { text ->
                 if (loadImage != null) embedRemoteImages(text, loadImage) else text
             }
-            val note = Note(title = title, content = body, timestamp = now)
+            val note = Note(
+                title = title,
+                content = body,
+                timestamp = now,
+                uuid = StableIds.uuid("yn:feed:$key")
+            )
             // The insert is the dedupe gate: a conflict means this article is old.
             val slot = feedDao.insertItem(
                 FeedItem(feedId = feed.id, itemKey = key, addedAt = now)

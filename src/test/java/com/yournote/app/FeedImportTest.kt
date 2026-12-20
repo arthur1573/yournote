@@ -144,6 +144,16 @@ class FeedImportTest {
     }
 
     @Test
+    fun importedArticleUsesStableDerivedUuid() = runBlocking {
+        val feed = insertFeed(newFeed())
+        val article = FeedArticle("Stable", "https://example.com/stable", "body")
+        FeedImport.importArticles(noteDao, feedDao, feed, listOf(article))
+        val note = noteDao.getActiveNotesOnce().first()
+        val key = FeedImport.itemKey(article)
+        assertEquals(StableIds.uuid("yn:feed:$key"), note.uuid)
+    }
+
+    @Test
     fun duplicateArticleInOneBatchImportsOnce() = runBlocking {
         val feed = insertFeed(newFeed())
         val dup = FeedArticle("Same post", "https://example.com/dup", "body")

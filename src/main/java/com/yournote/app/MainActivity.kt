@@ -938,6 +938,46 @@ class MainActivity : ComponentActivity() {
 
 /** A single pill-style tag filter chip on the home screen. */
 @Composable
+private fun SyncProgressLine(
+    stage: NotesSync.Stage?,
+    done: Int,
+    total: Int,
+    strings: Strings,
+    textColor: Color,
+    subtextColor: Color,
+    primary: Color,
+    modifier: Modifier = Modifier
+) {
+    val stageLabel = when (stage) {
+        NotesSync.Stage.CHECK_REPO -> strings.notesStageCheck
+        NotesSync.Stage.PULL -> strings.notesStagePull
+        NotesSync.Stage.MERGE -> strings.notesStageMerge
+        NotesSync.Stage.PUSH -> strings.notesStagePush
+        NotesSync.Stage.DONE -> strings.notesStagePush
+        null -> strings.notesStageCheck
+    }
+    Column(modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stageLabel, fontSize = 12.sp, color = textColor.copy(alpha = 0.85f))
+            if (total > 0) {
+                Spacer(Modifier.width(8.dp))
+                Text(strings.notesSyncCount(done, total), fontSize = 12.sp, color = subtextColor)
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        if (total > 0) {
+            LinearProgressIndicator(
+                progress = { done.toFloat() / total },
+                modifier = Modifier.fillMaxWidth(),
+                color = primary
+            )
+        } else {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = primary)
+        }
+    }
+}
+
+@Composable
 private fun TagChip(
     label: String,
     selected: Boolean,
@@ -1405,6 +1445,9 @@ fun NotesScreen(
                 onClear = { selectedTag = null }
             )
         var syncBusy by remember { mutableStateOf(false) }
+        var syncStage by remember { mutableStateOf<NotesSync.Stage?>(null) }
+        var syncDone by remember { mutableStateOf(0) }
+        var syncTotal by remember { mutableStateOf(0) }
         // Mirror of the repository's file list: it drives the cloud badge on
         // local notes and the "not downloaded" rows for remote-only ones.
         // Entering the list reloads the index: a sync started from Settings
@@ -1450,6 +1493,9 @@ fun NotesScreen(
                 } else if (!syncBusy) {
                     DebugLog.action("home.pull-sync")
                     syncBusy = true
+                    syncStage = null
+                    syncDone = 0
+                    syncTotal = 0
                     // 同步挂在 ViewModel 作用域：离开列表页（进入编辑等）不会取消后台任务，
                     // 避免任务跑完却因 composition 销毁被记成 cancelled / 误判网络失败。
                     viewModel.viewModelScope.launch {
@@ -1461,7 +1507,11 @@ fun NotesScreen(
                             // several times a healthy full sync, and the reset
                             // in `finally` runs even when the cap fires.
                             withTimeout(90_000L) {
-                                val (res, _) = NotesSync.runWithRenewal(context, session, strings)
+                                val (res, _) = NotesSync.runWithRenewal(context, session, strings) { p ->
+                                    syncStage = p.stage
+                                    syncDone = p.done
+                                    syncTotal = p.total
+                                }
                                 outcome = res
                             }
                         } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
@@ -1492,6 +1542,9 @@ fun NotesScreen(
                             DebugLog.event("feed", "pull rss error ${e.javaClass.name}: ${e.message} @ $frame")
                         } finally {
                             syncBusy = false
+                            syncStage = null
+                            syncDone = 0
+                            syncTotal = 0
                             remoteIndex = SyncIndex.load(context)
                         }
                         val res = outcome
@@ -1533,6 +1586,18 @@ fun NotesScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
+                    if (syncBusy) {
+                        SyncProgressLine(
+                            stage = syncStage,
+                            done = syncDone,
+                            total = syncTotal,
+                            strings = strings,
+                            textColor = textColor,
+                            subtextColor = subtextColor,
+                            primary = primary,
+                            modifier = Modifier.align(Alignment.TopCenter)
+                        )
+                    }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Image(
                             painter = painterResource(R.drawable.app_icon),
@@ -1552,6 +1617,17 @@ fun NotesScreen(
                 }
             } else {
                 Column(modifier = Modifier.fillMaxSize()) {
+                    if (syncBusy) {
+                        SyncProgressLine(
+                            stage = syncStage,
+                            done = syncDone,
+                            total = syncTotal,
+                            strings = strings,
+                            textColor = textColor,
+                            subtextColor = subtextColor,
+                            primary = primary
+                        )
+                    }
                     if (selectionMode) {
                         Row(
                             modifier = Modifier
