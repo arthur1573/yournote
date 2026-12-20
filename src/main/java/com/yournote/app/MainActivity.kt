@@ -7742,6 +7742,10 @@ fun SettingsScreen(
                         var notesSyncBusy by remember { mutableStateOf(false) }
                         var notesSyncMsg by remember { mutableStateOf<String?>(null) }
                         var notesSyncCode by remember { mutableStateOf<String?>(null) }
+                        // Live sync progress: stage label plus done/total counter.
+                        var notesSyncStage by remember { mutableStateOf<NotesSync.Stage?>(null) }
+                        var notesSyncDone by remember { mutableStateOf(0) }
+                        var notesSyncTotal by remember { mutableStateOf(0) }
                         // Pasted personal access token: the fallback that survives
                         // GitHub revoking the OAuth login.
                         var notesPatText by remember { mutableStateOf("") }
@@ -8191,6 +8195,42 @@ fun SettingsScreen(
                                             HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                                             Spacer(Modifier.height(10.dp))
                                         }
+                                        notesSyncStage?.let { stage ->
+                                            val stageLabel = when (stage) {
+                                                NotesSync.Stage.CHECK_REPO -> strings.notesStageCheck
+                                                NotesSync.Stage.PULL -> strings.notesStagePull
+                                                NotesSync.Stage.MERGE -> strings.notesStageMerge
+                                                NotesSync.Stage.PUSH -> strings.notesStagePush
+                                                NotesSync.Stage.DONE -> strings.notesStagePush
+                                            }
+                                            Spacer(Modifier.height(8.dp))
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text(
+                                                    stageLabel,
+                                                    fontSize = 12.sp,
+                                                    color = textColor.copy(alpha = 0.85f)
+                                                )
+                                                if (notesSyncTotal > 0) {
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Text(
+                                                        strings.notesSyncCount(notesSyncDone, notesSyncTotal),
+                                                        fontSize = 12.sp,
+                                                        color = subtextColor
+                                                    )
+                                                }
+                                            }
+                                            if (notesSyncTotal > 0) {
+                                                LinearProgressIndicator(
+                                                    progress = {
+                                                        notesSyncDone.toFloat() / notesSyncTotal
+                                                    },
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(vertical = 2.dp),
+                                                    color = primary
+                                                )
+                                            }
+                                        }
                                         notesSyncMsg?.let {
                                             Spacer(Modifier.height(8.dp))
                                             Text(it, fontSize = 12.sp, color = textColor.copy(alpha = 0.85f))
@@ -8211,6 +8251,9 @@ fun SettingsScreen(
                                                 onClick = {
                                                     notesSyncBusy = true
                                                     notesSyncMsg = null
+                                                    notesSyncStage = null
+                                                    notesSyncDone = 0
+                                                    notesSyncTotal = 0
                                                     val syncStartedMs = System.currentTimeMillis()
                                                     // 同步挂在 ViewModel 作用域：离开设置页不会取消后台任务。
                                                     viewModel.viewModelScope.launch {
@@ -8225,7 +8268,11 @@ fun SettingsScreen(
                                                                 // flow picks the new token up.
                                                                 outcome = NotesSync.runWithRenewal(
                                                                     context, session, strings
-                                                                ).first
+                                                                ) { p ->
+                                                                    notesSyncStage = p.stage
+                                                                    notesSyncDone = p.done
+                                                                    notesSyncTotal = p.total
+                                                                }.first
                                                             }
                                                         } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
                                                             DebugLog.event("sync", "settings timeout (90s)")

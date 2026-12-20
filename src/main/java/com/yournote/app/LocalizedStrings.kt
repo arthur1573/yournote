@@ -398,6 +398,14 @@ class Strings {
     /** total uploaded, newly pulled. */
     var notesSyncDone: (Int, Int) -> String = { _, _ -> "" }
 
+    /** Stage labels for the live sync progress indicator. */
+    var notesStageCheck: String = ""
+    var notesStagePull: String = ""
+    var notesStageMerge: String = ""
+    var notesStagePush: String = ""
+    /** `done/total` line shown next to the stage label while syncing. */
+    var notesSyncCount: (Int, Int) -> String = { _, _ -> "" }
+
     /** Shown while pulling/syncing, and when the pull-to-refresh run outlasts
      *  the 90-second cap (the wheel is reset either way). */
     var notesSyncTimeout: String = ""
@@ -960,6 +968,11 @@ val EnglishStrings = Strings().apply {
     notesSyncDone = { total, added ->
         if (added > 0) "$total notes synced · $added new" else "$total notes synced"
     }
+    notesStageCheck = "Checking repository…"
+    notesStagePull = "Pulling notes"
+    notesStageMerge = "Merging notes"
+    notesStagePush = "Uploading notes"
+    notesSyncCount = { done, total -> if (total > 0) "$done/$total" else "" }
     autoUpdate = "Auto update"
     autoUpdateDesc = "Check at launch, download a new build and ask before installing (on by default)"
     notesSyncHint = "Notes are written as plain text into <login>/yournote-notes. The repository is private to you, but GitHub can still read what is in it."
@@ -1493,6 +1506,11 @@ val ChineseStrings = Strings().apply {
     notesSyncDone = { total, added ->
         if (added > 0) "已同步 $total 条笔记，新增 $added 条" else "已同步 $total 条笔记"
     }
+    notesStageCheck = "正在检查仓库…"
+    notesStagePull = "拉取笔记"
+    notesStageMerge = "合并笔记"
+    notesStagePush = "上传笔记"
+    notesSyncCount = { done, total -> if (total > 0) "$done/$total" else "" }
     autoUpdate = "自动更新"
     autoUpdateDesc = "启动时检查新版本，自动下载后询问是否安装（默认开启）"
     notesSyncHint = "笔记会以明文写入 <login>/yournote-notes。仓库是私有的、只有你能访问，但 GitHub 侧仍能看到里面的内容。"

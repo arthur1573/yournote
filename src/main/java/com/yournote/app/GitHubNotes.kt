@@ -77,6 +77,10 @@ object GitHubNotes {
         val files: Map<String, String>? = null
     )
 
+    /** Per-file completion callback for the fetch/push lanes. [done] / [total]
+     *  are scoped to the current batch; total 0 means "count unknown yet". */
+    typealias ProgressCallback = (done: Int, total: Int) -> Unit
+
     /** Everything a sync needs to change locally, plus the full set to upload. */
     data class Merge(val upload: List<Note>, val toLocal: List<Note>)
 
@@ -177,7 +181,12 @@ object GitHubNotes {
      * `yournote-notes-1`, `-2`, ... Unchanged files are skipped by comparing
      * their git blob hash with what the tree already holds.
      */
-    fun push(token: String, login: String, notes: List<Note>): Result {
+    fun push(
+        token: String,
+        login: String,
+        notes: List<Note>,
+        onProgress: ProgressCallback? = null
+    ): Result {
         val batches = bucketBySize(notes.filter { it.deletedAt == null })
         val files = LinkedHashMap<String, String>()
         var failure: Result? = null
@@ -186,7 +195,7 @@ object GitHubNotes {
             val slot = n - 1 - idx // 0 = newest (main), 1 = first archive, ...
             val repoName = if (slot == 0) REPO_NAME else "$ARCHIVE_PREFIX$slot"
             ensureOneRepo(token, login, repoName, "YourNote archived notes")
-            val r = pushRepo(token, login, repoName, batch, dropLegacy = slot == 0)
+            val r = pushRepo(token, login, repoName, batch, dropLegacy = slot == 0, onProgress)
             if (!r.ok) { failure = r; break }
             r.files?.let { files.putAll(it) }
         }
@@ -224,16 +233,17 @@ object GitHubNotes {
         login: String,
         repoName: String,
         notesForRepo: List<Note>,
-        dropLegacy: Boolean
+        dropLegacy: Boolean,
+        onProgress: ProgressCallback?
     ): Result {
-        var once = pushRepoOnce(token, login, repoName, notesForRepo, dropLegacy)
+        var once = pushRepoOnce(token, login, repoName, notesForRepo, dropLegacy, onProgress)
         // A non-fast-forward (409/422) means the cached head was stale: another
         // client advanced the branch between our listing and the ref update.
         // Drop the cached head/tree and replay once against the latest commit.
         if (!once.ok && (once.httpCode == 409 || once.httpCode == 422)) {
             metaByRepo.remove("$login/$repoName")
             treeCacheByRepo.remove("$login/$repoName")
-            once = pushRepoOnce(token, login, repoName, notesForRepo, dropLegacy)
+            once = pushRepoOnce(token, login, repoName, notesForRepo, dropLegacy, onProgress)
         }
         return once
     }
@@ -243,7 +253,8 @@ object GitHubNotes {
         login: String,
         repoName: String,
         notesForRepo: List<Note>,
-        dropLegacy: Boolean
+        dropLegacy: Boolean,
+        onProgress: ProgressCallback?
     ): Result {
         val repo = "$login/$repoName"
         val m = metaFor(token, repo) ?: return Result(false, "repository lookup failed", repo)
@@ -271,12 +282,16 @@ object GitHubNotes {
                 val tasks = changes.map { (path, text) ->
                     path to pool.submit(java.util.concurrent.Callable { createBlob(token, repo, text) })
                 }
+                var done = 0
+                onProgress?.invoke(done, changes.size)
                 for ((path, future) in tasks) {
                     val sha = runCatching { future.get() }.getOrNull()
                         ?: return Result(false, "blob upload failed for $path", repo)
                     entries.put(entry(path, sha))
                     after[path] = sha
                     changed++
+                    done++
+                    onProgress?.invoke(done, changes.size)
                 }
             } finally {
                 pool.shutdownNow()
@@ -418,7 +433,12 @@ object GitHubNotes {
      * Fetch the remote note set, or null when the request itself failed.
      * An empty list means the repository holds no notes yet.
      */
-    fun fetch(token: String, login: String, local: List<Note> = emptyList()): List<Note>? {
+    fun fetch(
+        token: String,
+        login: String,
+        local: List<Note> = emptyList(),
+        onProgress: ProgressCallback? = null
+    ): List<Note>? {
         val repos = listNoteRepos(token, login)
         val metas = repos.mapNotNull { r ->
             metaFor(token, "$login/$r")?.let { "$login/$r" to it }
@@ -456,12 +476,16 @@ object GitHubNotes {
             DebugLog.event("sync", "blobs reused=${reused.size} downloaded=0")
             return reused
         }
-        val downloaded = readAll(token, toRead) ?: return null
+        val downloaded = readAll(token, toRead, onProgress) ?: return null
         DebugLog.event("sync", "blobs reused=${reused.size} downloaded=${toRead.size}")
         return downloaded + reused
     }
 
-    private fun readAll(token: String, files: Map<String, Pair<String, String>>): List<Note>? {
+    private fun readAll(
+        token: String,
+        files: Map<String, Pair<String, String>>,
+        onProgress: ProgressCallback?
+    ): List<Note>? {
         // One request per note is unavoidable with per-file storage. Eight
         // lanes keep a large notebook from turning a sync into a stall.
         val pool = Executors.newFixedThreadPool(8)
@@ -481,9 +505,13 @@ object GitHubNotes {
             }
             val notes = ArrayList<Note>(tasks.size)
             var failed = false
+            var done = 0
+            onProgress?.invoke(done, tasks.size)
             pool.invokeAll(tasks).forEach { f ->
                 val n = runCatching { f.get() }.getOrNull()
                 if (n == null) failed = true else notes += n
+                done++
+                onProgress?.invoke(done, tasks.size)
             }
             if (failed && notes.isEmpty()) null else notes
         } finally {

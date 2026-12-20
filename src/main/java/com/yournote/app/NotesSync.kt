@@ -12,6 +12,13 @@ import kotlinx.coroutines.withContext
  */
 object NotesSync {
 
+    /** Visible stage of a two-way sync, so the UI can show where it is stuck. */
+    enum class Stage { CHECK_REPO, PULL, MERGE, PUSH, DONE }
+
+    /** Snapshot handed to the UI mid-sync. [done]/[total] are per stage;
+     *  total 0 means the count is not known yet. */
+    data class SyncProgress(val stage: Stage, val done: Int, val total: Int)
+
     class Outcome(
         val ok: Boolean,
         val message: String,
@@ -26,7 +33,12 @@ object NotesSync {
         val authExpired: Boolean get() = httpCode == 401
     }
 
-    suspend fun run(context: Context, session: GitHubAuth.Session, strings: Strings): Outcome =
+    suspend fun run(
+        context: Context,
+        session: GitHubAuth.Session,
+        strings: Strings,
+        onProgress: (SyncProgress) -> Unit = {}
+    ): Outcome =
         withContext(Dispatchers.IO) {
             // E2EE: the mirror is plain text, so it can only be built while the
             // data key is in memory.
@@ -36,6 +48,7 @@ object NotesSync {
             }
             val started = System.currentTimeMillis()
             DebugLog.event("sync", "start")
+            onProgress(SyncProgress(Stage.CHECK_REPO, 0, 0))
             val repo = GitHubNotes.ensureRepo(session.token, session.login)
             DebugLog.event("sync", "stage=repo ms=${System.currentTimeMillis() - started} ok=${repo.ok}")
             if (!repo.ok) {
@@ -75,11 +88,14 @@ object NotesSync {
             // never match the local rendering; only a plaintext mirror may
             // skip unchanged blobs.
             val encryptOn = E2eeManager.isEnabled(context)
+            onProgress(SyncProgress(Stage.PULL, 0, 0))
             val fetched = GitHubNotes.fetch(
                 session.token,
                 session.login,
                 if (encryptOn) emptyList() else local
-            )
+            ) { done, total ->
+                onProgress(SyncProgress(Stage.PULL, done, total))
+            }
             if (fetched == null) {
                 // -1: the tree lookup never came back, which is a connection
                 // problem here, not the plain-text disclosure the old code
@@ -93,14 +109,21 @@ object NotesSync {
                     "remote=${fetched.size} local=${local.size}"
             )
             val merged = GitHubNotes.merge(local, fetched)
+            onProgress(SyncProgress(Stage.MERGE, 0, merged.toLocal.size))
+            var storedDone = 0
             for (n in merged.toLocal) {
                 val stored = if (encryptOn) n.copy(
                     title = E2eeManager.encryptText(n.title),
                     content = E2eeManager.encryptText(n.content)
                 ) else n
                 if (stored.id == 0) dao.insertNote(stored) else dao.updateNote(stored)
+                storedDone++
+                onProgress(SyncProgress(Stage.MERGE, storedDone, merged.toLocal.size))
             }
-            val pushed = GitHubNotes.push(session.token, session.login, merged.upload)
+            onProgress(SyncProgress(Stage.PUSH, 0, 0))
+            val pushed = GitHubNotes.push(session.token, session.login, merged.upload) { done, total ->
+                onProgress(SyncProgress(Stage.PUSH, done, total))
+            }
             DebugLog.event(
                 "sync",
                 "stage=push ms=${System.currentTimeMillis() - started} " +
@@ -130,6 +153,7 @@ object NotesSync {
                 "done up=${merged.upload.size} down=${merged.toLocal.size} " +
                     "remote=${fetched.size} ms=${System.currentTimeMillis() - started}"
             )
+            onProgress(SyncProgress(Stage.DONE, 1, 1))
             Outcome(
                 true,
                 strings.notesSyncDone(merged.upload.size, merged.toLocal.size),
@@ -178,11 +202,12 @@ object NotesSync {
     suspend fun runWithRenewal(
         context: Context,
         session: GitHubAuth.Session,
-        strings: Strings
+        strings: Strings,
+        onProgress: (SyncProgress) -> Unit = {}
     ): Pair<Outcome, GitHubAuth.Session> {
-        val first = run(context, session, strings)
+        val first = run(context, session, strings, onProgress)
         if (!first.authExpired) return first to session
         val renewed = GitHubAuth.refreshSession(context, session) ?: return first to session
-        return run(context, renewed, strings) to renewed
+        return run(context, renewed, strings, onProgress) to renewed
     }
 }
