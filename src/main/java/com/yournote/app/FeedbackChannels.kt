@@ -282,13 +282,17 @@ object PublicBoard {
             val o = list.optJSONObject(i) ?: continue
             val id = o.optString("id")
             if (id.isBlank()) continue
+            // optString turns a JSON null into the literal "null"; treat it as
+            // empty so a feedback with no author reply does not render a card.
+            val reply = if (o.isNull("reply")) "" else o.optString("reply")
+            val replyT = if (o.isNull("replyT")) 0L else o.optLong("replyT")
             out.add(
                 Item(
                     id = id,
                     t = o.optLong("t"),
                     text = fetchBody(id),
-                    reply = o.optString("reply"),
-                    replyT = o.optLong("replyT"),
+                    reply = reply,
+                    replyT = replyT,
                 )
             )
         }
