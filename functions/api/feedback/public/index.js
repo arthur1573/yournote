@@ -24,7 +24,12 @@ export async function onRequestGet(context) {
       const rid = obj.key.split("/").pop();
       if (!rid) continue;
       try {
-        const data = JSON.parse(await obj.text());
+        // list() returns metadata only, not a body stream — fetch the object
+        // by key before reading text, otherwise the parse falls back to an
+        // empty reply and the wall shows a blank author note.
+        const body = await env.YOURNOTE_LOGS.get(obj.key);
+        if (!body) continue;
+        const data = JSON.parse(await body.text());
         replies[rid] = { t: data.t || null, text: data.text || "" };
       } catch (e) {
         replies[rid] = { t: null, text: "" };
