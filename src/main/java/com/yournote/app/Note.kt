@@ -3,7 +3,26 @@ package com.yournote.app
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import java.security.MessageDigest
 import java.util.UUID
+
+/**
+ * Deterministic UUIDs for imported/seeded content, so two devices that import
+ * the same source chapter or note arrive at the **same** uuid. The sync merge
+ * matches by uuid; random uuids let the same imported note survive twice (one
+ * per device) in the shared mirror.
+ */
+object StableIds {
+    fun uuid(seed: String): String {
+        val digest = MessageDigest.getInstance("SHA-1").digest(seed.toByteArray(Charsets.UTF_8))
+        val b = digest.copyOf(16)
+        b[6] = (b[6].toInt() and 0x0F or 0x50).toByte() // version 5 (name-based)
+        b[8] = (b[8].toInt() and 0x3F or 0x80).toByte() // RFC 4122 variant
+        val hex = b.joinToString("") { "%02x".format(it) }
+        return "${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-" +
+            "${hex.substring(16, 20)}-${hex.substring(20, 32)}"
+    }
+}
 
 @Entity(tableName = "notes", indices = [Index(value = ["uuid"], unique = true)])
 data class Note(

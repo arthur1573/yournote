@@ -13,7 +13,6 @@ import java.net.HttpURLConnection
 import java.io.File
 import java.net.URL
 import java.nio.charset.Charset
-import java.util.UUID
 
 /**
  * Optional import library — the user chooses what to bring in as a note.
@@ -539,6 +538,7 @@ object ImportSources {
                 return@withContext ImportResult.Exists
             }
             val now = System.currentTimeMillis()
+            val gid = if (en) source.id + "-en" else source.id
             val hashes = mutableMapOf<String, String>()
             val etags = mutableMapOf<String, String>()
             val bodies = mutableMapOf<String, String>()
@@ -553,7 +553,7 @@ object ImportSources {
             if (hashes.isEmpty()) return@withContext ImportResult.Failed
             onProgress(ImportProgress(Phase.WRITE, chapters.size, chapters.size))
             val meta = SyncMeta(
-                sourceId = if (en) source.id + "-en" else source.id,
+                sourceId = gid,
                 lastCheckAt = now,
                 lastSyncAt = now,
                 state = STATE_UP_TO_DATE,
@@ -578,7 +578,7 @@ object ImportSources {
                         timestamp = now,
                         createdAt = now,
                         updatedAt = now,
-                        uuid = UUID.randomUUID().toString()
+                        uuid = StableIds.uuid("yn:guide:$gid:toc")
                     )
                 )
             }
@@ -603,7 +603,7 @@ object ImportSources {
                             timestamp = now,
                             createdAt = now,
                             updatedAt = now,
-                            uuid = UUID.randomUUID().toString(),
+                            uuid = StableIds.uuid("yn:guide:$gid:${ch.num}"),
                             hidden = true
                         )
                     )
@@ -1025,6 +1025,7 @@ object ImportSources {
         val chapters = fetchUpstreamChapters(source, bundled, token, en) ?: bundled
             ?: return SyncOutcome.Failed
         if (chapters.isEmpty()) return SyncOutcome.Failed
+        val gid = if (en) source.id + "-en" else source.id
         val prev = readSyncMeta(context, source.id)
         val now = System.currentTimeMillis()
         val byTitle = dao.getActiveNotesWithHiddenOnce().mapNotNull { n ->
@@ -1074,7 +1075,7 @@ object ImportSources {
                         timestamp = now,
                         createdAt = now,
                         updatedAt = now,
-                        uuid = UUID.randomUUID().toString(),
+                        uuid = StableIds.uuid("yn:guide:$gid:${ch.num}"),
                         hidden = true
                     )
                 )
@@ -1142,7 +1143,7 @@ object ImportSources {
                     title = E2eeManager.encryptText(tocTitle),
                     content = E2eeManager.encryptText(newTocBody),
                     timestamp = now, createdAt = now, updatedAt = now,
-                    uuid = UUID.randomUUID().toString()
+                    uuid = StableIds.uuid("yn:guide:$gid:toc")
                 )
             )
             added++
@@ -1442,7 +1443,7 @@ object ImportSources {
                     timestamp = now,
                     createdAt = now,
                     updatedAt = now,
-                    uuid = UUID.randomUUID().toString()
+                    uuid = StableIds.uuid("yn:source:${source.id}")
                 )
             )
             runCatching { NoteWidgetProvider.notifyChanged(context) }
@@ -1491,7 +1492,7 @@ object ImportSources {
                     title = E2eeManager.encryptText(readme),
                     content = E2eeManager.encryptText(readmeBody),
                     timestamp = now, createdAt = now, updatedAt = now,
-                    uuid = UUID.randomUUID().toString()
+                    uuid = StableIds.uuid("yn:readme:" + if (zh) "zh" else "en")
                 )
             )
         }
@@ -1588,7 +1589,7 @@ object ImportSources {
                     timestamp = now,
                     createdAt = now,
                     updatedAt = now,
-                    uuid = UUID.randomUUID().toString()
+                    uuid = StableIds.uuid("yn:url:$url")
                 )
             )
             runCatching { NoteWidgetProvider.notifyChanged(context) }

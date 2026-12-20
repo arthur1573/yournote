@@ -1,7 +1,6 @@
 package com.yournote.app
 
 import android.content.Context
-import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -145,7 +144,7 @@ MIT License, see [LICENSE](LICENSE). Without encryption the body is stored in pl
                 if (title in deleted) continue
                 dao.insertNote(
                     base.copy(
-                        uuid = UUID.randomUUID().toString(),
+                        uuid = StableIds.uuid("yn:readme:" + if (zh) "zh" else "en"),
                         title = E2eeManager.encryptText(title),
                         content = E2eeManager.encryptText(body)
                     )
