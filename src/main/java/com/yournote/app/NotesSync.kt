@@ -120,6 +120,14 @@ object NotesSync {
                 storedDone++
                 onProgress(SyncProgress(Stage.MERGE, storedDone, merged.toLocal.size))
             }
+            // Fold away duplicate copies this device already holds: the kept row
+            // survives, the older random-uuid copy goes to the trash instead of
+            // being pushed back to the mirror.
+            val dropped = merged.drop.count { it.id != 0 }
+            for (n in merged.drop) {
+                if (n.id != 0) dao.softDeleteNote(n.id, System.currentTimeMillis())
+            }
+            if (dropped > 0) DebugLog.event("sync", "dedup dropped=$dropped")
             onProgress(SyncProgress(Stage.PUSH, 0, 0))
             val pushed = GitHubNotes.push(session.token, session.login, merged.upload) { done, total ->
                 onProgress(SyncProgress(Stage.PUSH, done, total))

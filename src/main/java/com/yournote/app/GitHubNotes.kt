@@ -88,8 +88,15 @@ object GitHubNotes {
      *  are scoped to the current batch; total 0 means "count unknown yet". */
     typealias ProgressCallback = (done: Int, total: Int) -> Unit
 
-    /** Everything a sync needs to change locally, plus the full set to upload. */
-    data class Merge(val upload: List<Note>, val toLocal: List<Note>)
+    /** Everything a sync needs to change locally, plus the full set to upload.
+     *  [drop] are duplicate copies this device holds locally (id != 0) that the
+     *  caller should soft-delete; remote-only copies are listed only so they are
+     *  not pushed back up. */
+    data class Merge(
+        val upload: List<Note>,
+        val toLocal: List<Note>,
+        val drop: List<Note> = emptyList()
+    )
 
     /**
      * Create `<login>/yournote-notes` as a private repo if it does not exist.
@@ -284,7 +291,7 @@ object GitHubNotes {
         val entries = JSONArray()
         var changed = 0
         if (changes.isNotEmpty()) {
-            val pool = Executors.newFixedThreadPool(8)
+            val pool = Executors.newFixedThreadPool(12)
             try {
                 val tasks = changes.map { (path, text) ->
                     path to pool.submit(java.util.concurrent.Callable { createBlob(token, repo, text) })
@@ -495,7 +502,7 @@ object GitHubNotes {
     ): List<Note>? {
         // One request per note is unavoidable with per-file storage. Eight
         // lanes keep a large notebook from turning a sync into a stall.
-        val pool = Executors.newFixedThreadPool(8)
+        val pool = Executors.newFixedThreadPool(12)
         return try {
             val tasks = files.map { (path, pair) ->
                 val (repo, sha) = pair
@@ -655,6 +662,12 @@ object GitHubNotes {
      * `toLocal` (id = 0, so the caller inserts them); remote items that are
      * newer than the local copy come back with the local id so the caller
      * updates in place instead of creating a duplicate.
+     *
+     * A second pass matches by a content fingerprint: notes imported before the
+     * stable-UUID change carry a random uuid, so the same guide chapter or RSS
+     * article can live under two different uuids in the shared mirror. Titles
+     * and normalized bodies must agree before the copies are folded together;
+     * a same-titled note with a genuinely different body is left alone.
      */
     fun merge(local: List<Note>, remote: List<Note>): Merge {
         val localByUuid = local.associateBy { it.uuid }.toMutableMap()
@@ -672,8 +685,64 @@ object GitHubNotes {
                 toLocal += r.copy(id = l.id)
             }
         }
-        return Merge(localByUuid.values.toList(), toLocal)
+
+        val merged = localByUuid.values.toMutableList()
+        val drop = mutableListOf<Note>()
+
+        // Same fingerprint = same article, regardless of uuid.
+        val byFp = mutableMapOf<String, MutableList<Note>>()
+        for (n in merged) {
+            val fp = fingerprint(n)
+            if (fp.isBlank()) continue
+            byFp.getOrPut(fp) { mutableListOf() }.add(n)
+        }
+        for (group in byFp.values) {
+            if (group.size < 2) continue
+            val keep = pickKeep(group)
+            for (n in group) {
+                if (n.uuid != keep.uuid) {
+                    merged.remove(n)
+                    drop += n
+                }
+            }
+        }
+
+        // Subset shells: a short guide stub whose body is fully contained in the
+        // longer same-titled article is an outdated copy, not a separate note.
+        val byTitle = merged.groupBy { normTitle(it.title) }
+        for (group in byTitle.values) {
+            if (group.size < 2) continue
+            val longest = group.maxByOrNull { normBody(it.content).length } ?: continue
+            val lb = normBody(longest.content)
+            if (lb.isBlank()) continue
+            for (n in group) {
+                if (n.uuid == longest.uuid) continue
+                val nb = normBody(n.content)
+                if (nb.isNotBlank() && nb.length < lb.length && lb.contains(nb)) {
+                    merged.remove(n)
+                    drop += n
+                }
+            }
+        }
+        return Merge(merged, toLocal, drop)
     }
+
+    private fun pickKeep(group: List<Note>): Note = group.maxWith(
+        compareBy({ normBody(it.content).length }, { it.updatedAt })
+    )
+
+    private fun normTitle(t: String): String =
+        t.trim().replace(Regex("\\s+"), " ").lowercase()
+
+    /** Image marks carry a per-import random local filename; strip it so two
+     *  imports of the same article compare equal. */
+    private fun normBody(b: String): String =
+        b.replace(Regex("\\[img:[^\\]]+\\]"), "[img]")
+            .replace(Regex("\\s+"), "")
+            .lowercase()
+
+    private fun fingerprint(n: Note): String =
+        normTitle(n.title) + " " + normBody(n.content)
 
     // ---- file format -------------------------------------------------------
 

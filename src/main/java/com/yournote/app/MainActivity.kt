@@ -262,6 +262,10 @@ val DarkSubtext = Color(0xFFA0A0A0)
  * menu until the matching switch in Settings is on, so the menu only carries
  * what the user actually uses.
  */
+/** Process-scoped flag: the cold-start auto sync runs once per app launch, not
+ *  every time the home destination is recomposed after returning from the editor. */
+private object HomeAutoSync { @Volatile var done = false }
+
 object EditorTools {
     const val PDF = "pdf"
     const val HISTORY = "history"
@@ -1445,14 +1449,17 @@ fun NotesScreen(
                 onClear = { selectedTag = null }
             )
         var syncBusy by remember { mutableStateOf(false) }
+        // Whether the progress line / refresh spinner should be shown. Manual
+        // sync shows it; the background cold-start sync keeps the list quiet.
+        var progressVisible by remember { mutableStateOf(false) }
         var syncStage by remember { mutableStateOf<NotesSync.Stage?>(null) }
         var syncDone by remember { mutableStateOf(0) }
         var syncTotal by remember { mutableStateOf(0) }
         // Two-way sync shared by the pull-down gesture and the cold-start
-        // auto-sync. showToast controls the post-run toast: the manual pull
-        // reports the result, the auto run stays silent (the progress line is
-        // already visible in the list).
-        fun runHomeSync(showToast: Boolean) {
+        // auto-sync. showToast controls the post-run toast; showProgress controls
+        // whether the progress line / spinner is shown. The manual pull shows
+        // both; the background auto run stays silent on both counts.
+        fun runHomeSync(showToast: Boolean, showProgress: Boolean) {
             val session = GitHubAuth.notesSession(context)
             if (session == null) {
                 if (showToast) Toast.makeText(context, strings.notesSyncDesc, Toast.LENGTH_SHORT).show()
@@ -1461,9 +1468,12 @@ fun NotesScreen(
             if (syncBusy) return
             DebugLog.action("home.pull-sync")
             syncBusy = true
-            syncStage = null
-            syncDone = 0
-            syncTotal = 0
+            if (showProgress) {
+                progressVisible = true
+                syncStage = null
+                syncDone = 0
+                syncTotal = 0
+            }
             // 同步挂在 ViewModel 作用域：离开列表页（进入编辑等）不会取消后台任务，
             // 避免任务跑完却因 composition 销毁被记成 cancelled / 误判网络失败。
             viewModel.viewModelScope.launch {
@@ -1476,9 +1486,11 @@ fun NotesScreen(
                     // in `finally` runs even when the cap fires.
                     withTimeout(90_000L) {
                         val (res, _) = NotesSync.runWithRenewal(context, session, strings) { p ->
-                            syncStage = p.stage
-                            syncDone = p.done
-                            syncTotal = p.total
+                            if (showProgress) {
+                                syncStage = p.stage
+                                syncDone = p.done
+                                syncTotal = p.total
+                            }
                         }
                         outcome = res
                     }
@@ -1510,9 +1522,12 @@ fun NotesScreen(
                     DebugLog.event("feed", "pull rss error ${e.javaClass.name}: ${e.message} @ $frame")
                 } finally {
                     syncBusy = false
-                    syncStage = null
-                    syncDone = 0
-                    syncTotal = 0
+                    progressVisible = false
+                    if (showProgress) {
+                        syncStage = null
+                        syncDone = 0
+                        syncTotal = 0
+                    }
                     remoteIndex = SyncIndex.load(context)
                 }
                 if (!showToast) return@launch
@@ -1547,9 +1562,16 @@ fun NotesScreen(
                 }
             }
         }
-        // Cold start: auto-run a sync once the home list is composed. Silent
-        // unless a session exists; the progress line shows what is running.
-        LaunchedEffect(Unit) { runHomeSync(false) }
+        // Cold start: auto-run a sync once per process launch. Silent unless a
+        // session exists; the progress line shows what is running. Returning to
+        // the list from the editor recomposes this screen, so the flag keeps that
+        // later entry from triggering another sync.
+        LaunchedEffect(Unit) {
+            if (HomeAutoSync.done) return@LaunchedEffect
+            if (GitHubAuth.notesSession(context) == null) return@LaunchedEffect
+            HomeAutoSync.done = true
+            runHomeSync(showToast = false, showProgress = false)
+        }
         // Mirror of the repository's file list: it drives the cloud badge on
         // local notes and the "not downloaded" rows for remote-only ones.
         // Entering the list reloads the index: a sync started from Settings
@@ -1587,8 +1609,8 @@ fun NotesScreen(
         }
         // Pull down on the list to run the same two-way sync the Settings row uses.
         PullToRefreshBox(
-            isRefreshing = syncBusy,
-            onRefresh = { runHomeSync(true) },
+            isRefreshing = progressVisible,
+            onRefresh = { runHomeSync(showToast = true, showProgress = true) },
             modifier = Modifier.fillMaxSize()
         ) {
             if (sortedNotes.isEmpty()) {
@@ -1596,7 +1618,7 @@ fun NotesScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (syncBusy) {
+                    if (progressVisible) {
                         SyncProgressLine(
                             stage = syncStage,
                             done = syncDone,
@@ -1627,7 +1649,7 @@ fun NotesScreen(
                 }
             } else {
                 Column(modifier = Modifier.fillMaxSize()) {
-                    if (syncBusy) {
+                    if (progressVisible) {
                         SyncProgressLine(
                             stage = syncStage,
                             done = syncDone,
