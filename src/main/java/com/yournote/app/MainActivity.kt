@@ -7746,6 +7746,8 @@ fun SettingsScreen(
                         var notesSyncStage by remember { mutableStateOf<NotesSync.Stage?>(null) }
                         var notesSyncDone by remember { mutableStateOf(0) }
                         var notesSyncTotal by remember { mutableStateOf(0) }
+                        // Main mirror repo size in KB, read once per opened dialog.
+                        var notesRepoKb by remember { mutableStateOf<Long?>(null) }
                         // Pasted personal access token: the fallback that survives
                         // GitHub revoking the OAuth login.
                         var notesPatText by remember { mutableStateOf("") }
@@ -7943,6 +7945,11 @@ fun SettingsScreen(
                                         append(notesSyncMsg ?: "-")
                                     }
                                 )
+                                if (session != null) {
+                                    notesRepoKb = withContext(Dispatchers.IO) {
+                                        GitHubNotes.repoSizeKb(session.token, session.login)
+                                    }
+                                }
                             }
                             val clipboard = LocalClipboardManager.current
                             // One web-login routine for both cases: signing in
@@ -8053,6 +8060,21 @@ fun SettingsScreen(
                                                     ),
                                                 fontSize = 11.sp,
                                                 color = textColor.copy(alpha = 0.6f)
+                                            )
+                                            notesRepoKb?.let { kb ->
+                                                Spacer(Modifier.height(4.dp))
+                                                Text(
+                                                    strings.notesRepoSize(kb),
+                                                    fontSize = 11.sp,
+                                                    color = subtextColor
+                                                )
+                                            }
+                                            Spacer(Modifier.height(6.dp))
+                                            Text(
+                                                strings.notesMultiRepoTip,
+                                                fontSize = 10.sp,
+                                                lineHeight = 14.sp,
+                                                color = subtextColor.copy(alpha = 0.85f)
                                             )
                                         }
                                         Spacer(Modifier.height(12.dp))

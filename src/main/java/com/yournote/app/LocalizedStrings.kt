@@ -405,6 +405,10 @@ class Strings {
     var notesStagePush: String = ""
     /** `done/total` line shown next to the stage label while syncing. */
     var notesSyncCount: (Int, Int) -> String = { _, _ -> "" }
+    /** Size of the mirror repo in KB, formatted for the account row. */
+    var notesRepoSize: (Long) -> String = { _ -> "" }
+    /** Note that older notes roll into extra private repos, so total notes are not capped by one repo. */
+    var notesMultiRepoTip: String = ""
 
     /** Shown while pulling/syncing, and when the pull-to-refresh run outlasts
      *  the 90-second cap (the wheel is reset either way). */
@@ -973,6 +977,10 @@ val EnglishStrings = Strings().apply {
     notesStageMerge = "Merging notes"
     notesStagePush = "Uploading notes"
     notesSyncCount = { done, total -> if (total > 0) "$done/$total" else "" }
+    notesRepoSize = { kb ->
+        if (kb >= 1024) "Repository size: %.1f MB".format(kb / 1024.0) else "Repository size: ${kb} KB"
+    }
+    notesMultiRepoTip = "Older notes roll into extra private repos automatically; the total number of notes is not limited by one repo."
     autoUpdate = "Auto update"
     autoUpdateDesc = "Check at launch, download a new build and ask before installing (on by default)"
     notesSyncHint = "Notes are written as plain text into <login>/yournote-notes. The repository is private to you, but GitHub can still read what is in it."
@@ -1511,6 +1519,10 @@ val ChineseStrings = Strings().apply {
     notesStageMerge = "合并笔记"
     notesStagePush = "上传笔记"
     notesSyncCount = { done, total -> if (total > 0) "$done/$total" else "" }
+    notesRepoSize = { kb ->
+        if (kb >= 1024) "仓库占用：%.1f MB".format(kb / 1024.0) else "仓库占用：${kb} KB"
+    }
+    notesMultiRepoTip = "旧笔记会自动滚动到额外私有仓库，笔记总量不受单个仓库限制。"
     autoUpdate = "自动更新"
     autoUpdateDesc = "启动时检查新版本，自动下载后询问是否安装（默认开启）"
     notesSyncHint = "笔记会以明文写入 <login>/yournote-notes。仓库是私有的、只有你能访问，但 GitHub 侧仍能看到里面的内容。"

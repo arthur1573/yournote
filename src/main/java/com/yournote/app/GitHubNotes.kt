@@ -30,6 +30,13 @@ import java.util.concurrent.TimeUnit
 object GitHubNotes {
     /** Main (newest notes) repository. */
     const val REPO_NAME = "yournote-notes"
+
+    /** Size in KB of the main mirror repo, or null when it could not be read. */
+    fun repoSizeKb(token: String, login: String): Long? {
+        val (code, body) = request("GET", "$API/repos/$login/$REPO_NAME", token, null)
+        if (code != 200) return null
+        return runCatching { JSONObject(body).optLong("size") }.getOrNull()
+    }
     /** Prefix for rolled archive repositories: `yournote-notes-1`, `-2`, ...
      *  also matches the older per-year repos (`-2025`) kept for migration. */
     const val ARCHIVE_PREFIX = "yournote-notes-"
