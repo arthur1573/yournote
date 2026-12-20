@@ -1448,6 +1448,108 @@ fun NotesScreen(
         var syncStage by remember { mutableStateOf<NotesSync.Stage?>(null) }
         var syncDone by remember { mutableStateOf(0) }
         var syncTotal by remember { mutableStateOf(0) }
+        // Two-way sync shared by the pull-down gesture and the cold-start
+        // auto-sync. showToast controls the post-run toast: the manual pull
+        // reports the result, the auto run stays silent (the progress line is
+        // already visible in the list).
+        fun runHomeSync(showToast: Boolean) {
+            val session = GitHubAuth.notesSession(context)
+            if (session == null) {
+                if (showToast) Toast.makeText(context, strings.notesSyncDesc, Toast.LENGTH_SHORT).show()
+                return
+            }
+            if (syncBusy) return
+            DebugLog.action("home.pull-sync")
+            syncBusy = true
+            syncStage = null
+            syncDone = 0
+            syncTotal = 0
+            // 同步挂在 ViewModel 作用域：离开列表页（进入编辑等）不会取消后台任务，
+            // 避免任务跑完却因 composition 销毁被记成 cancelled / 误判网络失败。
+            viewModel.viewModelScope.launch {
+                var outcome: NotesSync.Outcome? = null
+                var cancelled = false
+                try {
+                    // Hard cap. A stalled GitHub request must never
+                    // leave the wheel spinning forever: 90 seconds is
+                    // several times a healthy full sync, and the reset
+                    // in `finally` runs even when the cap fires.
+                    withTimeout(90_000L) {
+                        val (res, _) = NotesSync.runWithRenewal(context, session, strings) { p ->
+                            syncStage = p.stage
+                            syncDone = p.done
+                            syncTotal = p.total
+                        }
+                        outcome = res
+                    }
+                } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                    // event(), not action(): the wheel stops, a toast
+                    // appears, and with debug mode off the old line left
+                    // no trace of why.
+                    DebugLog.event("sync", "pull timeout (90s)")
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    // The refresh scope was cancelled (navigation, recomposition)
+                    // after the sync had already finished; do not misread it
+                    // as a network failure.
+                    cancelled = true
+                    DebugLog.event("sync", "sync cancelled: ${e.message}")
+                } catch (e: Throwable) {
+                    // Full class name + message + first frame: an obfuscated
+                    // short name alone cannot be mapped back without the
+                    // matching release mapping.
+                    val frame = e.stackTrace.firstOrNull()?.toString() ?: ""
+                    DebugLog.event("sync", "pull error ${e.javaClass.name}: ${e.message} @ $frame")
+                }
+                // 同步顺带刷新全部 RSS 订阅。RSS 不依赖登录态，
+                // 源失败只记日志，不影响同步结果提示；转圈持续到 RSS
+                // 刷新结束再复位。
+                try {
+                    viewModel.refreshAllFeeds()
+                } catch (e: Throwable) {
+                    val frame = e.stackTrace.firstOrNull()?.toString() ?: ""
+                    DebugLog.event("feed", "pull rss error ${e.javaClass.name}: ${e.message} @ $frame")
+                } finally {
+                    syncBusy = false
+                    syncStage = null
+                    syncDone = 0
+                    syncTotal = 0
+                    remoteIndex = SyncIndex.load(context)
+                }
+                if (!showToast) return@launch
+                val res = outcome
+                if (res == null) {
+                    if (!cancelled) {
+                        DebugLog.event("sync", "pull dialog=timeout")
+                        DebugLog.dialog("notes.sync-timeout")
+                        Toast.makeText(context, strings.notesSyncTimeout, Toast.LENGTH_LONG).show()
+                    }
+                } else {
+                    // Neither 403 nor a 401 drops the stored login: a
+                    // rejected token is shown as "needs re-auth" so the
+                    // account stays put until the user actually signs in
+                    // again. Clearing it here made every transient 401
+                    // look like the app had logged the user out.
+                    if (res.authExpired) DebugLog.action("notes.token-expired")
+                    val pullMsg = when {
+                        res.ok -> res.message
+                        res.authExpired -> strings.notesSyncAuthExpired
+                        res.httpCode == 403 -> strings.notesSyncForbidden
+                        else -> res.message
+                    }
+                    // The home pull answers with a toast, not a dialog;
+                    // log the exact sentence it showed plus the code.
+                    DebugLog.event(
+                        "sync",
+                        "pull popup code=${res.httpCode} auth=${res.authExpired}" +
+                            " msg=" + pullMsg.replace("\n", " / ")
+                    )
+                    Toast.makeText(context, pullMsg, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        // Cold start: auto-run a sync once the home list is composed. Silent
+        // unless a session exists; the progress line shows what is running.
+        LaunchedEffect(Unit) { runHomeSync(false) }
         // Mirror of the repository's file list: it drives the cloud badge on
         // local notes and the "not downloaded" rows for remote-only ones.
         // Entering the list reloads the index: a sync started from Settings
@@ -1486,99 +1588,7 @@ fun NotesScreen(
         // Pull down on the list to run the same two-way sync the Settings row uses.
         PullToRefreshBox(
             isRefreshing = syncBusy,
-            onRefresh = {
-                val session = GitHubAuth.notesSession(context)
-                if (session == null) {
-                    Toast.makeText(context, strings.notesSyncDesc, Toast.LENGTH_SHORT).show()
-                } else if (!syncBusy) {
-                    DebugLog.action("home.pull-sync")
-                    syncBusy = true
-                    syncStage = null
-                    syncDone = 0
-                    syncTotal = 0
-                    // 同步挂在 ViewModel 作用域：离开列表页（进入编辑等）不会取消后台任务，
-                    // 避免任务跑完却因 composition 销毁被记成 cancelled / 误判网络失败。
-                    viewModel.viewModelScope.launch {
-                        var outcome: NotesSync.Outcome? = null
-                        var cancelled = false
-                        try {
-                            // Hard cap. A stalled GitHub request must never
-                            // leave the wheel spinning forever: 90 seconds is
-                            // several times a healthy full sync, and the reset
-                            // in `finally` runs even when the cap fires.
-                            withTimeout(90_000L) {
-                                val (res, _) = NotesSync.runWithRenewal(context, session, strings) { p ->
-                                    syncStage = p.stage
-                                    syncDone = p.done
-                                    syncTotal = p.total
-                                }
-                                outcome = res
-                            }
-                        } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
-                            // event(), not action(): the wheel stops, a toast
-                            // appears, and with debug mode off the old line left
-                            // no trace of why.
-                            DebugLog.event("sync", "pull timeout (90s)")
-                        } catch (e: kotlinx.coroutines.CancellationException) {
-                            // The refresh scope was cancelled (navigation, recomposition)
-                            // after the sync had already finished; do not misread it
-                            // as a network failure.
-                            cancelled = true
-                            DebugLog.event("sync", "sync cancelled: ${e.message}")
-                        } catch (e: Throwable) {
-                            // Full class name + message + first frame: an obfuscated
-                            // short name alone cannot be mapped back without the
-                            // matching release mapping.
-                            val frame = e.stackTrace.firstOrNull()?.toString() ?: ""
-                            DebugLog.event("sync", "pull error ${e.javaClass.name}: ${e.message} @ $frame")
-                        }
-                        // 下拉同步顺带刷新全部 RSS 订阅。RSS 不依赖登录态，
-                        // 源失败只记日志，不影响同步结果提示；转圈持续到 RSS
-                        // 刷新结束再复位。
-                        try {
-                            viewModel.refreshAllFeeds()
-                        } catch (e: Throwable) {
-                            val frame = e.stackTrace.firstOrNull()?.toString() ?: ""
-                            DebugLog.event("feed", "pull rss error ${e.javaClass.name}: ${e.message} @ $frame")
-                        } finally {
-                            syncBusy = false
-                            syncStage = null
-                            syncDone = 0
-                            syncTotal = 0
-                            remoteIndex = SyncIndex.load(context)
-                        }
-                        val res = outcome
-                        if (res == null) {
-                            if (!cancelled) {
-                                DebugLog.event("sync", "pull dialog=timeout")
-                                DebugLog.dialog("notes.sync-timeout")
-                                Toast.makeText(context, strings.notesSyncTimeout, Toast.LENGTH_LONG).show()
-                            }
-                        } else {
-                            // Neither 403 nor a 401 drops the stored login: a
-                            // rejected token is shown as "needs re-auth" so the
-                            // account stays put until the user actually signs in
-                            // again. Clearing it here made every transient 401
-                            // look like the app had logged the user out.
-                            if (res.authExpired) DebugLog.action("notes.token-expired")
-                            val pullMsg = when {
-                                res.ok -> res.message
-                                res.authExpired -> strings.notesSyncAuthExpired
-                                res.httpCode == 403 -> strings.notesSyncForbidden
-                                else -> res.message
-                            }
-                            // The home pull answers with a toast, not a dialog;
-                            // log the exact sentence it showed plus the code.
-                            DebugLog.event(
-                                "sync",
-                                "pull popup code=${res.httpCode} auth=${res.authExpired}" +
-                                    " msg=" + pullMsg.replace("\n", " / ")
-                            )
-                            Toast.makeText(context, pullMsg, Toast.LENGTH_LONG).show()
-                        }
-                    }
-                }
-            },
+            onRefresh = { runHomeSync(true) },
             modifier = Modifier.fillMaxSize()
         ) {
             if (sortedNotes.isEmpty()) {
