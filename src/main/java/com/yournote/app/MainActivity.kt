@@ -7938,8 +7938,8 @@ fun SettingsScreen(
                         // the linked account once approved.
                         val notesGhNow = notesGh
                         if (notesGhNow != null) {
-                            // Signed in: one row carries the account, the dialog
-                            // still offers both ways to replace the credential.
+                            // Signed in: one row carries the account; tapping it
+                            // opens the credential dialog to replace the login.
                             SettingsRow(
                                 title = strings.notesSync,
                                 subtitle = "@${notesGhNow.login} · ${GitHubNotes.REPO_NAME}",
@@ -7957,12 +7957,9 @@ fun SettingsScreen(
                                     tint = primary
                                 )
                             }
-                        }
-                        // The two sign-ins are always visible, signed in or not:
-                        // hiding the token entry behind a signed-out state is
-                        // exactly how it became impossible to find.
-                        HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
-                        SettingsRow(
+                        } else {
+                            // Signed out: offer both ways to sign in.
+                            SettingsRow(
                                 title = strings.notesWebLoginTitle,
                                 subtitle = strings.notesWebLoginDesc,
                                 textColor = textColor,
@@ -7997,6 +7994,7 @@ fun SettingsScreen(
                                     tint = subtextColor
                                 )
                             }
+                        }
                         HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                         // GitHub relay: sign-in and sync go through the Pages
                         // function when github.com itself is unreachable. Off by
@@ -8142,9 +8140,11 @@ fun SettingsScreen(
                                 onDismissRequest = { if (!notesSyncBusy) showNotesSyncDialog = false },
                                 title = {
                                     Text(
-                                        if (notesSyncMode == "token")
-                                            strings.notesTokenLoginTitle
-                                        else strings.notesWebLoginTitle
+                                        when {
+                                            session != null -> strings.notesSync
+                                            notesSyncMode == "token" -> strings.notesTokenLoginTitle
+                                            else -> strings.notesWebLoginTitle
+                                        }
                                     )
                                 },
                                 text = {
