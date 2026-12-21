@@ -88,6 +88,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.List
@@ -1596,22 +1597,29 @@ fun NotesScreen(
                 SyncIndex.uuidOf(e.key).takeIf { it.isNotEmpty() }?.let { it to e.value }
             }.toMap()
         }
-        val unsyncedIds = remember(sortedNotes, remoteIndex, remoteShaByUuid, contentComparable) {
-            if (remoteIndex.isEmpty()) {
-                emptySet<Long>()
-            } else {
-                sortedNotes.mapNotNull { n ->
-                    val remote = remoteIndex[GitHubNotes.pathFor(n)]
-                        ?: remoteShaByUuid[n.uuid.take(8)]
-                    when {
-                        remote == null -> n.id
-                        !contentComparable -> null
-                        GitHubNotes.localSha(n) != remote -> n.id
-                        else -> null
-                    }
-                }.toSet()
+        // localSha re-renders every note and hashes it; doing that on the main
+        // thread during recomposition stalls the list as the note count grows.
+        // Compute the set off the main thread and publish it as state.
+        val unsyncedIdsState = remember { mutableStateOf<Set<Int>>(emptySet()) }
+        LaunchedEffect(sortedNotes, remoteIndex, remoteShaByUuid, contentComparable) {
+            unsyncedIdsState.value = withContext(Dispatchers.Default) {
+                if (remoteIndex.isEmpty()) {
+                    emptySet()
+                } else {
+                    sortedNotes.mapNotNull { n ->
+                        val remote = remoteIndex[GitHubNotes.pathFor(n)]
+                            ?: remoteShaByUuid[n.uuid.take(8)]
+                        when {
+                            remote == null -> n.id
+                            !contentComparable -> null
+                            GitHubNotes.localSha(n) != remote -> n.id
+                            else -> null
+                        }
+                    }.toSet()
+                }
             }
         }
+        val unsyncedIds = unsyncedIdsState.value
         // Pull down on the list to run the same two-way sync the Settings row uses.
         PullToRefreshBox(
             isRefreshing = progressVisible,
@@ -2493,6 +2501,33 @@ fun NoteCard(
                                 Spacer(modifier = Modifier.width(3.dp))
                                 Text(
                                     strings.notSynced,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                    if (note.conflict) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        val conflictColor = Color(0xFFC62828)
+                        Surface(
+                            color = conflictColor.copy(alpha = 0.12f),
+                            shape = RoundedCornerShape(50),
+                            contentColor = conflictColor
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    Icons.Filled.Warning,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(11.dp),
+                                    tint = conflictColor.copy(alpha = 0.85f)
+                                )
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Text(
+                                    strings.notesConflict,
                                     style = MaterialTheme.typography.labelSmall,
                                     maxLines = 1
                                 )

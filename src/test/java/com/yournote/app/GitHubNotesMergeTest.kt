@@ -93,4 +93,41 @@ class GitHubNotesMergeTest {
         assertEquals(1, merged.upload.size)
         assertEquals(1, merged.drop.size)
     }
+
+    @Test
+    fun `two-device conflict keeps winner and retaining losing copy`() {
+        val local = note("u-1", "周报", "本地写的第一段内容", 1000, id = 1)
+        val remote = note("u-1", "周报", "远端改的另一段内容", 2000)
+        val merged = GitHubNotes.merge(listOf(local), listOf(remote))
+
+        assertEquals(1, merged.toLocal.size)
+        val winner = merged.toLocal.first()
+        assertTrue(winner.conflict)
+        assertEquals("", winner.conflictOf)
+        assertEquals(2000, winner.updatedAt)
+
+        assertEquals(1, merged.conflicts.size)
+        val copy = merged.conflicts.first()
+        assertTrue(copy.conflict)
+        assertEquals("u-1", copy.conflictOf)
+        assertTrue(copy.uuid != "u-1")
+        assertTrue(copy.title.endsWith("（冲突副本）"))
+        assertEquals("本地写的第一段内容", copy.content)
+    }
+
+    @Test
+    fun `identical copies do not raise a conflict`() {
+        val local = note("u-1", "周报", "相同正文", 1000, id = 1)
+        val remote = note("u-1", "周报", "相同正文", 2000)
+        val merged = GitHubNotes.merge(listOf(local), listOf(remote))
+        assertTrue(merged.conflicts.isEmpty())
+    }
+
+    @Test
+    fun `local empty shell overwritten by remote does not raise a conflict`() {
+        val local = note("u-1", "周报", "", 1000, id = 1)
+        val remote = note("u-1", "周报", "远端正文", 2000)
+        val merged = GitHubNotes.merge(listOf(local), listOf(remote))
+        assertTrue(merged.conflicts.isEmpty())
+    }
 }

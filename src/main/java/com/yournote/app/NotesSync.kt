@@ -120,6 +120,22 @@ object NotesSync {
                 storedDone++
                 onProgress(SyncProgress(Stage.MERGE, storedDone, merged.toLocal.size))
             }
+            // Retained losing copies of two-device conflicts are stored locally
+            // only; the push lane filters them out so they never ride the mirror
+            // back down. They stay visible in the list until the user drops the
+            // copy after reviewing the winner.
+            for (copy in merged.conflicts) {
+                val stored = if (encryptOn) copy.copy(
+                    title = E2eeManager.encryptText(copy.title),
+                    content = E2eeManager.encryptText(copy.content)
+                ) else copy
+                runCatching { dao.insertNote(stored) }.onFailure {
+                    DebugLog.log("sync", "conflict copy store failed: ${it.javaClass.simpleName}")
+                }
+            }
+            if (merged.conflicts.isNotEmpty()) {
+                DebugLog.event("sync", "conflict copies retained=${merged.conflicts.size}")
+            }
             // Fold away duplicate copies this device already holds: the kept row
             // survives, the older random-uuid copy goes to the trash instead of
             // being pushed back to the mirror.
@@ -164,9 +180,11 @@ object NotesSync {
                     "remote=${fetched.size} ms=${System.currentTimeMillis() - started}"
             )
             onProgress(SyncProgress(Stage.DONE, 0, 0))
+            val doneMessage = strings.notesSyncDone(pushed.changed, merged.toLocal.size) +
+                if (merged.conflicts.isEmpty()) "" else " · " + strings.notesConflictCopies(merged.conflicts.size)
             Outcome(
                 true,
-                strings.notesSyncDone(pushed.changed, merged.toLocal.size),
+                doneMessage,
                 merged.toLocal.size
             )
         }

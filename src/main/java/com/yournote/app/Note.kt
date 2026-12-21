@@ -57,5 +57,14 @@ data class Note(
     // badge; they are reachable only through a [[link]] from a visible note.
     // Imported multi-chapter sources use this so the table of contents stays
     // the single entry point while every chapter lives in its own note.
-    val hidden: Boolean = false
+    val hidden: Boolean = false,
+    // Sync conflict: two devices edited the same note before the last sync.
+    // The winning copy keeps [conflict] = true with [conflictOf] empty; the
+    // retained losing version is a separate local-only copy whose [conflictOf]
+    // points back at the winner's uuid. The user reviews both, then drops the
+    // copy.
+    val conflict: Boolean = false,
+    // uuid of the winning note this conflict copy belongs to; empty for the
+    // winner itself and for ordinary notes.
+    val conflictOf: String = ""
 )

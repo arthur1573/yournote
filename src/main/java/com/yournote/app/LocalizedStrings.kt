@@ -399,6 +399,10 @@ class Strings {
     var notesSyncDone: (Int, Int) -> String = { _, _ -> "" }
     /** Shown when the mirror and this device match and nothing changed. */
     var notesSyncUpToDate: String = ""
+    /** Retained losing copies of two-device conflicts, for the completion message. */
+    var notesConflictCopies: (Int) -> String = { "" }
+    /** Short badge on a note that took part in a two-device sync conflict. */
+    var notesConflict: String = ""
 
     /** Stage labels for the live sync progress indicator. */
     var notesStageCheck: String = ""
@@ -982,6 +986,8 @@ val EnglishStrings = Strings().apply {
         }
     }
     notesSyncUpToDate = "Already up to date"
+    notesConflictCopies = { n -> "$n conflict copy" + (if (n > 1) "s" else "") + " retained — review and drop" }
+    notesConflict = "Conflict"
     notesStageCheck = "Checking repository…"
     notesStagePull = "Pulling notes"
     notesStageMerge = "Merging notes"
@@ -1531,6 +1537,8 @@ val ChineseStrings = Strings().apply {
         }
     }
     notesSyncUpToDate = "已是最新，无需更新"
+    notesConflictCopies = { n -> "保留 $n 条冲突副本，请查看后删除" }
+    notesConflict = "冲突"
     notesStageCheck = "正在检查仓库…"
     notesStagePull = "拉取笔记"
     notesStageMerge = "合并笔记"
