@@ -8275,21 +8275,18 @@ fun SettingsScreen(
                                         } else {
                                             // ── Method 1: the browser device flow.
                                             if (notesSyncCode == null) {
-                                                Text(
-                                                    strings.notesWebLoginDesc,
-                                                    fontSize = 11.sp,
-                                                    color = subtextColor
-                                                )
-                                                TextButton(
-                                                    enabled = !notesSyncBusy,
-                                                    onClick = startWebLogin
-                                                ) {
+                                                if (session == null) {
                                                     Text(
-                                                        if (session?.method == GitHubAuth.METHOD_OAUTH)
-                                                            strings.notesRelogin
-                                                        else strings.notesGithubLogin,
-                                                        fontSize = 12.sp
+                                                        strings.notesWebLoginDesc,
+                                                        fontSize = 11.sp,
+                                                        color = subtextColor
                                                     )
+                                                    TextButton(
+                                                        enabled = !notesSyncBusy,
+                                                        onClick = startWebLogin
+                                                    ) {
+                                                        Text(strings.notesGithubLogin, fontSize = 12.sp)
+                                                    }
                                                 }
                                             } else {
                                                 Text(
