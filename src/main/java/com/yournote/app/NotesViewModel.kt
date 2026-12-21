@@ -62,8 +62,10 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         // Edits within this window collapse into one version snapshot
         // (OneNote-style edit-session granularity instead of per-keystroke).
         const val VERSION_MERGE_MS = 5L * 60 * 1000
-        const val RUANYIFENG_FEED = "http://www.ruanyifeng.com/blog/atom.xml"
+        const val RUANYIFENG_FEED = "https://yournote-apk.pages.dev/api/ruan"
         const val RUANYIFENG_TITLE = "阮一峰的网络日志"
+        // 直连 atom.xml 被源站 Cloudflare 风控拦截（403），仅用于清理历史遗留订阅记录
+        const val RUANYIFENG_DIRECT_URL = "http://www.ruanyifeng.com/blog/atom.xml"
         // 已下线的备用镜像端点，仅用于清理历史遗留订阅记录
         const val RUANYIFENG_FALLBACK_URL = "https://yournote-apk.pages.dev/api/ruan-fallback"
         // Per-source and overall refresh ceilings. A stalled source must hold
@@ -210,11 +212,13 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             }
             ensureRelay(ShiyeFeed.TITLE, ShiyeFeed.URL)
             ensureRelay(WylFeed.TITLE, WylFeed.URL)
-            // Third-party blog feed: fetched directly from the blog's atom.xml.
-            // A row seeded under the old Pages-relay URL is repointed here so it
+            // Third-party blog feed: the source site challenges direct clients,
+            // so the preset row points at the Pages relay that re-fetches it.
+            // A row seeded under the old direct/relay URL is repointed here so it
             // does not linger as a duplicate.
             ensureRelay(RUANYIFENG_TITLE, RUANYIFENG_FEED)
-            // 旧备用镜像已下线，清理历史遗留记录
+            // 旧直连地址与备用镜像已下线，清理历史遗留记录
+            feedDao.deleteByUrl(RUANYIFENG_DIRECT_URL)
             feedDao.deleteByUrl(RUANYIFENG_FALLBACK_URL)
         }
         // Bootstrap the full life-guide (one note per chapter + a TOC note).

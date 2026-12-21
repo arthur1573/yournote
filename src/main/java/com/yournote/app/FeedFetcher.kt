@@ -43,12 +43,14 @@ object FeedFetcher {
     class FeedException(message: String) : Exception(message)
 
     private const val USER_AGENT =
-        "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) " +
-            "Chrome/124.0 Mobile Safari/537.36 yournote/1.0"
+        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) " +
+            "Chrome/131.0.0.0 Mobile Safari/537.36"
 
     private const val ACCEPT =
         "application/rss+xml, application/atom+xml, application/xml;q=0.9, " +
             "text/xml;q=0.8, text/html;q=0.7, */*;q=0.5"
+
+    private const val ACCEPT_LANGUAGE = "zh-CN,zh;q=0.9,en;q=0.8"
 
     /** Well-known feed locations, tried only after a site page yields no <link>. */
     private val COMMON_PATHS = listOf(
@@ -136,6 +138,7 @@ object FeedFetcher {
         conn.requestMethod = method
         conn.setRequestProperty("User-Agent", USER_AGENT)
         conn.setRequestProperty("Accept", ACCEPT)
+        conn.setRequestProperty("Accept-Language", ACCEPT_LANGUAGE)
         conn.setRequestProperty("Accept-Encoding", "gzip")
 
         try {
