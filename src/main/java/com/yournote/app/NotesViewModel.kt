@@ -374,6 +374,17 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
+     * Drops the cached plaintext for one note. Metadata-only edits (pin,
+     * reminder, tags) do not bump `updatedAt`, so without this the cache keeps
+     * returning the old object and the list never shows the change.
+     */
+    private fun invalidateCache(id: Int) {
+        synchronized(decryptCacheLock) {
+            cacheKeyById.remove(id)?.let { decryptCache.remove(it) }
+        }
+    }
+
+    /**
      * Decrypts a whole snapshot, splitting the list across cores once it is
      * big enough to matter. Cold start used to walk a few hundred notes
      * serially; AES-GCM scales linearly with cores, so this is the cheapest
@@ -662,6 +673,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             saveMutex.withLock {
                 val existing = withContext(Dispatchers.IO) { dao.getNoteById(noteId) } ?: return@launch
                 dao.updateNote(existing.copy(tags = tags))
+                invalidateCache(noteId)
                 NoteWidgetProvider.notifyChanged(getApplication())
             }
         }
@@ -709,6 +721,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     fun setPinned(note: Note, pinned: Boolean) {
         viewModelScope.launch {
             dao.setPinned(note.id, pinned)
+            invalidateCache(note.id)
             NoteWidgetProvider.notifyChanged(getApplication())
         }
     }
@@ -718,6 +731,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     fun setReminder(noteId: Int, reminderAt: Long?) {
         viewModelScope.launch {
             dao.setReminder(noteId, reminderAt)
+            invalidateCache(noteId)
         }
     }
 
