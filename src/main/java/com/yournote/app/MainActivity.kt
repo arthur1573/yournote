@@ -957,7 +957,7 @@ private fun SyncProgressLine(
         NotesSync.Stage.PULL -> strings.notesStagePull
         NotesSync.Stage.MERGE -> strings.notesStageMerge
         NotesSync.Stage.PUSH -> strings.notesStagePush
-        NotesSync.Stage.DONE -> strings.notesStagePush
+        NotesSync.Stage.DONE -> strings.notesStageDone
         null -> strings.notesStageCheck
     }
     Column(modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
@@ -1512,14 +1512,19 @@ fun NotesScreen(
                     val frame = e.stackTrace.firstOrNull()?.toString() ?: ""
                     DebugLog.event("sync", "pull error ${e.javaClass.name}: ${e.message} @ $frame")
                 }
-                // 同步顺带刷新全部 RSS 订阅。RSS 不依赖登录态，
-                // 源失败只记日志，不影响同步结果提示；转圈持续到 RSS
-                // 刷新结束再复位。
+                // 笔记同步结束即复位主进度条。RSS 订阅刷新不依赖登录态，
+                // 也不属于笔记上传/下载，放到独立后台静默执行，不占用主进度。
                 try {
-                    viewModel.refreshAllFeeds()
+                    viewModel.viewModelScope.launch(Dispatchers.IO) {
+                        runCatching { viewModel.refreshAllFeeds() }
+                            .onFailure { e ->
+                                val frame = e.stackTrace.firstOrNull()?.toString() ?: ""
+                                DebugLog.event("feed", "pull rss error ${e.javaClass.name}: ${e.message} @ $frame")
+                            }
+                    }
                 } catch (e: Throwable) {
                     val frame = e.stackTrace.firstOrNull()?.toString() ?: ""
-                    DebugLog.event("feed", "pull rss error ${e.javaClass.name}: ${e.message} @ $frame")
+                    DebugLog.event("feed", "pull rss launch error ${e.javaClass.name}: ${e.message} @ $frame")
                 } finally {
                     syncBusy = false
                     progressVisible = false
@@ -8331,7 +8336,7 @@ fun SettingsScreen(
                                                 NotesSync.Stage.PULL -> strings.notesStagePull
                                                 NotesSync.Stage.MERGE -> strings.notesStageMerge
                                                 NotesSync.Stage.PUSH -> strings.notesStagePush
-                                                NotesSync.Stage.DONE -> strings.notesStagePush
+                                                NotesSync.Stage.DONE -> strings.notesStageDone
                                             }
                                             Spacer(Modifier.height(8.dp))
                                             Row(verticalAlignment = Alignment.CenterVertically) {

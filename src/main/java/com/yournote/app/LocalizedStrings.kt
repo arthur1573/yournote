@@ -403,6 +403,8 @@ class Strings {
     var notesStagePull: String = ""
     var notesStageMerge: String = ""
     var notesStagePush: String = ""
+    /** Finished stage label for the live sync progress indicator. */
+    var notesStageDone: String = ""
     /** `done/total` line shown next to the stage label while syncing. */
     var notesSyncCount: (Int, Int) -> String = { _, _ -> "" }
     /** Size of the mirror repo in KB, formatted for the account row. */
@@ -976,6 +978,7 @@ val EnglishStrings = Strings().apply {
     notesStagePull = "Pulling notes"
     notesStageMerge = "Merging notes"
     notesStagePush = "Uploading notes"
+    notesStageDone = "Sync complete"
     notesSyncCount = { done, total -> if (total > 0) "$done/$total" else "" }
     notesRepoSize = { kb ->
         if (kb >= 1024) "Repository size: %.1f MB".format(kb / 1024.0) else "Repository size: ${kb} KB"
@@ -1518,6 +1521,7 @@ val ChineseStrings = Strings().apply {
     notesStagePull = "拉取笔记"
     notesStageMerge = "合并笔记"
     notesStagePush = "上传笔记"
+    notesStageDone = "同步完成"
     notesSyncCount = { done, total -> if (total > 0) "$done/$total" else "" }
     notesRepoSize = { kb ->
         if (kb >= 1024) "仓库占用：%.1f MB".format(kb / 1024.0) else "仓库占用：${kb} KB"

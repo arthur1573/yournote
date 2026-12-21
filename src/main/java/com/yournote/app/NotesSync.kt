@@ -128,7 +128,9 @@ object NotesSync {
                 if (n.id != 0) dao.softDeleteNote(n.id, System.currentTimeMillis())
             }
             if (dropped > 0) DebugLog.event("sync", "dedup dropped=$dropped")
-            onProgress(SyncProgress(Stage.PUSH, 0, 0))
+            // Only report the push stage when there is actually a file to upload.
+            // push itself reports per-file progress; an unchanged mirror has no
+            // batch, so advertising an "uploading" stage would be a false signal.
             val pushed = GitHubNotes.push(session.token, session.login, merged.upload) { done, total ->
                 onProgress(SyncProgress(Stage.PUSH, done, total))
             }
@@ -161,7 +163,7 @@ object NotesSync {
                 "done up=${merged.upload.size} down=${merged.toLocal.size} " +
                     "remote=${fetched.size} ms=${System.currentTimeMillis() - started}"
             )
-            onProgress(SyncProgress(Stage.DONE, 1, 1))
+            onProgress(SyncProgress(Stage.DONE, 0, 0))
             Outcome(
                 true,
                 strings.notesSyncDone(merged.upload.size, merged.toLocal.size),
