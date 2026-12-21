@@ -395,8 +395,10 @@ class Strings {
     var notesGithubLogin: String = ""
     var notesSyncNow: String = ""
     var notesSyncHint: String = ""
-    /** total uploaded, newly pulled. */
+    /** notes changed on the mirror, notes newly pulled to this device. */
     var notesSyncDone: (Int, Int) -> String = { _, _ -> "" }
+    /** Shown when the mirror and this device match and nothing changed. */
+    var notesSyncUpToDate: String = ""
 
     /** Stage labels for the live sync progress indicator. */
     var notesStageCheck: String = ""
@@ -972,8 +974,14 @@ val EnglishStrings = Strings().apply {
     notAvailable = "Not available"
     copied = "Copied"
     notesSyncDone = { total, added ->
-        if (added > 0) "$total notes synced · $added new" else "$total notes synced"
+        when {
+            total == 0 && added == 0 -> notesSyncUpToDate
+            total == 0 -> "$added new note" + if (added > 1) "s" else ""
+            added > 0 -> "$total notes synced · $added new"
+            else -> "$total notes synced"
+        }
     }
+    notesSyncUpToDate = "Already up to date"
     notesStageCheck = "Checking repository…"
     notesStagePull = "Pulling notes"
     notesStageMerge = "Merging notes"
@@ -1515,8 +1523,14 @@ val ChineseStrings = Strings().apply {
     notAvailable = "不可用"
     copied = "已复制"
     notesSyncDone = { total, added ->
-        if (added > 0) "已同步 $total 条笔记，新增 $added 条" else "已同步 $total 条笔记"
+        when {
+            total == 0 && added == 0 -> notesSyncUpToDate
+            total == 0 -> "新增 $added 条"
+            added > 0 -> "已同步 $total 条笔记，新增 $added 条"
+            else -> "已同步 $total 条笔记"
+        }
     }
+    notesSyncUpToDate = "已是最新，无需更新"
     notesStageCheck = "正在检查仓库…"
     notesStagePull = "拉取笔记"
     notesStageMerge = "合并笔记"

@@ -81,7 +81,9 @@ object GitHubNotes {
         val httpCode: Int = 0,
         /** `path -> blob sha` of `notes/` right after this push, so the caller
          *  can refresh the local index without another tree request. */
-        val files: Map<String, String>? = null
+        val files: Map<String, String>? = null,
+        /** Notes actually written or removed on the mirror this sync. */
+        val changed: Int = 0
     )
 
     /** Per-file completion callback for the fetch/push lanes. [done] / [total]
@@ -204,6 +206,7 @@ object GitHubNotes {
         val batches = bucketBySize(notes.filter { it.deletedAt == null })
         val files = LinkedHashMap<String, String>()
         var failure: Result? = null
+        var changedTotal = 0
         val n = batches.size
         for ((idx, batch) in batches.withIndex()) {
             val slot = n - 1 - idx // 0 = newest (main), 1 = first archive, ...
@@ -212,8 +215,9 @@ object GitHubNotes {
             val r = pushRepo(token, login, repoName, batch, dropLegacy = slot == 0, onProgress)
             if (!r.ok) { failure = r; break }
             r.files?.let { files.putAll(it) }
+            changedTotal += r.changed
         }
-        return failure ?: Result(true, "pushed", "$login/$REPO_NAME", 200, files)
+        return failure ?: Result(true, "pushed", "$login/$REPO_NAME", 200, files, changedTotal)
     }
 
     /** Split notes into size-capped batches, oldest first. A single note over
@@ -328,7 +332,7 @@ object GitHubNotes {
             changed++
         }
         val noteFiles = after.filterKeys { it.startsWith("$DIR/") && it.endsWith(".md") }
-        if (changed == 0) return Result(true, "up to date", repo, 200, noteFiles)
+        if (changed == 0) return Result(true, "up to date", repo, 200, noteFiles, 0)
 
         val newTree = post(
             token, "$API/repos/$repo/git/trees",
@@ -366,7 +370,7 @@ object GitHubNotes {
         return if (refCode in 200..299) {
             metaByRepo[repo] = Meta(repo, branch, newCommit, newTree, System.currentTimeMillis())
             treeCacheByRepo[repo] = newTree to after
-            Result(true, "pushed", repo, refCode, noteFiles)
+            Result(true, "pushed", repo, refCode, noteFiles, changed)
         } else {
             metaByRepo.remove(repo)
             Result(false, "ref update failed (HTTP $refCode)", repo, refCode)

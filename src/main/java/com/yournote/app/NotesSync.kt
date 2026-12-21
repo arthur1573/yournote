@@ -166,7 +166,7 @@ object NotesSync {
             onProgress(SyncProgress(Stage.DONE, 0, 0))
             Outcome(
                 true,
-                strings.notesSyncDone(merged.upload.size, merged.toLocal.size),
+                strings.notesSyncDone(pushed.changed, merged.toLocal.size),
                 merged.toLocal.size
             )
         }
