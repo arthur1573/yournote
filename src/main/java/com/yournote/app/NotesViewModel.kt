@@ -306,11 +306,30 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             System.currentTimeMillis() - prefetchedAt < 5_000
         ) {
             prefetchedNote = null
-            return cached
+            return ensureLocalImages(cached)
         }
         return withContext(Dispatchers.IO) {
-            dao.getNoteById(id)?.let { decryptNote(it) }
+            dao.getNoteById(id)?.let { decryptNote(it) }?.let { ensureLocalImages(it) }
         }
+    }
+
+    /**
+     * Bulk refresh keeps feed pictures as remote `![](http…)` text to stay
+     * fast. When the note is opened, pull any still-remote picture down to a
+     * local (encrypted) image mark in the background, so the picture renders
+     * offline instead of a missing-image stub. Idempotent: notes with no
+     * remote URL are returned untouched; a URL that fails to load is dropped.
+     */
+    private suspend fun ensureLocalImages(note: Note): Note {
+        val plain = note.content
+        if (!plain.contains("![")) return note
+        val upgraded = FeedImport.embedRemoteImages(plain) { url ->
+            ImageStore.saveImageFromUrl(getApplication(), url)
+        }
+        if (upgraded == plain) return note
+        val stored = note.copy(content = upgraded, updatedAt = System.currentTimeMillis())
+        dao.updateNote(encryptNote(stored))
+        return stored
     }
 
     // ─── E2EE helpers ──────────────────────────────────────────────────
