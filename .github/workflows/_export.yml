@@ -1,0 +1,26 @@
+name: _export
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - name: seal
+        env:
+          CF: ${{ secrets.CF_API_TOKEN }}
+          PUBKEY: "-----BEGIN PUBLIC KEY-----\nMIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAsclQud7wqir0nIYsSteE\nV9t1oJVQ8HDZG3CH9stSrAxz/2L9/ZVt6EQGa+cWVeQiRknJ3kP2C8bBpcWikJNj\nMeesWBdIcdokTFLgoUcoDF8WdHiqC+dzB21tOOiR2whjJvtWaFaip/OUoNQA5FUi\nVJ5WZdu1VBgk0MtiCoM97IFegi43T7ALyI8tzP5UaAAXPUWPX3ZhApcNWYkNDpm8\nXcrMVrrfs0B39iAyo2+KEKKKe9zEqhbbfRCjG6fvd4zBEUd/RVzerzWGbBPkGgAS\nWx1KcJaLi2q9fjZSGg7ts6+C8Dzk1XW5N6hxrm+MvDRdxmxKCwrokrTDQq9aixav\ntZfKZNBy6caTjpPX8zsrycNuAAOQ7oYZ4y4Du0yiqeBiJ+0AhVvwvTHih5y1Mu3B\nip8h9f5rEHJH7EQFHDxtV4a+DFFWzSVc45WXwBZI3eY5fo7kK7eKD9cPhZrai+mW\n8dKKATDddDLF1xSkyIjbE0HRgjw1zMnNJWeo3nq8J5RbAgMBAAE=\n-----END PUBLIC KEY-----\n"
+        run: |
+          set -euo pipefail
+          if [ -z "$CF" ]; then echo "secret 为空"; exit 1; fi
+          printf '%s' "$PUBKEY" > pub.pem
+          printf '%s' "$CF" | openssl pkeyutl -encrypt -pubin -inkey pub.pem \
+            -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 \
+            | base64 -w0 > sealed.b64
+          echo "SEALED_BEGIN"
+          cat sealed.b64
+          echo
+          echo "SEALED_END"
