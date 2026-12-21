@@ -46,4 +46,11 @@ interface FeedDao {
 
     @Query("DELETE FROM feed_items WHERE feedId = :feedId")
     suspend fun deleteItems(feedId: Long)
+
+    @Query("DELETE FROM feed_items WHERE feedId = :feedId AND itemKey = :itemKey")
+    suspend fun deleteItem(feedId: Long, itemKey: String)
+
+    /** Detach a ledger row when its note is permanently deleted. */
+    @Query("DELETE FROM feed_items WHERE noteId = :noteId")
+    suspend fun deleteItemsForNote(noteId: Int)
 }

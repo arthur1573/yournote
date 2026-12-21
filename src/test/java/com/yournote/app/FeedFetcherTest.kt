@@ -20,6 +20,15 @@ import org.robolectric.annotation.Config
 class FeedFetcherTest {
 
     @Test
+    fun `parse keeps every entry from the real ruan atom feed`() {
+        val xml = javaClass.classLoader!!.getResourceAsStream("atom_ruanyifeng.xml")!!
+            .bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val parsed = FeedFetcher.parse(xml)
+        assertEquals(3, parsed.articles.size)
+        assertTrue(parsed.articles.all { it.link.startsWith("http") })
+    }
+
+    @Test
     fun `parse reads rss 2_0 items with title link and description`() {
         val xml = """
             <?xml version="1.0" encoding="UTF-8"?>

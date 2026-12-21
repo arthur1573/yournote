@@ -792,6 +792,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             deleteRemoteFor(getApplication(), listOf(note))
             dao.deleteForever(note.id)
             dao.deleteVersionsForNote(note.id)
+            feedDao.deleteItemsForNote(note.id)
             cleanupOrphanImages()
             NoteWidgetProvider.notifyChanged(getApplication())
         }
@@ -802,7 +803,9 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             // One commit for the whole pile: emptying forty chapters through
             // forty separate commits would take minutes and trip rate limits.
             deleteRemoteFor(getApplication(), trashNotes.value)
+            val trashedIds = trashNotes.value.map { it.id }
             dao.emptyTrash()
+            trashedIds.forEach { feedDao.deleteItemsForNote(it) }
             cleanupOrphanImages()
             NoteWidgetProvider.notifyChanged(getApplication())
         }
@@ -811,7 +814,9 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     fun clearAllNotes() {
         viewModelScope.launch {
             deleteRemoteFor(getApplication(), dao.getAllNotesRaw())
+            val ids = dao.getAllNotesRaw().map { it.id }
             notes.value.forEach { dao.deleteNote(it) }
+            ids.forEach { feedDao.deleteItemsForNote(it) }
             currentNoteId = 0
             currentNoteUuid = null
             cleanupOrphanImages()

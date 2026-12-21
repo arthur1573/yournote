@@ -180,8 +180,7 @@ class FeedImportTest {
     }
 
     @Test
-    fun `refresh does not overwrite an edited note`() = runBlocking {
-        val feed = insertFeed(newFeed())
+    fun `refresh does not overwrite an edited note`() = runBlocking {        val feed = insertFeed(newFeed())
         val article = FeedArticle("Edited Post", "https://example.com/e", "original body ".repeat(50))
         FeedImport.importArticles(noteDao, feedDao, feed, listOf(article))
         val note = noteDao.getActiveNotesOnce().single()
@@ -191,5 +190,20 @@ class FeedImportTest {
         FeedImport.importArticles(noteDao, feedDao, feed, listOf(article))
         val after = noteDao.getNoteById(note.id)!!
         assertTrue(after.content.startsWith("我自己写的正文"))
+    }
+
+    @Test
+    fun `rebuilds an article whose note was permanently deleted`() = runBlocking {
+        val feed = insertFeed(newFeed())
+        FeedImport.importArticles(noteDao, feedDao, feed, articles(3))
+        val notes = noteDao.getActiveNotesOnce()
+        // Permanently remove the first two notes, like a trash purge does.
+        notes.take(2).forEach { noteDao.deleteForever(it.id) }
+        assertEquals(1, noteDao.getActiveNotesOnce().size)
+
+        // Refresh: the two deleted articles must come back instead of being
+        // skipped because their ledger row still points at a gone note.
+        FeedImport.importArticles(noteDao, feedDao, feed, articles(3))
+        assertEquals(3, noteDao.getActiveNotesOnce().size)
     }
 }

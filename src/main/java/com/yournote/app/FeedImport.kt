@@ -160,8 +160,17 @@ object FeedImport {
                 // Already delivered — but it may have been imported back when the
                 // parser only kept the teaser, or the first pull was interrupted
                 // halfway. Refresh that stale/truncated body in place.
-                backfillBody(noteDao, feedDao, feed, a, key, body, encrypt)
-                if (loadImage != null) backfillImages(noteDao, feedDao, key, feed, loadImage, encrypt)
+                val reusable = backfillBody(noteDao, feedDao, feed, a, key, body, encrypt)
+                if (!reusable) {
+                    // The note behind this ledger row was permanently deleted.
+                    // Rebuild the article instead of skipping it forever.
+                    feedDao.insertItem(FeedItem(feedId = feed.id, itemKey = key, addedAt = now))
+                    val noteId = noteDao.insertNote(encrypt(note))
+                    feedDao.bindItemNote(feed.id, key, noteId)
+                    added++
+                } else if (loadImage != null) {
+                    backfillImages(noteDao, feedDao, key, feed, loadImage, encrypt)
+                }
                 continue
             }
             val noteId = noteDao.insertNote(encrypt(note))
@@ -183,6 +192,9 @@ object FeedImport {
      * Protection against overwriting hand-written notes: the local body must
      * still start with the import header `Source: ` — a note the user edited
      * usually loses that header. Anything beyond that is left alone.
+     *
+     * @return true when an existing note is still usable; false when the ledger
+     * row points at a missing note and the article must be rebuilt.
      */
     private suspend fun backfillBody(
         noteDao: NoteDao,
@@ -192,23 +204,32 @@ object FeedImport {
         key: String,
         body: String,
         encrypt: (Note) -> Note
-    ) {
-        val item = feedDao.findItem(feed.id, key) ?: return
-        if (item.noteId <= 0) return
-        val note = noteDao.getNoteById(item.noteId.toInt()) ?: return
-        if (!note.content.startsWith("Source: ")) return
-        if (body.length <= note.content.length) return
+    ): Boolean {
+        val item = feedDao.findItem(feed.id, key) ?: return true
+        if (item.noteId <= 0) {
+            feedDao.deleteItem(feed.id, key)
+            return false
+        }
+        val note = noteDao.getNoteById(item.noteId.toInt()) ?: run {
+            // The note was permanently deleted but the ledger row survived.
+            // Drop the stale row so the article can be imported again.
+            feedDao.deleteItem(feed.id, key)
+            return false
+        }
+        if (!note.content.startsWith("Source: ")) return true
+        if (body.length <= note.content.length) return true
 
         val tail = note.content.substringAfter("\n\n", "").trim()
         val isStub = note.content.length < STUB_MAX_CHARS && tail == a.summary.trim()
         // Local body is less than 70% of the freshly fetched article: treat it
         // as a truncated pull rather than a deliberate trim.
         val isTruncated = note.content.length < (body.length * 0.7)
-        if (!isStub && !isTruncated) return
+        if (!isStub && !isTruncated) return true
 
         noteDao.updateNote(
             encrypt(note.copy(content = body, updatedAt = System.currentTimeMillis()))
         )
+        return true
     }
 
     /**
