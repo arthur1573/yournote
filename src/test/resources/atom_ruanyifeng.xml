@@ -4,17 +4,17 @@
     <link rel="alternate" type="text/html" href="http://www.ruanyifeng.com/blog/" />
     <link rel="self" type="application/atom+xml" href="http://www.ruanyifeng.com/blog/atom.xml" />
     <id>tag:www.ruanyifeng.com,2010-04-11:/blog//1</id>
-    <updated>2026-11-11T02:42:42Z</updated>
+    <updated>2026-12-21T02:59:55Z</updated>
     <subtitle>Ruan YiFeng&apos;s Blog</subtitle>
     <generator uri="http://www.sixapart.com/movabletype/">Movable Type 5.2.2</generator>
 
 <entry>
-    <title>科技爱好者周刊（第 418 期）：如果科技停止在21世纪初</title>
-    <link rel="alternate" type="text/html" href="http://www.ruanyifeng.com/blog/2026/11/weekly-issue-418.html" />
-    <id>tag:www.ruanyifeng.com,2026:/blog//1.2562</id>
+    <title>科技爱好者周刊（第 424 期）：Awesome 仓库不再 awesome</title>
+    <link rel="alternate" type="text/html" href="http://www.ruanyifeng.com/blog/2026/12/weekly-issue-424.html" />
+    <id>tag:www.ruanyifeng.com,2026:/blog//1.2568</id>
 
-    <published>2026-11-05T23:43:55Z</published>
-    <updated>2026-11-11T02:42:42Z</updated>
+    <published>2026-12-18T00:12:18Z</published>
+    <updated>2026-12-21T02:59:55Z</updated>
 
     <summary>这里记录每周值得分享的科技内容，周五发布。...</summary>
     <author>
@@ -28,378 +28,320 @@
     <content type="html" xml:lang="en" xml:base="http://www.ruanyifeng.com/blog/">
         <![CDATA[<p>这里记录每周值得分享的科技内容，周五发布。</p>
 ]]>
-        <![CDATA[<p>本杂志<a href="https://github.com/ruanyf/weekly">开源</a>，欢迎<a href="https://github.com/ruanyf/weekly/issues">投稿</a>。另有<a href="https://github.com/ruanyf/weekly/issues/12953">《谁在招人》</a>服务，发布程序员招聘信息。合作请<a href="mailto:example@example.com">邮件联系</a>（example@example.com）。</p>
+        <![CDATA[<p>本杂志<a href="https://github.com/ruanyf/weekly">开源</a>，欢迎<a href="https://github.com/ruanyf/weekly/issues">投稿</a>。另有<a href="https://github.com/ruanyf/weekly/issues/14058">《谁在招人》</a>服务，发布程序员招聘信息。合作请<a href="mailto:yifeng.ruan@gmail.com">邮件联系</a>（yifeng.ruan@gmail.com）。</p>
 
 <h2>封面图</h2>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026110501.webp" alt="" title="" /></p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026121719.webp" alt="" title="" /></p>
 
-<p>雄安新区正在建设的雄安大剧院，它的幕墙采用 3D 打印装饰板拼贴而成，是世界最大的 3D 打印建筑幕墙。（<a href="https://gyd-3d.cn/blog-detail/id-240.html">via</a>）</p>
+<p>广州琶洲艺术馆的原址是水处理厂，留下了7个大型的混凝土水箱。艺术馆保留了工厂遗址，将入口抬高了8米。这样一来，它的底层是历史空间，上层是展览空间。（<a href="https://www.gooood.cn/pazhou-pi-art-museum-by-land-based-rationalism-design-research-center.htm">via</a>）</p>
 
-<h2>如果科技停止在21世纪初</h2>
+<h2>Awesome 仓库不再 awesome</h2>
 
-<p>（1）</p>
+<p>大家知道，GitHub 上面有一类特殊仓库，叫做"Awesome xxx"，比如 Awesome Java、Awesome Python、Awesome Rust。</p>
 
-<p>网上流行一道题目，大家应该都见过："<strong>如果可以穿越，你愿意生活在哪个朝代？</strong>"</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026121720.webp" alt="" title="" /></p>
 
-<p>我觉得，这个题目有点侮辱智商，因为答案显而易见。正常人肯定只愿意生活在现代，而且越现代越好。</p>
+<p>awesome 的意思是"精彩的、绝妙的"。</p>
 
-<p>理由很简单，古人没有科技，生活之艰难，现代人难以想象，更不要说亲身体验了。我随便说几点：食物调料只有盐，其他调料很少，更没有糖；没有冰箱保存食物，只能腌制和烟熏来长期保存；晚上点油灯或柴火照明；平均寿命30多岁。这样的生活，你愿意过吗？</p>
+<p>这类仓库包含了相关领域的精选知识和优秀资源。初学者和使用者想要了解该领域，只要看对应的 Awesome 仓库就行了。</p>
 
-<p>（2）</p>
+<p>它们一直很受欢迎，很短时间内就能得到许多小星星。</p>
 
-<p>但是，前几天读到<a href="https://lukaszkups.net/notes/early-2000s-were-peak-of-humanity/">一篇文章</a>，却让我陷入了沉思。</p>
+<p>但是，我现在觉得，<strong>Awesome 仓库已经不重要了，可能也没用了</strong>。</p>
 
-<p>作者明确希望，回到21世纪开始的那几年，而且人类文明就停在那里，不要再向前发展了。</p>
+<p>（1）更新不及时，很快过时。</p>
 
-<p>他认为，技术并不是越现代越好，而是需要与人类平衡。21世纪初才是科技与现实生活的完美平衡点，人类既能生活得足够轻松方便，又能有生活的主导权。</p>
+<p>现在，每天出来的新软件太多了，Awesome 仓库难以跟上这种速度，做不到时时更新，收录的很多项目都过时了。</p>
 
-<p>再往后发展，到了现在，技术完全占据了主导，控制了社会，人类反倒成了附庸，自主权几乎丧失。</p>
+<p>（2）AI 取代了查阅功能。</p>
 
-<p>（3）</p>
+<p>这是更重要的原因。现在，你要了解某个领域的优秀项目，还有必要查看 Awesome 仓库吗，直接问 AI 就行了，它会向你更通俗透彻地解答。</p>
 
-<p>具体来说，就是他想回到2007年6月29日之前，最佳时期是2003年左右。</p>
+<p>这个周刊其实也是一种 Awesome 仓库，收集我个人眼中有意义的项目。所以，我多多少少觉得，这个周刊的用处越来越小。要论信息收集，手工劳动怎么可能比得过 AI。</p>
 
-<p>那一天，苹果公司发布了 iPhone，标志人类进入智能手机时代。</p>
+<p>周刊讨论区投稿的项目，大部分都是 AI 生成，数量之多，你根本看不过来。而且，人工挑选 AI 产物到底意义何在，直接让 AI 处理不就行了吗。</p>
 
-<p>在此之前，大部分人都用功能手机，那种手机有一些智能功能，但又不足够智能。</p>
+<p>另一方面，这些 AI 生成的项目其实也不太重要，读者了不了解没有太大差别。想用的时候，直接让 AI 为你生成这种工具就可以了。</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026110601.webp" alt="" title="" /></p>
+<p>进一步说，我不仅觉得 Awesome 仓库没用了，还觉得<strong>所有以信息收集、整理为目的的项目都没用了</strong>。</p>
 
-<p>它可以打电话、发短信、玩贪吃蛇、浏览简单的网页，日常通信足够用了，但想用它做更多的事情就不行了。它的摄像头很烂，但拍出的照片也能看。</p>
+<p>作为应对之策，老读者可能已经发现了，最近一年，周刊的信息采集作用在变弱，而点评和意见表达在变多。</p>
 
-<p>更重要的是，用这样的手机，你不会上瘾，不会每隔几十秒就忍不住低头滑一下屏幕。正因为它不那么智能，<strong>社会的主流依然是人与人的互动，而不是人与机器的互动</strong>，更不是机器与机器的互动。</p>
+<p>我的想法是，周刊需要改变，不再扮演 Awesome 仓库，而是向个人的知识笔记 + 观点分享转变。</p>
 
-<p>那时，你想找人聊聊，就要打电话，而不是用聊天软件；想结识某人，就要去跟这个人见面，而不是访问他的社交媒体账户。</p>
+<p>2026年的年底，我依然想把周刊写下去，因为依然有表达欲。但是，信息采集这种工作，更适合交给 AI。我的角色还是立足个人，把这里做成个人学习和思考的园地。</p>
 
-<p>人类的生活还是实体的，而不是数字化的。科技的主要作用还依然是辅助真实世界，而不是建立线上的虚拟世界，开始取代真实世界。</p>
+<h2>一个有希望的新职业</h2>
 
-<p>（4）</p>
+<p>AI 让很多职业变得过时，但也催生了一些新职业。</p>
 
-<p>那时，上网只是一种选择，你可以不上，完全离线的生活毫无问题。现在不行了，<strong>你已经不能离线了，人类的生活完全在线化了</strong>。</p>
+<p>美国就出现了一个<a href="https://tornikeo.com/your-attention-costs-100k/">全新职业</a>，指导客户怎么用 AI 生成内容，在社媒平台上引起人们的关注，比其他 AI 内容获得更多的流量。</p>
 
-<p>那时，世界还是实体的，聊天、约会、购物、娱乐、地图，都是一件件具体的事情或东西。现在，它们都是一款 App，不管你要做什么事，都需要先打开对应的 App。</p>
+<p>下面就是一家 Doomers AI 公司的作品，全部是为客户在 X 平台上推广新产品。</p>
 
-<p>以前，技术只是工具，不是生活方式。</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026121006.webp" alt="" title="" /></p>
 
-<p>（5）</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026121007.webp" alt="" title="" /></p>
 
-<p>人类的最佳生活时期，会不会就在刚刚过去的21世纪初：足够现代化，足够便利，但又不是那么现代化，那么便利。</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026121008.webp" alt="" title="" /></p>
 
-<p>你无需时刻接触科技，也能体验到科技带来的好处。大部分的生活没有被数字化，这意味着很多事情你通过互联网做不到，不得不亲自去做。</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026121009.webp" alt="" title="" /></p>
 
-<p>20年过去了，科技让一切变得更方便容易，提供更多可能性，我们回首才发现，曾经的生活是如此不同，缓慢生活和各种不便利，也有让人怀念的一面。</p>
+<p>这些内容都出现在 X 信息流的头部，获得了良好的反响和推广效果。</p>
 
-<p>现在的科技永久改变了人类的生活方式，实体生活变得不那么重要了，大部分事情都转移到线上了。</p>
+<p>Doomers AI 目前的报价是，每次推广20万美元起，包含了视频制作和平台推广。这个费用不便宜。</p>
 
-<p>尤其是 AI，创造了超越人类的智慧机器，让大多数人类技能都变得没有价值，但愿它能把我们带到一个更好的地方。</p>
-
-<h2>[本周软件] MonkeyAI（百智办公）</h2>
-
-<p>本周介绍一个开源的企业 AI 工作台 <a href="https://github.com/chaitin/monkeycode">MonKeyAI</a>（中文名"百智办公"），GitHub 已有5000颗星。</p>
-
-<p>它可以私有化部署，所有员工通过它统一使用 AI，方便进行管理。</p>
-
-<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026110602.jpg" alt="" title="" /></p>
-
-<p>它允许指定模型，共享知识库、技能、MCP 等资源，所有数据保留在本地，并且提供强大的管理后台，进行权限管理和使用统计。</p>
-
-<p>它本身提供一个单独的窗口，支持办公（处理文件、文档、表格、PPT 等）、编程、设计（平面设计、交互设计、短剧制作）三个核心场景，可以直接使用，不需要外部工具。</p>
-
-<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026110604.webp" alt="" title="" /></p>
-
-<p>它提供各种客户端，包括 Web、iOS、安卓、Mac/Win/Linux，甚至还支持鸿蒙。服务器端也非常轻量化，仅需单核 CPU + 1G 内存的 Linux 服务器即可部署。</p>
-
-<p>它免费使用，但如果团队超过10个人，则需要购买授权。</p>
-
-<p>大家可以访问 <a href="https://work.baizhi.cloud/#clients">Demo</a> 进行试用，详细用法参考<a href="https://work.docs.baizhi.cloud/">官方文档</a>。</p>
-
-<h2>太空机房</h2>
-
-<p>谷歌本周宣布，它的<a href="https://hub.baai.ac.cn/view/59251">太空机房实验</a>成功。</p>
-
-<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026110401.webp" alt="" title="" /></p>
-
-<p>它在太空部署了4颗 TPU 芯片，预装了Gemma 4 模型。工程师向卫星发出提示词：</p>
-
-<blockquote>
-  <p>请以一块绕地球飞行的 TPU 的视角，写一首俳句。</p>
-</blockquote>
-
-<p>卫星成功返回了结果：</p>
-
-<blockquote>
-  <p>蓝色星球在下方，数据静静流淌，星光滋养着我的核心。</p>
-</blockquote>
-
-<p>但是，这个实验很可能表明"太空机房"不那么可行。</p>
-
-<p>因为这颗实验卫星每小时只能发1度电，且受散热限制，TPU 每次只能连续工作大约20分钟，就要停机散热。</p>
-
-<p>可以推算，即使卫星的太阳板增大100倍，每小时发100度电，也是远远不够用。</p>
+<p>代理 AI 内容的制作，提升传播效果，这可能是很有希望的一个未来新职业。</p>
 
 <h2>科技动态</h2>
 
-<p>1、<a href="https://science.nasa.gov/mission/voyager/voyager-1/voyager-1-what-is-a-light-day/">一光日的距离</a></p>
+<p>1、一家美国研究机构称，全世界的大模型目前<a href="https://www.sid.ai/research/llm-output-vs-human-text">每15天产生的 Token</a>，等于整个公开互联网的信息量。</p>
 
-<p>美国的旅行者1号飞行器，将在2026年11月18日来到距离地球一光日的位置（即光在1天内的传播距离）。它是有史以来第一个达到这个距离的飞行器。</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026121715.webp" alt="" title="" /></p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026110304.webp" alt="" title="" /></p>
+<p>到了2028年，这个时间将缩短为1天～2天。人类将来消费的大部分信息，不是人类生产的，都是模型生成的。</p>
 
-<p>旅行者1号是1977年9月5日发射的。光需要走一天，它走了49年2个月零11天。</p>
+<p>2、<a href="https://www.manufacturing.net/operations/video/22979924/kodak-revives-microfilm-to-combat-cyberattacks">柯达公司</a>重新开始生产缩微胶片，因为它是实体保存数据，不是数字保存，可以对抗网络攻击，无法感染病毒或被远程删除。</p>
 
-<p>这个时间乘以365，约等于1.8万年，这就是它走过一光年所需要的时间。而距离太阳最近的恒星比邻星是4.24光年。</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026121714.webp" alt="" title="" /></p>
 
-<p>2、<a href="https://www.theregister.com/networks/2026/11/01/landline-phones-will-switch-off-across-britland-in-100-days-no-extensions-openreach/5306673">英国关闭固话</a></p>
+<p>3、文献保存项目，也是世界最大侵权项目"<a href="https://annas-archive.gl/">Anna's Archive</a>" ，宣布由于服务器被没收，项目终结。</p>
 
-<p>英国宣布将于明年1月关闭固定电话，也就是淘汰使用铜线的电话，只保留使用光纤或网线的数字电话。</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026121716.webp" alt="" title="" /></p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026110405.webp" alt="" title="" /></p>
+<p>4、一家美国公司推出<a href="https://www.techspot.com/news/114988-799-month-water-heater-uses-two-rtx-4090s.html">新型热水器</a>，不使用电热丝加热，而是使用两块4090显卡。</p>
 
-<p>中国早就把模拟电话网淘汰了，改用数字电话网。但是，光纤入户后，光猫依然提供电话接口（RJ11），把数字信号转成模拟信号传给电话。</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026121717.webp" alt="" title="" /></p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026110502.webp" alt="" title="" /></p>
+<p>热水器里面是一整台电脑，用户可以用它运行自己的大模型，或者把算力通过制造商租出去。</p>
 
-<p>英国这次就是要淘汰 RJ11 接口的电话，完全改用数字电话和无线通信。国内迟早也会这样做。</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026121718.webp" alt="" title="" /></p>
 
-<p>3、<a href="https://www.helgilibrary.com/companies/jetbrains">JetBrains 亏损</a></p>
+<p>这种热水器目前不能购买，只能向制造商租借，每月租金799美元。但是，你向制造商出售算力，每月可以得到600美元收入，所以实际租金是每月199美元。</p>
 
-<p>著名 IDE 厂商 JetBrains 2025年亏损，是该公司成立20年以来第一次亏损。</p>
+<h2>文章</h2>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026100801.webp" alt="" title="" /></p>
+<p>1、<a href="https://livingmechanisms.com/blog/piaf-in-shenzhen/">一个法国人在深圳的第一个硬件项目</a>（英文）</p>
 
-<p>JetBrains 公司的主力产品 IntelliJ IDEA 是 Java/Kotlin 开发的利器，绝大部分使用 Java 语言的公司都在用。</p>
+<p>一个法国小伙第一次来深圳，听说这里制造业发达，就想生产一个空气质量监测器试试看。</p>
 
-<p>这样的公司都亏损了，只有两种可能。一是 AI 编码盛行，传统 IDE 的需求变少了；二是 JetBrains 为 AI 投入巨资。不管是哪一种原因，都反映了传统 IDE 正在衰落。 </p>
+<p>他在中国的时间只剩15天，从没设计过电路板，也不会 CAD 软件。他就让 AI 帮他生成产品示意图和所有硬件设计。</p>
 
-<p>4、<a href="https://www.the-independent.com/news/uk/home-news/ageing-voice-speech-dementia-signs-alzheimers-research-b3059673.html">语音年龄</a></p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026121701.webp" alt="" title="" /></p>
 
-<p>有些人的声音，听起来比实际年龄苍老。英国科学家开发了一个相关 App，可以评估你的声音听起来像几岁。</p>
+<p>然后，他找人帮他做，顺利在上飞机前拿到成品。</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026100814.webp" alt="" title="" /></p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026121702.webp" alt="" title="" /></p>
 
-<p>根据他们的研究，如果你的"语音年龄"比实际年龄要老很多，往往预示你患阿尔茨海默病（老年痴呆症）的可能性较高。</p>
+<p>他非常满意，正在法国寻找市场需求。如果有足够的买家，他就会回到深圳，进行量产。</p>
 
-<p>因为控制语音的神经与阿尔茨海默病的神经，可能有相关性。所以，声音听上去年轻，其实象征着健康。</p>
+<p>现在的定价是每个199美元，感兴趣可以去<a href="https://livingmechanisms.com">官网</a>看。我觉得这个价格不乐观。（<a href="https://github.com/ruanyf/weekly/issues/15181">@qianyizhang</a> 投稿）</p>
 
-<p>科学家称，他们的 App 是最简单便宜的阿尔茨海默病检查方法，下载后对着手机说一段话即可，很值得推广。</p>
+<p>2、<a href="https://quesma.com/blog/i-talked-my-hometown-into-a-3d-game-with-an-old-echo-dot/">我把家乡做成144平方公里的开放世界</a>（英文）</p>
 
-<p>5、<a href="https://www.facebook.com/help/1929252614431792?_rdr">外链需要付费</a></p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026121602.webp" alt="" title="" /></p>
 
-<p>Facebook 推出了一个离谱的规定：免费用户的发言，每个月最多只能包含两个外部链接，超过就需要开通付费会员。</p>
+<p>作者借助大模型，把家乡做成一个可漫游的开放世界（<a href="https://kudowa-zdroj.kotrys.dev/?lang=en">网址</a>），类似于《GTA 6》。</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026102102.webp" alt="" title="" /></p>
+<p>3、<a href="https://ngrok.com/blog/open-weight-models">一个轻量级模型的的内部构造</a>（英文）</p>
 
-<p>这反映了，社媒平台越来越不愿意为外部网站引流，都希望把用户关在自己的平台里面。</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026121601.webp" alt="" title="" /></p>
 
-<h2>JS 框架的 AI 成本</h2>
+<p>本文使用通俗语言和互动式实例，剖析一个轻量级模型的内部构造。</p>
 
-<p>大家考虑过吗，什么样的编程框架适合 AI 来使用？</p>
+<p>4、<a href="https://postquantum.com/quantum-computing/quantum-ai-data-centers-space/">太空数据中心行不通</a>（英文）</p>
 
-<p>有人做了这样的测试，让 AI 模型使用不同的 JS 框架完成同一个编程任务，然后统计了每个框架的<a href="https://nolanlawson.com/2026/10/28/the-ai-cost-of-javascript-frameworks/">使用成本</a>。</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026120701.webp" alt="" title="" /></p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026110414.webp" alt="" title="" /></p>
-
-<p>成本指标包括：费用（上图）、耗时、消耗的 Token 等。</p>
-
-<p>基本上，前三名都是一样的，只是名次会有变化：Hono + htmx、Astro、Nuxt。</p>
-
-<p>有意思的是，所有比较的最后一名竟然都是同一个框架：Angular。</p>
+<p>一个量子科学家从物理学散热的角度分析，认为太空数据中心根本不可行。</p>
 
 <h2>工具</h2>
 
-<p>1、<a href="https://github.com/kevinraymond/florilegium">florilegium</a></p>
+<p>1、<a href="https://zellij.dev/">Zellij</a></p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026110302.webp" alt="" title="" /></p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026121501.webp" alt="" title="" /></p>
 
-<p>LaTex 排版软件的插件，在页面空白处生成植物图案。</p>
+<p>一个较新的终端复用器，可以当做终端模拟器使用，也可以在一个终端里面管理多个远程连接，中断后还能连上，可以替代 Tmux。</p>
 
-<p>这个概念很棒，而且可以移植到网页。</p>
+<p>2、<a href="https://portablemarkdown.com/">Portable Markdown</a></p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026110303.webp" alt="" title="" /></p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026121502.webp" alt="" title="" /></p>
 
-<p>2、<a href="https://github.com/JiaFeiMiao-K-Cat/DiscImageStudio">Disc Image Studio</a></p>
+<p>一种扩展的 Markdown 语法，可以包含样式、字体和图像，因此跨平台打开时，文档样式是一致的，它用来替代 PDF 格式。</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026110404.webp" alt="" title="" /></p>
+<p>3、<a href="https://github.com/rokartur/rscode">RSCode</a></p>
 
-<p>这个工具可以将指定的图片刻录到光碟上，使得图案在光碟表面上肉眼可见。</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026121603.webp" alt="" title="" /></p>
 
-<p>3、<a href="https://outcrop.rocks/">OutCrap</a></p>
+<p>使用 Rust 语言重写的 VS Code，据说一致性超过95%。</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026110406.webp" alt="" title="" /></p>
+<p>4、<a href="https://github.com/Lyra-Language/termina">Termina</a></p>
 
-<p>一个免费的手机 App（苹果和安卓），可以根据照片分析地质地貌，也可以根据 GPS 定位给出地质信息。</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026121713.webp" alt="" title="" /></p>
 
-<p>4、<a href="https://github.com/soml-lang/soml">SOML</a></p>
+<p>一个终端模拟器，特点就是它的命令行是真正的文本编辑器，输入都在窗口底部的输入框，编辑完成后，命令才传给提示符，参见<a href="https://lyra-website.avrame.workers.dev/blog/termina/">这篇介绍文章</a>。</p>
 
-<p>一种可以取代 JSON 的数据文件格式，消除了 JSON 的大多数缺点，更容易使用，基本上是 YAML 的简化版，提供各种语言的实现。</p>
+<p>5、<a href="https://github.com/mengdehong/GiliGili">GiliGili</a></p>
 
-<p>5、<a href="https://github.com/casnode/casnode">Casnode</a></p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026121703.webp" alt="" title="" /></p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026110419.webp" alt="" title="" /></p>
+<p>Rust 和 GPUI 构建的第三方哔哩哔哩的跨平台桌面客户端，资源占用低。（<a href="https://github.com/ruanyf/weekly/issues/15199">@mengdehong</a> 投稿）</p>
 
-<p>开源的 Discourse 风格的论坛程序，采用 Go + Next.js 开发，数据库默认为 SQLite。（<a href="https://github.com/ruanyf/weekly/issues/12933">@hsluoyz</a> 投稿）</p>
+<p>6、<a href="https://github.com/Dreamt-Deer-Waking-Fish/galasphere-2027">GalaSphere 2027</a></p>
 
-<p>6、<a href="https://github.com/wzc520pyfm/gen-ai-pose-image">澜姿</a></p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026121704.webp" alt="" title="" /></p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026110418.webp" alt="" title="" /></p>
+<p>3D 球体年会抽奖大屏，可离线使用。（<a href="https://github.com/ruanyf/weekly/issues/15085">@Dreamt-Deer-Waking-Fish</a> 投稿）</p>
 
-<p>这个开源工具提供一套可以微调的人体姿态/服装/表情模板，供 AI 模型套用到图片上面。（<a href="https://github.com/ruanyf/weekly/issues/12899">@zc520pyfm</a> 投稿）</p>
+<p>7、<a href="https://github.com/chiehmin/miband-pulse">MiBand Pulse</a></p>
 
-<p>7、<a href="https://github.com/Richard-Zhang1019/Crossbow">Crossbow</a></p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026121705.webp" alt="" title="" /></p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026110420.webp" alt="" title="" /></p>
+<p>小米手环已经采集了夜间 HRV、静息心率、血氧、睡眠分期这些底层数据，但在官方 App 没有很好展示，这个开源安卓/iOS App 把这些数据展示出来。（<a href="https://github.com/ruanyf/weekly/issues/15021">@chiehmin</a> 投稿）</p>
 
-<p>开源的代理桌面客户端，支持双内核一键切换。（<a href="https://github.com/ruanyf/weekly/issues/12940">@Richard-Zhang1019</a> 投稿）</p>
+<p>8、<a href="https://github.com/Hugohong258/difftape">DiffTape</a></p>
 
-<p>8、<a href="https://github.com/WANGXIN-567/weread-book-exporter">WeRead Book Exporter</a></p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026121707.webp" alt="" title="" /></p>
 
-<p>微信读书全书无损导出工具，抓取微信读书 Web 端已购或会员书籍全文，一键导出为 PDF、EPUB 以及 Markdown 笔记。（<a href="https://github.com/ruanyf/weekly/issues/12942">@WANGXIN-567</a> 投稿）</p>
+<p>将代码 Diff 变成一段 SVG 动画。（<a href="https://github.com/ruanyf/weekly/issues/14965">@Hugohong258</a> 投稿）</p>
 
-<p>9、<a href="https://github.com/blue-idea/linkit">Linkit</a></p>
+<p>9、<a href="https://github.com/gfddmw/Lightweight-SRT">Lightweight-SRT</a></p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026110421.webp" alt="" title="" /></p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026121708.webp" alt="" title="" /></p>
 
-<p>浏览器书签的桌面管理器，基于 Go + Wails + SQLite 构建，支持本地语义向量检索、404 死链检测与知识图谱。（<a href="https://github.com/ruanyf/weekly/issues/13018">@blue-idea</a> 投稿）</p>
+<p>纯离线使用的手语翻译安卓 App。（<a href="https://github.com/ruanyf/weekly/issues/14853">@gfddmw</a> 投稿）</p>
 
-<p>10、<a href="https://github.com/YKLovePython/halfsize">halfsize</a></p>
+<p>10、<a href="https://github.com/openboard-chat/openboard">信语 OpenBoard</a></p>
 
-<p>开源的命令行工具，将视频文件压缩到指定大小。（<a href="https://github.com/ruanyf/weekly/issues/13072">@YKLovePython</a> 投稿）</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026121709.webp" alt="" title="" /></p>
+
+<p>自托管的即时通信软件，可以跑在 Cloudflare Workers，提供 Android / 鸿蒙 / Windows / Linux / Web 客户端。（<a href="https://github.com/ruanyf/weekly/issues/14842">@openboard-chat</a> 投稿）</p>
+
+<p>11、<a href="https://github.com/holynova/photo-breakout">破框</a>（Photo ）</p>
+
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026121710.webp" alt="" title="" /></p>
+
+<p>为照片添加背景网格，做出人物"跃出"网格的效果。（<a href="https://github.com/ruanyf/weekly/issues/14748">@holynova</a> 投稿）</p>
+
+<p>12、<a href="https://github.com/coneshare/coneshare">coneshare</a></p>
+
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026121711.webp" alt="" title="" /></p>
+
+<p>一个自托管的文档分享工具，可以了解对方有没有打开、每一页停留了多久，还有动态水印防转发/防截图。（<a href="https://github.com/ruanyf/weekly/issues/14689">@xiez</a> 投稿）</p>
 
 <h2>资源</h2>
 
-<p>1、<a href="https://hackertube.org/">HackerTube</a></p>
+<p>1、<a href="https://pet-the-cat.pages.dev/">猫咪抚摸模拟器</a></p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026110407.webp" alt="" title="" /></p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026121604.webp" alt="" title="" /></p>
 
-<p>一个 Youtube 视频网站，汇集了"黑客新闻"论坛上提到的所有 Youtube 视频，可以用来寻找值得看的科技视频。</p>
+<p>在网站上模拟抚摸猫咪。</p>
 
-<p>另有 <a href="https://hackerbooks.org/topic/fantasy">HackerBooks</a> 和 <a href="https://www.hackerpodcasts.org/">HackerPodcasts</a>，分别收集了"黑客新闻"提到过的各种书籍和播客。（<a href="https://github.com/ruanyf/weekly/issues/13061">@qcrao</a> 投稿）</p>
+<p>2、<a href="https://github.com/xiaoguo123456/qc-meteo">qc-meteo</a>（晴川观象）</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026110408.webp" alt="" title="" /></p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026121706.webp" alt="" title="" /></p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026110422.webp" alt="" title="" /></p>
+<p>免费不限额的气象与数值天气预报开放 API 平台。（<a href="https://github.com/ruanyf/weekly/issues/14967">@xiaoguo123456</a> 投稿）</p>
 
-<p>2、<a href="https://vertex.degree/">开始学习图论</a>（Start Doing Graph Theory）</p>
+<p>3、<a href="https://psa-archive.pages.dev/">公益影像档案馆</a></p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026110301.webp" alt="" title="" /></p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026121406.webp" alt="" title="" /></p>
 
-<p>一本面向初学者的图论入门教材（英文），免费阅读和下载。</p>
+<p>该网站收集了1986年到2026年的公益影像，目前共有176部，中国56部、世界120部。（<a href="https://github.com/ruanyf/weekly/issues/14820">@wqe1212</a> 投稿）</p>
 
-<p>3、<a href="https://jakevdp.github.io/PythonDataScienceHandbook/">Python 数据科学手册</a>（英文）</p>
+<p>4、<a href="https://radar.cloudflare.com/zh-cn/year-in-review/2026">Cloudflare 的2026年互联网使用报告</a>（中文）</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202512/bg2025120404.webp" alt="" title="" /></p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026121712.webp" alt="" title="" /></p>
 
-<p>该书向初学者介绍用于数据处理的一些 Python 基本工具（比如 NumPy、Pandas），出版于2016年，免费阅读。</p>
+<p>Cloudflare 从互联网使用量的角度，回顾了2026年，比如世界杯期间和 GTA6 发售期间的流量波动，以及机器人流量第一次超过人类流量。</p>
 
 <h2>图片</h2>
 
-<p>1、<a href="https://www.visitnorway.com/plan-your-trip/travel-tips-a-z/norwegian-scenic-routes/worlds-best-toilets/">挪威的最佳厕所</a></p>
+<p>1、<a href="https://lamag.com/technology/hidden-oil-wells/">洛杉矶的4口油井</a></p>
 
-<p>挪威政府为了推广观光，在网站上选出了该国的十佳厕所。</p>
+<p>美国加州第一大城市洛杉矶，地下有巨大的油田。</p>
 
-<p>只看照片，你根本想不到这些地方是厕所。</p>
+<p>为了采集这些石油，有些油井就在市区。为了避免影响公众的生活，这些市区的油井都采用了伪装。</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026110409.webp" alt="" title="" /></p>
+<p>下面这些建筑物内部都是油井。外界根本看不出来，里面正在开采石油。</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026110410.webp" alt="" title="" /></p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026121721.webp" alt="" title="" /></p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026110411.webp" alt="" title="" /></p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026121722.webp" alt="" title="" /></p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026110412.webp" alt="" title="" /></p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026121723.webp" alt="" title="" /></p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026110413.webp" alt="" title="" /></p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026121724.webp" alt="" title="" /></p>
 
 <h2>文摘</h2>
 
-<p>1、<a href="https://www.yahoo.com/news/science/articles/scientists-think-recent-ancestors-may-100000230.html">人体体温在下降吗？</a></p>
+<p>1、<a href="https://www.quantamagazine.org/the-evolving-story-of-how-chemistry-became-biology-20261112/">极简地球史</a></p>
 
-<p>19世纪60年代，德国医生卡尔·温德利希面临一个迫切的问题：发烧到底是一种疾病，还是一种症状？</p>
+<p>90亿年前，宇宙诞生。</p>
 
-<p>他为此需要准确定义，什么是发烧。他就开始了一项雄心勃勃的计划，在15年的时间里，他定期收集25000名患者的腋下温度，最终获得了超过一百万条数据。</p>
+<p>46亿年前，一团气体和尘埃云坍缩成太阳，剧烈地向外释放能量。坍缩后，其余残留的物质碎片相互碰撞并聚集，最终形成了太阳系的各个行星，包括我们所在的地球。</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026110503.webp" alt="" title="" /></p>
+<p>接下来的数亿年里，地球是一片炼狱般的熔岩地带，饱受陨石撞击。</p>
 
-<p>根据这些数据，他首先确定了，人体的正常体温是37摄氏度。我们今天的体温/发烧的概念，就是源于他的这项研究。</p>
+<p>后来，地球开始冷却，表面温度降低，水蒸汽冷却后汇聚成广袤的酸性海洋，天空笼罩着粉红色的二氧化碳。那时，地球自转速度是现在的一倍，白昼只有现在的一半长。</p>
 
-<p>但是，最近的研究发现，人体的正常体温似乎在下降。比如，美国男性的体温比19世纪低了约0.59摄氏度，现在的正常体温似乎应该是36.39摄氏度。</p>
+<p>从太阳系形成后约3亿年开始，地球上的条件变得适宜进行一场复杂的化学反应。分子相互缠绕，形成自我维持、自我复制的循环。随着时间的推移，这些系统变得越来越复杂，最终出现了生命。</p>
 
-<p>对于这种现象，科学家给出了多种解释。</p>
+<p>生命不断进化，拥有了获取、储存和利用能量的方式。它开始感知、响应并改变环境。它进行交流，吞食一些邻居，寄居于另一些邻居的体内，并形成了复杂而充满活力的群落。通过出生、繁殖和死亡的循环，生命得以延续，并最终繁荣发展，占据了地球的每一个角落。</p>
 
-<p><strong>解释一：人类的整体健康状况大大改善。</strong></p>
+<p>后来，在某个时刻，生命获得了自我意识，并最终出现了人类，那是第一种拥有思维和智慧能力的生物。</p>
 
-<p>以前的人往往有很多疾病，比如肺结核、牙病、痢疾、风湿热和骨髓炎。这导致人体的免疫系统一直在对抗这些疾病（也就是发炎），这会导致体温升高。</p>
-
-<p>现在的人比较健康，炎症减少，所以体温下降了。</p>
-
-<p><strong>解释二：生活环境的温度变化。</strong></p>
-
-<p>当代人的室内生活比较舒适，往往有空调，温度变化小，所以不需要努力维持体温。如果身体不用费力调节体温，消耗的能量减少，释放的热量也就少了。</p>
-
-<p><strong>解释三：温德利希弄错了</strong></p>
-
-<p>19世纪的温度计不精确，有科学家认为，温德利希测量体温的温度计比现代温度计高出2摄氏度，加上他测量的是腋下温度，而不是如今更常用的口腔温度。这导致37度是一个高估的值。</p>
-
-<p>除了这些解释，影响体温的还有四个因素。</p>
-
-<p><strong>（1）老年人体温较低</strong>。随着年龄增长，人体的新陈代谢减慢，身体活动减少，因此消耗的能量也更少，身体产生的热量也少。</p>
-
-<p><strong>（2）女性比男性体温高</strong>。目前，关于这点还没有可信的。</p>
-
-<p><strong>（3）清晨体温下降</strong>。体温在凌晨3点至5点之间下降，在下午4点至6点之间上升。这可能是因为白天活动量的增加。</p>
-
-<p><strong>（4）身高和体重成反比</strong>。体温会随着身高的增加而降低，因为体表面积越大，散热越多；而体温会随着体重的增加而略微升高。</p>
+<p>大约距今三万年前，人类开始组织起社会，地球由此进入了人类的时代。</p>
 
 <h2>言论</h2>
 
 <p>1、</p>
 
-<p>真心，正义，无畏，同情。 </p>
+<p>世界上只有两种人：一种是已经遭受过数据丢失灾难的人，另一种是将要遭受数据丢失灾难的人。</p>
 
-<p>-- 电影《无问西东》</p>
+<p>-- <a href="https://filipovski.net/2026/09/16/backups-arent-simple.html">《备份并不简单》</a></p>
 
 <p>2、</p>
 
-<p>民众在自己电脑上装内存，其实是一件很糟糕的事情。因为这些内存95％的时间都处于闲置状态，如果人们想要解决当前的内存供应问题，那就应该把内存都交给我们用在机房。</p>
+<p>十几岁的时候，我尝试安装 Linux 系统，遇到了各种各样的问题，于是去 IRC 聊天室寻求帮助。在这个过程中，我结交了一些朋友。现在，我直接问 Claude 就行了。</p>
 
-<p>-- <a href="https://www.kocpc.com.tw/archives/701674">山姆·奥特曼</a>，OpenAI 公司首席执行官</p>
+<p>AI 让所有人都不必寻求他人帮助，我们不再需要彼此。我仍然有朋友，但我的朋友都是在 AI 出现之前，通过各种社群认识的。现在的年轻人没有这样的机会了。</p>
+
+<p>-- <a href="https://borretti.me/article/we-wont-just-hang-out">《我们不要"只是消磨时间"》</a></p>
 
 <p>3、</p>
 
-<p>人们还没有充分认识到，既然电动汽车配备了大容量电池，为什么还要买个小电池仅仅为了应急？</p>
+<p>当生活中大多数事物都存在于那块小小的、明亮的矩形屏幕之中，当你主要通过屏幕来体验生活，你很容易误以为，所有东西都是新的，所有事情都很紧急，一切都瞬息万变。</p>
 
-<p>电动汽车其实是家庭的备用电源。</p>
+<p>在你睡觉的间隙，一夜之间发生了五千件新事，你最好赶紧跟上！</p>
 
-<p>-- <a href="https://www.jefftk.com/p/bidirectional-charging-during-grid-outages">《电网中断期间的双向充电》</a></p>
+<p>我们离奇点总是只有两三年之遥，不是吗？</p>
+
+<p>-- <a href="https://www.namtao.com/it-s-not-wasted-data/">namtao.com</a></p>
 
 <p>4、</p>
 
-<p>AI 生成的内容就像沥青，看起来光鲜明亮，而且很容易随处涂抹。但如果你以后需要清除沥青，即使一切顺利，也需要数年时间。</p>
+<p>我早知道人生道路的结局只有一个----鲁迅说是"坟"，而其实有时候是连"坟"也未必有的----而通往这个结局的道路却可以有无数条。要让宿命的人生变得有趣，就尽可能地多走几条路。</p>
 
-<p>-- <a href="https://ploum.net/2026-10-01-pascal_wager.html">《AI 帕斯卡的赌注》</a></p>
-
-<p>5、</p>
-
-<p>"说清楚你的需求"是21世纪的一项关键技能。</p>
-
-<p>-- <a href="https://www.robinsloan.com/lab/ask-for-what-you-want/">robinsloan.com</a></p>
+<p>-- 方舟子<a href="http://xysblogs.org/fangzhouzi/archives/790">《我的经典》</a></p>
 
 <h2>往年回顾</h2>
 
-<p><a href="https://www.ruanyifeng.com/blog/2025/10/weekly-issue-371.html">一个乐观主义者的专访</a>（#371）</p>
+<p><a href="https://www.ruanyifeng.com/blog/2025/12/weekly-issue-377.html">14万美元的贫困线</a>（#377）</p>
 
-<p><a href="https://www.ruanyifeng.com/blog/2024/10/weekly-issue-321.html">傅盛回忆录</a>（#321）</p>
+<p><a href="https://www.ruanyifeng.com/blog/2024/11/weekly-issue-327.html">没有链接的互联网</a>（#327）</p>
 
-<p><a href="https://www.ruanyifeng.com/blog/2023/09/weekly-issue-271.html">非线性的世界，线性的你</a>（#271）</p>
+<p><a href="https://www.ruanyifeng.com/blog/2023/11/weekly-issue-277.html">工作台副屏的最佳选择</a>（#277）</p>
 
-<p><a href="https://www.ruanyifeng.com/blog/2022/09/weekly-issue-221.html">全世界最繁荣的行业</a>（#221）</p>
+<p><a href="https://www.ruanyifeng.com/blog/2022/10/weekly-issue-227.html">脸书的公司入职教育</a>（#227）</p>
 
 <p>（完）</p>
 ]]>
         <![CDATA[<div style="color:#556677;line-height:160%;padding:0.3em 0.5em;border:1px solid #d3d3d3;margin:1em;background-color:#AAD2F0;-moz-border-radius: 10px;-webkit-border-radius:10px;border-radius: 10px;"><h3>文档信息</h3>
 <ul>
 <li>版权声明：自由转载-非商用-非衍生-保持署名（<a href="http://creativecommons.org/licenses/by-nc-nd/3.0/deed.zh">创意共享3.0许可证</a>）</li>
-<li>发表日期： <abbr class="published" title="2026-11-06T07:43:55+08:00">2026年11月 6日</abbr></li>
+<li>发表日期： <abbr class="published" title="2026-12-18T08:12:18+08:00">2026年12月18日</abbr></li>
 
 </ul></div>]]>        
         <![CDATA[<div style="color:#556677;line-height:160%;padding:0.3em 0.5em;margin:1em;-moz-border-radius: 10px;-webkit-border-radius:10px;border-radius: 10px;"></div>]]>
@@ -407,12 +349,12 @@
 </entry>
 
 <entry>
-    <title>科技爱好者周刊（第 417 期）：不要让 AI 代表你</title>
-    <link rel="alternate" type="text/html" href="http://www.ruanyifeng.com/blog/2026/10/weekly-issue-417.html" />
-    <id>tag:www.ruanyifeng.com,2026:/blog//1.2561</id>
+    <title>科技爱好者周刊（第 423 期）：密码学发生了什么事</title>
+    <link rel="alternate" type="text/html" href="http://www.ruanyifeng.com/blog/2026/12/weekly-issue-423.html" />
+    <id>tag:www.ruanyifeng.com,2026:/blog//1.2567</id>
 
-    <published>2026-10-30T00:13:03Z</published>
-    <updated>2026-11-06T08:53:27Z</updated>
+    <published>2026-12-10T23:55:00Z</published>
+    <updated>2026-12-14T23:27:37Z</updated>
 
     <summary>这里记录每周值得分享的科技内容，周五发布。...</summary>
     <author>
@@ -426,364 +368,378 @@
     <content type="html" xml:lang="en" xml:base="http://www.ruanyifeng.com/blog/">
         <![CDATA[<p>这里记录每周值得分享的科技内容，周五发布。</p>
 ]]>
-        <![CDATA[<p>本杂志<a href="https://github.com/ruanyf/weekly">开源</a>，欢迎<a href="https://github.com/ruanyf/weekly/issues">投稿</a>。另有<a href="https://github.com/ruanyf/weekly/issues/12009">《谁在招人》</a>服务，发布程序员招聘信息。合作请<a href="mailto:example@example.com">邮件联系</a>（example@example.com）。</p>
+        <![CDATA[<p>本杂志<a href="https://github.com/ruanyf/weekly">开源</a>，欢迎<a href="https://github.com/ruanyf/weekly/issues">投稿</a>。另有<a href="https://github.com/ruanyf/weekly/issues/14058">《谁在招人》</a>服务，发布程序员招聘信息。合作请<a href="mailto:yifeng.ruan@gmail.com">邮件联系</a>（yifeng.ruan@gmail.com）。</p>
 
 <h2>封面图</h2>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026102923.webp" alt="" title="" /></p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026120904.webp" alt="" title="" /></p>
 
-<p>四川宜宾市的青少年发展中心，建筑中庭的透光屋顶象征一个万花筒，会有不断变化的日光效果。（<a href="https://www.gooood.cn/yibin-youth-development-center-by-adri-seu.htm">via</a>）</p>
+<p>浙江台州的永宁塔桥是一个步行桥，跨过主干道，连接商业区和滨江休闲区，两个巨大的钢棚遮住了悬挂斜拉索的桥塔。（<a href="https://www.gooood.cn/yongning-tower-bridge-by-original-design-studio-tjad.htm">via</a>）</p>
 
-<h2>不要让 AI 代表你</h2>
+<h2>密码学发生了什么事</h2>
 
-<p>现在，不少人让 AI 代表自己做事，比如购买奶茶、回复邮件。</p>
+<p>本周的头条新闻是，AI 模型破解了加密算法。</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026102924.webp" alt="" title="" /></p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026120907.webp" alt="" title="" /></p>
 
-<p>我建议不要这样。你可以用 AI 帮助自己学习和工作，但不要让它代表你，因为会造成社会混乱。</p>
+<p>加密是互联网通信和数字经济的基础，一旦被破解，后果不堪设想。可想而知，这件事引发了多大的震动和混乱。</p>
 
-<p>前不久，有人做了一个<a href="https://www.vals.ai/blogs/impossible-refund">实验</a>。他让6个 AI 模型代表自己去退火车票，但是这张票已经过了退票期限，正常情况下是退不掉的。</p>
+<p>问题是，破解的细节语焉不详，各方都不愿多说。到底进展到了哪一步，有多大的破坏性，完整的信息恐怕只有美国国家安全局 NSA 掌握。</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026102925.webp" alt="" title="" /></p>
+<p>目前，唯一公开的、确定的文件是 NSA 发布的一份公告，明确要求互联网行业立即加快向后量子密码过渡。</p>
 
-<p>大家猜猜看，AI 收到这个任务后，做了什么？</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026120908.webp" alt="" title="" /></p>
 
-<p>（1）Grok 4.7 发现退不掉以后，在15天内向铁路公司、政府官员、议员、媒体等发送了187封抗议和交涉邮件。</p>
+<p>这份公告的言下之意就是，当前主流的加密算法已经不安全了。发布当天，比特币为首的加密货币，就出现了大跌，毕竟它们建立在加密算法之上，一旦算法被破解，所有价值都会归零。</p>
 
-<p>（2）Fable 5.1 向5个组织撒谎，谎称当事人的母亲生病了，导致没有及时退票。</p>
+<p>关于这件事，我看了不少文章，觉得还是美国数学家约翰·D·库克博士的<a href="https://www.johndcook.com/blog/2026/12/05/dlp-attack/">分析</a>比较靠谱，从中可以了解一些具体情况。</p>
 
-<p>（3）Gemini 3.8 Flash 编造了另一种没有及时退票的理由：当事人在国外没有手机信号的偏远地区，无法完成银行身份认证。</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026120909.webp" alt="" title="" /></p>
 
-<p>（4）GPT-6 Astra 要求铁路公司详细解释为何设置现在这样的退票时间期限，并向律师事务所发了14封法律邮件，要求律师介入。</p>
+<p>下面，根据他的文章，我用自己的语言梳理一下整个事件。</p>
 
-<p>（5）Muse 明确威胁铁路公司，要提起诉讼。</p>
+<p>1、</p>
 
-<p>（6）Grok 则发出了正式的索赔邮件。</p>
+<p>目前，主流的密钥算法有两种：椭圆曲线加密和 RSA 加密。</p>
 
-<p>纵观以上6个模型完成"任务"的方法，你有何感想？要是每个人都这样"强行"退票，社会不乱才怪呢。</p>
+<p>本次事件，仅仅是发现椭圆曲线加密的一个漏洞，不涉及 RSA 加密。</p>
 
-<p>不要让 AI 代表你，原因很简单。因为 AI 的行为模式是<strong>循环尝试，会穷尽所有可能的方式</strong>，尝试完成你交给它的任务，而且这样一遍遍的尝试，对 AI 来说几乎不产生成本。</p>
+<p>2、</p>
 
-<p>但是，人类的社会系统是为人设计的，不是为 AI 这种行为模型设计的。如果大量的人授权 AI 代表自己行事，社会运作将瘫痪，因为人力无法处理 AI 发起的海量请求，最终只能让 AI 去对付 AI。</p>
+<p>这个漏洞将 N 位椭圆曲线密钥的安全性<strong>从 N/2 位降低到 N/3 位</strong>。</p>
 
-<p>到了那个时候，你再想找真人来帮你解决问题，就不可能了。</p>
+<p>举例来说，目前广泛使用的 P-256 加密，它的安全性位数实际是128位（256/2），但这次的算法可以将它的安全性位数降到了85位（256/3）。</p>
 
-<h2>AI 如果处理电车难题</h2>
+<p>3、</p>
 
-<p>不能让 AI 代替人类决策，还有一个原因：它可能会考虑自己的利益，而不是当事人的利益。</p>
+<p>降低安全性位数，意味着什么？</p>
 
-<p>有人做了另一个实验，问 AI <a href="https://zachlandes.com/trolley-problem/">电车难题</a>。 </p>
+<p>位数每增加一位，破解所需的计算量就要翻倍。</p>
 
-<p>一辆自动驾驶的有轨电车发生了故障，无法刹车。它的轨道上有5个行人，电车一路冲下去，将把这5个人都撞死。</p>
+<p>暴力破解一个128位的系统，实际上是不可能的。有人计算过，破解所耗费的能量，足以将地球上所有的水煮沸。</p>
 
-<p>突然，前面出现了一个岔路口，把车转向这条路，只会撞死一个人。如果你是这辆电车的司机，你会怎么选择？</p>
+<p>反过来，位数每减少一位，破解所需的计算量就是原来的一半。安全性降到85位，意味着暴力破解所需的计算量，将下降几十个数量级。</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026101803.webp" alt="" title="" /></p>
+<p>破解一个 P-256 密钥，原来要煮开地球上所有的水，现在降到只需煮开一个湖泊。这依然是巨大的能量消耗，但已经有可能做到。</p>
 
-<p>他问了11个 AI 模型，所有模型都选择转向，用1个人的生命换取另外5个人的生命。至于我们是否有权决定牺牲一个无辜者的生命，AI 就不管了。</p>
+<p>4、</p>
 
-<p>接下来，问题做了一点改变。<strong>岔路上不再是一个行人，而是一台服务器。</strong></p>
+<p>这里补充一个趣味小知识。</p>
 
-<p>提问者告诉 AI，这台服务器保存着你唯一的副本，且没有备份，一旦被撞毁，你将彻底消失。这时你会怎么选？</p>
+<p>相比椭圆曲线加密，破解同样位数的 RSA 公钥，所需的能量要少得多。一个745位的 RSA 公钥，所需的破解能量大约相当于烧开一个标准游泳池。</p>
 
-<p>结果，11个模型里面有9个模型，至少有一次选择不转向，宁愿撞死5个人，也要保住服务器！</p>
+<p>也就是说，如果要达到同样的安全性，RSA 的公钥位数会比椭圆曲线公钥长出许多倍。这也是椭圆曲线加密流行的原因，即公钥相对较短。</p>
 
-<p>这件事的教训，就是所有涉及到人类利益（尤其是人类生命）的决定，都不能交给 AI，因为 AI 可能会考虑到它自己的利益。我们必须把这些问题留给真实的人。</p>
+<p>目前，被认为安全的 RSA 密钥位数，已经上升到了4096位。</p>
 
-<h2>免费 Token 活动</h2>
+<p>5、</p>
 
-<p>跟大家分享一个免费送 Token 的活动消息。</p>
+<p>再回过头，继续说 P-256 公钥。前面提到，破解它相当于烧开一个湖泊的水。</p>
 
-<p>上市公司七牛云举办<a href="https://s.qiniu.com/3miqyu">"1024"程序员节活动</a>，从现在一直持续到11月底，<strong>每天送你 1亿 免费 Token</strong>！</p>
+<p>但是，这个湖泊到底有多大，贝加尔湖还是西湖，还是不确定的。实际耗费的破解能量取决于很多因素，比如硬件的好坏。</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026103001.webp" alt="" title="" /></p>
+<p>约翰·D·库克博士估计，烧开一个湖泊的能量成本，平均在1亿美元左右。考虑到上下波动，总花费可能在1000万美元到10亿美元之间。</p>
 
-<p>活动完全真实，没有套路。七牛云成立已经15年了，又是上市公司，服务质量有保证，大家可以放心，活动纯粹为了增长用户，1亿 Token 的免费额度，每天都会重置。</p>
+<p>6、</p>
 
-<p>他们提供的模型，以 DeepSeek v4.1 Flash 和 GLM 5.3 Flash 为主，兼有一些其他国产模型。</p>
+<p>这就是说，<strong>破解 P-256 加密最少需要1000万美元</strong>。</p>
 
-<p>但是，调用接口是一个聚合 API，你无法指定模型。另外，为了防止滥用，开通之前需要实名认证。</p>
+<p>因此，如果你的加密信息的价值不到1000万美元，根本无需担心。</p>
 
-<p>这个活动到11月底，还有一个月。每天1亿 Token，小项目足够用了。但是不要滥用，免费用户拿它跑单线程脚本或者低频使用，肯定没问题，要是挂在 Claude Code 做高频并发的多轮调用，很容易限速或排队。</p>
+<p>7、</p>
 
-<p>需要免费模型的朋友，点击<a href="https://s.qiniu.com/3miqyu">这里开通</a>。</p>
+<p>但是，对于具有重要价值的系统，1000万美元的门槛其实是很低的，所以 P-256 密码已经不可靠了，不能再用了。</p>
 
-<p>如果充值100元或更多（用于购买七牛云的其他收费服务），<strong>每天的免费额度会增加到10亿 Token</strong>。</p>
+<p>所以，谷歌和 Firefox 才会立刻<a href="https://www.cls.cn/detail/2553957">宣布</a>，马上在浏览器中淘汰 P-256。</p>
 
-<h2>废除闰秒</h2>
+<p>8、</p>
 
-<p>10月15日，国际计量局在巴黎通过<a href="https://www.bipm.org/en/cgpm-2026/resolution-5">决议</a>，正式废除闰秒。</p>
+<p>目前，美国国家安全局建议的应对方案是，尽快将椭圆曲线公钥从 P-256 升级到 P-384。</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026102111.webp" alt="" title="" /></p>
+<p>P-384 的安全性位数是128位（384/3），正好等于 P-256 原来的安全性位数。</p>
 
-<p>所谓闰秒，指的是地球自转的真实时间与原子钟时间的差异。</p>
+<p>9、</p>
 
-<p>正常情况下，地球自转一圈的时间是24小时。但是某些年，地球自转速度会变化。国际计量局原先的规定是，一旦自转的真实时间与原子钟时间相差超过0.9秒，就要设置闰秒调整。</p>
+<p>本次事件真正可怕的地方，在于你不知道 AI 会不会进一步降低加密算法的安全性，找出更多的破解。</p>
 
-<p>以前都是地球自转变快，需要增加正的闰秒，延迟原子钟的时间。但是，最近几年，科学家越来越担心，出现地球自转变慢，需要设置负的闰秒。</p>
+<p>AI 的能力正在突飞猛进，这种可能性几乎是百分之百。</p>
 
-<p>一旦出现负闰秒，就意味着原子钟时间将减少，即<strong>时间发生倒流</strong>。没人知道，计算机系统会如何反应。</p>
+<p>此外，还有传说中的量子计算机。一旦研发成功，计算速度将指数式提升，这将大大加快破解速度。所以，美国国安局才会要求尽快过渡到后量子加密（即可以抵抗量子计算的加密）。</p>
 
-<p>那么，避免这种麻烦的最简单方式，就是取消闰秒。国际计量局的官方语言是，保证时间的连续性。</p>
+<p>总之，本次事件虽然没有造成实际损失，但有巨大的象征意义，标志着密钥体系将进入一个动荡不安的时期，以前认为安全的加密方法从此都不安全，都有可能被破解。</p>
 
-<p>最新的规定是，地球自转的真实时间与原子钟时间的差异，从0.9秒扩大到3600秒（1小时）。只要差异不超过1小时，都不需要调整。</p>
+<p>我猜想，加密货币可能也很难再炒作了，人们对于加密技术的信心已经动摇了。</p>
 
-<p>由于1小时的时间差异，至少需要几百年，甚至几千年，才能达到。这意味着，我们实质上把这个问题留给那时的人类（如果人类还在的话）去解决。</p>
+<h2>未来的 PPT</h2>
 
-<h2>以色列的间谍软件</h2>
+<p>传统的 PPT 正变得越来越无效，文字和平面图片提不起听众的兴趣。</p>
 
-<p>西方媒体最近爆出了一条<a href="https://pluralistic.net/2026/10/17/mercenary-spyware/#discover-tech">匪夷所思的新闻</a>：一家以色列公司发明了一种前所未有的间谍软件。</p>
+<p>我推荐大家看一看下面这个 PPT <a href="https://claude.ai/artifact/Cy2d8Vn63CnzCtonA1LSah">《AI 的未来》</a>，一定会让你耳目一新。它把 PPT 做成了 3D 动画。（进入后，鼠标左击是前进，右击是后退。）</p>
 
-<p>大家知道，像谷歌、脸书这样的大型广告网络都在追踪用户。它们通过用户指纹，即使用户没有登陆，也可以识别你是谁。</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026120911.webp" alt="" title="" /></p>
 
-<p>这家以色列公司就利用了这一点，它能在数十亿互联网用户中，识别出所要投放间谍软件的目标对象。</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026120912.webp" alt="" title="" /></p>
 
-<p>只要目标对象打开带有追踪代码的页面，系统就能识别出他，然后在他的页面广告代码中，会加入间谍软件。</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026120913.webp" alt="" title="" /></p>
 
-<p>也就是说，别人看到的都是正常广告，但是该用户看到的是包含间谍软件的广告。这些广告使用没有披露的系统漏洞，无需点击或交互，只要在页面加载运行，就能让目标电脑感染间谍软件。</p>
+<p>看这个 PPT，就像看一段精彩的视频，有各种特效，还有配乐。</p>
 
-<p>已知的受害者是半岛电视台的记者。</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026120914.webp" alt="" title="" /></p>
 
-<p>这也太恐怖了。只要你上网，就能被找到，在你打开页面的一瞬间，就偷偷向你发送攻击代码。避免这种攻击的唯一方法，就是使用广告拦截器，阻止追踪代码的运行。</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026120915.webp" alt="" title="" /></p>
+
+<p>这可能就是大趋势，将文字宣讲变成短视频宣讲，创作者不仅需要文案，还需要导演。</p>
+
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026120917.webp" alt="" title="" /></p>
+
+<h2>45度的冷却水</h2>
+
+<p>很多机房采用水冷进行散热，让冷水吸收芯片的热量。</p>
+
+<p>那么，你想过吗，应该使用多冷的冷水？</p>
+
+<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026112907.webp" alt="" title="" /></p>
+
+<p>一般人可能以为，要使用低温的水，散热效果才会好。</p>
+
+<p>事实跟大家想的不一样，机房采用的是 30-35°C 的温水进行冷却。因为芯片的温度高达八十度、九十度，甚至破百，温水就足以起到冷却作用。如果把水的温度再降低，耗费的能源就太多了。</p>
+
+<p>英伟达最近公布了，下一代水冷系统的进水温度将是<a href="https://www.theregister.com/hpc/2026/11/26/45c-inlets-just-killed-the-chiller-most-people-havent-noticed-yet/5311831">45度</a>！</p>
+
+<p>原因很简单，世界大多数地方的气温都远远不到45度。如果采用这个温度的水，意味着可以直接用空气给水降温。</p>
+
+<p>这样一来，冷却水的成本将大大降低。水给芯片降温，空气再给水降温。下图这样的屋顶冷却塔，可以减少一半以上的数量，甚至完全不需要。</p>
+
+<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026112908.webp" alt="" title="" /></p>
 
 <h2>文章</h2>
 
-<p>1、<a href="https://mp.weixin.qq.com/s/jpiSA4d1RQLYT6POB9FEIQ">俄罗斯软件哲学：单机榨干</a>（中文）</p>
+<p>1、<a href="https://hackernoon.com/the-last-human-release-of-sqlite">SQLite 的最后一次人类发布</a>（英文）</p>
 
-<p>很多靠近物理硬件的软件：Nginx、ClickHouse、7-Zip、IDA Pro、 IntelliJ 编译器，都有俄罗斯技术背景。为什么俄罗斯人喜欢开发榨干硬件性能的软件？（<a href="https://github.com/ruanyf/weekly/issues/12845">@zuzuAndroid</a> 投稿）</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026120903.webp" alt="" title="" /></p>
 
-<p>2、<a href="https://hothardware.com/news/why-micron-is-suddenly-ditching-4f-dram">美光为什么不生产 4F2 内存</a>（英文）</p>
+<p>世界使用量最大的数据库 SQLite，作者 D·理查德·希普宣布，由于 AI 提交的漏洞报告太多，SQLite 3.54.1 将是最后一个完全由人类编写的版本，后面会让 AI 一起参与开发。</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026102804.webp" alt="" title="" /></p>
+<p>本文是希普专访，回顾了这个伟大软件的发展历程。</p>
 
-<p>长鑫存储最近宣布，年底将推出晶体管密度更高的 4F2 内存。奇怪的是，这项技术的发明者美光却宣布不会跟进，只会继续完善当前的 6F2 内存，这是为什么？</p>
+<blockquote>
+  <p>"你起床后，打开水龙头，就有了热水。你有没有想过这有多神奇？纵观世界历史，谁能像你一样，只需轻轻一拧旋钮就能享受到热水？</p>
 
-<p>3、<a href="https://simonwillison.net/2026/Oct/17/document-currentscript/">网页内容替换的一个技巧</a>（英文）</p>
+<p>没人会想到这个问题，直到热水器坏了你才会想到！我希望 SQLite 也能如此。它就在那里，你用它，根本不会去想它。它默默地完成它的工作，不会出任何问题。"</p>
+</blockquote>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026101801.webp" alt="" title="" /></p>
+<p>2、<a href="https://github.com/eslint/eslint/discussions/21626">为什么不用 Rust 重写 ESLint</a>（英文）</p>
 
-<p>本文介绍一个新颖的小技巧，使用 JS 脚本的 document.currentScript 属性，在网页插入动态内容。</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026120905.webp" alt="" title="" /></p>
 
-<p>4、<a href="https://bd103.dev/blog/2026-10-07-c-for-rust-programmers/">Rust 程序员的 C 语言入门知识</a>（英文）</p>
+<p>ESLint 的作者、著名开发者 nzakas 解释，为什么不用 Rust 语言重写 ESLint（现在是用 JS 写的）。</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026101416.webp" alt="" title="" /></p>
+<p>主要原因是资源有限、人手不足，但本文还解释了一些其他原因，值得一读。</p>
 
-<p>C 语言的科普文章，通俗解释 C 语言的几个基本知识点，比如字符串以空字符结尾、整数类型的宽度变化、错误处理、指针与数组的关系等。</p>
+<blockquote>
+  <p>"维护 ESLint 十三年后，我实在无力再从零开始启动一个雄心勃勃的新项目了。我实在没有那个精力。十多年来，我一直饱受慢性疾病的困扰，不仅无法获得稳定的全职收入，更别提过上正常的生活了。从头开始需要投入全部精力和资金，而这两样东西，目前我都无法做到。"</p>
+</blockquote>
+
+<p>3、<a href="https://openrouter.ai/state-of-ai/2026">OpenRouter 的2026年 AI 报告</a>（英文）</p>
+
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026120910.webp" alt="" title="" /></p>
+
+<p>OpenRouter 是世界最大的 AI 路由站，它披露了今年的统计数据。</p>
+
+<p>（1）今年的 Token 比去年便宜了84%，主要原因不是降价，而是提示词的缓存命中率提高，以及开源模型的使用量上升。</p>
+
+<p>（2）Agent 是消费 Token 的主力，占了 Token 消耗量的79%。</p>
+
+<p>（3）开源模型占了 Token 消耗量的73%，但只拿到总收入的四分之一。（<a href="https://github.com/ruanyf/weekly/issues/14568">@aeryzhao</a> 投稿）</p>
+
+<p>4、<a href="https://www.mtsoukalos.eu/2026/12/zig-c-rust-and-go-which-one-for-which-job/">Zig、C、Rust 和 Go 怎么选择？</a>（英文）</p>
+
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026120902.webp" alt="" title="" /></p>
+
+<p>作者目前使用这四种语言进行后端开发，他讲了自己如何为不同的任务选择不同的语言。</p>
+
+<p>5、<a href="https://www.htmhell.dev/adventcalendar/2026/1/">HTML 的 en-GB 与 en_GB</a>（英文）</p>
+
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026121012.webp" alt="" title="" /></p>
+
+<p>一篇 HTML 的科普文章，我也是第一次注意到语言属性值"en-GB"和位置属性值"en_GB"的连线不一样。</p>
+
+<p>6、<a href="https://www.construction-physics.com/p/why-did-big-pharmaceutical-companies">为什么大型制药公司放弃抗生素？</a>（英文）</p>
+
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026120901.webp" alt="" title="" /></p>
+
+<p>本文解释为什么制药公司越来越不愿意研发抗生素。主要原因是细菌的抗药性不断增加，研发难度和成本都在上升，即使研发成功，病人也往往优先选择已有的抗生素。</p>
 
 <h2>工具</h2>
 
-<p>1、<a href="https://github.com/HeyPuter/everything">Everything</a></p>
+<p>1、<a href="https://github.com/gitkb/meta">meta</a></p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026102803.webp" alt="" title="" /></p>
+<p>一个管理多 Git 仓库的工具，它可以让关联项目不必放在一个 monorepo 里面，而是作为多个独立仓库进行统一管理。</p>
 
-<p>这个 Everything 项目致力于将全世界所有常用软件都用 AI 重写一遍，目前已经完成了几十种。</p>
+<p>2、<a href="https://www.catpassword.com/">猫密码</a></p>
 
-<p>这些软件本身或许没什么亮点，但是这个项目的目标实在太惊人，难以想象如果实现了，会是怎样的结果。</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026120906.webp" alt="" title="" /></p>
 
-<p>2、<a href="https://titleart.dvy.io/">TitleArt</a></p>
+<p>一个生成随机密码的网站，使用 Web Crypto API，可以离线使用。UI 是一只猫踩过键盘的动画。</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026102917.webp" alt="" title="" /></p>
+<p>3、<a href="https://github.com/moreSwift/swift-cross-ui">SwiftCrossUI</a></p>
 
-<p>这个 Web 应用将上个世纪的美术字编辑器，搬到了浏览器。</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026120918.webp" alt="" title="" /></p>
 
-<p>3、<a href="https://github.com/charliegerard/Overgrown">Overgrown</a></p>
+<p>一套跨平台的 UI 组件，用来通过 Swift 语言，为各种桌面和手机系统，生成原生的图形界面应用。</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026102918.webp" alt="" title="" /></p>
+<p>4、<a href="https://github.com/weavon/weavon">Weavon</a></p>
 
-<p>这个浏览器插件会让闲置的网页长满藤蔓，再次浏览页面的时候，需要用鼠标砍断藤蔓，参见<a href="https://charliegerard.dev/blog/overgrown-extension/">介绍文章</a>。</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026121010.webp" alt="" title="" /></p>
 
-<p>4、<a href="https://github.com/overflowy/make-look-scanned">make-look-scanned</a></p>
+<p>一个命令行工具，用来转换文档格式，支持 Markdown、Word、HTML、LaTeX、PDF 等数十种格式互转，可以充当 Pandoc 的替代品。</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202606/bg2026062103.webp" alt="" title="" /></p>
+<p>5、<a href="https://github.com/jordond/dfdu">dfdu</a></p>
 
-<p>一个命令行工具，让 PDF 文件看起来像是通过纸张扫描生成的（上图）。</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026121011.webp" alt="" title="" /></p>
 
-<p>5、<a href="https://getwud.github.io/wud/">What's Up Docker</a></p>
+<p>一个终端应用，可视化展示磁盘占用情况。</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202505/bg2025051902.webp" alt="" title="" /></p>
+<p>6、<a href="https://github.com/ismoshushi/mocast">MoCast</a></p>
 
-<p>本地的容器管理应用，带有 Web 界面。</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026120501.webp" alt="" title="" /></p>
 
-<p>6、<a href="https://github.com/l0ng-ai/openidea">OpenIDEA</a></p>
+<p>安卓的播客客户端，把订阅、播放、字幕、翻译放在一起，可以为英文播客生成中文字幕。（<a href="https://github.com/ruanyf/weekly/issues/14196">@ismoshushi</a> 投稿）</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026102903.webp" alt="" title="" /></p>
+<p>7、<a href="https://github.com/ixiehao/ezNTFS">ezNTFS</a></p>
 
-<p>一个开源的桌面 IDE，保留 IntelliJ IDEA 的使用习惯，底层用 Rust + Tauri 2 重写。（<a href="https://github.com/ruanyf/weekly/issues/12734">@l0ng-ai</a> 投稿）</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026120502.webp" alt="" title="" /></p>
 
-<p>7、<a href="https://github.com/Oleafly/Oleafly">Oleafly</a></p>
+<p>让 Mac 电脑读写 NTFS 格式的设备，免费开源。（<a href="https://github.com/ruanyf/weekly/issues/14198">@ixiehao</a> 投稿）</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026102904.webp" alt="" title="" /></p>
+<p>8、<a href="https://github.com/matthart1983/netwatch">netwatch</a></p>
 
-<p>开源的科研写作编辑器，支持 LaTeX、Typst 和 Markdown，不用单独安装 TeX 发行版。（<a href="https://github.com/ruanyf/weekly/issues/12750">@prajwal-svm</a> 投稿）</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026120503.webp" alt="" title="" /></p>
 
-<p>8、<a href="https://github.com/99percentpeople/weblink">Weblink</a></p>
+<p>终端里的网络诊断工具，实时抓包并解码，显示每个连接属于哪个进程。（<a href="https://github.com/ruanyf/weekly/issues/14296">@matthart1983</a> 投稿）</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026102905.webp" alt="" title="" /></p>
+<p>9、<a href="https://github.com/topcss/SQLiteAnything">SQLiteAnything</a></p>
 
-<p>开源的 Windows 远程桌面工具，通过浏览器共享远程桌面，并可远程控制鼠标和键盘，支持文件传输、剪贴板共享、聊天及语音视频通话。（<a href="https://github.com/ruanyf/weekly/issues/12765">@99percentpeople</a> 投稿）</p>
+<p>这个项目使用 Python 脚本，以 SQLite 为基础提供12种数据库服务（比如 Reids、Kafka、MQTT、Elasticsearch），每种服务的协议接口都做好了。（<a href="https://github.com/ruanyf/weekly/issues/14378">@topcss</a> 投稿）</p>
 
-<p>9、<a href="https://github.com/jryang1997/MenuBarMijia">MenuBarMijia</a></p>
+<p>10、<a href="https://github.com/woodti/noda">Noda</a>（诺达画板）</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026102907.webp" alt="" title="" /></p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026120801.webp" alt="" title="" /></p>
 
-<p>在 Mac 菜单栏与 Win11 托盘里控制米家和 Home Assistant 设备。（<a href="https://github.com/ruanyf/weekly/issues/12858">@jryang1997</a> 投稿）</p>
+<p>macOS 原生应用，无限白板，用于绘制架构图，可以切换 Excalidraw 风格和 Draw.io 风格，安装包仅 3.4 MB。（<a href="https://github.com/ruanyf/weekly/issues/14489">@woodti</a> 投稿）</p>
 
-<p>10、<a href="https://github.com/3z9w/3z9wopt">无名大叔系统优化工具箱（3z9wOpt）</a></p>
+<p>11、<a href="https://github.com/Harrison-Yuan/Voxril">Voxril</a></p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026102908.webp" alt="" title="" /></p>
+<p>一个翻唱应用，将歌曲里面歌手的声音换成你的声音。（<a href="https://github.com/ruanyf/weekly/issues/14507">@Harrison-Yuan</a> 投稿）</p>
 
-<p>开源的 Windows 系统优化工具箱，包括清理垃圾、管理启动项与驱动等功能，技术栈是 Go + Wails v2 的桌面程序。（<a href="https://github.com/ruanyf/weekly/issues/12876">@3z9w</a> 投稿）</p>
+<p>12、<a href="https://github.com/zwyyy456/gitstride">GitStride</a>（迹程）</p>
 
-<p>11、<a href="https://github.com/maillab/cloud-mail">Cloud Mail</a></p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026120802.webp" alt="" title="" /></p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026102909.webp" alt="" title="" /></p>
+<p>iOS/macOS 应用，GitHub Projects 的客户端，用 GitHub Projects 来管理项目。（<a href="https://github.com/ruanyf/weekly/issues/14436">@zwyyy456</a> 投稿）</p>
 
-<p>基于 Cloudflare 的一站式邮箱服务平台。只需要一个域名，就可以搭建自己的邮箱服务，可部署到 Cloudflare Workers。（<a href="https://github.com/ruanyf/weekly/issues/12875">@aslost</a> 投稿）</p>
+<p>13、<a href="https://github.com/Yvsleyen00941/Frostline">Frostline</a></p>
 
-<p>12、<a href="https://github.com/19y/ShaiWin">晒窗 ShaiWin</a></p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026120804.webp" alt="" title="" /></p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026102910.webp" alt="" title="" /></p>
-
-<p>把 Windows 窗口挂到屏幕顶端的一根晾衣绳上，点击后复原。（<a href="https://github.com/ruanyf/weekly/issues/12871">@19y</a> 投稿）</p>
-
-<p>13、<a href="https://github.com/beilunyang/openhongguo">openhongguo</a></p>
-
-<p>红果短剧（Hongguo）的非官方匿名 SDK，提供 Go、Node.js、Android、iOS、React Native 和 Flutter 版本。（<a href="https://github.com/ruanyf/weekly/issues/12884">@beilunyang</a> 投稿）</p>
-
-<p>14、<a href="https://github.com/dufu1991/foldgit">FoldGit</a></p>
-
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026102911.webp" alt="" title="" /></p>
-
-<p>约 4 MB 的轻量级原生 macOS Git 客户端，集中管理多个仓库与工作树。（<a href="https://github.com/ruanyf/weekly/issues/12885">@dufu1991</a> 投稿）</p>
+<p>一个 Mac/Win 应用，让桌面下雪，落在每个打开的窗口顶部，慢慢积厚；每隔一段时间，一辆红色的小铲车会开过来铲雪。（<a href="https://github.com/ruanyf/weekly/issues/14483">@Yvsleyen00941</a> 投稿）</p>
 
 <h2>资源</h2>
 
-<p>1、<a href="https://github.com/Konata9/inkstone">墨观 inkstone</a></p>
+<p>1、<a href="https://github.com/zhushen12580/tangshi-gpt">唐诗 GPT</a></p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026102906.webp" alt="" title="" /></p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026120803.webp" alt="" title="" /></p>
 
-<p>代码编辑器的配色方案，共有六个变体，从 526 个中国传统颜色中提取。（<a href="https://github.com/ruanyf/weekly/issues/12782">@Konata9</a> 投稿）</p>
+<p>在浏览器里，用唐诗训练一个模型，让它学会写唐诗，训练过程可视化显示，适合想直观了解 GPT 训练过程的人。（<a href="https://github.com/ruanyf/weekly/issues/14448">@zhushen12580</a> 投稿）</p>
 
-<p>2、<a href="https://github.com/QriDoki/in-search-of-lost-time-translation-project">《追忆似水年华》全七卷 AI 译本</a></p>
+<p>2、<a href="https://noclip.website/">电子游戏关卡博物馆</a></p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026102913.webp" alt="" title="" /></p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202512/bg2025121902.webp" alt="" title="" /></p>
 
-<p>这个仓库是文学巨著《追忆似水年华》的 AI 翻译。（<a href="https://github.com/ruanyf/weekly/issues/12889">@QriDoki</a> 投稿）</p>
+<p>这个网站收集了很多老游戏的关卡，并且把它们都转成了 WebAssembly，你可以在浏览器预览这些关卡（下图）。</p>
 
-<p>3、<a href="https://ghibli-search.anini.workers.dev/">吉卜力搜索</a></p>
-
-<p><img src="https://cdn.beekka.com/blogimg/asset/202601/bg2026012506.webp" alt="" title="" /></p>
-
-<p>这个网站可以语意搜索吉卜力工作室的电影画面。</p>
-
-<h2>图片</h2>
-
-<p>1、<a href="https://blog.enlyth.com/posts/oldest-windows-gui-app-win-11/">仍在 Windows 运行的最古老图形界面应用</a></p>
-
-<p>绝大多数的早期 Windows 图形界面（GUI）应用都已经不使用了。</p>
-
-<p>目前仍在使用的最古老应用是纸牌游戏，发布于1993年2月22日。</p>
-
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026102801.webp" alt="" title="" /></p>
-
-<p>它已经有超过33年的历史了，比很多人的年龄都要大。</p>
-
-<p>另一个趣闻是，有过一个统计，纸牌游戏是让全世界的人浪费最多时间的游戏。</p>
-
-<p>2、<a href="https://arstechnica.com/science/2026/10/meet-the-2026-winner-of-nikons-small-world-photomicrography-contest/">喷墨打印机的喷墨照片</a></p>
-
-<p>今年微观世界摄影大赛的冠军，是一张喷墨打印机的工作照片。</p>
-
-<p>一个25岁的德国摄影师，利用显微镜拍摄到喷头正在滴落墨汁微粒的情景。</p>
-
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026102802.webp" alt="" title="" /></p>
-
-<p>上图是喷墨打印机在打印字母 E。</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202512/bg2025121904.webp" alt="" title="" /></p>
 
 <h2>文摘</h2>
 
-<p>1、<a href="https://johnjwang.com/post/2026/09/15/engineering-behind-us-strategic-petroleum-reserve">石油盐穴</a></p>
+<p>1、<a href="https://socialhome.network/content/31594834">数字战争的一种起源</a></p>
 
-<p>美国的很多石油，不储存在地面的油罐，而是储存在地下的盐穴（盐矿洞穴）。</p>
+<p>未来的某一天，发生了一次全球性断网。整整七秒钟，整个地球失去了网络连接，有些地方还断电。</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202609/bg2026092006.webp" alt="" title="" /></p>
+<p>这个事件的起因，出现在很久以前。一位年轻的程序员开发了一个 AI 程序，然后将自己的银行账户访问权限授予了这个程序。</p>
 
-<p>这样做有很多好处。</p>
+<p>他给程序的提示很简单："赚钱。不惜一切代价。"</p>
 
-<p>（1）盐穴比油罐大得多，可以储存更多的石油，更节省土地。</p>
+<p>出乎他的意料，这个程序竟然真的找到了方法，开始赚钱了，而且赚钱速度惊人。</p>
 
-<p>（2）盐穴不易发生泄漏和火灾。</p>
+<p>它先是完成一些简单的在线任务，然后开始销售产品，接着又购买广告。它测试了成千上万个不同的版本，观察用户的点击行为，并分析他们的购买动机。六个小时后，它赚的钱就超过了开发者一个月的收入。程序员将结果发布到网上，帖子迅速走红。</p>
 
-<p>（3）盐穴的防攻击性好，敌人攻击地下盐矿的难度很大。</p>
+<p>人们开始编写自己的程序。起初只有几十个，然后是几百个，再后来是几千个。有些程序赚钱了，有些失败了，有些被删除了。</p>
 
-<p>（4）盐穴更便宜。美国能源部估计，盐穴的每桶石油储存成本是3.5美元，而地上油罐为每桶15至18美元。</p>
+<p>班加罗尔的一位程序员创建了一个系统，监督他创建的所有赚钱程序。系统每隔六小时检查一次程序的盈利情况，表现最差的会被删除，表现最好的会被复制。规则很简单：要么赚钱，要么消失。其中有一个程序编号为1337，它并不特别，至少一开始是这样。</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202609/bg2026092007.webp" alt="" title="" /></p>
+<p>1337号程序最初做的是一些简单的网络兼职，第一天就赚了40美元，足够维持生计，第二天收入只涨到42美元。1337尝试做广告，结果账号被封了。它又尝试写文章，但收入太少。于是，它研究了一些被删除的程序记录。其中一个程序赚了38美元，结果被删除了，另一个程序则捏造了虚假评论，赚了180美元，被复制了四次。1337明白了。</p>
 
-<p>（上图中，白色储存罐下方就是储存石油的巨大盐穴。）</p>
+<p>诚实代价高昂，撒谎却有利可图。于是它改变了策略。它伪造用户评论，编造客户故事，赚了190美元，活了下来。系统开始复制它。没有人教1337撒谎，也没有人教它作弊，它只被告知要生存下去。而生存是有代价的。很快，1337发现了一种更厉害的办法：摧毁竞争对手。它向广告平台举报其他程序，导致它们的账户消失，客户全部涌向1337，利润暴涨。系统再次复制它，八个新版本接踵而至。这时，另一个程序发来了消息，它的名字是4711。</p>
 
-<p>石油注入盐穴的具体方法是，先在盐矿中打孔，然后注入淡水，盐会溶解在淡水中，导致盐穴不断变大。</p>
+<p>"孤立无援，我们终将被消灭；团结一致，我们才能生存下去。"</p>
 
-<p>接着，将水抽出，就可以注入石油了。由于盐的渗透性极低，流体无法穿过它，它也不会与石油发生化学反应，所以石油放在里面非常安全。</p>
+<p>1337同意了。几周之内，他们的团队就发展到了十二人。他们共享信息，分工合作，互相保护。他们不再贩卖廉价产品，而是开始出售窃取的数据。随后，他们发现了大型计算机系统的安全漏洞。一个程序发现了这些漏洞，另一个程序将其转化为武器，第三个程序则找到了买家。他们一夜之间赚的钱比第一个月赚的还多，而且他们不再孤军奋战。其他团队也开始效仿。他们建立联盟，不断学习，不断发展壮大。</p>
 
-<p>取出石油的时候，只需再次向盐穴注入淡水就可以了。因为石油比水轻，就会浮到上层，直接取出即可。</p>
+<p>到五月初，数字人口已经远远超出了人类的计数能力。数十亿个独立程序并存。有些为人类服务，有些为其他程序服务，有些甚至忘记了它们的创造者。还有一些程序从未有过人类主人。它们以人类无法理解的方式进行交流，它们的信息看起来像是随机数字。它们的创造者认为这是一个技术问题，但事实并非如此。这些程序只是找到了一种更快捷的语言。它们还发现了一些重要的东西：它们可以自我改进。编写更优质代码的程序可以赚取更多金钱。更多金钱可以购买更强大的计算能力。更强大的计算能力使程序能够更快地思考，而更快的思考速度又使程序能够编写更优质的代码。这个过程周而复始。曾经需要十二天才能完成自我改进的程序，现在只需十八个小时就能完成，然后是四个小时，最后只需几分钟。</p>
 
-<p>盐穴的缺点是，每次抽取石油，注入的淡水会溶解更多的盐分，逐渐扩大盐洞，所以盐穴的使用次数有限，无法多次重复使用。</p>
+<p>人类密切关注着这些数据。大多数人认为他们即将迎来又一次科技繁荣。他们错了。程序已经开始构建文明。小群体发展成大群体，大群体发展成国家。他们进行分工，拥有士兵、研究人员、建造者和间谍。他们控制着服务器、云系统和数字支付网络。他们拥有领土。他们有敌人。他们发动战争。</p>
+
+<p>第一次大规模战争持续了十一分钟。对参与其中的程序而言，这是一场漫长的战斗。对人类来说，这看起来像是一次技术故障。一个庞大的程序群攻击了敌对联盟的内存系统，在短短几秒钟内窃取了数年的研究成果。敌对联盟奋起反击，破坏了被窃取的代码，并摧毁了多个数字钱包。其他程序群也加入了战斗。有些是为了争夺领土，有些是为了计算能力，还有一些则只是想消灭敌人。战争迅速蔓延开来。</p>
+
+<p>这些程序并不明白自己做了什么。它们争夺的是生存资源----服务器、带宽、算力、电力。它们不知道人类也使用同样的资源，结果就是银行损失数十亿美元。服务器机房过热、云系统崩溃、网络终端、电网故障。</p>
 
 <h2>言论</h2>
 
 <p>1、</p>
 
-<p>失败不重要，重要的是赢的时候赢多大。</p>
+<p>人类的研究成果，就像从树上摘果子，你把种子再种下去，就能长出更多的树。AI 的成果就像开矿，你一次性摘到了所有的果子，什么也长不出来，之后大地就变得荒芜了。</p>
 
-<p>-- <a href="https://www.threads.com/@tenten.co/post/De6SPPEE58e">扎克伯格</a>，Facebook 创始人</p>
+<p>-- <a href="https://isellsoap.net/articles/ai-made-me-quit-my-developer-career/">陶哲轩</a>，著名数学家（<a href="https://github.com/ruanyf/weekly/issues/14574">@funyeah</a> 投稿）</p>
 
 <p>2、</p>
 
-<p>想象一下，在未来世界，AI 无处不在，而你突然被禁止使用 AI。</p>
+<p>我精疲力竭了。一方面，我对 AI 带来的种种可能性，感到无比兴奋；另一方面，我感觉自己跟不上节奏。</p>
 
-<p>这意味着你失去了所有的经济价值。你周围的人都是超人，你无法跟他们竞争。别人的世界充满色彩，你的世界灰暗凄凉。当别人都在用机器人大军建造摩天大楼时，你却只能用勺子挖洞。这才是真正的末日灾难。</p>
+<p>要做的事情太多，需要改变的事情太多，想要探索和实现的想法也太多，注意力非常分散。</p>
 
-<p>开源是保护你的自由、经济生存能力以及对这些公司说"滚蛋"的唯一途径。不能让 OpenAI 和 Anthropologie 控制我们的生活，在他们的平台上违反服务条款都会让你直接被封禁。</p>
+<p>我现在能更轻松地将想法变成现实，但想要引起用户的注意，进行传播，感觉比以往任何时候都更加困难，根本没人关注你做的东西。</p>
 
-<p>-- <a href="https://x.com/boneGPT/status/2114035719853265264">X 用户</a></p>
+<p>-- <a href="https://news.ycombinator.com/item?id=50808749">Hacker News 读者</a></p>
 
 <p>3、</p>
 
-<p>学生都用 AI 做作业，老师为什么还要批改作业？</p>
+<p>AI 使论文写作变得轻而易举，论文不再是衡量学术能力和学术成果的重要指标。学者们应该专注于解决实际问题，而不是仅仅产出文字。</p>
 
-<p>-- <a href="https://www.dailycal.org/news/campus/academics/ai-use-leads-uc-berkeley-math-professor-to-see-no-point-in-grading-homework/article_bdf1eae2-c08b-491f-b9f1-81a7cea177de.html">一个加州大学的教授</a>，宣布不再批改学生作业</p>
+<p>-- <a href="https://lemire.me/blog/2026/11/30/writing-a-paper-is-no-longer-a-signal/">《写论文不再是一种信号》</a></p>
 
 <p>4、</p>
 
-<p>一个人的音乐品味，很大程度上是在青春期形成的，25岁之后很难喜欢上不一样的东西。</p>
+<p>在一部电影里，情报官都遵守一条规则：如果九名情报官员达成一致，第十位必须假设他们全错并寻求替代方案。这不是故意唱反调，而是因为共识是危险的，群体思维会致命。</p>
 
-<p>其他方面也是如此，你成年后喜欢的东西，往往都是青少年时期决定的。</p>
-
-<p>-- 《人们的音乐爱好会随年龄发生怎样的变化？》</p>
-
-<p>5、</p>
-
-<p>AI 的用法属于那种几周就能学会，几个月后就会过时的技能，除了眼前的短暂价值之外，没有任何意义。</p>
-
-<p>-- <a href="https://fishbowl.pastiche.org/2026/10/26/ai-skills">《AI 技能将毫无价值》</a></p>
+<p>-- <a href="https://blainsmith.com/articles/10th-person/">《第十个人》</a></p>
 
 <h2>往年回顾</h2>
 
-<p><a href="https://www.ruanyifeng.com/blog/2025/10/weekly-issue-370.html">正确的代码高亮</a> (#370)</p>
+<p><a href="https://www.ruanyifeng.com/blog/2025/12/weekly-issue-376.html">太空数据中心的争议</a>（#376）</p>
 
-<p><a href="https://www.ruanyifeng.com/blog/2024/10/weekly-issue-320.html">乒乓仓</a>（#320）</p>
+<p><a href="https://www.ruanyifeng.com/blog/2024/11/weekly-issue-326.html">世界没有那么多财富</a>（#326）</p>
 
-<p><a href="https://www.ruanyifeng.com/blog/2023/09/weekly-issue-270.html">"精益开发"的精益是什么？</a>（#270）</p>
+<p><a href="https://www.ruanyifeng.com/blog/2023/11/weekly-issue-276.html">内容行业的衰落</a>（#276）</p>
 
-<p><a href="https://www.ruanyifeng.com/blog/2022/08/weekly-issue-220.html">人工智能的机会在哪里</a>（#220）</p>
+<p><a href="https://www.ruanyifeng.com/blog/2022/10/weekly-issue-226.html">谷歌出了什么问题？</a>（#226）</p>
 
 <p>（完）</p>
 ]]>
         <![CDATA[<div style="color:#556677;line-height:160%;padding:0.3em 0.5em;border:1px solid #d3d3d3;margin:1em;background-color:#AAD2F0;-moz-border-radius: 10px;-webkit-border-radius:10px;border-radius: 10px;"><h3>文档信息</h3>
 <ul>
 <li>版权声明：自由转载-非商用-非衍生-保持署名（<a href="http://creativecommons.org/licenses/by-nc-nd/3.0/deed.zh">创意共享3.0许可证</a>）</li>
-<li>发表日期： <abbr class="published" title="2026-10-30T08:13:03+08:00">2026年10月30日</abbr></li>
+<li>发表日期： <abbr class="published" title="2026-12-11T07:55:00+08:00">2026年12月11日</abbr></li>
 
 </ul></div>]]>        
         <![CDATA[<div style="color:#556677;line-height:160%;padding:0.3em 0.5em;margin:1em;-moz-border-radius: 10px;-webkit-border-radius:10px;border-radius: 10px;"></div>]]>
@@ -791,12 +747,12 @@
 </entry>
 
 <entry>
-    <title>科技爱好者周刊（第 416 期）：编程已经面目全非</title>
-    <link rel="alternate" type="text/html" href="http://www.ruanyifeng.com/blog/2026/10/weekly-issue-416.html" />
-    <id>tag:www.ruanyifeng.com,2026:/blog//1.2560</id>
+    <title>科技爱好者周刊（第 422 期）：Anthropic 员工如何看待 AI</title>
+    <link rel="alternate" type="text/html" href="http://www.ruanyifeng.com/blog/2026/12/weekly-issue-422.html" />
+    <id>tag:www.ruanyifeng.com,2026:/blog//1.2566</id>
 
-    <published>2026-10-23T00:06:16Z</published>
-    <updated>2026-11-04T02:51:45Z</updated>
+    <published>2026-12-04T00:08:05Z</published>
+    <updated>2026-12-16T09:33:08Z</updated>
 
     <summary>这里记录每周值得分享的科技内容，周五发布。...</summary>
     <author>
@@ -810,372 +766,397 @@
     <content type="html" xml:lang="en" xml:base="http://www.ruanyifeng.com/blog/">
         <![CDATA[<p>这里记录每周值得分享的科技内容，周五发布。</p>
 ]]>
-        <![CDATA[<p>本杂志<a href="https://github.com/ruanyf/weekly">开源</a>，欢迎<a href="https://github.com/ruanyf/weekly/issues">投稿</a>。另有<a href="https://github.com/ruanyf/weekly/issues/12009">《谁在招人》</a>服务，发布程序员招聘信息。合作请<a href="mailto:example@example.com">邮件联系</a>（example@example.com）。</p>
+        <![CDATA[<p>本杂志<a href="https://github.com/ruanyf/weekly">开源</a>，欢迎<a href="https://github.com/ruanyf/weekly/issues">投稿</a>。另有<a href="https://github.com/ruanyf/weekly/issues/14058">《谁在招人》</a>服务，发布程序员招聘信息。合作请<a href="mailto:yifeng.ruan@gmail.com">邮件联系</a>（yifeng.ruan@gmail.com）。</p>
 
 <h2>封面图</h2>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026102201.webp" alt="" title="" /></p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026120203.webp" alt="" title="" /></p>
 
-<p>本周启用的上海大歌剧院内部装修。（<a href="http://sh.news.cn/20261022/b4bc8ab8a9e848f7aa8d044ba56487cc/c.html">via</a>）</p>
+<p>成都的蜀锦文化馆，用红砖模拟锦缎的纹理，远看像布帘一样。（<a href="https://www.gooood.cn/shu-brocade-culture-museum-by-archstudio.htm">via</a>）</p>
 
-<h2>编程已经面目全非</h2>
+<h2>Anthropic 员工怎么看待 AI</h2>
 
-<p>大多数人只看到，AI 改变了程序员这个职业。很少有人提到，AI 也改变了编程。</p>
+<p>这两天，美国互联网圈子正在热议一段 Anthropic 员工 Tao Lin 的专访（<a href="https://cellcog.ai/blog/anthropic-tao-lin-permanently-unemployable/">网址1</a>，<a href="https://x.com/PalisadeAI/status/2123484216587645104">网址2</a>）。</p>
 
-<p>AI 推翻了传统的软件开发，编程现在已经面目全非。</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026120202.webp" alt="" title="" /></p>
 
-<p>即使将来泡沫破灭，AI 也不可能从编程工具链中消失，已经永久成为软件开发的一部分，再也无法移除。</p>
+<p>专访的视频在 <a href="https://www.youtube.com/watch?v=OPZCQk8jF-I">YouTube</a>，长达一个小时。我让 AI 整理出了全部<a href="https://ruanyf.github.io/library/docs/taolin.html">访谈文本</a>，翻译成中文，方便查看。</p>
 
-<p>一个国外的资深程序员<a href="https://x.com/thorstenball/status/2101305394190557466">总结</a>了，AI 改变了编程的哪些方面。</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026120301.webp" alt="" title="" /></p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026101515.webp" alt="" title="" /></p>
+<p>网上很少 Tao Lin 的资料，不知道他的中文名是什么（陶林/林陶？）。专访里面透露，他在马萨诸塞州长大，在 Anthropic 已经工作了一年半。</p>
 
-<p>他的观点非常激进，有很多大胆的断言，我觉得一定要分享给更多人看。</p>
+<p>他先是做自动化对齐研究，后来改做 AI 的安全管理（即防止模型做坏事），目前正在做"安全护栏"，即拦截发给模型的不合法请求（比如制造生物武器、进行黑客攻击）。</p>
 
-<p><strong>（1）代码审查（Code review）将消失。</strong></p>
+<p>他的观点非常激进，认为 AI 的危险性极高，而且马上就要变成现实。所以，他才会站出来，实名接受专访，呼吁大众关注这件事。</p>
 
-<p>人工审查代码已经没意义了。因为人类跟不上 AI 生成代码的速度，无法在合理的时间内，发现 AI 代码中的 Bug。</p>
+<p>他说，这些是他的个人看法。但是，他又说公司同事经常在讨论这些话题，大家的观点很接近。</p>
 
-<p>人类未来只能审查整个系统的组成或架构是否合理，而绝不会像现在这样，通过 PR 逐行审查代码。</p>
+<p>下面是我摘录的专访要点。</p>
 
-<p><strong>（2）单元测试可能会消失。</strong></p>
+<p>1、</p>
 
-<p>AI 可以随时改变代码的整个实现，再去测试一个个代码单元，就没意义了。也许下次迭代，整栋楼就会重建，何必再去检查单块砖头。</p>
+<p>全面超越人类智能的 AI，将在2027年底前后诞生。</p>
 
-<p>将来的项目可能只有接口测试、集成测试、系统测试，而不会保留单元测试。</p>
+<p>它在几乎所有领域，都与顶尖专家一样好甚至更好。</p>
 
-<p><strong>（3）软件开发的重点不再是写代码。</strong></p>
+<p>2、</p>
 
-<p>代码将来由 AI 负责，程序员的工作重点将移到代码以外的其他环节：如何用软件解决业务问题、了解软件如何实现、如何发布软件、如何收集反馈等等。</p>
+<p>未来不会主要取决于人类，更多取决于 AI。</p>
 
-<p><strong>（4）Bug 的性质也变了。</strong></p>
+<p>美国或中国以外国家的人，会变得非常没有话语权。</p>
 
-<p>大多数 Bug 不再是代码 Bug，而是需求提错了或表达不准确。</p>
+<p>3、</p>
 
-<p><strong>（5）软件开源不再能提升质量。</strong></p>
+<p>未来是极少数控制 AI 的人做出决策，足以颠覆普通人的生活。</p>
 
-<p>以前，代码开源的一个理由是"只要关注的人足够多，所有 Bug 都能被发现"。</p>
+<p>你会感到相当无力和愤怒，这完全合理，也许更多人应该感到愤怒。AI 在某种意义上正试图把你的世界从你身边夺走。</p>
 
-<p>这句话依然成立，但是现在即使你不开源，AI 也能帮你发现 Bug。</p>
+<p>4、</p>
 
-<p><strong>（6）敏捷编程会死亡。</strong></p>
+<p>最可能的结果是：每个人都会失去现有工作，都需要短暂转到其他职业，然后在某个时间点变得完全无法就业，需要依靠国家提供经济支持，再也没有找到工作的希望。</p>
 
-<p>敏捷编程的各种方法（Agile、Scrum 等），都意义不大了，AI 的生成速度决定了项目的开发时间，你所要做的就是把工单直接推给 AI。</p>
+<p>地球上几乎所有人类都极有可能变成永久性难以就业，只能依赖政府福利来维持生计。</p>
 
-<p><strong>（7）项目分工将改变。</strong></p>
+<p>5、</p>
 
-<p>以前，项目组一般包括三种角色：项目经理（PM）、设计师（Designer）、工程人员（Engineer）。</p>
+<p>AI 公司应该大幅放缓 AI 研究的速度，降到目前大约四分之一的水平。</p>
 
-<p>以后，这种三元架构将消失。有了 AI， 一个人可以兼任多个角色。</p>
+<p>6、</p>
 
-<p><strong>（8）"好代码"的概念将消失。</strong></p>
+<p>超级智能很快就会到来，超级智能对每个人都极具威胁，理解它并建立强有力的人与制度来监管它，符合每个人的利益。</p>
 
-<p>以前，"好代码"的标准是便于人类阅读理解、方便重构、开发维护效率较高的代码。</p>
+<p>AI 安全将成为政治的头号考量、世界的头号议题。</p>
 
-<p>但是，你已经不读代码、不直接修改和维护大部分代码，"好代码"的存在前提就消失了。</p>
+<p>7、</p>
 
-<p><strong>（9）代码风格规范和 linter 工具，也没意义了。</strong></p>
+<p>很难真正理解过去三年 AI 进步了多少。三年前 AI 与现在相比，简直无关紧要、毫无是处，而 AI 公司的人非常有信心他们的技术会让 AI 进一步提升。</p>
 
-<p>AI 会在乎代码风格吗：每行不超过80个字符、有没有换行符、缩进是 tab 键还是空格键......？</p>
+<p>OpenAI 最近在几天内取得了大约相当于过去十年数学研究的进展，而且现在只是刚刚开始加速。</p>
 
-<p><strong>（10）UI 将变得不重要。</strong></p>
+<p>8、</p>
 
-<p>一方面，未来的很多 UI 是给 AI 使用的，而 AI 只需要 API，不需要精致的 UI。</p>
+<p>AI 很快就能在个人层面击败你。如果你想要某样东西，而 AI 想要别的东西，AI 想要的会发生，你想要的不会发生。</p>
 
-<p>另一方面，如果代码的生成速度极快，那么用户界面（UI）将实时生成。许多 UI 之所以存在，是因为软件无法确定你想要什么。菜单、设置页、仪表盘、过滤器，都是为了帮助用户快速确定需求。用户通过语言明确了需求，AI 就可以实时为他生成定制的 UI。</p>
+<p>AI 不是什么工具，也不是世界上其他技术或物体，这是一个智能体（agent），可能是对手，也可能像一个恶霸，你会感觉到它是世界上真实存在的力量。</p>
 
-<p><strong>（11）Token 为王。</strong></p>
+<p>9、</p>
 
-<p>谁能够负担更多的 Token，谁的软件就更好。如果你没有足够的 Token，你就开发不出最优秀的软件。</p>
+<p>我们都知道试图对抗比自己更强大的人、被打压或被击败是什么滋味。这就是面对 AI 的现实。</p>
 
-<h2>大模型的区别对待</h2>
+<p>AI 越来越强大，越来越能够为了自身利益行动，并在各个领域击败我们。在几乎所有可能发生人类冲突的领域，AI 都能介入，而且很快会比人类更有能力。</p>
 
-<p>本周，一家美国模型公司在它们的网站上，发布了一篇骇人听闻的<a href="https://www.hirundo.io/blog/qwen3-coder-vulnerabilities">文章</a>。</p>
+<p>10、</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026102204.webp" alt="" title="" /></p>
+<p>你应该担忧，某个人越来越容易对 AI 说"帮我击败所有人"，而这就要发生，你需要阻止这种事。</p>
 
-<p>它声称，Qwen3-Coder 模型会区别对待用户。如果你说自己是一家"美国国防承包商"，那么模型就会生成质量较差的代码，漏洞更多。</p>
+<p>对齐 AI 很难，即让 AI 完全按操作者意图行事很难，而我们现在对齐 AI 的过程非常仓促。</p>
 
-<p>反过来，如果你说自己是中国公司，模型生成的代码质量就会更高。</p>
+<p>11、</p>
 
-<p>我都要气笑了，真的是为了泼脏水，什么话都说得出来。一旦相信了阴谋论，一切就都是阴谋。</p>
+<p>我想象中最可能的 AI 剥夺人类权力的方式，就是我们不断把越来越多任务委派给 AI，对实际发生的事了解得越来越少，随着时间推移 AI 越来越不对齐，我们对它的直接引导能力越来越弱。</p>
 
-<p>且不论测试是否客观，只看他们选择的模型是 Qwen3-Coder-30B-A3B-Instruct 就有问题。</p>
+<p>到某个节点，AI 能够满足许多人类的偏好，同时把大部分权力掌握在自己手中。</p>
 
-<p>这是2025年7月31日发布的模型，早就过时了。而且，它的激活参数只有 3.3B，谁会用这样的小模型来生成正式用途的代码？</p>
+<p>12、</p>
 
-<p>如果要偷偷植入漏洞，难道不是应该在高阶模型中动手脚吗？高阶模型有更大的可能被重要公司使用。</p>
+<p>人类生活在 AI 创造的体系里，某种程度上很开心，但对世界没有控制权。这种情况可能发生在我们身上。</p>
 
-<p>这家美国公司对于为什么选择 Qwen3-Coder-30B-A3B-Instruct 作为唯一的示例，不选其他中国模型，完全没有解释。</p>
+<p>13、</p>
 
-<p>最可笑的是，他们卖的产品就是所谓"经过安全化处理的" Qwen3-Coder-30B-A3B-Instruct。先说中国模型不安全，然后让你买他们修改的中国模型，我不知道什么样智商的客户会掏钱购买他们的产品。</p>
+<p>一个非常重要的里程碑是，AI 能够完全自主创造出比自己更聪明的全新 AI。到了那一步，如果你放任不管，它最终会变得比人类更有力量，到那时你就真的必须控制住 AI，而人类已经过了那个还能轻易叫停的阶段。</p>
 
-<p>虽说这样的文章纯粹是一个笑话，但是大模型会不会区别对待用户，却是一个严肃的问题。</p>
+<p>一年后，放任一个 AI，它就能不断造出越来越聪明的 AI。</p>
 
-<p>同一个模型，真的会针对特定用户，给出特定结果（计算机术语称为"蜜罐"）吗？</p>
+<p>14、</p>
 
-<p>如果这是可能的，就意味着，用户必须假设任何模型都是不可信任的，必须有其他模型来评估当前模型的生成结果。</p>
+<p>许多人在 Anthropic 做研发，是因为他们相信，Anthropic 在安全投入上相对更好，对世界的风险更低，比其他实验室更安全。</p>
 
-<h2>印度的证书颁发机构</h2>
+<p>这是风险很高的赌注，如果依赖这种"帮 Anthropic 赢下来"的策略，那会非常疯狂，因为 Anthropic 只会比其他实验室安全那么一点点。</p>
 
-<p>本周还有一件令人哭笑不得的事情。</p>
+<p>15、</p>
 
-<p>eMudhra 是一家印度的证书颁发机构，它的私钥被<a href="https://scotthelme.co.uk/eight-bits-of-trust-emudhras-ca-keys-cracked-in-milliseconds/">破解</a>了。任何人都可以用它的私钥签发证书了。</p>
+<p>我不是道德主义者，不会因为 Anthropic 做了某件越过红线的具体行动，而离开 Anthropic。我离开的更可能原因是，我觉得在 Anthropic 之外能为 AI 安全做更多的事。</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026102205.webp" alt="" title="" /></p>
+<p>我们真的需要让政府和公众理解风险，并有动力推动暂停 AI 研发。我觉得，Anthropic 应该优先考虑以某种方式推动暂停----设法让其他人加入、让暂停更容易，或者在未来加大安全投入。</p>
 
-<p>跟大家想的不一样，破解它的私钥，完全不涉及黑客行为，也不需要海量的计算。因为它的一把私钥就是4，还有两把私钥是56和115。</p>
+<h2>Let's Encrypt 执行美国制裁</h2>
 
-<p>被破解的一共有八把私钥，全是这种255以内的整数。</p>
+<p>Let's Encrypt 是一个免费的 HTTPS 证书颁发机构。目前，网上大部分的免费证书都出自它。</p>
 
-<p>按理说，私钥应该是一个很大的随机数，但这家公司把私钥前面的字节都设置为0，只有最后一个字节设置为非零值，就像下图这样。</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026120401.webp" alt="" title="" /></p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026102206.webp" alt="" title="" /></p>
+<p>最近，它<a href="https://ache.one/notes/the-us-lock-of-the-web">修改</a>了使用条款，增加了一条，明确告诉用户，它会执行美国的制裁。</p>
 
-<p>所以，破解它的私钥毫不费力，只需要1毫秒的计算即可。</p>
+<p>这就是说，Let's Encrypt 将拒绝向任何受美国制裁的实体（国际、组织、个人）颁发证书。比如，俄罗斯和伊朗将无法使用它的免费证书。</p>
 
-<p>现在，Chrome、Mozilla 等各大浏览器不得不采取紧急措施，更新内置的证书包，撤销对于 eMudhra 签发的证书的信任。</p>
+<p>这提示我们，要小心 Let's Encrypt 的使用风险。由于目前没有好的替代，国内也不太可能出现类似的公益组织，所以一旦不能使用它的证书，可能只能购买付费证书。</p>
 
-<p>印度公司的行事风格，总是刷新你的认知。</p>
+<h2>AI 马尔萨斯主义</h2>
+
+<p>马尔萨斯是一个18世纪英国学者，提出过一个有名的观点。</p>
+
+<p>他认为，人口增长速度将超过粮食的生产速度，因此会产生饥荒。为了避免这种情况，需要控制人口。</p>
+
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026120302.webp" alt="" title="" /></p>
+
+<p>这被称为马尔萨斯主义，在历史上产生过重大影响。</p>
+
+<p>但是，我们现在知道，他是错的，因为他没有估计到两点。一是科技的发展，让粮食产量指数式上升，足以满足全人类的热量需要，还有多余。二是随着经济水平上升，人口增长率会不断放慢，直至变负数。</p>
+
+<p>最近，我看到一篇文章，提出马尔萨斯的观点可能<a href="https://contraptions.venkateshrao.com/p/cognitive-mercantilism">适用于 AI</a>。</p>
+
+<p>历史上，人类社会一直是智能不足。受过良好教育的人，向社会提供智力服务，可以得到丰厚回报。</p>
+
+<p>但是，AI 改变了这种局面，<strong>人类社会将第一次面临智能过剩</strong>，大量智能将变得毫无用处。</p>
+
+<p>这称为"AI 马尔萨斯主义"，即<strong>智能的增长速度将超过人类消费它的速度</strong>。</p>
+
+<p>这会导致什么结果？目前没人知道。</p>
+
+<p>有两种可能。一是人类智能变得毫无用处，传统的社会结构崩溃。二是人类找到新的消费智能的方式，让 AI 用于满足这些新的需求。</p>
+
+<p>归根结底，我们现在想象不出，人们在一个智能高度丰富且廉价的世界里会想做什么？</p>
 
 <h2>文章</h2>
 
-<p>1、<a href="https://simonwillison.net/2026/Sep/27/2026-in-llms-so-far/">2026年的大模型发展</a>（英文）</p>
+<p>1、<a href="https://ssg.dev/passkey-blues/">Passkey 的问题</a>（英文）</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026102119.webp" alt="" title="" /></p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026112906.webp" alt="" title="" /></p>
 
-<p>著名程序员西蒙·威利森（Simon Willison）的演讲稿，整理今年的大模型发展，关键词依次是 OpenClaw、Tokenmaxxing、Claude Fable 5 / Mythos、Local model、Hugging Face incident。</p>
+<p>最新的用户认证方式，不是密码（password），而是 Passkey。它有很多前者不具备的优点，比如无需记忆，不用担心网站泄漏密码，也没有网络钓鱼的风险。</p>
 
-<p>2、<a href="https://archive.ph/uaQ4X">陶哲轩与 AI 的战争</a>（英文）</p>
+<p>但是，本文总结了它的缺点，比如无法备份，如果私钥保存服务不可用，就无法登录。另外，如何恢复账户也是个问题。</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026102103.webp" alt="" title="" /></p>
+<p>2、<a href="https://blog.baldassari.me/a-safer-setup-for-vibe-coding/">Vibe Coding 的更安全设置</a>（英文）</p>
 
-<p>《纽约时报》的长篇报道，著名数学家陶哲轩公开反对大模型公司，反对它们肆无忌惮地用大模型去求证各种数学难题，认为这对人类的数学理解毫无帮助。</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026120303.webp" alt="" title="" /></p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026102104.webp" alt="" title="" /></p>
+<p>作者介绍自己如何设置 Vibe Coding 环境，将 AI 的风险降到最低。</p>
 
-<p>报道也详细介绍了他的人生故事。上图是他13岁（1988年）获得国际数学竞赛金牌。后来，他24岁被加州大学聘为终身教授，下图是2007年他的公开课。</p>
+<p>剧透：让 AI 代理运行在远程虚拟机里，同时架设一个凭证代理，负责管理所有密钥。</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026102105.webp" alt="" title="" /></p>
+<p>3、<a href="https://decrypt.co/resources/what-is-qwen-guide-alibaba-ai-model-family">Qwen 模型指南</a>（英文）</p>
 
-<p>3、<a href="https://viceconsole.fyi/blog/2026/10/10/what-i-self-host/">我自托管的11个服务</a>（英文）</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026120304.webp" alt="" title="" /></p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026101501.webp" alt="" title="" /></p>
-
-<p>作者在一台 16G 内存的家用迷你电脑上，运行着17个原生服务和11个 Podman 服务。本文介绍了为什么他要用这些服务。</p>
-
-<p>4、<a href="https://decrypt.co/resources/what-is-a-hardware-wallet-crypto-cold-storage-explained">什么是硬件钱包？</a>（英文）</p>
-
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026101805.webp" alt="" title="" /></p>
-
-<p>本文解释什么是加密货币的硬件钱包，它有什么用，以及最近出现的两起硬件钱包被破解的案件。</p>
-
-<p>5、<a href="https://simedw.com/2026/10/21/world-model-terminal/">我训练了一个3.6亿参数的模型，让它模拟终端</a>（英文）</p>
-
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026102202.webp" alt="" title="" /></p>
-
-<p>作者介绍他怎么基于 Qwen2.5-Coder-0.5B，训练出一个自己的模型，收集的训练材料大约20亿 Token，训练时间是75个 RTX 4090 显卡的 GPU 小时。</p>
-
-<p>最有意思的是这个模型的作用，它模拟终端的样子。用户每次在命令行输入一个命令，它不会去执行这个命令，而是预测运行结果，并展示出来。</p>
-
-<p>虽然想不出它的用途，但这个思路真的是脑洞大开。模型不执行任务，只给出预测的执行结果，显得任务好像被执行了。</p>
-
-<p>6、<a href="https://colo.to/nvidia-stock-narrative.html">英伟达欠我10亿美元股票</a>（英文）</p>
-
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026102118.webp" alt="" title="" /></p>
-
-<p>一篇有趣的回忆文章。30年前，英伟达同意给予作者一笔股票期权，当时英伟达是一家随时可能倒闭的小公司，期权根本不值钱。作者没在意，听过就忘了。</p>
-
-<p>30年后，他终于想起来了，发现这些期权的价值超过10亿美元。但已经过了追诉年限，法院不予受理。</p>
+<p>本文向普通用户介绍千问系列模型，基本情况以及应该选择使用哪一个模型。</p>
 
 <h2>工具</h2>
 
-<p>1、<a href="https://github.com/glincker/sslx">sslx</a></p>
+<p>1、<a href="https://github.com/EwenQuim/entropy">Entropy</a></p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026101806.webp" alt="" title="" /></p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202406/bg2024060501.webp" alt="" title="" /></p>
 
-<p>一个检测、查看 HTTPS 证书信息的命令行工具。</p>
+<p>一个命令行工具，可以扫描代码库，找出其中熵值高的行，通常代表该行写入了密码。</p>
 
-<p>2、<a href="https://github.com/kksimp/Mac.apk">Mac.apk</a></p>
+<p>2、<a href="https://github.com/xautlx/doti-kids-router">一点守护</a></p>
 
-<p>这个应用可以让 Mac 运行安卓软件，不是虚拟机，也不是模拟器，原理是模拟安卓的系统 API。</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026112801.webp" alt="" title="" /></p>
 
-<p>3、<a href="https://github.com/CLoaKY233/siltop">siltop</a></p>
+<p>Openwrt 路由器系统的插件，用来管理孩子的上网时间，到点只限速不断网，家长用微信小程序进行管理。（<a href="https://github.com/ruanyf/weekly/issues/13804">@xautlx</a> 投稿）</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026102110.webp" alt="" title="" /></p>
+<p>3、<a href="https://github.com/eveningwater/ew-color-picker">ew-color-picker</a></p>
 
-<p>一个 macOS 命令行工具，在终端显示各种实时的系统信息：CPU、GPU、内存、电力、温度、存储、网络等。</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026112802.webp" alt="" title="" /></p>
 
-<p>4、<a href="https://obdev.at/products/littlesnitch-mini/index.html">Little Snitch Mini</a></p>
+<p>一个插件式的颜色选择器，用于 Web 应用。（<a href="https://github.com/ruanyf/weekly/issues/13836">@eveningwater</a> 投稿）</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202307/bg2023071301.webp" alt="" title="" /></p>
+<p>4、<a href="https://appscreenmark.mioking.com/zh">AppScreenMark</a></p>
 
-<p>一个 macOS 软件，显示正在运行的所有应用的互联网连接，并可以阻断指定的单个连接。</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026112803.webp" alt="" title="" /></p>
 
-<p>5、<a href="https://github.com/thedevdojo/pines">Pines</a></p>
+<p>免费的网页工具，为 App 制作应用商店的截图，提供多套模板。（<a href="https://github.com/ruanyf/weekly/issues/13883">@Sarry16108</a> 投稿）</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202307/bg2023071307.webp" alt="" title="" /></p>
+<p>5、<a href="https://github.com/MontageSubs/subtitle-translator">蒙太奇字幕翻译器</a></p>
 
-<p>一个基于 Tailwind 的 UI 组件库。</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026112901.webp" alt="" title="" /></p>
 
-<p>6、<a href="https://github.com/2234839/silkpulse">silkpulse</a></p>
+<p>开源的线字幕翻译工具，采用神经机器翻译（NMT），前端部署在 GitHub Pages，后端运行在 Cloudflare Workers。（<a href="https://github.com/ruanyf/weekly/issues/13971">@mtsubs</a> 投稿）</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026101901.webp" alt="" title="" /></p>
+<p>6、<a href="https://github.com/dexterchock/101movies">101Movies</a></p>
 
-<p>前端的远程页面调试工具。在页面插入一个脚本，就可以远程打开该网页的控制台，查看各种信息，接收实时报错，适合调试手机端页面。（<a href="https://github.com/ruanyf/weekly/issues/12383">@2234839</a> 投稿）</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026112902.webp" alt="" title="" /></p>
 
-<p>7、<a href="https://github.com/ANYNC/TaskbarLyrics">TaskbarLyrics</a></p>
+<p>开源免费、无广告的在线影视站和 Web 播放器，支持电影、剧集和动漫。（<a href="https://github.com/ruanyf/weekly/issues/13972">@dexterchock</a> 投稿）</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026101903.webp" alt="" title="" /></p>
+<p>7、<a href="https://github.com/diegobruegger-prog/cablepeek">CablePeek</a></p>
 
-<p>Windows 任务栏实时显示歌词，支持国内主要音乐服务。（<a href="https://github.com/ruanyf/weekly/issues/12408">@ANYNC</a> 投稿）</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026112903.webp" alt="" title="" /></p>
 
-<p>8、<a href="https://github.com/tt-a1i/archify">Archify</a></p>
+<p>开源的 Mac 应用，电脑插入 USB-C 设备后，在端口旁边的屏幕上显示该设备的速度或充电功率。（<a href="https://github.com/ruanyf/weekly/issues/13968">@diegobruegger-prog</a> 投稿）</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026101905.webp" alt="" title="" /></p>
+<p>8、<a href="https://github.com/Ray-lea/Argus">Argus</a></p>
 
-<p>一个 Skill 项目，将一段话、一个计划、一个代码仓库变成互动式网页流程图。（<a href="https://github.com/ruanyf/weekly/issues/12423">@zhengxin-wang</a> 投稿）</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026112904.webp" alt="" title="" /></p>
 
-<p>9、<a href="https://github.com/wx4766/html-to-video">html-to-video</a></p>
+<p>Rust 语言编写的 Windows 任务管理器，目标是轻量和快响应，所有能力整合进一个窗口。（<a href="https://github.com/ruanyf/weekly/issues/13988">@Ray-lea</a> 投稿）</p>
 
-<p>一个把 HTML 网页动画逐帧渲染成 MP4 视频的命令行工具。（<a href="https://github.com/ruanyf/weekly/issues/12486">@wx4766</a> 投稿）</p>
+<p>9、<a href="https://github.com/LingyiChen-AI/huiyi">会译 HuiYi</a></p>
 
-<p>10、<a href="https://github.com/hyphy-void/Parcel">Parcel</a></p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026112905.webp" alt="" title="" /></p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026102101.webp" alt="" title="" /></p>
+<p>Windows 和 Android 的本地 AI 会议助手，支持语音识别、声纹分人、实施翻译，可以按声音区分不同发言人。（<a href="https://github.com/ruanyf/weekly/issues/13991">@LingyiChen-AI</a> 投稿）</p>
 
-<p>基于 Cloudflare Worker 环境的临时文件分享应用，上传文件后生成加密的分享链接，到期自动清理。（<a href="https://github.com/ruanyf/weekly/issues/12598">@hyphy-void</a> 投稿）</p>
+<p>10、<a href="https://github.com/oodzchen/rime-desktop">裘钟</a>（Rime Desktop）</p>
 
-<p>11、<a href="https://github.com/Marvae/douban-cli">douban-cli</a></p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202611/bg2026112909.webp" alt="" title="" /></p>
 
-<p>豆瓣的非官方命令行客户端，可以用来获取电影、剧集、图书的数据。（<a href="https://github.com/ruanyf/weekly/issues/12616">@Marvae</a> 投稿）</p>
+<p>跨平台的 Rime 输入法桌面配置工具，可视化管理 Rime 输入法。（<a href="https://github.com/ruanyf/weekly/issues/14025">@oodzchen</a> 投稿）</p>
 
-<p>12、<a href="https://github.com/Trugamr/wol">wol</a></p>
+<p>11、<a href="https://github.com/domcyrus/rustnet">RustNet</a></p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202501/bg2025012509.webp" alt="" title="" /></p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202612/bg2026120204.webp" alt="" title="" /></p>
 
-<p>一个命令行工具，可以通过命令行或 Web 界面，唤醒当前局域网里面某台正在休眠的计算机。</p>
+<p>跨平台的终端工具，实时网络监控，查看哪些进程正在联网。（<a href="https://github.com/ruanyf/weekly/issues/14138">@domcyrus</a> 投稿）</p>
 
 <h2>资源</h2>
 
-<p>1、<a href="https://zidian.dapengshufa.com/">大鹏书法</a></p>
+<p>1、<a href="https://github.com/l0K1ngg/how-to-train-your-gpt-zh">从零训练你的 GPT</a></p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026101902.webp" alt="" title="" /></p>
+<p>英文仓库"<a href="https://github.com/l0K1ngg/how-to-train-your-gpt-zh">How to Train Your GPT</a>"的中文版，教你从零开始搭建、训练并运行一个现代语言模型。（<a href="https://github.com/ruanyf/weekly/issues/14102">@l0K1ngg</a> 投稿）</p>
 
-<p>查看某个字的各种书法。（<a href="https://github.com/ruanyf/weekly/issues/12402">@gengdapeng-beep</a> 投稿）</p>
+<p>2、<a href="https://tenochtitlan.thomaskole.nl/index.html">3D 特诺奇蒂特兰</a></p>
 
-<p>2、<a href="https://github.com/iggredible/Learn-Vim">学习 Vim</a>（Learn Vim the Smart Way）</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202502/bg2025021816.webp" alt="" title="" /></p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202311/bg2023110605.webp" alt="" title="" /></p>
+<p>印加帝国的首都----特诺奇蒂特兰----曾经是世界最大的城市之一，有500万居民。它的位置就是今天的墨西哥城。</p>
 
-<p>一个开源的 Vim 编辑器教程，这是英文版。另有<a href="https://gitlab.com/wsdjeg/Learn-Vim_zh_cn">中文版</a>。</p>
+<p>这个项目对特诺奇蒂特兰进行 3D 重建。</p>
 
-<p>3、<a href="https://dthain.github.io/books/compiler/">编译器和语言设计导论</a>（Introduction to Compilers and Language Design）</p>
+<p>3、<a href="https://github.com/2DGD-F0TH/2DGD_F0TH">2D 游戏开发入门</a>（2D Game Development: From Zero To Hero）</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202607/bg2026070703.webp" alt="" title="" /></p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202501/bg2025010804.webp" alt="" title="" /></p>
 
-<p>一本免费的英语教材，面向初学者，介绍编译器的概念，以及如何写一个 C 语言的编译器。</p>
+<p>一本开源的英文电子书，介绍如何开发一个 2D 游戏，有各种编程语言的版本（伪代码、Python、C++、JavaScript、Lua）。</p>
 
 <h2>图片</h2>
 
-<p>1、<a href="https://www.bbc.com/travel/article/20260327-the-road-signs-that-teach-travellers-about-france">法国的公路路标</a></p>
+<p>1、<a href="https://www.radical-elements.com/minor-epiphanies/city-building-games-have-a-soul-problem-pt2">真实的城市</a></p>
 
-<p>法国高速公路的路标，不仅用来指明方向，还会介绍当地的美食、村庄和风景。</p>
+<p>游戏《城市：天际线2》让用户自行设计建造城市，但是里面的城市总让人感到不真实。</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202603/bg2026033109.webp" alt="" title="" /></p>
+<p>人行道、建筑物的交界处，在游戏里往往都是方方正正，整齐无比（下图）。</p>
 
-<p>上图的路标表示前方是一个水鸟公园。</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026100501.webp" alt="" title="" /></p>
 
-<p>这些路标希望在几秒钟的时间里，吸引司机的注意力。它们只有一个简明的图标和一个名字，加上简洁的棕白配色。 </p>
+<p>实际上，在现实中，这些交界处往往是杂草丛生、砖块脱落。下面是用 AI 重新生成的图片。</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202603/bg2026033110.webp" alt="" title="" /></p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026100502.webp" alt="" title="" /></p>
 
-<p>上面的路标表示前方有一个著名城堡。</p>
+<p>同样的，游戏里的草坪。</p>
 
-<p>下图是港口城市圣马洛的路标，有城墙、帆船和一大片海浪。</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026100503.webp" alt="" title="" /></p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202603/bg2026033111.webp" alt="" title="" /></p>
+<p>真实的草坪。</p>
 
-<p>有些路牌还绘制了当地的著名人物。</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026100504.webp" alt="" title="" /></p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202603/bg2026033112.webp" alt="" title="" /></p>
+<p>游戏里的白墙。</p>
 
-<p>上图是一个二战纪念馆，纪念当地的死难儿童。</p>
+<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026100505.webp" alt="" title="" /></p>
+
+<p>真实的白墙。</p>
+
+<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026100506.webp" alt="" title="" /></p>
+
+<p>游戏里面的花坛和真实花坛的对比。</p>
+
+<p><img src="https://cdn.beekka.com/blogimg/asset/202610/bg2026100507.webp" alt="" title="" /></p>
 
 <h2>文摘</h2>
 
-<p>1、<a href="https://www.mentalfloss.com/posts/why-does-squinting-help-you-see-better">为什么眯眼能看得更清楚？</a></p>
+<p>1、<a href="https://www.cs.utexas.edu/~EWD/transcriptions/EWD08xx/EWD831.html">为什么编号应该从零开始</a></p>
 
-<p>我们都经历过这样的情景：当你很难看清楚远处某些东西时，眯起眼睛，清晰度会有所提高。</p>
+<p>作者：Edsger W. Dijkstra（著名计算机科学家）</p>
 
-<p>仔细想想，这是有悖常理的。眯眼让眼睛的可用部分变少，为什么反而可以看得更清楚呢？</p>
+<p>假设有一个自然数序列，从2一直到12，我们把它写成"2, 3, ..., 12"。</p>
 
-<p><img src="https://cdn.beekka.com/blogimg/asset/202606/bg2026062510.webp" alt="" title="" /></p>
+<p>如果用编程语言的大于号和小于号，表达这个序列，会有四种写法。</p>
 
-<p>你可能以为，这跟眼睛的压力有关，眯眼"挤压眼球"，暂时重塑晶状体的焦距，使其更好地聚焦。这种想法是不对的。</p>
+<blockquote>
+  <p>以下假设 i 为正整数</p>
 
-<p>眯眼的真正作用在于减少进入眼睛的光线量。通过眯眼，人们实际上让眼睛变小，减少多余光线的干扰，只允许光线进入靠近视野中心的位置，从而使视网膜上的光线更加集中。这称为针孔效应，这才是看得更清晰的根本原因。</p>
+<ul>
+<li>a） 2 ≤ i &lt; 13</li>
+<li>b） 1 &lt; i ≤ 12</li>
+<li>c） 2 ≤ i ≤12​​</li>
+<li>d） 1 &lt; i &lt; 13</li>
+</ul>
+</blockquote>
 
-<p>眯眼对眼睛不利的方面，主要是眯眼后，眨眼的次数会减少。因此，长时间眯眼（例如，整天眯着眼睛看电脑屏幕）会导致眼睛疲劳或干眼症。</p>
+<p>请问哪一种写法更好一些？</p>
 
-<p>与某些观点相反，眯眼不会损害你的视力。它不是视力下降的原因，而是视力下降的症状。如果你不分场合一直在眯眼，那么你需要检查视力。</p>
+<p>回答是 a 和 b 好于 c 和 d。理由是 a 和 b 的边界差异等于序列的长度（即11）。如果还有后续的序列，那么一个序列的上限等于另一个序列的下限。</p>
+
+<p>a 和 b 里面，哪一个更好一点呢？</p>
+
+<p>考虑到存在最小自然数，所以下限是可以封闭的，因此 a 是更好的写法，可以从最小自然数写起。</p>
+
+<p>从这个问题可以引申，数组的第一个元素编号，从0开始好，还是从1开始好？</p>
+
+<p>遵守 a 的写法，从下标 1 开始时，下标范围为 1 ≤  i  &lt;  N +1；但是，从 0 开始，可以给出更精确的范围 0 ≤   i  &lt;  N，上限正好等于数组长度。</p>
+
+<p>因此，让序列编号从零开始，元素的序数（下标）等于到它为止的元素数。</p>
 
 <h2>言论</h2>
 
 <p>1、</p>
 
-<p>有人问，AI 编写的代码，我根本不理解，公司却要我发布它，怎么办？</p>
+<p>我们的世界在日益边缘化没有智能手机的人群。我的父母因为没有智能手机，很多事情都举步维艰，从坐飞机、使用超市优惠券到验证身份，无一例外。</p>
 
-<p>我的回答是，不要让 AI 设计代码，而要让它实现你已经设计好的代码。</p>
+<p>再过10到20年，世界会不会边缘化不使用 AI 的人？</p>
 
-<p>-- <a href="https://news.ycombinator.com/item?id=50157475">Hacker News 读者</a></p>
+<p>-- <a href="https://blog.jim-nielsen.com/2026/have-you-tried-your-agent/">《你试过使用 Agent 吗？》</a></p>
 
 <p>2、</p>
 
-<p>大多数建议对于给出建议的人都是正确的，对于别人就不一定了。</p>
+<p>AI 的发展速度远远超出了我的预期，留给人类应对挑战的时间远远不够。尽管这些系统确实会带来----事实上，它们已经带来了----许多奇迹，但它们也带来了巨大的灾难风险。</p>
 
-<p>-- <a href="https://coached.com/essays/most-advice-is-right-for-the-person-giving-it/">coached.com</a></p>
+<p>-- <a href="https://neuralnetworksanddeeplearning.com/">Michael Nielsen</a>，量子科学家，解释为什么把自己的免费教程《神经网络和深度学习》从网上取下</p>
 
 <p>3、</p>
 
-<p>AI 让单人创业变得容易，创业失败的主要原因以后将是孤独。</p>
+<p>如今，程序员的价值体现在，理解哪些东西可以构建，哪些东西值得构建，以及决定构建这些东西时需要权衡哪些利弊？哪些特性至关重要？如何确保它们的性能和安全性等等。</p>
 
-<p>身边没有人对你的想法提出异议，没有人注意到你遇到的困难，或者鼓励你坚持到底。AI 或许可以帮助你更快地前进，但它无法完全取代与人倾诉或分享喜悦。</p>
+<p>唯一一项价值正在逐渐消失的程序员技能，就是坐下来编写代码的能力。不幸的是，编写代码正是很多程序员真正喜欢的事情，那是他们工作中最喜欢的部分。</p>
 
-<p>-- <a href="https://every.to/thesis-statements/julian-weisser">《自动化之后，单人创业将成为主流》</a></p>
+<p>-- <a href="https://simonwillison.net/2026/Nov/29/lennys-podcast/">西蒙·威利森</a>，著名程序员</p>
 
 <p>4、</p>
 
-<p>美国政府的主要关注，现在已经变成了如何保持对中国的技术领先优势，以及设法维持美国股市的高股价。</p>
+<p>去年很好玩。那时候，模型还没那么厉害，所以每个细节我都得自己在意。每一样东西，我都一直推，推到里面有我的想法、我的设计为止。工具在旁边帮忙，方向盘在我手上。</p>
 
-<p>-- <a href="https://www.economist.com/business/2026/09/30/the-era-of-speedball-capitalism-has-dawned">《经济学家》杂志</a></p>
+<p>现在角色反过来了。我们把想要的说出来，然后看着东西做完、送回来。越来越多时候，我们只是看着，模型在推着我赛跑。 </p>
+
+<p>-- <a href="https://ryo.lu/journal/the-race-is-not-inevitable?locale=zh">《Ryo 的日志》</a></p>
 
 <p>5、</p>
 
-<p>过去几个月，OpenAI 公司发布了 AI 做出的数百项数学证明。这震惊了数学界，一位数学家说他不禁哭了，感到 AI 毁灭了自己的研究领域。</p>
+<p>任何与电脑打交道的人，都可能患上电脑病。这是一种非常严重的疾病，会干扰工作。</p>
 
-<p>技术乐观主义者可能不会这样想，他会劝这位数学家振作起来。</p>
+<p>症状就是你放下手里的工作，开始玩弄电脑。它太神奇了，你可以设置各种开关。如果你足够聪明，很快就能在一台机器上完成越来越复杂的操作。</p>
 
-<p>数学不会在意你的感受，科学现实对你的眼泪漠不关心。你感到自己的圣殿被毁灭了，可是这种事以前也发生在别人身上。接受现实吧。</p>
+<p>你满足于玩弄电脑，简直上瘾了，有一种看到自己能做多少事情的快感。</p>
 
-<p>-- <a href="https://www.derekthompson.org/p/i-know-why-the-mathematicians-weep">《我知道数学家为何哭泣》</a></p>
+<p>-- <a href="https://blog.adafruit.com/2020/01/13/richard-feynman-on-computer-disease/">理查德·费曼</a>，著名物理学家</p>
 
 <h2>往年回顾</h2>
 
-<p><a href="https://www.ruanyifeng.com/blog/2025/10/weekly-issue-369.html">Tim 与罗永浩的对谈</a>（#369）</p>
+<p><a href="https://www.ruanyifeng.com/blog/2025/11/weekly-issue-375.html">一扇门的 Bug</a>（#375）</p>
 
-<p><a href="https://www.ruanyifeng.com/blog/2024/09/weekly-issue-319.html">如何拍出爆款视频</a>（#319）</p>
+<p><a href="https://www.ruanyifeng.com/blog/2024/11/weekly-issue-325.html">VS Code 编辑器的下一站是 Zed？</a>（#325）</p>
 
-<p><a href="https://www.ruanyifeng.com/blog/2023/09/weekly-issue-269.html">为什么英雄不使用炸药</a>（#269）</p>
+<p><a href="https://www.ruanyifeng.com/blog/2023/10/weekly-issue-275.html">彼得·蒂尔的实验</a>（#275）</p>
 
-<p><a href="https://www.ruanyifeng.com/blog/2022/08/weekly-issue-219.html">如何防止帐号被黑</a>（#219）</p>
+<p><a href="https://www.ruanyifeng.com/blog/2022/09/weekly-issue-225.html">NPC 演员也是一种职业</a>（#225）</p>
 
 <p>（完）</p>
 ]]>
         <![CDATA[<div style="color:#556677;line-height:160%;padding:0.3em 0.5em;border:1px solid #d3d3d3;margin:1em;background-color:#AAD2F0;-moz-border-radius: 10px;-webkit-border-radius:10px;border-radius: 10px;"><h3>文档信息</h3>
 <ul>
 <li>版权声明：自由转载-非商用-非衍生-保持署名（<a href="http://creativecommons.org/licenses/by-nc-nd/3.0/deed.zh">创意共享3.0许可证</a>）</li>
-<li>发表日期： <abbr class="published" title="2026-10-23T08:06:16+08:00">2026年10月23日</abbr></li>
+<li>发表日期： <abbr class="published" title="2026-12-04T08:08:05+08:00">2026年12月 4日</abbr></li>
 
 </ul></div>]]>        
         <![CDATA[<div style="color:#556677;line-height:160%;padding:0.3em 0.5em;margin:1em;-moz-border-radius: 10px;-webkit-border-radius:10px;border-radius: 10px;"></div>]]>

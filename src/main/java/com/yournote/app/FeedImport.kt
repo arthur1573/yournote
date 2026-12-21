@@ -158,8 +158,9 @@ object FeedImport {
             )
             if (slot == -1L) {
                 // Already delivered — but it may have been imported back when the
-                // parser only kept the teaser. Refresh that stale stub in place.
-                backfillStub(noteDao, feedDao, feed, a, key, body, encrypt)
+                // parser only kept the teaser, or the first pull was interrupted
+                // halfway. Refresh that stale/truncated body in place.
+                backfillBody(noteDao, feedDao, feed, a, key, body, encrypt)
                 if (loadImage != null) backfillImages(noteDao, feedDao, key, feed, loadImage, encrypt)
                 continue
             }
@@ -171,13 +172,19 @@ object FeedImport {
     }
 
     /**
-     * Replaces the body of an earlier title-only import with the full article.
+     * Refreshes the body of an earlier import. Two shapes are repaired:
      *
-     * Deliberately narrow: only notes that still start with the import header
-     * and are shorter than [STUB_MAX_CHARS] are touched, so anything the user
-     * wrote or edited beyond the stub is never overwritten.
+     *  - Title-only stub: a short note whose tail matches the article teaser
+     *    (the old parser kept the summary).
+     *  - Truncated long article: the first pull was interrupted (or an older
+     *    build dropped part of the body), so the local note holds only a
+     *    fraction of the current article.
+     *
+     * Protection against overwriting hand-written notes: the local body must
+     * still start with the import header `Source: ` — a note the user edited
+     * usually loses that header. Anything beyond that is left alone.
      */
-    private suspend fun backfillStub(
+    private suspend fun backfillBody(
         noteDao: NoteDao,
         feedDao: FeedDao,
         feed: Feed,
@@ -190,12 +197,15 @@ object FeedImport {
         if (item.noteId <= 0) return
         val note = noteDao.getNoteById(item.noteId.toInt()) ?: return
         if (!note.content.startsWith("Source: ")) return
-        if (note.content.length >= STUB_MAX_CHARS) return
-        // Only the untouched old shape is rewritten: header, then the teaser.
-        // Anything else means the user already wrote in this note.
-        val tail = note.content.substringAfter("\n\n", "").trim()
-        if (tail != a.summary.trim()) return
         if (body.length <= note.content.length) return
+
+        val tail = note.content.substringAfter("\n\n", "").trim()
+        val isStub = note.content.length < STUB_MAX_CHARS && tail == a.summary.trim()
+        // Local body is less than 70% of the freshly fetched article: treat it
+        // as a truncated pull rather than a deliberate trim.
+        val isTruncated = note.content.length < (body.length * 0.7)
+        if (!isStub && !isTruncated) return
+
         noteDao.updateNote(
             encrypt(note.copy(content = body, updatedAt = System.currentTimeMillis()))
         )

@@ -161,4 +161,35 @@ class FeedImportTest {
         assertEquals(1, added)
         assertEquals(1, noteDao.getActiveNotesOnce().size)
     }
+
+    @Test
+    fun `refresh repairs a truncated long imported article`() = runBlocking {
+        val feed = insertFeed(newFeed())
+        val full = "完整长文段落 ".repeat(200)
+        val article = FeedArticle("Long Post", "https://example.com/long", full)
+        FeedImport.importArticles(noteDao, feedDao, feed, listOf(article))
+        val note = noteDao.getActiveNotesOnce().single()
+
+        // Simulate an interrupted first pull: keep the import header, drop most body.
+        noteDao.updateNote(note.copy(content = "Source: ${feed.title}\n\n" + full.take(200)))
+
+        val again = FeedImport.importArticles(noteDao, feedDao, feed, listOf(article))
+        assertEquals(0, again)
+        val repaired = noteDao.getNoteById(note.id)!!
+        assertTrue("truncated body not restored: ${repaired.content.length}", repaired.content.length > 1200)
+    }
+
+    @Test
+    fun `refresh does not overwrite an edited note`() = runBlocking {
+        val feed = insertFeed(newFeed())
+        val article = FeedArticle("Edited Post", "https://example.com/e", "original body ".repeat(50))
+        FeedImport.importArticles(noteDao, feedDao, feed, listOf(article))
+        val note = noteDao.getActiveNotesOnce().single()
+        // User rewrote the body; the import header is gone.
+        noteDao.updateNote(note.copy(content = "我自己写的正文，没有导入头。"))
+
+        FeedImport.importArticles(noteDao, feedDao, feed, listOf(article))
+        val after = noteDao.getNoteById(note.id)!!
+        assertTrue(after.content.startsWith("我自己写的正文"))
+    }
 }

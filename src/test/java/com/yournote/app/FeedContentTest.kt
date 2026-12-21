@@ -121,6 +121,18 @@ class FeedContentTest {
         assertTrue(article.contentHtml.contains("SECOND_PARA"))
     }
 
+    @Test
+    fun `latest ruan issue keeps every section after cover`() {
+        val xml = javaClass.classLoader!!.getResourceAsStream("atom_ruanyifeng.xml")!!
+            .bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val parsed = FeedFetcher.parse(xml)
+        val issue423 = parsed.articles.first { it.title.contains("423") }
+        val body = ArticleExtractor.htmlToText(issue423.contentHtml)
+        for (marker in listOf("封面图", "文章", "工具", "资源", "文摘", "言论", "往年回顾", "（完）")) {
+            assertTrue("missing section: $marker", body.contains(marker))
+        }
+    }
+
     /** Real ruanyifeng.com atom.xml, saved verbatim as a fixture. */
     @Test
     fun `real ruan blog atom yields the full weekly issue`() = runBlocking {
