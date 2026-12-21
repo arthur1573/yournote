@@ -127,7 +127,12 @@ object FeedImport {
         articles: List<FeedArticle>,
         limit: Int = PER_FETCH,
         encrypt: (Note) -> Note = { it },
-        loadImage: (suspend (String) -> String?)? = null
+        loadImage: (suspend (String) -> String?)? = null,
+        // On a bulk refresh, skip pulling embedded pictures inline: the image
+        // downloads were the biggest delay. Kept as remote `![](http…)` text and
+        // upgraded by [backfillImages] on the next refresh. A fresh subscription
+        // still embeds images immediately, so the first look is complete.
+        embedImages: Boolean = true
     ): Int {
         var added = 0
         val now = System.currentTimeMillis()
@@ -139,7 +144,7 @@ object FeedImport {
             if (!seen.add(key)) continue
             val title = a.title.trim().ifBlank { a.link.trim() }.ifBlank { "(untitled)" }
             val body = articleBody(feed, a).let { text ->
-                if (loadImage != null) embedRemoteImages(text, loadImage) else text
+                if (loadImage != null && embedImages) embedRemoteImages(text, loadImage) else text
             }
             val note = Note(
                 title = title,

@@ -10,7 +10,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.async
@@ -66,8 +68,10 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         const val RUANYIFENG_FALLBACK_URL = "https://yournote-apk.pages.dev/api/ruan-fallback"
         // Per-source and overall refresh ceilings. A stalled source must hold
         // the spinner only this long, then the refresh stops and reports it.
-        const val PER_FEED_TIMEOUT_MS = 30_000L
+        const val PER_FEED_TIMEOUT_MS = 12_000L
         const val TOTAL_TIMEOUT_MS = 90_000L
+        // How many subscribed feeds are fetched in parallel.
+        const val FEED_CONCURRENCY = 4
     }
 
     private val db = AppDatabase.getDatabase(application)
@@ -485,37 +489,47 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Fetch every subscribed feed and add only articles not seen before. */
-    suspend fun refreshAllFeeds(): FeedRefreshResult = withContext(Dispatchers.IO) {
+    suspend fun refreshAllFeeds(): FeedRefreshResult = coroutineScope {
         val feeds = feedDao.getAllOnce()
-        var added = 0
-        val failedTitles = mutableListOf<String>()
         val deadline = System.currentTimeMillis() + TOTAL_TIMEOUT_MS
-        var timedOut = false
-        for (f in feeds) {
-            // Hit the overall ceiling: stop touching the remaining sources
-            // instead of letting the spinner run indefinitely.
-            if (System.currentTimeMillis() >= deadline) {
-                timedOut = true
-                break
-            }
-            val outcome = withTimeoutOrNull(PER_FEED_TIMEOUT_MS) {
-                try {
-                    val parsed = FeedFetcher.fetch(f.url)
-                    val n = FeedImport.importArticles(
-                        dao, feedDao, f, parsed.articles,
-                        encrypt = { encryptNote(it) },
-                        loadImage = { url -> ImageStore.saveImageFromUrl(getApplication(), url) }
-                    )
-                    feedDao.touch(f.id, System.currentTimeMillis())
-                    n
-                } catch (ce: kotlinx.coroutines.CancellationException) {
-                    throw ce // timeout/cancel must surface to withTimeoutOrNull
-                } catch (_: Exception) {
-                    -1 // source-level failure; counted below, refresh continues
+        val pool = Semaphore(FEED_CONCURRENCY)
+        val deferreds = feeds.map { f ->
+            async(Dispatchers.IO) {
+                pool.withPermit {
+                    if (System.currentTimeMillis() >= deadline) return@async f to null
+                    val outcome = withTimeoutOrNull(PER_FEED_TIMEOUT_MS) {
+                        try {
+                            val parsed = FeedFetcher.fetch(f.url)
+                            val n = FeedImport.importArticles(
+                                dao, feedDao, f, parsed.articles,
+                                encrypt = { encryptNote(it) },
+                                // Bulk refresh: pictures are pulled on the next pass
+                                // so a slow image host cannot hold the whole refresh.
+                                embedImages = false,
+                                loadImage = { url -> ImageStore.saveImageFromUrl(getApplication(), url) }
+                            )
+                            feedDao.touch(f.id, System.currentTimeMillis())
+                            n
+                        } catch (ce: kotlinx.coroutines.CancellationException) {
+                            throw ce
+                        } catch (_: Exception) {
+                            -1 // source-level failure; counted below, refresh continues
+                        }
+                    }
+                    f to outcome
                 }
             }
+        }
+        var added = 0
+        val failedTitles = mutableListOf<String>()
+        var timedOut = false
+        deferreds.forEach { d ->
+            val (f, outcome) = d.await()
             when {
-                outcome == null -> failedTitles += f.title.ifBlank { f.url }
+                outcome == null -> {
+                    if (System.currentTimeMillis() >= deadline) timedOut = true
+                    failedTitles += f.title.ifBlank { f.url }
+                }
                 outcome < 0 -> failedTitles += f.title.ifBlank { f.url }
                 else -> added += outcome
             }
