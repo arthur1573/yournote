@@ -13,9 +13,9 @@ import org.junit.Test
  */
 class GitHubNotesMergeTest {
 
-    private fun note(uuid: String, title: String, body: String, updatedAt: Long = 0L) =
+    private fun note(uuid: String, title: String, body: String, updatedAt: Long = 0L, id: Int = 0) =
         Note(
-            id = 0,
+            id = id,
             uuid = uuid,
             title = title,
             content = body,
@@ -70,5 +70,27 @@ class GitHubNotesMergeTest {
         assertEquals(1, merged.upload.size)
         assertEquals(1, merged.drop.size)
         assertEquals(long, merged.upload.first().content)
+    }
+
+    @Test
+    fun `restored local-only shell is kept when remote has no backup`() {
+        val long = "完整章节正文" + "细节".repeat(20)
+        val local = listOf(
+            note("u-old", "Guide 15", "完整章节正文", 1000, id = 1),
+            note("u-new", "Guide 15", long, 2000, id = 2)
+        )
+        val merged = GitHubNotes.merge(local, emptyList())
+        assertEquals(2, merged.upload.size)
+        assertTrue("local-only restored shell must not be dropped", merged.drop.isEmpty())
+    }
+
+    @Test
+    fun `local shell still folds when remote holds the full copy`() {
+        val long = "完整章节正文" + "细节".repeat(20)
+        val local = listOf(note("u-old", "Guide 15", "完整章节正文", 1000, id = 1))
+        val remote = listOf(note("u-new", "Guide 15", long, 2000))
+        val merged = GitHubNotes.merge(local, remote)
+        assertEquals(1, merged.upload.size)
+        assertEquals(1, merged.drop.size)
     }
 }

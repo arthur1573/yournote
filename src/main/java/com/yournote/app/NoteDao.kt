@@ -86,6 +86,14 @@ interface NoteDao {
     @Query("UPDATE notes SET deletedAt = NULL WHERE id = :id")
     suspend fun restoreNote(id: Int)
 
+    /**
+     * Restore from trash and stamp the row as just edited. Without a fresh
+     * updatedAt the LWW merge can still lose the restored note to a stale
+     * remote copy; touching the timestamp makes this device the winner.
+     */
+    @Query("UPDATE notes SET deletedAt = NULL, updatedAt = :time WHERE id = :id")
+    suspend fun restoreNoteAndTouch(id: Int, time: Long)
+
     @Query("UPDATE notes SET pinned = :pinned WHERE id = :id")
     suspend fun setPinned(id: Int, pinned: Boolean)
 

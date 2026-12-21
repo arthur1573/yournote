@@ -670,6 +670,7 @@ object GitHubNotes {
      * a same-titled note with a genuinely different body is left alone.
      */
     fun merge(local: List<Note>, remote: List<Note>): Merge {
+        val remoteUuids = remote.map { it.uuid }.toSet()
         val localByUuid = local.associateBy { it.uuid }.toMutableMap()
         val toLocal = mutableListOf<Note>()
         for (r in remote) {
@@ -700,7 +701,7 @@ object GitHubNotes {
             if (group.size < 2) continue
             val keep = pickKeep(group)
             for (n in group) {
-                if (n.uuid != keep.uuid) {
+                if (n.uuid != keep.uuid && !keptWithoutRemoteBackup(n, keep, remoteUuids)) {
                     merged.remove(n)
                     drop += n
                 }
@@ -718,7 +719,9 @@ object GitHubNotes {
             for (n in group) {
                 if (n.uuid == longest.uuid) continue
                 val nb = normBody(n.content)
-                if (nb.isNotBlank() && nb.length < lb.length && lb.contains(nb)) {
+                if (nb.isNotBlank() && nb.length < lb.length && lb.contains(nb) &&
+                    !keptWithoutRemoteBackup(n, longest, remoteUuids)
+                ) {
                     merged.remove(n)
                     drop += n
                 }
@@ -726,6 +729,17 @@ object GitHubNotes {
         }
         return Merge(merged, toLocal, drop)
     }
+
+    /**
+     * A local-held note that only folds into a locally kept copy is the sole
+     * surviving copy on this device: the remote mirror holds no backup of the
+     * article at all. Dropping it would soft-delete the note again even after
+     * the user restored it from trash, so keep it. Folding still proceeds
+     * when the surviving copy lives on the remote (its backup guarantees no
+     * content is lost).
+     */
+    private fun keptWithoutRemoteBackup(n: Note, keep: Note, remoteUuids: Set<String>): Boolean =
+        n.id != 0 && keep.uuid !in remoteUuids
 
     private fun pickKeep(group: List<Note>): Note = group.maxWith(
         compareBy({ normBody(it.content).length }, { it.updatedAt })

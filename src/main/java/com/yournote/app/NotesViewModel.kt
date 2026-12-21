@@ -679,7 +679,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     fun restoreNote(note: Note) {
         viewModelScope.launch {
-            dao.restoreNote(note.id)
+            dao.restoreNoteAndTouch(note.id, System.currentTimeMillis())
             val seedTitle = E2eeManager.decryptText(note.title)
             if (SeedNotes.isSeedTitle(seedTitle)) SeedNotes.markRestored(getApplication(), seedTitle)
             NoteWidgetProvider.notifyChanged(getApplication())
