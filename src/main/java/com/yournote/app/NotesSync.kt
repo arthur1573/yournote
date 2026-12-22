@@ -136,6 +136,7 @@ object NotesSync {
             if (merged.conflicts.isNotEmpty()) {
                 DebugLog.event("sync", "conflict copies retained=${merged.conflicts.size}")
             }
+            diagnoseLocalOnly(local, fetched, merged.conflicts)
             // Fold away duplicate copies this device already holds: the kept row
             // survives, the older random-uuid copy goes to the trash instead of
             // being pushed back to the mirror.
@@ -237,5 +238,55 @@ object NotesSync {
         if (!first.authExpired) return first to session
         val renewed = GitHubAuth.refreshSession(context, session) ?: return first to session
         return run(context, renewed, strings, onProgress) to renewed
+    }
+
+    /**
+     * Diagnostic snapshot of rows that do not line up with the mirror. Writes
+     * only the 8-char uuid stem, boolean flags and lengths — never the title,
+     * body or token, so the log stays shareable without leaking note content.
+     */
+    private fun diagnoseLocalOnly(
+        local: List<Note>,
+        remote: List<Note>,
+        conflicts: List<Note>
+    ) {
+        runCatching {
+            val remoteByUuid = remote.associateBy { it.uuid }
+            val localOnly = local.filter { it.uuid !in remoteByUuid.keys }
+            val copies = localOnly.filter { it.conflict && it.conflictOf.isNotBlank() }
+            val trashed = localOnly.filter { it.deletedAt != null }
+            val hidden = localOnly.filter { it.hidden }
+            DebugLog.event(
+                "sync",
+                "local-only=${localOnly.size} copies=${copies.size} " +
+                    "trashed=${trashed.size} hidden=${hidden.size}"
+            )
+            for (n in localOnly) {
+                DebugLog.event(
+                    "sync",
+                    "local-only uuid=${n.uuid.take(8)} conflict=${n.conflict} " +
+                        "conflictOf=${n.conflictOf.takeIf { c -> c.isNotBlank() }?.take(8) ?: "-"} " +
+                        "trashed=${n.deletedAt != null} hidden=${n.hidden} " +
+                        "titleLen=${n.title.length} bodyLen=${n.content.length}"
+                )
+            }
+            // Flag drift: same uuid but the conflict marker disagrees across sides.
+            for (l in local) {
+                val r = remoteByUuid[l.uuid] ?: continue
+                if (l.conflict != r.conflict) {
+                    DebugLog.event(
+                        "sync",
+                        "conflict-flag uuid=${l.uuid.take(8)} local=${l.conflict} remote=${r.conflict}"
+                    )
+                }
+            }
+            for (c in conflicts) {
+                DebugLog.event(
+                    "sync",
+                    "conflict-copy uuid=${c.uuid.take(8)} winner=${c.conflictOf.take(8)} " +
+                        "titleLen=${c.title.length}"
+                )
+            }
+        }
     }
 }
