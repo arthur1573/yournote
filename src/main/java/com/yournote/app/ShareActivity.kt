@@ -90,82 +90,86 @@ class ShareActivity : ComponentActivity() {
     }
 
     /** Save as a brand-new note (existing behavior). */
-    private suspend fun saveNewNote(text: String?, streams: List<Uri>): Boolean {
-        return withContext(Dispatchers.IO) {
-            val imageNames = mutableListOf<String>()
-            for (uri in streams) {
-                ImageStore.saveImage(this@ShareActivity, uri)?.let { imageNames.add(it) }
-            }
-            val body = StringBuilder()
-            if (!text.isNullOrBlank()) body.append(text)
-            if (body.isNotBlank() && imageNames.isNotEmpty()) body.append("\n\n")
-            for (name in imageNames) body.append("[img:$name]")
-            if (body.isBlank()) return@withContext false
+    private suspend fun saveNewNote(text: String?, streams: List<Uri>): Boolean =
+        runCatching {
+            withContext(Dispatchers.IO) {
+                val imageNames = mutableListOf<String>()
+                for (uri in streams) {
+                    ImageStore.saveImage(this@ShareActivity, uri)?.let { imageNames.add(it) }
+                }
+                val body = StringBuilder()
+                if (!text.isNullOrBlank()) body.append(text)
+                if (body.isNotBlank() && imageNames.isNotEmpty()) body.append("\n\n")
+                for (name in imageNames) body.append("[img:$name]")
+                if (body.isBlank()) return@withContext false
 
-            val title = if (text.isNullOrBlank()) {
-                strings.imageNoteTitle
-            } else {
-                text.lineSequence().first().take(30)
+                val title = if (text.isNullOrBlank()) {
+                    strings.imageNoteTitle
+                } else {
+                    text.lineSequence().first().take(30)
+                }
+                insertEncrypted(Note(title = title, content = body.toString()))
             }
-            insertEncrypted(Note(title = title, content = body.toString()))
-        }
-    }
+        }.getOrDefault(false)
 
     /** Append to today's daily note (created on demand), Evernote Clipper style. */
-    private suspend fun appendToDaily(text: String): Boolean {
-        return withContext(Dispatchers.IO) {
-            if (E2eeManager.isLocked(this@ShareActivity)) return@withContext false
-            val today = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-            val dao = AppDatabase.getDatabase(this@ShareActivity).noteDao()
-            val existing = dao.getActiveNoteByTitle(today)
-            if (existing != null) {
-                // E2EE: stored content may be ciphertext — decrypt, append, re-encrypt.
-                val plain = E2eeManager.decryptText(existing.content)
-                val merged = plain.trimEnd() + "\n\n" + text
-                dao.updateNote(
-                    existing.copy(
-                        content = E2eeManager.encryptText(merged),
-                        updatedAt = System.currentTimeMillis()
+    private suspend fun appendToDaily(text: String): Boolean =
+        runCatching {
+            withContext(Dispatchers.IO) {
+                if (E2eeManager.isLocked(this@ShareActivity)) return@withContext false
+                val today = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+                val dao = AppDatabase.getDatabase(this@ShareActivity).noteDao()
+                val existing = dao.getActiveNoteByTitle(today)
+                if (existing != null) {
+                    // E2EE: stored content may be ciphertext — decrypt, append, re-encrypt.
+                    val plain = E2eeManager.decryptText(existing.content)
+                    val merged = plain.trimEnd() + "\n\n" + text
+                    dao.updateNote(
+                        existing.copy(
+                            content = E2eeManager.encryptText(merged),
+                            updatedAt = System.currentTimeMillis()
+                        )
                     )
-                )
-            } else {
-                val now = System.currentTimeMillis()
-                dao.insertNote(
-                    Note(
-                        title = today,
-                        content = E2eeManager.encryptText(text),
-                        timestamp = now,
-                        createdAt = now,
-                        updatedAt = now
+                } else {
+                    val now = System.currentTimeMillis()
+                    dao.insertNote(
+                        Note(
+                            title = today,
+                            content = E2eeManager.encryptText(text),
+                            timestamp = now,
+                            createdAt = now,
+                            updatedAt = now
+                        )
                     )
-                )
+                }
+                true
             }
-            true
-        }
-    }
+        }.getOrDefault(false)
 
     /** Save as a bookmark-style note: title prefixed with a bookmark mark. */
-    private suspend fun saveBookmark(text: String): Boolean {
-        return withContext(Dispatchers.IO) {
-            val firstLine = text.lineSequence().firstOrNull { it.isNotBlank() } ?: text
-            insertEncrypted(Note(title = "🔖 ${firstLine.take(28)}", content = text))
-        }
-    }
+    private suspend fun saveBookmark(text: String): Boolean =
+        runCatching {
+            withContext(Dispatchers.IO) {
+                val firstLine = text.lineSequence().firstOrNull { it.isNotBlank() } ?: text
+                insertEncrypted(Note(title = "🔖 ${firstLine.take(28)}", content = text))
+            }
+        }.getOrDefault(false)
 
     /** Insert a note through the E2EE layer (refuses while locked). */
-    private suspend fun insertEncrypted(note: Note): Boolean {
-        return withContext(Dispatchers.IO) {
-            if (E2eeManager.isLocked(this@ShareActivity)) return@withContext false
-            val dao = AppDatabase.getDatabase(this@ShareActivity).noteDao()
-            dao.insertNote(
-                note.copy(
-                    title = E2eeManager.encryptText(note.title),
-                    content = E2eeManager.encryptText(note.content)
+    private suspend fun insertEncrypted(note: Note): Boolean =
+        runCatching {
+            withContext(Dispatchers.IO) {
+                if (E2eeManager.isLocked(this@ShareActivity)) return@withContext false
+                val dao = AppDatabase.getDatabase(this@ShareActivity).noteDao()
+                dao.insertNote(
+                    note.copy(
+                        title = E2eeManager.encryptText(note.title),
+                        content = E2eeManager.encryptText(note.content)
+                    )
                 )
-            )
-            true
-        }
-    }
+                true
+            }
+        }.getOrDefault(false)
 
     private fun toastSaved(mode: Int) {
         val msg = when (mode) {

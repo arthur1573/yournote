@@ -163,24 +163,30 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
 
     val templates: StateFlow<List<TemplateEntity>> = _templates
 
-    /** Subscribed feeds, for the Settings list. */
+    /** Subscribed feeds, for the Settings list. Subscribed only while the
+     *  Settings/RSS screen is active; Eagerly opened the DB flow on every
+     *  cold start even though the home list never reads it. */
     val feeds: StateFlow<List<Feed>> = feedDao.getAll()
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     init {
         viewModelScope.launch {
-            // Permanently delete trash entries older than 30 days. Expiry is
-            // a permanent delete like any other: without the cloud step the
-            // file would come straight back as a "not downloaded" row.
-            val cutoff = System.currentTimeMillis() - TRASH_RETENTION_MS
-            deleteRemoteFor(application, dao.getTrashBefore(cutoff))
-            dao.purgeTrash(cutoff)
+            runCatching {
+                // Permanently delete trash entries older than 30 days. Expiry is
+                // a permanent delete like any other: without the cloud step the
+                // file would come straight back as a "not downloaded" row.
+                val cutoff = System.currentTimeMillis() - TRASH_RETENTION_MS
+                deleteRemoteFor(application, dao.getTrashBefore(cutoff))
+                dao.purgeTrash(cutoff)
+            }
         }
         viewModelScope.launch {
-            // Remove image files no longer referenced by any note (covers
-            // trash purge, deleted images, failed inserts, etc.).
-            delay(2000)
-            cleanupOrphanImages()
+            runCatching {
+                // Remove image files no longer referenced by any note (covers
+                // trash purge, deleted images, failed inserts, etc.).
+                delay(2000)
+                cleanupOrphanImages()
+            }
         }
     }
 
@@ -192,8 +198,10 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     init {
         // Seed the built-in template library on first launch.
         viewModelScope.launch {
-            if (dao.countTemplates() == 0) {
-                NoteTemplates.builtin().forEach { dao.insertTemplate(it) }
+            runCatching {
+                if (dao.countTemplates() == 0) {
+                    NoteTemplates.builtin().forEach { dao.insertTemplate(it) }
+                }
             }
         }
         // Built-in relay columns: ensure the preset rows exist and carry the

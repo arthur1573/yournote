@@ -150,7 +150,15 @@ class QuickNoteReceiver : BroadcastReceiver() {
                     result.finish()
                     return@Thread
                 }
-                val id = kotlinx.coroutines.runBlocking { QuickNoteManager.saveNote(context, text) }
+                val id = runCatching {
+                    kotlinx.coroutines.runBlocking { QuickNoteManager.saveNote(context, text) }
+                }.getOrNull()
+                if (id == null) {
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        Toast.makeText(context, strings.importFailed, Toast.LENGTH_SHORT).show()
+                    }
+                    return@Thread
+                }
                 // Land on the new note instead of leaving the user in the shade.
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                     val open = Intent(context, MainActivity::class.java).apply {

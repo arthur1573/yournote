@@ -2,9 +2,12 @@ package com.yournote.app
 
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.net.Uri
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -114,36 +117,47 @@ object GitHubAuth {
             .edit().remove(KEY_LOGIN).apply()
     }
 
-    /** The note-sync login approved on this device, or null. */
-    fun notesSession(context: Context): Session? {
-        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    /** Read the session straight from preferences. Synchronous and IO-free:
+     *  safe to call on the main thread. The vault file fallback lives in
+     *  [restoreSessionFromVault], which runs off the main thread at startup. */
+    fun notesSession(context: Context): Session? =
+        sessionFromPrefs(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE))
+
+    private fun sessionFromPrefs(p: SharedPreferences): Session? {
         val token = p.getString(KEY_NOTES_TOKEN, null)?.takeIf { it.isNotBlank() }
         val login = p.getString(KEY_NOTES_LOGIN, null)?.takeIf { it.isNotBlank() }
-        if (token != null && login != null) {
-            val refresh = p.getString(KEY_NOTES_REFRESH, null)?.takeIf { it.isNotBlank() }
-            val method = p.getString(KEY_NOTES_METHOD, null) ?: METHOD_OAUTH
-            return Session(token, login, refresh, method)
-        }
-        // The preferences file came back empty. If the vault still holds a
-        // session, the account was never signed out: put it back rather than
-        // asking the user to log in again.
-        val saved = SessionVault.read(context) ?: return null
-        val vToken = saved.optString("token")
-        val vLogin = saved.optString("login")
-        val vRefresh = saved.optString("refresh").takeIf { it.isNotBlank() }
-        val vMethod = saved.optString("method").takeIf { it.isNotBlank() } ?: METHOD_OAUTH
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_NOTES_TOKEN, vToken)
-            .putString(KEY_NOTES_LOGIN, vLogin)
-            .putString(KEY_NOTES_REFRESH, vRefresh)
-            .putString(KEY_NOTES_METHOD, vMethod)
-            .commit()
-        DebugLog.log("auth", "restored from vault login=$vLogin refresh=" + (vRefresh != null))
-        val restored = Session(vToken, vLogin, vRefresh, vMethod)
-        liveSession.value = restored
-        return restored
+        if (token == null || login == null) return null
+        val refresh = p.getString(KEY_NOTES_REFRESH, null)?.takeIf { it.isNotBlank() }
+        val method = p.getString(KEY_NOTES_METHOD, null) ?: METHOD_OAUTH
+        return Session(token, login, refresh, method)
     }
+
+    /**
+     * Startup-only fallback: if preferences are empty but the vault still
+     * holds a session (interrupted install wiped the prefs file), restore it
+     * off the main thread and write it back into preferences. Runs on IO;
+     * callers on the main thread should read [notesSession] instead.
+     */
+    suspend fun restoreSessionFromVault(context: Context): Session? =
+        withContext(Dispatchers.IO) {
+            val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            sessionFromPrefs(p)?.let { return@withContext it }
+            val saved = SessionVault.read(context) ?: return@withContext null
+            val vToken = saved.optString("token")
+            val vLogin = saved.optString("login")
+            val vRefresh = saved.optString("refresh").takeIf { it.isNotBlank() }
+            val vMethod = saved.optString("method").takeIf { it.isNotBlank() } ?: METHOD_OAUTH
+            p.edit()
+                .putString(KEY_NOTES_TOKEN, vToken)
+                .putString(KEY_NOTES_LOGIN, vLogin)
+                .putString(KEY_NOTES_REFRESH, vRefresh)
+                .putString(KEY_NOTES_METHOD, vMethod)
+                .commit()
+            DebugLog.log("auth", "restored from vault login=$vLogin refresh=" + (vRefresh != null))
+            val restored = Session(vToken, vLogin, vRefresh, vMethod)
+            liveSession.value = restored
+            restored
+        }
 
     fun saveNotesSession(context: Context, session: Session) {
         // commit, not apply: installing an APK force-stops this process, and a

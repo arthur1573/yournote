@@ -1010,7 +1010,7 @@ fun SettingsScreen(
                                                         }
                                                         notesSyncMsg = when (kind) {
                                                             "timeout" -> strings.notesSyncTimeout
-                                                            "ok" -> res!!.message
+                                                            "ok" -> res?.message ?: ""
                                                             "auth" -> {
                                                                 // Keep the identity row: the token is
                                                                 // rejected, but the account is still known.
@@ -1018,7 +1018,7 @@ fun SettingsScreen(
                                                                 strings.notesSyncAuthExpired
                                                             }
                                                             "forbidden" -> strings.notesSyncForbidden
-                                                            else -> res!!.message
+                                                            else -> res?.message ?: ""
                                                         }
                                                         // The dialog used to surface nothing but a
                                                         // sentence the user had to photograph: the log
@@ -1766,7 +1766,7 @@ fun SettingsScreen(
                                         SettingsManager(context).language
                                     )
                                     val key = if (en) src?.id + "-en" else src?.id
-                                    if (src != null && !ImportSources.hasImportedOnce(context, key!!)) {
+                                    if (src != null && !ImportSources.hasImportedOnce(context, key ?: src.id)) {
                                         importingSourceId = src.id
                                         importProgressLabel = strings.importProgressFetch
                                         importProgressValue = 0f

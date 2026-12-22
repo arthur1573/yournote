@@ -86,36 +86,38 @@ object ReminderScheduler {
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ReminderScheduler.ACTION_REMIND) return
-        val s = ReminderScheduler.stringsFor(context)
-        val noteId = intent.getIntExtra(ReminderScheduler.EXTRA_NOTE_ID, -1)
-        val title = intent.getStringExtra(ReminderScheduler.EXTRA_NOTE_TITLE)
-            ?.takeIf { it.isNotBlank() } ?: s.reminderFallbackTitle
-        ReminderScheduler.ensureChannel(context)
+        runCatching {
+            val s = ReminderScheduler.stringsFor(context)
+            val noteId = intent.getIntExtra(ReminderScheduler.EXTRA_NOTE_ID, -1)
+            val title = intent.getStringExtra(ReminderScheduler.EXTRA_NOTE_TITLE)
+                ?.takeIf { it.isNotBlank() } ?: s.reminderFallbackTitle
+            ReminderScheduler.ensureChannel(context)
 
-        val openIntent = Intent(context, MainActivity::class.java).apply {
-            action = Intent.ACTION_MAIN
-            addCategory(Intent.CATEGORY_LAUNCHER)
-            putExtra(ReminderScheduler.EXTRA_NOTE_ID, noteId)
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-        }
-        val contentPi = PendingIntent.getActivity(
-            context, noteId, openIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+            val openIntent = Intent(context, MainActivity::class.java).apply {
+                action = Intent.ACTION_MAIN
+                addCategory(Intent.CATEGORY_LAUNCHER)
+                putExtra(ReminderScheduler.EXTRA_NOTE_ID, noteId)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            }
+            val contentPi = PendingIntent.getActivity(
+                context, noteId, openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
 
-        val notification = NotificationCompat.Builder(context, ReminderScheduler.CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(title)
-            .setContentText(s.reminderContentTap)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setAutoCancel(true)
-            .setContentIntent(contentPi)
-            .build()
-        try {
-            NotificationManagerCompat.from(context).notify(noteId, notification)
-        } catch (e: SecurityException) {
-            // POST_NOTIFICATIONS denied on Android 13+; inform the user once.
-            Toast.makeText(context, s.toastNotificationPermDenied, Toast.LENGTH_LONG).show()
+            val notification = NotificationCompat.Builder(context, ReminderScheduler.CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(title)
+                .setContentText(s.reminderContentTap)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .setContentIntent(contentPi)
+                .build()
+            try {
+                NotificationManagerCompat.from(context).notify(noteId, notification)
+            } catch (e: SecurityException) {
+                // POST_NOTIFICATIONS denied on Android 13+; inform the user once.
+                Toast.makeText(context, s.toastNotificationPermDenied, Toast.LENGTH_LONG).show()
+            }
         }
     }
 }

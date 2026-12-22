@@ -269,13 +269,20 @@ class MainActivity : ComponentActivity() {
                 runCatching { UsageStats.reportIfDue(this@MainActivity, settingsManager, count) }
             }
         }
+        // Vault session restore off the main thread: only reads the private
+        // JSON file when preferences are empty, then writes it back.
+        lifecycleScope.launch(Dispatchers.IO) {
+            runCatching { GitHubAuth.restoreSessionFromVault(this@MainActivity) }
+        }
         // First run: seed the vault with the README note and the usage guide.
         // On later launches, refresh the seeded notes in place so existing
         // users see the latest README / guide text without reinstalling.
         lifecycleScope.launch {
-            SeedNotes.ensureSeeded(this@MainActivity)
-            SeedNotes.sync(this@MainActivity)
-            SeedNotes.ensureImportedRecord(this@MainActivity)
+            runCatching {
+                SeedNotes.ensureSeeded(this@MainActivity)
+                SeedNotes.sync(this@MainActivity)
+                SeedNotes.ensureImportedRecord(this@MainActivity)
+            }
         }
         themeState = AppThemeState(settingsManager)
         // Refresh any home-screen widgets on app start: widgets are not

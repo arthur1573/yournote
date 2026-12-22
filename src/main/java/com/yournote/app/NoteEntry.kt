@@ -1944,7 +1944,7 @@ fun NoteEntryScreen(
                                             Text(if (reminderAt != null) strings.updateReminder else strings.setReminder)
                                             if (reminderAt != null) {
                                                 Text(
-                                                    strings.reminderAtTime(formatReminderTime(reminderAt!!)),
+                                                    strings.reminderAtTime(formatReminderTime(reminderAt ?: 0L)),
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.secondary
                                                 )
@@ -2817,7 +2817,7 @@ fun NoteEntryScreen(
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Checkbox(
-                                                    checked = block.todoDone!!,
+                                                    checked = block.todoDone ?: false,
                                                     onCheckedChange = { toggleTodo(index, it) },
                                                     colors = CheckboxDefaults.colors(
                                                         checkedColor = primary,
@@ -2907,7 +2907,7 @@ fun NoteEntryScreen(
                                             modifier = Modifier.padding(top = 2.dp),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            todoToggle(todo!!)
+                                            todoToggle(todo ?: false)
                                         }
                                         Spacer(Modifier.width(2.dp))
                                     }
