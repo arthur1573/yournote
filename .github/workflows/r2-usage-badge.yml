@@ -1,0 +1,273 @@
+name: R2 Usage Badge
+
+# Builds a shields endpoint badge showing the R2 free-tier storage snapshot
+# (used / remaining) and publishes it to the public APK bucket, so the README
+# badge can read it. Read-only against R2: lists objects and sums sizes; it
+# never writes or deletes a stored object.
+#
+# Runs daily on schedule, plus manually from Actions -> R2 Usage Badge.
+#
+# Data source: GraphQL Analytics (r2StorageAdaptiveGroups for the storage
+# snapshot, r2OperationsAdaptiveGroups for 30-day operation counts), which
+# needs Account Analytics Read. If Analytics returns nothing, it falls back
+# to the R2 REST object listing (Object Read) and sums sizes itself.
+#
+# Note on the quota: the free tier is 10 GB-month (30-day average), while the
+# badge shows a current snapshot of stored bytes. Treat the number as a
+# snapshot occupancy, not the billed GB-month figure.
+
+on:
+  schedule:
+    - cron: "0 3 * * *" # 03:00 UTC (11:00 Beijing), daily
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  FREE_STORAGE_GB: "10"
+  BUCKETS: "yournote-apk yournote-logs"
+
+jobs:
+  badge:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Measure R2 usage and build badge JSON
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+        run: |
+          set -uo pipefail
+          python3 - <<'PY'
+          import json, os, sys, urllib.request, urllib.parse, urllib.error, datetime
+
+          TOKEN = os.environ.get("CLOUDFLARE_API_TOKEN", "").strip()
+          FREE_GB = float(os.environ.get("FREE_STORAGE_GB", "10"))
+          BUCKETS = os.environ.get("BUCKETS", "").split()
+          BASE = "https://api.cloudflare.com/client/v4"
+          FREE_BYTES = int(FREE_GB * 1024 ** 3)
+
+          NOW = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+          END = NOW.isoformat().replace("+00:00", "Z")
+          START_2D = (NOW - datetime.timedelta(days=2)).isoformat().replace("+00:00", "Z")
+          START_30D = (NOW - datetime.timedelta(days=30)).isoformat().replace("+00:00", "Z")
+
+          Q_ACCT = "query { viewer { accounts { id } } }"
+          Q_STORAGE = """query Storage($accountTag: string!, $start: Time!, $end: Time!) {
+            viewer { accounts(filter: { accountTag: $accountTag }) {
+              r2StorageAdaptiveGroups(limit: 100, filter: { datetime_geq: $start, datetime_leq: $end }, orderBy: [datetime_DESC]) {
+                max { objectCount payloadSize }
+                dimensions { bucketName datetime }
+              }
+            } }
+          }"""
+          Q_OPS = """query Ops($accountTag: string!, $start: Time!, $end: Time!) {
+            viewer { accounts(filter: { accountTag: $accountTag }) {
+              r2OperationsAdaptiveGroups(limit: 10000, filter: { datetime_geq: $start, datetime_leq: $end }) {
+                sum { requests }
+                dimensions { actionType }
+              }
+            } }
+          }"""
+
+          def rest(path, query=None):
+              url = BASE + path
+              if query:
+                  url += "?" + urllib.parse.urlencode(query)
+              req = urllib.request.Request(url, headers={
+                  "Authorization": f"Bearer {TOKEN}",
+                  "Content-Type": "application/json",
+              })
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as r:
+                      return json.load(r)
+              except urllib.error.HTTPError as e:
+                  body = e.read().decode("utf-8", "replace")[:300]
+                  raise RuntimeError(f"HTTP {e.code}: {body}")
+
+          def gql(query, variables):
+              req = urllib.request.Request(BASE + "/graphql",
+                  data=json.dumps({"query": query, "variables": variables}).encode(),
+                  headers={"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"})
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as r:
+                      d = json.load(r)
+              except urllib.error.HTTPError as e:
+                  body = e.read().decode("utf-8", "replace")[:300]
+                  raise RuntimeError(f"HTTP {e.code}: {body}")
+              if d.get("errors"):
+                  raise RuntimeError("graphql: " + json.dumps(d["errors"], ensure_ascii=False)[:300])
+              return d.get("data") or {}
+
+          def fallback(message, color="lightgrey", note="unavailable"):
+              data = {
+                  "schemaVersion": 1,
+                  "label": "R2",
+                  "message": message,
+                  "color": color,
+                  "note": note,
+                  "time": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d"),
+              }
+              open("r2-usage.json", "w", encoding="utf-8").write(json.dumps(data, ensure_ascii=False))
+              print("badge fallback:", message)
+
+          if not TOKEN:
+              fallback("token 未配置", "lightgrey", "missing CF_API_TOKEN")
+              sys.exit(0)
+
+          # Resolve the account: GraphQL viewer first, REST /accounts as backup.
+          account = None
+          try:
+              acc = gql(Q_ACCT, {})
+              account = (acc.get("viewer", {}).get("accounts") or [{}])[0].get("id")
+          except Exception:
+              account = None
+          if not account:
+              try:
+                  account = (rest("/accounts", {"per_page": 1}).get("result") or [{}])[0].get("id")
+              except Exception as e:
+                  fallback("读取失败", "red", f"accounts: {e}")
+                  sys.exit(0)
+          if not account:
+              fallback("无账户可读", "red", "no account")
+              sys.exit(0)
+
+          per_bucket = {}
+          errors = []
+          ops30d = None
+          source = ""
+
+          # 1) Prefer GraphQL Analytics: storage snapshot + 30-day operation counts.
+          try:
+              d = gql(Q_STORAGE, {"accountTag": account, "start": START_2D, "end": END})
+              groups = d["viewer"]["accounts"][0].get("r2StorageAdaptiveGroups", [])
+              latest = {}
+              for g in groups:
+                  b = g["dimensions"]["bucketName"]
+                  ts = g["dimensions"]["datetime"]
+                  if b not in latest or ts > latest[b][0]:
+                      latest[b] = (ts, int(g["max"]["payloadSize"] or 0), int(g["max"]["objectCount"] or 0))
+              for b, (ts, size, cnt) in latest.items():
+                  per_bucket[b] = {"objects": cnt, "bytes": size, "datetime": ts}
+              try:
+                  o = gql(Q_OPS, {"accountTag": account, "start": START_30D, "end": END})
+                  og = o["viewer"]["accounts"][0].get("r2OperationsAdaptiveGroups", [])
+                  by, total = {}, 0
+                  for g in og:
+                      n = int(g["sum"]["requests"] or 0)
+                      t = g["dimensions"]["actionType"]
+                      by[t] = by.get(t, 0) + n
+                      total += n
+                  ops30d = {"total": total, "byType": by}
+              except Exception as e:
+                  errors.append(f"ops analytics: {e}")
+              source = "analytics"
+          except Exception as e:
+              errors.append(f"analytics: {e}")
+
+          # 2) Fall back to REST object listing when Analytics returned no buckets.
+          if not per_bucket:
+              source = "rest"
+              for bucket in BUCKETS:
+                  bcount = 0
+                  bbytes = 0
+                  cursor = None
+                  try:
+                      while True:
+                          q = {"per_page": 1000}
+                          if cursor:
+                              q["cursor"] = cursor
+                          data = rest(f"/accounts/{account}/r2/buckets/{bucket}/objects", q)
+                          result = data.get("result") or []
+                          for o in result:
+                              bcount += 1
+                              bbytes += int(o.get("size") or 0)
+                          info = data.get("result_info") or {}
+                          cursor = info.get("cursor")
+                          if not result or not cursor:
+                              break
+                  except Exception as e:
+                      errors.append(f"{bucket}: {e}")
+                      per_bucket[bucket] = {"objects": bcount, "bytes": bbytes, "error": str(e)}
+                      continue
+                  per_bucket[bucket] = {"objects": bcount, "bytes": bbytes}
+
+          if not per_bucket:
+              fallback("读取失败", "red", "; ".join(errors))
+              sys.exit(0)
+
+          used_bytes = sum(v["bytes"] for v in per_bucket.values())
+          objects = sum(v["objects"] for v in per_bucket.values())
+          missing = [b for b in BUCKETS if b not in per_bucket]
+          if missing:
+              errors.append("missing buckets: " + ",".join(missing))
+
+          remaining = max(0, FREE_BYTES - used_bytes)
+          ratio = used_bytes / FREE_BYTES if FREE_BYTES else 1.0
+          over = used_bytes > FREE_BYTES
+
+          if over:
+              used_gb = used_bytes / 1024 ** 3
+              message = f"超额 {used_gb:.1f} GB"
+              color = "red"
+          elif remaining / 1024 ** 3 >= 1:
+              message = f"剩 {remaining / 1024 ** 3:.1f} GB"
+              color = "green" if ratio < 0.6 else ("yellow" if ratio < 0.85 else "red")
+          else:
+              message = f"剩 {remaining / 1024 ** 2:.0f} MB"
+              color = "yellow" if ratio < 0.85 else "red"
+
+          data = {
+              "schemaVersion": 1,
+              "label": "R2",
+              "message": message,
+              "color": color,
+              "usedGB": round(used_bytes / 1024 ** 3, 2),
+              "remainingGB": round(remaining / 1024 ** 3, 2),
+              "objects": objects,
+              "freeGB": FREE_GB,
+              "buckets": per_bucket,
+              "source": source,
+              "operations30d": ops30d,
+              "note": "; ".join(errors) if errors else f"{source} snapshot bytes, not billed GB-month",
+              "time": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+          }
+          open("r2-usage.json", "w", encoding="utf-8").write(json.dumps(data, ensure_ascii=False))
+          print(f"account={account} source={source} objects={objects} used={used_bytes/1024**3:.2f} GB "
+                f"remaining={remaining/1024**3:.2f} GB message={message}")
+          for b, v in per_bucket.items():
+              print(f"  {b}: {v['objects']} objects, {v['bytes']/1024**2:.2f} MB")
+          if ops30d:
+              print(f"  operations 30d: {ops30d['total']} {ops30d['byType']}")
+          if errors:
+              print("warnings:", "; ".join(errors))
+          PY
+
+      - name: Publish badge JSON to public R2 bucket
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+        run: |
+          set -uo pipefail
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            echo "::warning::CF_API_TOKEN 未配置，跳过 R2 上传"
+            exit 0
+          fi
+          npx --yes wrangler@4 r2 object put yournote-apk/r2-usage.json --file r2-usage.json --remote
+
+      - name: Commit badge JSON back to repository
+        run: |
+          set -uo pipefail
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add r2-usage.json
+          if git diff --cached --quiet; then
+            echo "r2-usage.json 无变化，跳过提交"
+            exit 0
+          fi
+          # [skip ci] stops this commit from re-triggering the workflow.
+          git commit -m "ci: R2 usage badge snapshot [skip ci]"
+          git push origin HEAD:${GITHUB_REF_NAME}

@@ -1,0 +1,95 @@
+name: R2 Stats
+
+# Manual, read-only helper: totals what is actually stored in the two R2
+# buckets (object count, total size, grouped by prefix). Uses the repo secret
+# CF_API_TOKEN that CI already has; nothing is written or deleted.
+#
+# Run it from Actions -> R2 Stats -> Run workflow.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  stats:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Summarize R2 buckets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+        run: |
+          set -uo pipefail
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            echo "::warning::CF_API_TOKEN is not configured"
+            exit 0
+          fi
+          python3 - <<'PY'
+          import json, urllib.request, urllib.parse, sys
+
+          TOKEN = "$CLOUDFLARE_API_TOKEN"
+          BASE = "https://api.cloudflare.com/client/v4"
+
+          def api(path, query=None):
+            url = BASE + path
+            if query:
+                url += "?" + urllib.parse.urlencode(query)
+            req = urllib.request.Request(url, headers={
+                "Authorization": f"Bearer {TOKEN}",
+                "Content-Type": "application/json",
+            })
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return json.load(r)
+
+          # Pick the first account the token can read.
+          accounts = api("/accounts", {"per_page": 1})
+          acc = (accounts.get("result") or [{}])[0].get("id")
+          if not acc:
+            print("No account readable with this token"); sys.exit(1)
+          print(f"account_id = {acc}\n")
+
+          BUCKETS = ["yournote-apk", "yournote-logs"]
+
+          def group(key):
+            if key == "yournote-latest.apk":
+                return "fixed-latest"
+            if key.startswith("feedback/"):
+                return "feedback/"
+            if key.startswith("usage/") or key.startswith("logs/"):
+                return "usage/logs"
+            # yournote-<branch>-<sha>.apk -> hashed; yournote-<branch>.apk -> branch-named
+            if key.endswith(".apk"):
+                parts = key[:-4].split("-")
+                if len(parts) >= 3 and len(parts[-1]) in (7, 40, 12):
+                    return "hashed-apk"
+                return "branch-named-apk"
+            return "other"
+
+          for bucket in BUCKETS:
+            count = 0
+            bytes_total = 0
+            groups = {}
+            cursor = None
+            while True:
+                q = {"per_page": 1000}
+                if cursor:
+                    q["cursor"] = cursor
+                data = api(f"/accounts/{acc}/r2/buckets/{bucket}/objects", q)
+                result = data.get("result") or []
+                for o in result:
+                    size = int(o.get("size") or 0)
+                    count += 1
+                    bytes_total += size
+                    g = group(o.get("key", ""))
+                    gv = groups.setdefault(g, [0, 0])
+                    gv[0] += 1
+                    gv[1] += size
+                info = data.get("result_info") or {}
+                cursor = info.get("cursor")
+                if not result or not cursor:
+                    break
+
+            print(f"== {bucket} ==")
+            print(f"objects = {count}   total = {bytes_total/1024/1024:.2f} MB")
+            for g, (n, b) in sorted(groups.items(), key=lambda kv: -kv[1][1]):
+                print(f"  {g:18s} {n:5d}  {b/1024/1024:8.2f} MB")
+            print()
+          PY

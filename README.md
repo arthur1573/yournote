@@ -2,6 +2,7 @@
 
 > **中文** | [English](README_EN.md)  
 > ![CI 状态](https://img.shields.io/endpoint?url=https%3A%2F%2Fpub-a307354ef46d491a977537361a335951.r2.dev%2Fci-status.json&style=flat&logo=github)
+> ![R2 额度](https://img.shields.io/endpoint?url=https%3A%2F%2Fpub-a307354ef46d491a977537361a335951.r2.dev%2Fr2-usage.json&style=flat&logo=cloudflare)
 
 ![Star History](docs/star-history.svg)
 
