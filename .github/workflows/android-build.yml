@@ -420,9 +420,19 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
         run: |
           set -euo pipefail
           python3 tools/sync_star_snapshot.py
+          # Publish the chart to the public R2 bucket so the README image loads
+          # from the CF host instead of raw.githubusercontent.com, which is
+          # blocked/unstable on some networks. Done before the git-change check
+          # so a fresh copy lands on R2 even when the snapshot did not change.
+          if [ -n "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            wrangler r2 object put yournote-apk/star-history.svg --file docs/star-history.svg --content-type "image/svg+xml" --remote
+          else
+            echo "::warning::CF_API_TOKEN 未配置，跳过 SVG 上传 R2"
+          fi
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           git add docs/stars.csv docs/star-history.svg
