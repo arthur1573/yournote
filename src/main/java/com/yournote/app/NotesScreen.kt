@@ -864,8 +864,21 @@ fun NotesScreen(
                         when {
                             remote == null -> n.id
                             !contentComparable -> null
-                            GitHubNotes.localSha(n) != remote -> n.id
-                            else -> null
+                            else -> {
+                                val local = GitHubNotes.localSha(n)
+                                if (local != remote) {
+                                    DebugLog.event(
+                                        "sync",
+                                        "sha-mismatch uuid=${n.uuid.take(8)} " +
+                                            "local=${local.take(7)} remote=${remote.take(7)} " +
+                                            "conflict=${n.conflict} pinned=${n.pinned} hidden=${n.hidden} " +
+                                            "tagsLen=${n.tags.length} indentsLen=${n.indents.length} " +
+                                            "bodyLen=${n.content.length} trailLf=${trailLf(n.content)} " +
+                                            "updatedAt=${n.updatedAt % 100000}"
+                                    )
+                                    n.id
+                                } else null
+                            }
                         }
                     }.toSet()
                 }
@@ -1920,4 +1933,12 @@ internal fun findTasks(notes: List<Note>): List<TaskItem> {
         }
     }
     return out.sortedWith(compareBy<TaskItem> { it.done }.thenBy { it.noteTitle.lowercase() })
+}
+
+/** Count trailing line breaks in a note body; used by the sync sha fingerprint. */
+private fun trailLf(s: String): Int {
+    var c = 0
+    var i = s.length - 1
+    while (i >= 0 && s[i] == '\n') { c++; i-- }
+    return c
 }
