@@ -75,7 +75,7 @@ object NotesSync {
             }
 
             val dao = AppDatabase.getDatabase(context).noteDao()
-            val local = dao.getAllNotesRaw().map {
+            var local = dao.getAllNotesRaw().map {
                 it.copy(
                     title = E2eeManager.decryptText(it.title),
                     content = E2eeManager.decryptText(it.content)
@@ -88,6 +88,7 @@ object NotesSync {
             // never match the local rendering; only a plaintext mirror may
             // skip unchanged blobs.
             val encryptOn = E2eeManager.isEnabled(context)
+            local = resolveStaleConflicts(dao, local, encryptOn)
             onProgress(SyncProgress(Stage.PULL, 0, 0))
             val fetched = GitHubNotes.fetch(
                 session.token,
@@ -238,6 +239,40 @@ object NotesSync {
         if (!first.authExpired) return first to session
         val renewed = GitHubAuth.refreshSession(context, session) ?: return first to session
         return run(context, renewed, strings, onProgress) to renewed
+    }
+
+    /**
+     * Clear stale conflict winners. A winner keeps [Note.conflict] = true only
+     * while its losing copy is still under review; once every active copy is
+     * gone (dropped or purged), the marker must reset, otherwise it rides the
+     * mirror back to the remote and the red conflict badge sticks forever.
+     * Trashed copies do not count: a copy already in the trash has been set
+     * aside. Returns the local list with resolved winners replaced.
+     */
+    private suspend fun resolveStaleConflicts(
+        dao: NoteDao,
+        local: List<Note>,
+        encryptOn: Boolean
+    ): List<Note> {
+        val activeCopyWinners = local
+            .filter { it.conflict && it.conflictOf.isNotBlank() && it.deletedAt == null }
+            .map { it.conflictOf }
+            .toSet()
+        var resolved = 0
+        val out = local.map { n ->
+            if (n.conflict && n.conflictOf.isBlank() && n.uuid !in activeCopyWinners) {
+                val fixed = n.copy(conflict = false, conflictOf = "")
+                val stored = if (encryptOn) fixed.copy(
+                    title = E2eeManager.encryptText(fixed.title),
+                    content = E2eeManager.encryptText(fixed.content)
+                ) else fixed
+                dao.updateNote(stored)
+                resolved++
+                fixed
+            } else n
+        }
+        if (resolved > 0) DebugLog.event("sync", "stale conflict winners resolved=$resolved")
+        return out
     }
 
     /**
