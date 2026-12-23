@@ -784,10 +784,27 @@ object GitHubNotes {
      * title and normalized body genuinely differ. Identical copies, a local
      * empty shell, or a remote-only import are not conflicts and follow the
      * ordinary LWW / import path.
+     *
+     * A same-source refresh is also not a conflict: when both sides still
+     * carry the import header, one device holds an earlier pull and the other a
+     * later pull of the same RSS/guide article. Last-writer-wins covers it, so
+     * no losing copy is retained. If either side lost the header the user
+     * edited that copy by hand, and the real difference still counts as a
+     * two-device conflict.
      */
-    private fun isConflict(l: Note, r: Note): Boolean =
-        l.content.isNotBlank() && r.content.isNotBlank() &&
-            (normTitle(l.title) != normTitle(r.title) || normBody(l.content) != normBody(r.content))
+    private fun isConflict(l: Note, r: Note): Boolean {
+        if (l.content.isBlank() || r.content.isBlank()) return false
+        if (isImportedNote(l) && isImportedNote(r)) return false
+        return normTitle(l.title) != normTitle(r.title) || normBody(l.content) != normBody(r.content)
+    }
+
+    /**
+     * A note still in its freshly imported shape: the body starts with the
+     * `Source: ` header written by [FeedImport.articleBody]. A hand-edit usually
+     * removes that header, the same signal the RSS backfill path uses to leave
+     * a user-edited note alone.
+     */
+    internal fun isImportedNote(n: Note): Boolean = n.content.startsWith("Source: ")
 
     /** Suffix kept on the retained losing copy so it is recognizable in the list. */
     private fun conflictCopyTitle(title: String): String {

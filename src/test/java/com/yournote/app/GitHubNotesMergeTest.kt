@@ -130,4 +130,22 @@ class GitHubNotesMergeTest {
         val merged = GitHubNotes.merge(listOf(local), listOf(remote))
         assertTrue(merged.conflicts.isEmpty())
     }
+
+    @Test
+    fun `same-source refresh on both sides follows LWW without a conflict copy`() {
+        val local = note("u-1", "周刊", "Source: wyl\n\n旧稿导语", 1000, id = 1)
+        val remote = note("u-1", "周刊", "Source: wyl\n\n新稿更长的导语", 2000)
+        val merged = GitHubNotes.merge(listOf(local), listOf(remote))
+        assertTrue("same-source refresh must not retain a losing copy", merged.conflicts.isEmpty())
+        assertEquals(2000, merged.toLocal.first().updatedAt)
+    }
+
+    @Test
+    fun `hand-edited side still conflicts with a fresh import`() {
+        val local = note("u-1", "周刊", "用户自己改的一段正文", 1000, id = 1)
+        val remote = note("u-1", "周刊", "Source: wyl\n\n新稿导语", 2000)
+        val merged = GitHubNotes.merge(listOf(local), listOf(remote))
+        assertEquals(1, merged.conflicts.size)
+        assertTrue(merged.toLocal.first().conflict)
+    }
 }

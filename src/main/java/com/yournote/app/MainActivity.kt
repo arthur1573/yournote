@@ -275,6 +275,16 @@ class MainActivity : ComponentActivity() {
         // JSON file when preferences are empty, then writes it back.
         lifecycleScope.launch(Dispatchers.IO) {
             runCatching { GitHubAuth.restoreSessionFromVault(this@MainActivity) }
+            // One-shot local self-heal: repairs stale rows left by an earlier
+            // build, versioned so it does not rescan on every cold start.
+            runCatching {
+                val encryptOn = E2eeManager.isEnabled(this@MainActivity)
+                SelfHeal.runIfNeeded(
+                    this@MainActivity,
+                    AppDatabase.getDatabase(this@MainActivity).noteDao(),
+                    encryptOn
+                )
+            }
             // Refresh the remote config off the main thread; any failure
             // leaves the cached snapshot (or built-in defaults) in place.
             GitHubAuth.notesSession(this@MainActivity)?.let {

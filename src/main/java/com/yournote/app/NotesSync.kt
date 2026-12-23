@@ -88,6 +88,11 @@ object NotesSync {
             // never match the local rendering; only a plaintext mirror may
             // skip unchanged blobs.
             val encryptOn = E2eeManager.isEnabled(context)
+            // Versioned one-time repair: runs stale-state rules once per install
+            // (or once more when HEAL_VERSION is bumped), then records the
+            // version. The sync fallback below still covers a losing copy that
+            // another device dropped after this install's last heal.
+            SelfHeal.runIfNeeded(context, dao, encryptOn)
             local = resolveStaleConflicts(dao, local, encryptOn)
             onProgress(SyncProgress(Stage.PULL, 0, 0))
             val fetched = GitHubNotes.fetch(
@@ -248,19 +253,22 @@ object NotesSync {
      * mirror back to the remote and the red conflict badge sticks forever.
      * Trashed copies do not count: a copy already in the trash has been set
      * aside. Returns the local list with resolved winners replaced.
+     *
+     * This is the sync-time fallback: the startup pass in [SelfHeal] covers a
+     * one-shot cleanup of rows left behind by an earlier build, while here a
+     * winner whose copy was dropped on another device can only be detected once
+     * this sync sees the fresher local state. The stale-winner rule itself lives
+     * in [SelfHeal.findStaleWinners] so both paths cannot drift apart.
      */
     private suspend fun resolveStaleConflicts(
         dao: NoteDao,
         local: List<Note>,
         encryptOn: Boolean
     ): List<Note> {
-        val activeCopyWinners = local
-            .filter { it.conflict && it.conflictOf.isNotBlank() && it.deletedAt == null }
-            .map { it.conflictOf }
-            .toSet()
+        val stale = SelfHeal.findStaleWinners(local)
         var resolved = 0
         val out = local.map { n ->
-            if (n.conflict && n.conflictOf.isBlank() && n.uuid !in activeCopyWinners) {
+            if (n in stale) {
                 val fixed = n.copy(conflict = false, conflictOf = "")
                 val stored = if (encryptOn) fixed.copy(
                     title = E2eeManager.encryptText(fixed.title),
