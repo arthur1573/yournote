@@ -153,8 +153,14 @@ object GitHubNotes {
     private fun settingsPath(login: String) = "settings/$login.json"
 
     /** The account's saved settings, or null when it never saved any. */
-    fun readSettings(token: String, login: String): Pair<Int, String?> {
-        val url = "$API/repos/$login/$REPO_NAME/contents/${settingsPath(login)}"
+    fun readSettings(token: String, login: String): Pair<Int, String?> =
+        readRemoteFile(token, login, settingsPath(login))
+
+    /** Read any markdown/JSON file off the main mirror at [path]. Decodes the
+     *  base64 content; returns the HTTP code and null on a non-200 or parse
+     *  failure. Shared by the settings snapshot and the remote config layer. */
+    fun readRemoteFile(token: String, login: String, path: String): Pair<Int, String?> {
+        val url = "$API/repos/$login/$REPO_NAME/contents/$path"
         val (code, text) = request("GET", url, token, null)
         if (code != 200) return code to null
         return try {
@@ -509,9 +515,11 @@ object GitHubNotes {
         files: Map<String, Pair<String, String>>,
         onProgress: ProgressCallback?
     ): List<Note>? {
-        // One request per note is unavoidable with per-file storage. Eight
-        // lanes keep a large notebook from turning a sync into a stall.
-        val pool = Executors.newFixedThreadPool(12)
+        // One request per note is unavoidable with per-file storage. The lane
+        // count is tunable from the remote config (`syncFetchLanes`).
+        val pool = Executors.newFixedThreadPool(
+            RemoteConfig.numberInt("syncFetchLanes", 1, 32, 12)
+        )
         return try {
             val tasks = files.map { (path, pair) ->
                 val (repo, sha) = pair

@@ -124,7 +124,7 @@ object FeedFetcher {
         url: String,
         depth: Int = 0,
         method: String = "GET",
-        timeoutMs: Int = 15000
+        timeoutMs: Int = RemoteConfig.numberInt("feedTimeoutMs", 1_000, 120_000, 15_000)
     ): HttpBody {
         if (depth > 5) throw FeedException("重定向次数过多")
         val conn = try {
@@ -192,7 +192,10 @@ object FeedFetcher {
     }
 
     /** Plain GET returning the decoded body; reused by built-in HTML sources. */
-    internal fun fetchText(url: String, timeoutMs: Int = 15000): String =
+    internal fun fetchText(
+        url: String,
+        timeoutMs: Int = RemoteConfig.numberInt("feedTimeoutMs", 1_000, 120_000, 15_000)
+    ): String =
         request(url, timeoutMs = timeoutMs).text
 
     /** Honours the Content-Type charset, then the XML declaration, then UTF-8. */

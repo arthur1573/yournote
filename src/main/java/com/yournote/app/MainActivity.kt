@@ -246,6 +246,8 @@ class MainActivity : ComponentActivity() {
         // to exist from the first frame.
         DebugLog.attach(this)
         settingsManager = SettingsManager(this)
+        // Load the last cached remote config before any tunable value is read.
+        RemoteConfig.init(this)
         // Debug log is on by default: the app always records editor actions to
         // a Downloads log the user can view/upload anytime.
         if (settingsManager.debugMode) {
@@ -273,6 +275,11 @@ class MainActivity : ComponentActivity() {
         // JSON file when preferences are empty, then writes it back.
         lifecycleScope.launch(Dispatchers.IO) {
             runCatching { GitHubAuth.restoreSessionFromVault(this@MainActivity) }
+            // Refresh the remote config off the main thread; any failure
+            // leaves the cached snapshot (or built-in defaults) in place.
+            GitHubAuth.notesSession(this@MainActivity)?.let {
+                runCatching { RemoteConfig.refresh(this@MainActivity, it.token, it.login) }
+            }
         }
         // First run: seed the vault with the README note and the usage guide.
         // On later launches, refresh the seeded notes in place so existing

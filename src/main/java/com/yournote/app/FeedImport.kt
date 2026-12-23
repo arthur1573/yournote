@@ -11,6 +11,10 @@ object FeedImport {
     /** How many of the newest articles a single fetch may bring in. */
     const val PER_FETCH = 10
 
+    /** Per-fetch article count, tunable from the remote config (`feedPerFetch`). */
+    internal fun perFetch(): Int =
+        RemoteConfig.numberInt("feedPerFetch", 1, 50, PER_FETCH.toLong())
+
     /** A note body below this length is a title-only stub that never got content. */
     private const val STUB_MAX_CHARS = 600
 
@@ -125,7 +129,7 @@ object FeedImport {
         feedDao: FeedDao,
         feed: Feed,
         articles: List<FeedArticle>,
-        limit: Int = PER_FETCH,
+        limit: Int = perFetch(),
         encrypt: (Note) -> Note = { it },
         loadImage: (suspend (String) -> String?)? = null,
         // On a bulk refresh, skip pulling embedded pictures inline: the image

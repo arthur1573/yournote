@@ -685,6 +685,7 @@ fun SettingsScreen(
                                     // merged result back so this phone becomes
                                     // the account's new reference.
                                     val settingsChanged = withContext(Dispatchers.IO) {
+                                        RemoteConfig.refresh(context, approved.token, approved.login)
                                         val remote = GitHubNotes.readSettings(approved.token, approved.login)
                                         val changed = remote.second
                                             ?.let { SettingsSync.apply(settingsManager, it) } ?: 0
