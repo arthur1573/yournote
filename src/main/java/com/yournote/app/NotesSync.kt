@@ -67,7 +67,7 @@ object NotesSync {
                 }.getOrElse { false }
                 if (flushed) {
                     PendingCloudDeletes.clear(context)
-                    SyncIndex.save(context, SyncIndex.load(context) - pending)
+                    SyncIndex.removePaths(context, pending)
                     DebugLog.event("sync", "pending deletes flushed=${pending.size}")
                 } else {
                     DebugLog.event("sync", "pending deletes still queued=${pending.size}")
@@ -179,7 +179,11 @@ object NotesSync {
                 DebugLog.event("sync", "remoteFiles failed; index left as it was")
             } else {
                 SyncIndex.save(context, files)
-                DebugLog.event("sync", "index updated files=${files.size}")
+                val tombstones = GitHubNotes.tombstonePaths(
+                    files, fetched + merged.toLocal + local
+                )
+                SyncIndex.saveTombstones(context, tombstones)
+                DebugLog.event("sync", "index updated files=${files.size} tombstones=${tombstones.size}")
             }
             DebugLog.event(
                 "sync",
@@ -221,6 +225,14 @@ object NotesSync {
             result = GitHubNotes.downloadByPath(session.token, session.login, path)
         }
         val note = result.note ?: return@withContext result
+        // A tombstone marks a deletion; it is applied through the merge ruling,
+        // not materialized here as a local note. Drop it from the index so it
+        // does not keep showing up as a downloadable row.
+        if (note.deletedAt != null) {
+            SyncIndex.save(context, SyncIndex.load(context) - path)
+            DebugLog.log("dl", "skip tombstone $path")
+            return@withContext GitHubNotes.Download(null, 204)
+        }
         val dao = AppDatabase.getDatabase(context).noteDao()
         runCatching { dao.insertNote(note) }.onFailure {
             DebugLog.log("dl", "store failed $path: ${it.javaClass.simpleName}")

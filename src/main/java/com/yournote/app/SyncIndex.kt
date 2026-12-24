@@ -1,6 +1,7 @@
 package com.yournote.app
 
 import android.content.Context
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -18,6 +19,7 @@ object SyncIndex {
 
     private const val PREF = "yournote_sync_index"
     private const val KEY_FILES = "files"
+    private const val KEY_TOMBSTONES = "tombstones"
 
     fun load(context: Context): Map<String, String> {
         val raw = context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
@@ -42,6 +44,40 @@ object SyncIndex {
 
     fun clear(context: Context) {
         context.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().clear().apply()
+    }
+
+    /**
+     * Repository paths that currently carry a tombstone (soft-deleted note
+     * kept on the mirror as a deletion marker). They must not show up as
+     * downloadable "remote-only" rows; the list screen filters them here
+     * without another network request.
+     */
+    fun loadTombstones(context: Context): Set<String> {
+        val raw = context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+            .getString(KEY_TOMBSTONES, null) ?: return emptySet()
+        return runCatching {
+            val arr = JSONArray(raw)
+            val out = LinkedHashSet<String>()
+            for (i in 0 until arr.length()) {
+                val p = arr.optString(i)
+                if (p.isNotBlank()) out += p
+            }
+            out
+        }.getOrElse { emptySet() }
+    }
+
+    fun saveTombstones(context: Context, paths: Set<String>) {
+        val arr = JSONArray()
+        for (p in paths) arr.put(p)
+        context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+            .edit().putString(KEY_TOMBSTONES, arr.toString()).apply()
+    }
+
+    /** Drop paths from both the file index and the tombstone set. */
+    fun removePaths(context: Context, paths: Set<String>) {
+        if (paths.isEmpty()) return
+        save(context, load(context) - paths)
+        saveTombstones(context, loadTombstones(context) - paths)
     }
 
     /** The uuid stem encoded at the end of a repository path

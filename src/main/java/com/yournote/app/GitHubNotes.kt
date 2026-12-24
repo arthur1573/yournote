@@ -212,9 +212,9 @@ object GitHubNotes {
         notes: List<Note>,
         onProgress: ProgressCallback? = null
     ): Result {
-        // Conflict copies are retained losing versions kept on this device
-        // only; they must not ride the mirror back down to the other device.
-        val batches = bucketBySize(notes.filter { it.deletedAt == null && !isConflictCopy(it) })
+        // Conflict copies stay local-only; tombstones (soft-deleted notes) ride
+        // the mirror as deletion markers so other devices can follow the drop.
+        val batches = bucketBySize(notes.filter { !isConflictCopy(it) })
         val files = LinkedHashMap<String, String>()
         var failure: Result? = null
         var changedTotal = 0
@@ -293,11 +293,11 @@ object GitHubNotes {
         val existing = if (tree == null) emptyMap() else treeFiles(token, repo, tree)
         val after = LinkedHashMap(existing)
 
-        // Soft-deleted notes stay local-only: the repository is what other
-        // readers see, and a tombstone file would just look like a note.
+        // Tombstones are uploaded as deletion markers; conflict copies stay
+        // local-only and are never written to the mirror.
         val desired = LinkedHashMap<String, String>()
         for (n in notesForRepo) {
-            if (n.deletedAt != null) continue
+            if (isConflictCopy(n)) continue
             desired[pathFor(n)] = render(n)
         }
 
@@ -693,10 +693,54 @@ object GitHubNotes {
         val conflicts = mutableListOf<Note>()
         for (r in remote) {
             val l = localByUuid[r.uuid]
+            val remoteTomb = r.deletedAt
+            if (remoteTomb != null) {
+                // Remote carries a deletion marker (tombstone).
+                if (l == null) {
+                    // No local copy: nothing to mark here; do not materialize an
+                    // empty trash row from the marker alone.
+                    continue
+                }
+                if (l.deletedAt == null) {
+                    // Local still active. The tombstone wins only when it is not
+                    // older than the local last edit; an edit after the drop
+                    // revives the note instead of being buried.
+                    if (remoteTomb >= l.updatedAt) {
+                        val marked = l.copy(deletedAt = remoteTomb, conflict = false, conflictOf = "")
+                        localByUuid[r.uuid] = marked
+                        toLocal += marked
+                    } else {
+                        localByUuid[r.uuid] = l
+                        toLocal += l
+                    }
+                } else {
+                    // Both sides are tombstones: keep the newer deletion marker.
+                    val winner = if ((l.deletedAt ?: 0L) >= remoteTomb) l else r.copy(id = l.id)
+                    localByUuid[r.uuid] = winner
+                    toLocal += winner
+                }
+                continue
+            }
             if (l == null) {
                 localByUuid[r.uuid] = r
                 toLocal += r
             } else if (isConflict(l, r)) {
+                // Diagnosis only: record whether each side still carries the
+                // import header and whether the local body is a truncated subset
+                // of the remote one, so a misjudged conflict can be read off.
+                val lh = isImportedNote(l)
+                val rh = isImportedNote(r)
+                val lb = normBody(l.content)
+                val rb = normBody(r.content)
+                DebugLog.event(
+                    "sync",
+                    "conflict-judge uuid=${l.uuid.take(8)} " +
+                        "lHead=$lh rHead=$rh lTitle=${l.title.length} rTitle=${r.title.length} " +
+                        "lBody=${l.content.length} rBody=${r.content.length} " +
+                        "lFirst=${l.content.lineSequence().firstOrNull().orEmpty().take(24)} " +
+                        "rFirst=${r.content.lineSequence().firstOrNull().orEmpty().take(24)} " +
+                        "lInR=${rb.contains(lb)} rInL=${lb.contains(rb)}"
+                )
                 // Both sides hold a non-empty genuinely different copy. Rather
                 // than last-writer-wins overwriting one side silently, keep
                 // the newer copy as the winner and retain the losing version
@@ -868,6 +912,21 @@ object GitHubNotes {
     /** `<title>-<uuid8>.md`: readable in the repository listing, still unique. */
     fun pathFor(n: Note): String = "$DIR/${slug(n.title, n.uuid)}.md"
 
+    /**
+     * Paths among [files] that carry a tombstone (a soft-deleted note kept on
+     * the mirror as a deletion marker). A tombstone keeps its uuid stem but
+     * its file slug may lag the current title, so match on the stem rather
+     * than the rendered path.
+     */
+    fun tombstonePaths(files: Map<String, String>, notes: List<Note>): Set<String> {
+        val stems = notes.asSequence()
+            .filter { it.deletedAt != null }
+            .map { it.uuid.replace("-", "").take(8) }
+            .toSet()
+        if (stems.isEmpty()) return emptySet()
+        return files.keys.filter { SyncIndex.uuidOf(it) in stems }.toSet()
+    }
+
     /** Content hash of the payload this note would upload. Callers compare it
      *  with the sha recorded in [SyncIndex] to spot notes edited after a sync.
      *  Only meaningful when E2EE is off: encrypted payloads carry random IVs,
@@ -976,7 +1035,11 @@ object GitHubNotes {
         if (n.deletedAt != null) head.append("deletedAt: ").append(n.deletedAt).append('\n')
         if (n.reminderAt != null) head.append("reminderAt: ").append(n.reminderAt).append('\n')
         head.append("---\n\n")
-        return head.toString() + n.content
+        // A tombstone (soft-deleted note synced as a marker) carries only the
+        // deletion timestamp; the body is not mirrored back up, so a deleted
+        // note's text never rides the mirror to another device.
+        val body = if (n.deletedAt != null) "" else n.content
+        return head.toString() + body
     }
 
     private fun quote(s: String): String =

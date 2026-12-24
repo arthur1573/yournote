@@ -1053,10 +1053,12 @@ fun NotesScreen(
                         // downloaded: the rows came back after each tap, and the
                         // download wrote a hidden note the list would not show.
                         val storedStems = storedUuids.map { it.replace("-", "").take(8) }.toSet()
+                        // Tombstones are deletion markers, not downloadable notes.
+                        val tombstonePaths = SyncIndex.loadTombstones(context)
                         val missing = remoteIndex.entries
                             .filter { e ->
                                 val uuid = SyncIndex.uuidOf(e.key)
-                                e.key !in localPaths &&
+                                e.key !in localPaths && e.key !in tombstonePaths &&
                                     (uuid.isEmpty() || (uuid !in visibleUuids && uuid !in storedStems))
                             }
                             .distinctBy { SyncIndex.uuidOf(it.key).ifEmpty { it.key } }
@@ -1225,7 +1227,7 @@ fun NotesScreen(
                                         session.token, session.login, listOf(path)
                                     )
                                 }
-                                if (ok) SyncIndex.save(context, SyncIndex.load(context) - path)
+                                if (ok) SyncIndex.removePaths(context, setOf(path))
                                 remoteIndex = SyncIndex.load(context)
                                 Toast.makeText(
                                     context,
@@ -1273,7 +1275,7 @@ fun NotesScreen(
                                         }
                                     }
                                     if (ok) {
-                                        SyncIndex.save(context, SyncIndex.load(context) - paths.toSet())
+                                        SyncIndex.removePaths(context, paths.toSet())
                                         PendingCloudDeletes.remove(context, paths)
                                     } else {
                                         PendingCloudDeletes.add(context, paths)

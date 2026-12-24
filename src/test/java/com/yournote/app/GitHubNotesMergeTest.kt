@@ -1,6 +1,7 @@
 package com.yournote.app
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -13,7 +14,7 @@ import org.junit.Test
  */
 class GitHubNotesMergeTest {
 
-    private fun note(uuid: String, title: String, body: String, updatedAt: Long = 0L, id: Int = 0) =
+    private fun note(uuid: String, title: String, body: String, updatedAt: Long = 0L, id: Int = 0, deletedAt: Long? = null) =
         Note(
             id = id,
             uuid = uuid,
@@ -21,7 +22,8 @@ class GitHubNotesMergeTest {
             content = body,
             timestamp = updatedAt,
             createdAt = updatedAt,
-            updatedAt = updatedAt
+            updatedAt = updatedAt,
+            deletedAt = deletedAt
         )
 
     @Test
@@ -147,5 +149,72 @@ class GitHubNotesMergeTest {
         val merged = GitHubNotes.merge(listOf(local), listOf(remote))
         assertEquals(1, merged.conflicts.size)
         assertTrue(merged.toLocal.first().conflict)
+    }
+
+    @Test
+    fun `remote tombstone buries the still-active local copy`() {
+        val local = note("u-1", "周报", "本地正文", 1000, id = 1)
+        val remote = note("u-1", "周报", "", 2000, deletedAt = 2000)
+        val merged = GitHubNotes.merge(listOf(local), listOf(remote))
+
+        assertEquals(1, merged.toLocal.size)
+        val marked = merged.toLocal.first()
+        assertEquals(2000L, marked.deletedAt)
+        assertFalse(marked.conflict)
+        // Local body survives the marker; only the deletion flag is applied.
+        assertEquals("本地正文", marked.content)
+    }
+
+    @Test
+    fun `local edit after the drop revives over the remote tombstone`() {
+        val local = note("u-1", "周报", "删掉之后又改过的正文", 3000, id = 1)
+        val remote = note("u-1", "周报", "", 2000, deletedAt = 2000)
+        val merged = GitHubNotes.merge(listOf(local), listOf(remote))
+
+        val kept = merged.toLocal.first()
+        assertEquals(null, kept.deletedAt)
+        assertEquals("删掉之后又改过的正文", kept.content)
+    }
+
+    @Test
+    fun `both tombstones keep the newer deletion marker`() {
+        val local = note("u-1", "周报", "", 1000, id = 1, deletedAt = 1000)
+        val remote = note("u-1", "周报", "", 2000, deletedAt = 2000)
+        val merged = GitHubNotes.merge(listOf(local), listOf(remote))
+
+        assertEquals(2000L, merged.toLocal.first().deletedAt)
+    }
+
+    @Test
+    fun `remote tombstone alone does not materialize a local row`() {
+        val remote = note("u-1", "周报", "", 2000, deletedAt = 2000)
+        val merged = GitHubNotes.merge(emptyList(), listOf(remote))
+        assertTrue(merged.toLocal.isEmpty())
+    }
+
+    @Test
+    fun `tombstone paths match by uuid stem ignoring slug drift`() {
+        val tomb = note("a5ea8bfe-0000-0000-0000-000000000001", "新标题", "", deletedAt = 2000)
+        val active = note("ceb2472c-0000-0000-0000-000000000002", "周报", "正文", 1000)
+        val files = mapOf(
+            "notes/旧标题-a5ea8bfe.md" to "sha1",
+            "notes/周报-ceb2472c.md" to "sha2"
+        )
+        val paths = GitHubNotes.tombstonePaths(files, listOf(tomb, active))
+        assertEquals(setOf("notes/旧标题-a5ea8bfe.md"), paths)
+    }
+
+    @Test
+    fun `tombstone paths are empty when no note is deleted`() {
+        val active = note("ceb2472c-0000-0000-0000-000000000002", "周报", "正文", 1000)
+        val files = mapOf("notes/周报-ceb2472c.md" to "sha2")
+        assertTrue(GitHubNotes.tombstonePaths(files, listOf(active)).isEmpty())
+    }
+
+    @Test
+    fun `tombstone without a matching remote file is dropped`() {
+        val tomb = note("a5ea8bfe-0000-0000-0000-000000000001", "新标题", "", deletedAt = 2000)
+        val files = mapOf("notes/周报-ceb2472c.md" to "sha2")
+        assertTrue(GitHubNotes.tombstonePaths(files, listOf(tomb)).isEmpty())
     }
 }

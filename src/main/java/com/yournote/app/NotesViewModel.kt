@@ -786,7 +786,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
             false
         }
         if (ok) {
-            SyncIndex.save(context, index - paths.toSet())
+            SyncIndex.removePaths(context, paths.toSet())
             PendingCloudDeletes.remove(context, paths)
             DebugLog.log("dl", "trash-purge remote=${paths.size}")
         } else {

@@ -1741,7 +1741,7 @@ object ImportSources {
                 dao.deleteNote(note)
             }
             if (remoteOk && remotePaths.isNotEmpty()) {
-                SyncIndex.save(context, index - remotePaths.toSet())
+                SyncIndex.removePaths(context, remotePaths.toSet())
             }
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val rest = getImportRecords(context).filterNot { it.sourceId == record.sourceId }
