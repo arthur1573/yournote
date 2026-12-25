@@ -64,6 +64,11 @@ object ApkDownloader {
         val target = File(dir, TARGET_NAME)
         val metaFile = File(dir, META_NAME)
 
+        // Reuse a complete, already-verified APK from a previous check: the
+        // same build's size and SHA-256 still match the published manifest, so
+        // reopening the app or re-checking updates must not download it again.
+        reuseExisting(target, expectedSize, expectedSha256)?.let { return@withContext it }
+
         val probe = probe(urls) ?: return@withContext null
         val total = if (probe.total > 0) probe.total else expectedSize
         if (total <= 0) return@withContext null
@@ -251,6 +256,19 @@ object ApkDownloader {
         dir.listFiles()?.forEach { f ->
             if (f.name.startsWith("seg")) f.delete()
         }
+    }
+
+    /**
+     * Return the existing target only when it matches the published build:
+     * non-empty, size matches the manifest (when known), and SHA-256 matches
+     * (when the build publishes one). A different or partial build fails the
+     * check and falls through to a fresh download.
+     */
+    private fun reuseExisting(target: File, expectedSize: Long, expectedSha256: String): File? {
+        if (!target.exists() || target.length() <= 0) return null
+        if (expectedSize > 0 && target.length() != expectedSize) return null
+        if (expectedSha256.isNotBlank() && !sha256(target).equals(expectedSha256, true)) return null
+        return target
     }
 
     private fun readMeta(file: File): Meta? = try {
