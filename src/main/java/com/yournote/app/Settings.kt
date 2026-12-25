@@ -1000,6 +1000,15 @@ fun SettingsScreen(
                                                         } finally {
                                                             notesSyncBusy = false
                                                         }
+                                                        // Auto-upload a private sanitized
+                                                        // log after this manual sync, if
+                                                        // the user opted in; silent on failure.
+                                                        if (settingsManager.autoUploadLogs) {
+                                                            viewModel.viewModelScope.launch(Dispatchers.IO) {
+                                                                val link = runCatching { DebugLog.autoUpload(context) }.getOrNull()
+                                                                if (!link.isNullOrBlank()) settingsManager.lastAutoLogLink = link
+                                                            }
+                                                        }
                                                         val res = outcome
                                                         val kind = when {
                                                             cancelled -> "ok"
@@ -1868,6 +1877,34 @@ fun SettingsScreen(
                             }
                         )
                     }
+                    var lastAutoLogLinkState by remember { mutableStateOf(settingsManager.lastAutoLogLink) }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    SettingsRow(
+                        title = strings.autoUploadLogs,
+                        subtitle = strings.autoUploadLogsDesc,
+                        textColor = textColor,
+                        subtextColor = subtextColor
+                    ) {
+                        Switch(
+                            checked = themeState.autoUploadLogs,
+                            onCheckedChange = {
+                                DebugLog.action("settings.auto-upload-logs")
+                                themeState.autoUploadLogs = it
+                                settingsManager.autoUploadLogs = it
+                            }
+                        )
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    UploadLinkRow(
+                        title = strings.autoUploadLastLink,
+                        link = lastAutoLogLinkState,
+                        emptyText = strings.noUploadYet,
+                        hint = strings.tapToCopy,
+                        copyText = strings.copyLink,
+                        textColor = textColor,
+                        subtextColor = subtextColor,
+                        primary = primary
+                    )
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                     var uploading by remember { mutableStateOf(false) }
                     var showUploadConfirm by remember { mutableStateOf(false) }
@@ -1904,6 +1941,7 @@ fun SettingsScreen(
                     LaunchedEffect(Unit) {
                         while (true) {
                             lastLogInfo = lastLogInfo ?: DebugLog.lastSavedName
+                            lastAutoLogLinkState = lastAutoLogLinkState ?: settingsManager.lastAutoLogLink
                             kotlinx.coroutines.delay(3000)
                         }
                     }

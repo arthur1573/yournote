@@ -12,6 +12,34 @@
 //        When the app sends X-Public: false, the item is stored as PRIVATE
 //        (p=1): it never appears in the board list and reading it requires
 //        ?token=FEEDBACK_ADMIN_TOKEN.
+// Per-install rollback for private auto-uploaded logs: keep the newest
+// MAX_KEEP and drop anything older than MAX_AGE. Runs on each upload because
+// this Pages project has no scheduled Worker.
+const AUTO_LOGS_MAX_KEEP = 10;
+const AUTO_LOGS_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+
+async function pruneAutoLogs(env, install) {
+  try {
+    const prefix = `logs/auto/${install}/`;
+    const listed = await env.YOURNOTE_LOGS.list({ prefix, limit: 1000 });
+    const objects = listed.objects || [];
+    const now = Date.now();
+    const sorted = objects
+      .map((o) => ({ key: o.key, uploaded: o.uploaded ? Date.parse(o.uploaded) : 0 }))
+      .sort((a, b) => b.uploaded - a.uploaded);
+    const doomed = sorted
+      .map((o, i) => ({ ...o, rank: i }))
+      .filter((o) => o.rank >= AUTO_LOGS_MAX_KEEP || (o.uploaded && now - o.uploaded > AUTO_LOGS_MAX_AGE_MS))
+      .map((o) => o.key);
+    for (const key of doomed) {
+      await env.YOURNOTE_LOGS.delete(key);
+    }
+  } catch (e) {
+    // Pruning must never break the upload: leave the stale objects for the
+    // next run rather than failing the request.
+  }
+}
+
 export async function onRequestPost(context) {
   const { request, env } = context;
   try {
@@ -57,6 +85,45 @@ export async function onRequestPost(context) {
         ? `feedback/${vis}/${install}/${github}/${id}`
         : `feedback/${vis}/${install}/${id}`;
       publicUrl = `${new URL(request.url).origin}/api/feedback/${vis}/${id}`;
+    } else if (kind === "log-auto") {
+      // Private auto-uploaded debug log. The path itself carries the per-install
+      // id so the matching reader can check "same device" without a session:
+      //   logs/auto/<install>/<github-or-anon>/<file>
+      // Only the uploader (same install id) and the admin can read it; see
+      // api/logs/auto/[[path]].js.
+      const install = (request.headers.get("X-Install") || "")
+        .trim()
+        .replace(/[^a-zA-Z0-9_-]/g, "")
+        .slice(0, 40) || "anon";
+      const github = (request.headers.get("X-Github") || "")
+        .trim()
+        .replace(/[^a-zA-Z0-9_-]/g, "")
+        .slice(0, 39) || "anon";
+      const stamp = new Date()
+        .toISOString()
+        .replace(/[-:T]/g, "")
+        .slice(0, 14);
+      const file = `yournote-auto-${stamp}-${crypto.randomUUID().slice(0, 8)}.log`;
+      key = `logs/auto/${install}/${github}/${file}`;
+      // The link carries the install id as a query param so the uploader can
+      // open it in a browser without sending the X-Install header; the random
+      // per-install id and the random file suffix make the link unguessable.
+      publicUrl = `${new URL(request.url).origin}/api/logs/auto/${install}/${github}/${file}?install=${install}`;
+      await env.YOURNOTE_LOGS.put(key, body, {
+        httpMetadata: { contentType: "text/plain" },
+      });
+      // Roll the per-install history: keep the newest N and drop anything
+      // older than the retention window. There is no scheduled Worker in this
+      // Pages project, so pruning rides on each upload.
+      await pruneAutoLogs(env, install);
+      return new Response(publicUrl, {
+        status: 200,
+        headers: {
+          "Access-Control-Allow-Origin": "*",
+          "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+          "Access-Control-Allow-Headers": "Content-Type, X-Filename, X-Kind, X-Version, X-Public, X-Install, X-Github",
+        },
+      });
     } else {
       const safe = filename.replace(/[^a-zA-Z0-9._-]/g, "_");
       key = `logs/${safe}`;

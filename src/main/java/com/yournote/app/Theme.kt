@@ -362,6 +362,19 @@ class SettingsManager(context: Context) {
         get() = prefs.getString("last_feedback_link", null)
         set(value) = prefs.edit().putString("last_feedback_link", value).apply()
 
+    // Auto-upload private sanitized logs after each sync. Off by default:
+    // nothing is sent until the user turns this on, and the upload strips any
+    // note title / body before it leaves the device.
+    var autoUploadLogs: Boolean
+        get() = prefs.getBoolean("auto_upload_logs", false)
+        set(value) = prefs.edit().putBoolean("auto_upload_logs", value).apply()
+
+    // Link of the most recent auto-uploaded log, kept so the Settings row can
+    // show what was uploaded (and the user can open the same private link).
+    var lastAutoLogLink: String?
+        get() = prefs.getString("last_auto_log_link", null)
+        set(value) = prefs.edit().putString("last_auto_log_link", value).apply()
+
     // Optional biometric app lock: when enabled the app shows a fingerprint /
     // face unlock screen at launch (Settings -> App lock).
     var appLockEnabled: Boolean
@@ -434,6 +447,7 @@ class AppThemeState(settings: SettingsManager) {
     var usageStatsEnabled by mutableStateOf(settings.usageStatsEnabled)
     var ghProxyEnabled by mutableStateOf(settings.ghProxyEnabled)
     var appLockEnabled by mutableStateOf(settings.appLockEnabled)
+    var autoUploadLogs by mutableStateOf(settings.autoUploadLogs)
 
     // Nine switches behind one observable map: flipping any of them recomposes
     // both the settings row and the editor menu entry that read the same key.
@@ -464,6 +478,7 @@ internal fun applySettingsToTheme(
     themeState.usageStatsEnabled = sm.usageStatsEnabled
     themeState.ghProxyEnabled = sm.ghProxyEnabled
     themeState.appLockEnabled = sm.appLockEnabled
+    themeState.autoUploadLogs = sm.autoUploadLogs
     EditorTools.ALL.forEach { themeState.editorTools[it] = sm.editorToolEnabled(it) }
     // The relay switch decides which host every GitHub call uses.
     GhNet.init(context)

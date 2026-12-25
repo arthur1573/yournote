@@ -788,6 +788,15 @@ fun NotesScreen(
                     }
                     remoteIndex = SyncIndex.load(context)
                 }
+                // Auto-upload a private sanitized log once the sync settles, if
+                // the user opted in. Runs off the main thread; a failure stays
+                // silent and never blocks the sync result.
+                if (settingsManager.autoUploadLogs) {
+                    viewModel.viewModelScope.launch(Dispatchers.IO) {
+                        val link = runCatching { DebugLog.autoUpload(context) }.getOrNull()
+                        if (!link.isNullOrBlank()) settingsManager.lastAutoLogLink = link
+                    }
+                }
                 if (!showToast) return@launch
                 val res = outcome
                 if (res == null) {

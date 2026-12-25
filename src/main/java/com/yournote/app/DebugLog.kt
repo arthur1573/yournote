@@ -661,4 +661,94 @@ object DebugLog {
         }
     }
 
+    // ─── Private auto-upload ────────────────────────────────────────
+
+    /**
+     * Redact anything that could carry a note title or body before a log leaves
+     * the device. The logger already records mostly shapes/counts/booleans; the
+     * few call sites that still embed free text are stripped here at the single
+     * upload exit, so a missed call site cannot leak content.
+     *
+     * Kept fields: timestamps, tags, uuid8 stems, lengths, sizes, codes,
+     * booleans, hash prefixes, exception class names.
+     */
+    internal fun sanitize(raw: String): String =
+        raw.split("\n").joinToString("\n") { sanitizeLine(it) }
+
+    private fun sanitizeLine(line: String): String {
+        var out = line
+        // Note path: notes/<slug>-<uuid8>.md -> keep only the uuid stem, the
+        // slug is derived from the note title and must not travel up.
+        out = out.replace(
+            Regex("notes/[^/\\s]+?-([0-9a-f]{8})\\.md"),
+            "notes/$1.md"
+        )
+        // Free-text fields that hold a body first line, API response, sync
+        // message, or dialog on-screen text. body/msg/message/text run to the
+        // end of the line (their value may contain spaces); lFirst/rFirst only
+        // take the first token so the following structural fields survive.
+        for (key in listOf("body", "msg", "message", "text")) {
+            out = out.replace(Regex("$key=.*"), "$key=<redacted>")
+        }
+        for (key in listOf("lFirst", "rFirst")) {
+            out = out.replace(Regex("$key=\\S+"), "$key=<redacted>")
+        }
+        // Inline JSON fragment (API response may hold email / name / repo).
+        out = out.replace(Regex("\\{[^{}]*}"), "<json>")
+        // URLs.
+        out = out.replace(Regex("https?://\\S+"), "<url>")
+        // Stack-trace frame: keep the class/method, drop the file:line path.
+        out = out.replace(
+            Regex("([\\w.$]+)\\([\\w.]+\\.(kt|java):\\d+\\)"),
+            "$1"
+        )
+        return out
+    }
+
+    /**
+     * Snapshot the current buffer, sanitize it, and POST it as a private log.
+     * Returns the readable private URL on success, null on any failure. The
+     * upload itself never throws into the caller; the sync hook calls this off
+     * the main thread and ignores a null result.
+     */
+    fun autoUpload(context: Context): String? {
+        val snapshot = text()
+        if (snapshot.isBlank()) return null
+        val ctx = context.applicationContext
+        val install = InstallId.get(ctx)
+        val github = GitHubAuth.login(ctx)
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+        val filename = "yournote-auto-$stamp.log"
+        val header = buildString {
+            appendLine("== YourNote auto-uploaded log ==")
+            appendLine("auto=true install=$install" +
+                (if (!github.isNullOrBlank()) " login=$github" else ""))
+            appendLine(buildInfo(ctx))
+        }
+        val body = header + sanitize(snapshot)
+        return try {
+            val conn = URL(UPLOAD_URL).openConnection() as HttpURLConnection
+            conn.requestMethod = "POST"
+            conn.doOutput = true
+            conn.connectTimeout = 20_000
+            conn.readTimeout = 40_000
+            conn.setRequestProperty("Content-Type", "text/plain; charset=utf-8")
+            conn.setRequestProperty("X-Filename", filename)
+            conn.setRequestProperty("X-Kind", "log-auto")
+            conn.setRequestProperty("X-Public", "false")
+            conn.setRequestProperty("X-Version", appVersion(ctx))
+            conn.setRequestProperty("X-Install", install)
+            if (!github.isNullOrBlank()) conn.setRequestProperty("X-Github", github)
+            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            if (code in 200..299) {
+                val resp = (conn.inputStream ?: conn.errorStream)
+                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                resp.trim().takeIf { it.startsWith("http") }
+            } else null
+        } catch (e: Exception) {
+            null
+        }
+    }
+
 }
