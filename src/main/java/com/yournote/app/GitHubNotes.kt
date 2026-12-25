@@ -851,12 +851,22 @@ object GitHubNotes {
                     conflict = true,
                     conflictOf = winner.uuid
                 )
-            } else if (r.updatedAt > l.updatedAt || (l.content.isBlank() && r.content.isNotBlank())) {
-                // A local empty shell (body blank) must not mask a remote note
-                // that still has content: treat the remote body as the winner
-                // and restore it, even when the local row was stamped later.
-                localByUuid[r.uuid] = r
-                toLocal += r.copy(id = l.id)
+            } else {
+                val lb = normBody(l.content)
+                val rb = normBody(r.content)
+                val subset = isSubsetPair(lb, rb)
+                val remoteWins = when {
+                    l.content.isBlank() -> r.content.isNotBlank()
+                    subset -> rb.length > lb.length
+                    else -> r.updatedAt > l.updatedAt
+                }
+                if (remoteWins) {
+                    // A local empty shell (body blank) must not mask a remote note
+                    // that still has content: treat the remote body as the winner
+                    // and restore it, even when the local row was stamped later.
+                    localByUuid[r.uuid] = r
+                    toLocal += r.copy(id = l.id)
+                }
             }
         }
 
@@ -916,12 +926,29 @@ object GitHubNotes {
      * no losing copy is retained. If either side lost the header the user
      * edited that copy by hand, and the real difference still counts as a
      * two-device conflict.
+     *
+     * A subset body is also not a conflict: with the same title, if one body
+     * fully contains the other non-empty copy, it is an earlier/truncated
+     * pull of the same article rather than a divergent edit; LWW keeps the
+     * longer copy.
      */
     private fun isConflict(l: Note, r: Note): Boolean {
         if (l.content.isBlank() || r.content.isBlank()) return false
         if (isImportedNote(l) && isImportedNote(r)) return false
-        return normTitle(l.title) != normTitle(r.title) || normBody(l.content) != normBody(r.content)
+        if (normTitle(l.title) != normTitle(r.title)) return true
+        val lb = normBody(l.content)
+        val rb = normBody(r.content)
+        if (lb == rb) return false
+        if (isSubsetPair(lb, rb)) return false
+        return true
     }
+
+    /**
+     * True when both normalized bodies are non-empty and one fully contains the
+     * other: an earlier/truncated pull of the same article, not a divergent edit.
+     */
+    private fun isSubsetPair(lb: String, rb: String): Boolean =
+        lb.isNotEmpty() && rb.isNotEmpty() && (lb.contains(rb) || rb.contains(lb))
 
     /**
      * A note still in its freshly imported shape: the body starts with the

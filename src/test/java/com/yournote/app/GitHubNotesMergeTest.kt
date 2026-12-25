@@ -126,6 +126,25 @@ class GitHubNotesMergeTest {
     }
 
     @Test
+    fun `subset body is not a conflict and keeps the longer local copy`() {
+        val local = note("u-1", "胡萝卜文集3", "段落一正文。段落二正文。段落三正文。", 1000, id = 1)
+        val remote = note("u-1", "胡萝卜文集3", "段落一正文。", 2000)
+        val merged = GitHubNotes.merge(listOf(local), listOf(remote))
+        assertTrue(merged.conflicts.isEmpty())
+        val kept = merged.upload.first { it.uuid == "u-1" }
+        assertTrue(kept.content.contains("段落三正文"))
+    }
+
+    @Test
+    fun `subset body is not a conflict and keeps the longer remote copy`() {
+        val local = note("u-1", "周刊", "导语一句。", 1000, id = 1)
+        val remote = note("u-1", "周刊", "导语一句。正文第二段。", 2000)
+        val merged = GitHubNotes.merge(listOf(local), listOf(remote))
+        assertTrue(merged.conflicts.isEmpty())
+        assertTrue(merged.toLocal.first().content.contains("正文第二段"))
+    }
+
+    @Test
     fun `local empty shell overwritten by remote does not raise a conflict`() {
         val local = note("u-1", "周报", "", 1000, id = 1)
         val remote = note("u-1", "周报", "远端正文", 2000)
