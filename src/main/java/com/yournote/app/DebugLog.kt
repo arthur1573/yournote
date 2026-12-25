@@ -16,6 +16,7 @@ import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 
 /**
  * Lightweight in-app logger. When the user turns on "调试模式" in Settings,
@@ -88,8 +89,9 @@ object DebugLog {
     @Volatile private var lastFlushAt = 0L
     private val flushLock = Any()
 
-    /** Pages Function that receives the log and stores it into R2. Same origin
-     * as the APK downloads, so it works in mainland-China networks. */
+    /** Pages Function that receives manual debug logs and feedback, stored in R2.
+     * Same origin as the APK downloads, so it works in mainland-China networks.
+     * Auto logs are committed straight to the private notes mirror instead. */
     private const val UPLOAD_URL =
         "https://yournote-apk.pages.dev/api/upload"
 
@@ -705,50 +707,81 @@ object DebugLog {
         return out
     }
 
+    /** Keep at most this many auto logs per install, and drop anything older than this. */
+    private const val AUTO_LOGS_MAX_KEEP = 10
+    private const val AUTO_LOGS_MAX_AGE_MS = 30L * 24 * 60 * 60 * 1000
+    private val AUTO_LOG_NAME_RE = Regex("""yournote-auto-(\d{8}-\d{6})-""")
+
     /**
-     * Snapshot the current buffer, sanitize it, and POST it as a private log.
-     * Returns the readable private URL on success, null on any failure. The
-     * upload itself never throws into the caller; the sync hook calls this off
-     * the main thread and ignores a null result.
+     * Snapshot the current buffer, sanitize it, and commit it to the private
+     * notes mirror under `logs/auto/<install>/`. Returns the readable GitHub
+     * file URL on success, null on any failure. Never throws into the caller;
+     * the sync hook calls this off the main thread and ignores a null result.
      */
     fun autoUpload(context: Context): String? {
         val snapshot = text()
-        if (snapshot.isBlank()) return null
+        if (snapshot.isBlank()) {
+            event("auto-upload", "blank snapshot")
+            return null
+        }
         val ctx = context.applicationContext
+        val session = GitHubAuth.notesSession(ctx)
+        if (session == null) {
+            event("auto-upload", "no notes session")
+            return null
+        }
         val install = InstallId.get(ctx)
-        val github = GitHubAuth.login(ctx)
         val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-        val filename = "yournote-auto-$stamp.log"
+        val rand = UUID.randomUUID().toString().replace("-", "").take(8)
+        val filename = "yournote-auto-$stamp-$rand.log"
+        val relPath = "${GitHubNotes.AUTO_LOG_DIR}/$install/$filename"
         val header = buildString {
             appendLine("== YourNote auto-uploaded log ==")
-            appendLine("auto=true install=$install" +
-                (if (!github.isNullOrBlank()) " login=$github" else ""))
+            appendLine("auto=true install=${install.take(8)} login=${session.login}")
             appendLine(buildInfo(ctx))
         }
         val body = header + sanitize(snapshot)
         return try {
-            val conn = URL(UPLOAD_URL).openConnection() as HttpURLConnection
-            conn.requestMethod = "POST"
-            conn.doOutput = true
-            conn.connectTimeout = 20_000
-            conn.readTimeout = 40_000
-            conn.setRequestProperty("Content-Type", "text/plain; charset=utf-8")
-            conn.setRequestProperty("X-Filename", filename)
-            conn.setRequestProperty("X-Kind", "log-auto")
-            conn.setRequestProperty("X-Public", "false")
-            conn.setRequestProperty("X-Version", appVersion(ctx))
-            conn.setRequestProperty("X-Install", install)
-            if (!github.isNullOrBlank()) conn.setRequestProperty("X-Github", github)
-            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-            val code = conn.responseCode
-            if (code in 200..299) {
-                val resp = (conn.inputStream ?: conn.errorStream)
-                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
-                resp.trim().takeIf { it.startsWith("http") }
-            } else null
+            val existing = GitHubNotes.listAutoLogs(session.token, session.login, install)
+            val doomed = pruneCandidates(existing)
+            val w = GitHubNotes.putAutoLog(
+                session.token, session.login, relPath, body, "logs: auto-upload debug log"
+            )
+            if (!w.ok) {
+                event("auto-upload", "save fail code=${w.httpCode}")
+                return null
+            }
+            var delOk = true
+            if (doomed.isNotEmpty()) {
+                delOk = GitHubNotes.deleteAutoLogs(session.token, session.login, doomed)
+            }
+            event("auto-upload", "ok path=$relPath pruned=${doomed.size} delOk=$delOk")
+            "https://github.com/${session.login}/${GitHubNotes.REPO_NAME}/blob/main/$relPath"
         } catch (e: Exception) {
+            event("auto-upload", "error ${e.javaClass.simpleName}")
             null
         }
+    }
+
+    /**
+     * Newest-first by filename stamp. Keep the newest [AUTO_LOGS_MAX_KEEP];
+     * anything past the retention window is dropped even under the cap.
+     */
+    private fun pruneCandidates(entries: List<GitHubNotes.AutoLogEntry>): List<String> {
+        val now = System.currentTimeMillis()
+        val stamped: List<Pair<GitHubNotes.AutoLogEntry, Long>> = entries.mapNotNull { e ->
+            val m = AUTO_LOG_NAME_RE.find(e.name) ?: return@mapNotNull null
+            val ts = runCatching {
+                SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).parse(m.groupValues[1])?.time
+            }.getOrNull() ?: return@mapNotNull null
+            e to ts
+        }.sortedByDescending { it.second }
+        val doomed = ArrayList<String>()
+        for (idx in stamped.indices) {
+            val (e, ts) = stamped[idx]
+            if (idx >= AUTO_LOGS_MAX_KEEP || now - ts > AUTO_LOGS_MAX_AGE_MS) doomed += e.path
+        }
+        return doomed
     }
 
 }

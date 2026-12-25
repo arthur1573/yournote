@@ -1004,6 +1004,7 @@ fun SettingsScreen(
                                                         // log after this manual sync, if
                                                         // the user opted in; silent on failure.
                                                         if (settingsManager.autoUploadLogs) {
+                                                            DebugLog.event("auto-upload", "trigger enabled=true")
                                                             viewModel.viewModelScope.launch(Dispatchers.IO) {
                                                                 val link = runCatching { DebugLog.autoUpload(context) }.getOrNull()
                                                                 if (!link.isNullOrBlank()) settingsManager.lastAutoLogLink = link
@@ -1889,6 +1890,7 @@ fun SettingsScreen(
                             checked = themeState.autoUploadLogs,
                             onCheckedChange = {
                                 DebugLog.action("settings.auto-upload-logs")
+                                DebugLog.event("auto-upload", "switch on=$it")
                                 themeState.autoUploadLogs = it
                                 settingsManager.autoUploadLogs = it
                             }

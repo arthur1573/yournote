@@ -51,6 +51,8 @@ object GitHubNotes {
     private const val DIR = "notes"
     /** The single-file bundle this format replaced; kept only for migration. */
     private const val LEGACY = "notes.json"
+    /** Folder holding private auto-uploaded debug logs, one subfolder per install. */
+    const val AUTO_LOG_DIR = "logs/auto"
     // Resolved per call so the Settings switch can move every request onto
     // the Pages relay without restarting anything.
     private val API: String get() = GhNet.apiBase()
@@ -195,6 +197,85 @@ object GitHubNotes {
         } else {
             Result(false, "settings save failed (HTTP $code) ${text.take(80)}", repo, code)
         }
+    }
+
+    /** One auto-uploaded log file held in the notes mirror. */
+    data class AutoLogEntry(val path: String, val sha: String, val name: String)
+
+    /**
+     * List the auto logs held under `logs/auto/<install>/`. The Contents API
+     * returns a JSON array of entries; a missing or unreadable folder yields
+     * an empty list rather than throwing.
+     */
+    fun listAutoLogs(token: String, login: String, install: String): List<AutoLogEntry> {
+        val dir = "$AUTO_LOG_DIR/$install"
+        val url = "$API/repos/$login/$REPO_NAME/contents/$dir"
+        val (code, body) = request("GET", url, token, null)
+        if (code != 200) return emptyList()
+        return runCatching {
+            val arr = org.json.JSONArray(body)
+            val out = ArrayList<AutoLogEntry>(arr.length())
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val p = o.optString("path")
+                val sha = o.optString("sha")
+                if (p.isNotBlank() && sha.isNotBlank()) {
+                    out += AutoLogEntry(p, sha, o.optString("name"))
+                }
+            }
+            out
+        }.getOrElse { emptyList() }
+    }
+
+    /**
+     * Write one auto log file through the Contents API, keeping the previous
+     * blob sha when the file already exists. Returns a [Result] carrying the
+     * HTTP code so the caller can tell a dropped token apart from a real failure.
+     */
+    fun putAutoLog(token: String, login: String, relPath: String, text: String, message: String): Result {
+        val url = "$API/repos/$login/$REPO_NAME/contents/$relPath"
+        var sha: String? = null
+        val (gCode, gText) = request("GET", url, token, null)
+        if (gCode == 200) {
+            sha = runCatching { JSONObject(gText).optString("sha").ifBlank { null } }.getOrNull()
+        }
+        val body = JSONObject()
+            .put("message", message)
+            .put("content", Base64.encodeToString(text.toByteArray(Charsets.UTF_8), Base64.NO_WRAP))
+            .apply { sha?.let { put("sha", it) } }
+            .toString()
+        val (code, resp) = request("PUT", url, token, body)
+        return if (code == 200 || code == 201) {
+            Result(true, "log saved", "$login/$REPO_NAME", code)
+        } else {
+            Result(false, "log save failed (HTTP $code) ${resp.take(80)}", "$login/$REPO_NAME", code)
+        }
+    }
+
+    /**
+     * Delete stale auto log files by path. Each Contents-API delete is its own
+     * commit; a missing sha (already gone) is skipped. Returns false if any
+     * delete did not succeed.
+     */
+    fun deleteAutoLogs(token: String, login: String, paths: List<String>): Boolean {
+        if (paths.isEmpty()) return true
+        var ok = true
+        for (p in paths) {
+            val url = "$API/repos/$login/$REPO_NAME/contents/$p"
+            var sha: String? = null
+            val (gCode, gText) = request("GET", url, token, null)
+            if (gCode == 200) {
+                sha = runCatching { JSONObject(gText).optString("sha").ifBlank { null } }.getOrNull()
+            }
+            if (sha == null) continue
+            val body = JSONObject()
+                .put("message", "logs: prune stale auto log")
+                .put("sha", sha)
+                .toString()
+            val (code, _) = request("DELETE", url, token, body)
+            if (code !in 200..299) ok = false
+        }
+        return ok
     }
 
     /**

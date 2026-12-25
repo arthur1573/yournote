@@ -792,6 +792,7 @@ fun NotesScreen(
                 // the user opted in. Runs off the main thread; a failure stays
                 // silent and never blocks the sync result.
                 if (settingsManager.autoUploadLogs) {
+                    DebugLog.event("auto-upload", "trigger enabled=true")
                     viewModel.viewModelScope.launch(Dispatchers.IO) {
                         val link = runCatching { DebugLog.autoUpload(context) }.getOrNull()
                         if (!link.isNullOrBlank()) settingsManager.lastAutoLogLink = link
