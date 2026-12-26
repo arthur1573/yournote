@@ -719,31 +719,41 @@ object DebugLog {
      * the sync hook calls this off the main thread and ignores a null result.
      */
     fun autoUpload(context: Context): String? {
-        val snapshot = text()
-        if (snapshot.isBlank()) {
-            event("auto-upload", "blank snapshot")
-            return null
-        }
         val ctx = context.applicationContext
-        val session = GitHubAuth.notesSession(ctx)
-        if (session == null) {
-            event("auto-upload", "no notes session")
-            return null
-        }
-        val install = InstallId.get(ctx)
-        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-        val rand = UUID.randomUUID().toString().replace("-", "").take(8)
-        val filename = "yournote-auto-$stamp-$rand.log"
-        val relPath = "${GitHubNotes.AUTO_LOG_DIR}/$install/$filename"
-        val header = buildString {
-            appendLine("== YourNote auto-uploaded log ==")
-            appendLine("auto=true install=${install.take(8)} login=${session.login}")
-            appendLine(buildInfo(ctx))
-        }
-        val body = header + sanitize(snapshot)
         return try {
-            val existing = GitHubNotes.listAutoLogs(session.token, session.login, install)
+            val snapshot = text()
+            if (snapshot.isBlank()) {
+                event("auto-upload", "blank snapshot")
+                return null
+            }
+            val session = GitHubAuth.notesSession(ctx)
+            if (session == null) {
+                event("auto-upload", "no notes session")
+                return null
+            }
+            val install = InstallId.get(ctx)
+            val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+            val rand = UUID.randomUUID().toString().replace("-", "").take(8)
+            val filename = "yournote-auto-$stamp-$rand.log"
+            val relPath = "${GitHubNotes.AUTO_LOG_DIR}/$install/$filename"
+            val header = buildString {
+                appendLine("== YourNote auto-uploaded log ==")
+                appendLine("auto=true install=${install.take(8)} login=${session.login}")
+                appendLine(buildInfo(ctx))
+            }
+            val body = header + sanitize(snapshot)
+            // Step trace so a dropped upload can be read off the next log: the
+            // previous build only logged the final outcome, so a failure before
+            // the first network call left no evidence at all.
+            event("auto-upload", "start install=${install.take(8)} login=${session.login}")
+
+            val existing = runCatching {
+                GitHubNotes.listAutoLogs(session.token, session.login, install)
+            }.onFailure { e ->
+                event("auto-upload", "list error ${e.javaClass.simpleName}: ${e.message}")
+            }.getOrDefault(emptyList())
             val doomed = pruneCandidates(existing)
+
             val w = GitHubNotes.putAutoLog(
                 session.token, session.login, relPath, body, "logs: auto-upload debug log"
             )
@@ -757,8 +767,8 @@ object DebugLog {
             }
             event("auto-upload", "ok path=$relPath pruned=${doomed.size} delOk=$delOk")
             "https://github.com/${session.login}/${GitHubNotes.REPO_NAME}/blob/main/$relPath"
-        } catch (e: Exception) {
-            event("auto-upload", "error ${e.javaClass.simpleName}")
+        } catch (e: Throwable) {
+            event("auto-upload", "error ${e.javaClass.simpleName}: ${e.message}")
             null
         }
     }
