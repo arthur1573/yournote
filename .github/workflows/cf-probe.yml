@@ -1,0 +1,130 @@
+name: CF Probe
+
+# 临时只读探针：确认仓库里的 Cloudflare 凭证能读 zhaoyatao.com 这个 zone 的
+# 安全配置（质询来源）。只打印结论性字段，不打印账号 ID 全文或密钥。
+# 用完即删。
+
+on:
+  push:
+    branches: ["cf-probe*"]
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Probe zone security configuration
+        env:
+          CF_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_GKEY: ${{ secrets.GLOBALAPIKEY }}
+          CF_EMAIL: me@zhaoyatao.com
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error
+
+          BASE = "https://api.cloudflare.com/client/v4"
+          tok = (os.environ.get("CF_TOKEN") or "").strip()
+          gkey = (os.environ.get("CF_GKEY") or "").strip()
+          email = (os.environ.get("CF_EMAIL") or "").strip()
+          print("CF_API_TOKEN 存在:", bool(tok))
+          print("GLOBALAPIKEY 存在:", bool(gkey))
+
+          def call(path, headers):
+              req = urllib.request.Request(BASE + path, headers=headers)
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as r:
+                      return r.status, json.loads(r.read().decode())
+              except urllib.error.HTTPError as e:
+                  body = e.read().decode(errors="replace")
+                  try:
+                      return e.code, json.loads(body)
+                  except Exception:
+                      return e.code, {"raw": body[:300]}
+              except Exception as e:
+                  return 0, {"error": repr(e)[:200]}
+
+          def bearer(t):
+              return {"Authorization": "Bearer " + t, "Content-Type": "application/json"}
+
+          def gkeyh(e, k):
+              return {"X-Auth-Email": e, "X-Auth-Key": k, "Content-Type": "application/json"}
+
+          zone = None
+          used = None
+          candidates = []
+          if tok:
+              candidates.append(("CF_API_TOKEN(Bearer)", bearer(tok)))
+          if gkey:
+              for e in [email, "zhaoyataorun@outlook.com", "arthursimpsons@outlook.com"]:
+                  if e:
+                      candidates.append(("GLOBALAPIKEY(%s)" % e, gkeyh(e, gkey)))
+
+          for name, h in candidates:
+              st, d = call("/zones?name=zhaoyatao.com", h)
+              ok = isinstance(d, dict) and d.get("success")
+              n = len(d.get("result") or []) if isinstance(d, dict) else 0
+              print("认证尝试 %-42s HTTP %s success=%s zones=%d %s" % (
+                  name, st, ok, n,
+                  (d.get("errors") or [{}])[0].get("message", "") if isinstance(d, dict) else ""))
+              if ok and n:
+                  zone = d["result"][0]
+                  used = (name, h)
+                  break
+
+          if not zone:
+              print("结论：两个凭证都无法读取 zhaoyatao.com 的 zone，权限不足。")
+              raise SystemExit(0)
+
+          zid = zone["id"]
+          print("\n== zone 概览 ==")
+          print("name=%s status=%s type=%s plan=%s paused=%s" % (
+              zone.get("name"), zone.get("status"), zone.get("type"),
+              (zone.get("plan") or {}).get("name"), zone.get("paused")))
+          print("development_mode=%s" % zone.get("development_mode"))
+
+          name, h = used
+          st, d = call("/zones/%s/settings" % zid, h)
+          keys = ["security_level", "under_attack", "challenge_ttl", "browser_check",
+                  "ssl", "always_use_https", "min_tls_version", "security_header",
+                  "automatic_https_rewrites", "opportunistic_encryption"]
+          print("\n== 关键设置 ==")
+          if isinstance(d, dict) and d.get("success"):
+              got = {s["id"]: s.get("value") for s in d["result"] if s.get("id") in keys}
+              for k in keys:
+                  if k in got:
+                      print("%-26s %s" % (k, got[k]))
+          else:
+              print("读取 settings 失败:", st, str(d)[:200])
+
+          st, d = call("/zones/%s/bot_management" % zid, h)
+          print("\n== bot_management ===")
+          if isinstance(d, dict) and d.get("success"):
+              r = d.get("result") or {}
+              print({k: r.get(k) for k in ("fight_mode", "enable_js", "using_latest_model", "sbfm_definitely_automated")})
+          else:
+              print("HTTP", st, str(d)[:160])
+
+          st, d = call("/zones/%s/rulesets?per_page=50" % zid, h)
+          print("\n== rulesets 列表 ==")
+          phases = []
+          if isinstance(d, dict) and d.get("success"):
+              for rs in d.get("result") or []:
+                  if rs.get("phase") in ("http_request_firewall_custom", "http_request_firewall_managed",
+                                         "http_ratelimit", "http_request_dynamic_redirect",
+                                         "http_request_transform", "http_request_late_transform"):
+                      phases.append(rs)
+                      print("phase=%-32s kind=%-8s name=%s 规则数=%s" % (
+                          rs.get("phase"), rs.get("kind"), rs.get("name"),
+                          rs.get("rules") and len(rs["rules"]) or 0))
+              if not phases:
+                  print("没有 WAF/限流类 ruleset（说明质询不是来自自定义 WAF 规则）")
+          else:
+              print("HTTP", st, str(d)[:160])
+
+          print("\n== 自定义 WAF 规则明细 ==")
+          for rs in phases:
+              for rule in (rs.get("rules") or []):
+                  print("phase=%s action=%s enabled=%s expr=%s" % (
+                      rs.get("phase"), rule.get("action"),
+                      rule.get("enabled", True), rule.get("expression")))
+          PY
