@@ -60,6 +60,17 @@ class LogSanitizeTest {
     }
 
     @Test
+    fun jsonFragmentDoesNotThrowOnBraceRegex() {
+        // Regression: the JSON-fragment regex used a bare closing brace
+        // "\{[^{}]*}" which the Android regex engine rejects with
+        // PatternSyntaxException; sanitize must never throw on a plain line.
+        val line = "[http] resp {\"sha\":\"da0c4eb8\",\"size\":123} ok=true"
+        val out = DebugLog.sanitize(line)
+        assertTrue(out.contains("<json>"))
+        assertTrue(out.contains("ok=true"))
+    }
+
+    @Test
     fun stackFrameFileDroppedClassKept() {
         val line = "[sync] pull error IOException: timeout @ GitHubNotes.fetch(GitHubNotes.kt:128)"
         val out = DebugLog.sanitize(line)

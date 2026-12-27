@@ -696,7 +696,10 @@ object DebugLog {
             out = out.replace(Regex("$key=\\S+"), "$key=<redacted>")
         }
         // Inline JSON fragment (API response may hold email / name / repo).
-        out = out.replace(Regex("\\{[^{}]*}"), "<json>")
+        // Both braces are escaped: a bare closing brace is parsed as a
+        // quantifier opener on the Android regex engine and throws
+        // PatternSyntaxException, which would abort the whole sanitize.
+        out = out.replace(Regex("\\{[^{}]*\\}"), "<json>")
         // URLs.
         out = out.replace(Regex("https?://\\S+"), "<url>")
         // Stack-trace frame: keep the class/method, drop the file:line path.
