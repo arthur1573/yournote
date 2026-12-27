@@ -1,0 +1,48 @@
+name: CF Pages4
+
+on:
+  push:
+    branches: ["cf-probe*"]
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: detail + try connect git
+        env:
+          CF_GKEY: ${{ secrets.GLOBALAPIKEY }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error
+          BASE="https://api.cloudflare.com/client/v4"
+          H={"X-Auth-Email":"zhaoyataorun@outlook.com","X-Auth-Key":(os.environ.get("CF_GKEY") or "").strip(),"Content-Type":"application/json"}
+          def call(path, method="GET", body=None):
+              data=json.dumps(body).encode() if body is not None else None
+              req=urllib.request.Request(BASE+path, headers=H, method=method, data=data)
+              try:
+                  with urllib.request.urlopen(req, timeout=40) as r: return r.status, json.loads(r.read().decode())
+              except urllib.error.HTTPError as e:
+                  b=e.read().decode(errors="replace")
+                  try: return e.code, json.loads(b)
+                  except Exception: return e.code, {"raw": b[:400]}
+          st,d=call("/zones?name=zhaoyatao.com")
+          aid=d["result"][0]["account"]["id"]
+          st,d=call("/accounts/%s/pages/projects/html"%aid)
+          r=d["result"]
+          print("detail HTTP", st)
+          print(" name=%s sub=%s created=%s"%((r.get("name")),(r.get("subdomain")),r.get("created_on")))
+          print(" source=%s"%json.dumps(r.get("source"), ensure_ascii=False))
+          print(" build_config=%s"%json.dumps(r.get("build_config"), ensure_ascii=False))
+          print(" prod_branch=%s canonical=%s"%(r.get("production_branch"), r.get("canonical_deployment") is not None))
+          print("\n=== PATCH 尝试接 GitHub ===")
+          for body in (
+              {"source":{"type":"github","config":{"owner":"arthur1573","repo_name":"arthur1573.github.io","production_branch":"0.2","deployments_enabled":True,"production_deployments_enabled":True,"build_command":"","destination_dir":"","root_dir":""}}},
+              {"source":{"type":"github","config":{"owner":"arthur1573","repo_name":"arthur1573.github.io","production_branch":"0.2"}}},
+          ):
+              st,d=call("/accounts/%s/pages/projects/html"%aid,"PATCH",body)
+              print("PATCH HTTP %s success=%s errors=%s"%(st, d.get("success"), json.dumps(d.get("errors"), ensure_ascii=False)[:300]))
+              if d.get("success"):
+                  print("  new source:", json.dumps(d["result"].get("source"), ensure_ascii=False)[:300])
+                  break
+          PY
