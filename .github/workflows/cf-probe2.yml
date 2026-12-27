@@ -7,32 +7,74 @@ on:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
-      - name: no-op write permission check
+      - name: global key + token auth probe
         env:
           CF_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_GKEY: ${{ secrets.GLOBALAPIKEY }}
         run: |
           python3 - <<'PY'
           import json, os, urllib.request, urllib.error
           BASE="https://api.cloudflare.com/client/v4"
           tok=(os.environ.get("CF_TOKEN") or "").strip()
-          H={"Authorization":"Bearer "+tok,"Content-Type":"application/json"}
-          def call(path, method="GET", body=None):
+          gkey=(os.environ.get("CF_GKEY") or "").strip()
+          print("CF_API_TOKEN 存在:", bool(tok), "| GLOBALAPIKEY 存在:", bool(gkey), "| 长度:", len(gkey))
+          def call(path, h, method="GET", body=None):
               data=json.dumps(body).encode() if body is not None else None
-              req=urllib.request.Request(BASE+path, headers=H, method=method, data=data)
+              req=urllib.request.Request(BASE+path, headers=h, method=method, data=data)
               try:
                   with urllib.request.urlopen(req, timeout=30) as r: return r.status, json.loads(r.read().decode())
               except urllib.error.HTTPError as e:
                   b=e.read().decode(errors="replace")
                   try: return e.code, json.loads(b)
                   except Exception: return e.code, {"raw": b[:200]}
-          st,d=call("/zones?name=zhaoyatao.com")
-          zid=d["result"][0]["id"]
-          for sid,val in [("security_level","under_attack"),("ssl","flexible")]:
-              st2,d2=call("/zones/%s/settings/%s"%(zid,sid), "PATCH", {"value":val})
-              ok=isinstance(d2,dict) and d2.get("success")
-              print("no-op PATCH %-16s HTTP %s success=%s %s"%(sid, st2, ok, (d2.get("errors") or [{}])[0].get("message","") if isinstance(d2,dict) else ""))
-          st3,d3=call("/zones/%s/rulesets?per_page=5"%zid)
-          print("rulesets HTTP", st3)
+              except Exception as e:
+                  return 0, {"err": repr(e)[:150]}
+          cands=[]
+          if tok: cands.append(("TOKEN(Bearer)", {"Authorization":"Bearer "+tok,"Content-Type":"application/json"}))
+          if gkey:
+              for em in ["me@zhaoyatao.com","zhaoyataorun@outlook.com","arthursimpsons@outlook.com","zhaoyatao@outlook.com"]:
+                  cands.append(("GKEY(%s)"%em, {"X-Auth-Email":em,"X-Auth-Key":gkey,"Content-Type":"application/json"}))
+          good=None
+          for name,h in cands:
+              st,d=call("/zones?name=zhaoyatao.com", h)
+              ok=isinstance(d,dict) and d.get("success")
+              n=len(d.get("result") or []) if isinstance(d,dict) else 0
+              msg=(d.get("errors") or [{}])[0].get("message","") if isinstance(d,dict) else ""
+              print("认证 %-36s HTTP %-4s success=%-5s zones=%s %s"%(name,st,ok,n,msg))
+              if ok and n and not good: good=(name,h,d["result"][0])
+          if not good:
+              print("结论：所有凭证都无法读到该 zone"); raise SystemExit(0)
+          name,h,zone=good
+          zid=zone["id"]
+          print("\n使用凭证:", name)
+          print("zone=%s id=%s status=%s type=%s plan=%s account=%s"%(zone.get("name"),zid,zone.get("status"),zone.get("type"),(zone.get("plan") or {}).get("name"),(zone.get("account") or {}).get("name")))
+          st,d=call("/zones/%s/settings"%zid,h)
+          if isinstance(d,dict) and d.get("success"):
+              got={s["id"]:s.get("value") for s in d["result"] if s.get("id") in ("security_level","ssl","min_tls_version","browser_check","challenge_ttl","always_use_https")}
+              print("\n关键设置:", json.dumps(got, ensure_ascii=False))
+          st,d=call("/zones/%s/bot_management"%zid,h)
+          print("bot_management HTTP %s ->"%st, json.dumps(d.get("result") if isinstance(d,dict) and d.get("success") else (d.get("errors") or d), ensure_ascii=False)[:300])
+          st,d=call("/zones/%s/rulesets?per_page=50"%zid,h)
+          print("rulesets HTTP %s"%st)
+          if isinstance(d,dict) and d.get("success"):
+              for rs in d.get("result") or []:
+                  nr=len(rs.get("rules") or [])
+                  if nr or rs.get("phase","").startswith("http"):
+                      print("  phase=%-34s kind=%-8s name=%-28s rules=%s"%(rs.get("phase"),rs.get("kind"),rs.get("name"),nr))
+                  for rule in (rs.get("rules") or []):
+                      print("     action=%s enabled=%s expr=%.160s"%(rule.get("action"),rule.get("enabled",True),str(rule.get("expression"))))
+          else:
+              print("  ",json.dumps(d.get("errors") if isinstance(d,dict) else d, ensure_ascii=False)[:200])
+          st,d=call("/zones/%s/firewall/rules?per_page=50"%zid,h)
+          print("firewall_rules HTTP %s"%st)
+          if isinstance(d,dict) and d.get("success"):
+              for r in d.get("result") or []:
+                  print("  fw action=%s paused=%s desc=%s expr=%.120s"%(r.get("action"),r.get("paused"),r.get("description"),str(r.get("filter",{}).get("expression"))))
+          print("\n-- 写权限无副作用探测 --")
+          for sid,val in (("security_level","under_attack"),("ssl","flexible")):
+              st,d=call("/zones/%s/settings/%s"%(zid,sid),h,"PATCH",{"value":val})
+              ok=isinstance(d,dict) and d.get("success")
+              print("PATCH %-16s HTTP %s success=%s %s"%(sid,st,ok,(d.get("errors") or [{}])[0].get("message","") if isinstance(d,dict) else ""))
           PY
