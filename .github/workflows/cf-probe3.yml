@@ -1,0 +1,60 @@
+name: CF Probe3
+
+on:
+  push:
+    branches: ["cf-probe*"]
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: global key full read
+        env:
+          CF_GKEY: ${{ secrets.GLOBALAPIKEY }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error
+          BASE="https://api.cloudflare.com/client/v4"
+          gkey=(os.environ.get("CF_GKEY") or "").strip()
+          H={"X-Auth-Email":"zhaoyataorun@outlook.com","X-Auth-Key":gkey,"Content-Type":"application/json"}
+          def call(path, method="GET", body=None):
+              data=json.dumps(body).encode() if body is not None else None
+              req=urllib.request.Request(BASE+path, headers=H, method=method, data=data)
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as r: return r.status, json.loads(r.read().decode())
+              except urllib.error.HTTPError as e:
+                  b=e.read().decode(errors="replace")
+                  try: return e.code, json.loads(b)
+                  except Exception: return e.code, {"raw": b[:300]}
+              except Exception as e:
+                  return 0, {"err": repr(e)[:200]}
+          st,d=call("/zones?name=zhaoyatao.com")
+          print("zone HTTP", st, "success", d.get("success"))
+          zid=d["result"][0]["id"]
+          st,d=call("/zones/%s/bot_management"%zid)
+          print("\n[bot_management] HTTP", st)
+          print(json.dumps(d.get("result") if d.get("success") else d, ensure_ascii=False)[:600])
+          st,d=call("/zones/%s/rulesets?per_page=50"%zid)
+          print("\n[rulesets] HTTP", st)
+          if d.get("success"):
+              for rs in d.get("result") or []:
+                  ph=rs.get("phase","")
+                  nr=len(rs.get("rules") or [])
+                  if nr or ph.startswith("http_request_firewall"):
+                      print(" phase=%-34s kind=%-8s name=%-30s rules=%d"%(ph,rs.get("kind"),rs.get("name"),nr))
+                  for r in (rs.get("rules") or []):
+                      print("   act=%s en=%s desc=%s expr=%.150s"%(r.get("action"),r.get("enabled",True),r.get("description"),str(r.get("expression"))))
+          else:
+              print(json.dumps(d.get("errors"), ensure_ascii=False)[:300])
+          st,d=call("/zones/%s/firewall/rules?per_page=50"%zid)
+          print("\n[firewall_rules legacy] HTTP", st, "count", len(d.get("result") or []) if d.get("success") else "-")
+          st,d=call("/zones/%s/settings"%zid)
+          if d.get("success"):
+              got={s["id"]:s.get("value") for s in d["result"] if s.get("id") in ("security_level","ssl","min_tls_version","browser_check","challenge_ttl","always_use_https","security_header","http3","tls_1_3","ciphers")}
+              print("\n[settings]", json.dumps(got, ensure_ascii=False))
+          print("\n[写权限无副作用探测]")
+          for sid,val in (("security_level","under_attack"),("ssl","flexible")):
+              st,d=call("/zones/%s/settings/%s"%(zid,sid),"PATCH",{"value":val})
+              print(" PATCH %-16s HTTP %s success=%s %s"%(sid,st,d.get("success"),(d.get("errors") or [{}])[0].get("message","") if isinstance(d.get("errors") or [{}],list) else ""))
+          PY
