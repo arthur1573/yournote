@@ -1,0 +1,42 @@
+name: cf-tk2
+on:
+  push:
+    branches: [cf-probe]
+jobs:
+  tk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: temp-token-bot-off
+        env:
+          KEY: ${{ secrets.GLOBALAPIKEY }}
+          EMAIL: zhaoyataorun@outlook.com
+          ZONE: 7118bd394a2a0f148522d82962a17425
+        run: |
+          set -uo pipefail
+          A=(-sS -H "X-Auth-Email: $EMAIL" -H "X-Auth-Key: $KEY" -H "Content-Type: application/json")
+          B=https://api.cloudflare.com/client/v4
+          echo "### 1) 查 zone 级权限组里与 Bot 相关的"
+          PG=$(curl "${A[@]}" "$B/user/tokens/permission_groups?scope=com.cloudflare.api.account.zone")
+          echo "$PG" | jq -r '.result[]?|select(.name=="Bot Management Write")|"\(.id)\t\(.name)"'
+          echo "$PG" | jq -c '{ok:.success, err:.errors}'
+          ID=$(echo "$PG" | jq -r '.result[]?|select(.name=="Bot Management Write")|.id' | head -1)
+          echo "选用权限组: $ID"
+          [ -z "$ID" ] && { echo "!! 没找到 Bot 权限组，停止"; exit 0; }
+
+          echo "### 2) 建临时 token（1 天过期，限单 zone，只 Bot Management:Edit）"
+          EXP=$(date -u -d '+1 day' +%Y-%m-%dT%H:%M:%SZ)
+          jq -nc --arg z "$ZONE" --arg pg "$ID" --arg exp "$EXP" '{name:"tmp-bot-off-zhaoyatao",expires_on:$exp,policies:[{effect:"allow",resources:{("com.cloudflare.api.account.zone."+$z):"*"},permission_groups:[{id:$pg}]}]}' > /tmp/tok.json
+          R=$(curl "${A[@]}" -X POST "$B/user/tokens" -d @/tmp/tok.json)
+          echo "$R" | jq -c '{ok:.success, id:.result.id, expires:.result.expires_on, err:.errors}'
+          TOK=$(echo "$R" | jq -r '.result.value // empty'); TID=$(echo "$R" | jq -r '.result.id // empty')
+          [ -z "$TOK" ] && { echo "!! token 创建失败，停止"; exit 0; }
+          echo "token 已生成（值不回显），长度 ${#TOK}"
+
+          echo "### 3) 用 Bearer 关 Bot Fight Mode"
+          curl -sS -H "Authorization: Bearer $TOK" -H "Content-Type: application/json" -X PATCH "$B/zones/$ZONE/bot_management" -d '{"fight_mode":false}' | jq -c '{ok:.success, fight_mode:.result.fight_mode, err:.errors}'
+          echo "### 4) 回读"
+          curl -sS -H "Authorization: Bearer $TOK" "$B/zones/$ZONE/bot_management" | jq -c '{fight_mode:.result.fight_mode}'
+          echo "### 5) 删除临时 token"
+          curl "${A[@]}" -X DELETE "$B/user/tokens/$TID" | jq -c '{ok:.success, err:.errors}'
+          echo "### 6) 确认 token 已不存在"
+          curl "${A[@]}" "$B/user/tokens/$TID" | jq -c '{ok:.success, err:.errors}'
