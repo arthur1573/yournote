@@ -1889,7 +1889,7 @@ fun SettingsScreen(
                     var autoLogFileName by remember { mutableStateOf<String?>(null) }
                     var autoLogNotice by remember { mutableStateOf<String?>(null) }
                     val autoLogScope = rememberCoroutineScope()
-                    fun loadAutoLogs() {
+                    suspend fun loadAutoLogs() {
                         val sess = GitHubAuth.notesSession(context)
                         if (sess == null) {
                             autoLogNotice = strings.autoLogLoadFailed
@@ -1899,9 +1899,11 @@ fun SettingsScreen(
                         }
                         autoLogsLoading = true
                         val install = InstallId.get(context)
-                        val list = runCatching {
-                            GitHubNotes.listAutoLogs(sess.token, sess.login, install)
-                        }.getOrDefault(emptyList())
+                        val list = withContext(Dispatchers.IO) {
+                            runCatching {
+                                GitHubNotes.listAutoLogs(sess.token, sess.login, install)
+                            }.getOrDefault(emptyList())
+                        }
                         autoLogsLoading = false
                         autoLogs = list.sortedByDescending { it.name }
                         autoLogNotice = if (autoLogs.isEmpty()) strings.autoLogEmpty else null
@@ -1910,8 +1912,9 @@ fun SettingsScreen(
                     fun openAutoLog(entry: GitHubNotes.AutoLogEntry) {
                         val sess = GitHubAuth.notesSession(context) ?: return
                         autoLogScope.launch {
-                            val content =
+                            val content = withContext(Dispatchers.IO) {
                                 GitHubNotes.readRemoteFile(sess.token, sess.login, entry.path).second
+                            }
                             if (content != null) {
                                 autoLogContent = content
                                 autoLogFileName = entry.name
