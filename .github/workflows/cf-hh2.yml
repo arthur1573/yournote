@@ -1,0 +1,32 @@
+name: cf-pages-htmlhandling-2
+on:
+  push:
+    branches: [cf-probe]
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: try build_config
+        env:
+          KEY: ${{ secrets.GLOBALAPIKEY }}
+        run: |
+          AID=c3cb522015549eba0158360d36da472d
+          H1="X-Auth-Email: zhaoyataorun@outlook.com"
+          H2="X-Auth-Key: $KEY"
+          B=https://api.cloudflare.com/client/v4
+          echo "=== build_config BEFORE ==="
+          curl -s -H "$H1" -H "$H2" "$B/accounts/$AID/pages/projects/html" \
+            | python3 -c "import json,sys;d=json.load(sys.stdin);r=d['result'];print(json.dumps(r.get('build_config'),ensure_ascii=False))"
+          echo "=== PATCH build_config ==="
+          curl -s -X PATCH -H "$H1" -H "$H2" -H "Content-Type: application/json" \
+            -d '{"build_config":{"html_handling":"none","not_found_handling":"404-page"}}' \
+            "$B/accounts/$AID/pages/projects/html" \
+            | python3 -c "import json,sys;d=json.load(sys.stdin);print('success',d.get('success'));print('errors',json.dumps(d.get('errors'),ensure_ascii=False)[:400]);print('build_config',json.dumps((d.get('result') or {}).get('build_config'),ensure_ascii=False))"
+          echo "=== AFTER GET ==="
+          curl -s -H "$H1" -H "$H2" "$B/accounts/$AID/pages/projects/html" \
+            | python3 -c "import json,sys;d=json.load(sys.stdin);r=d['result'];print('build_config',json.dumps(r.get('build_config'),ensure_ascii=False))"
+          ZID=7118bd394a2a0f148522d82962a17425
+          curl -s -X POST -H "$H1" -H "$H2" -H "Content-Type: application/json" \
+            -d '{"purge_everything":true}' "$B/zones/$ZID/purge_cache" \
+            | python3 -c "import json,sys;print('purge',json.load(sys.stdin).get('success'))"
