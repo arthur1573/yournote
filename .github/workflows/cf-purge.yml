@@ -1,0 +1,16 @@
+name: cf-purge
+on:
+  push:
+    branches: [cf-probe]
+  workflow_dispatch:
+jobs:
+  purge:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          KEY: ${{ secrets.GLOBALAPIKEY }}
+        run: |
+          curl -s -X POST -H "X-Auth-Email: zhaoyataorun@outlook.com" -H "X-Auth-Key: $KEY" \
+            -H "Content-Type: application/json" -d '{"purge_everything":true}' \
+            https://api.cloudflare.com/client/v4/zones/7118bd394a2a0f148522d82962a17425/purge_cache \
+            | python3 -c "import json,sys;d=json.load(sys.stdin);print('purge',d.get('success'),d.get('errors'))"
