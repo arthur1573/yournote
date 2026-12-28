@@ -1,0 +1,30 @@
+name: cf-pages-branch
+on:
+  push:
+    branches: [cf-probe]
+  workflow_dispatch:
+jobs:
+  switch:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          KEY: ${{ secrets.GLOBALAPIKEY }}
+        run: |
+          AID=c3cb522015549eba0158360d36da472d
+          H1="X-Auth-Email: zhaoyataorun@outlook.com"
+          H2="X-Auth-Key: $KEY"
+          B=https://api.cloudflare.com/client/v4/accounts/$AID/pages/projects/html
+          echo "=== BEFORE ==="
+          curl -s -H "$H1" -H "$H2" "$B" | python3 -c "import json,sys;d=json.load(sys.stdin);r=d['result'];print('production_branch',r.get('production_branch'))"
+          echo "=== PATCH -> 0.3 ==="
+          curl -s -X PATCH -H "$H1" -H "$H2" -H "Content-Type: application/json" \
+            -d '{"production_branch":"0.3"}' "$B" \
+            | python3 -c "import json,sys;d=json.load(sys.stdin);print('success',d.get('success'),'errors',d.get('errors'));print('production_branch',(d.get('result') or {}).get('production_branch'))"
+          echo "=== TRIGGER DEPLOY ==="
+          curl -s -X POST -H "$H1" -H "$H2" -H "Content-Type: application/json" -d '{}' "$B/deployments" \
+            | python3 -c "import json,sys;d=json.load(sys.stdin);print('success',d.get('success'),'errors',d.get('errors'));r=d.get('result') or {};print('id',r.get('id'),'stage',r.get('latest_stage',{}).get('name'),'url',r.get('url'))"
+          echo "=== PURGE ==="
+          curl -s -X POST -H "$H1" -H "$H2" -H "Content-Type: application/json" \
+            -d '{"purge_everything":true}' \
+            https://api.cloudflare.com/client/v4/zones/7118bd394a2a0f148522d82962a17425/purge_cache \
+            | python3 -c "import json,sys;print('purge',json.load(sys.stdin).get('success'))"
