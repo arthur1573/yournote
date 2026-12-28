@@ -1,0 +1,63 @@
+name: cf-fix2
+on:
+  push:
+    branches: [cf-probe]
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - name: hardening2
+        env:
+          KEY: ${{ secrets.GLOBALAPIKEY }}
+          EMAIL: zhaoyataorun@outlook.com
+          ZONE: 7118bd394a2a0f148522d82962a17425
+          REDIR: 89b1720e328546d4bba23d92d43942dc
+          DROP: 4244801e68bb63b1b6f7913e5654f99a
+        run: |
+          set -uo pipefail
+          A=(-sS -H "X-Auth-Email: $EMAIL" -H "X-Auth-Key: $KEY" -H "Content-Type: application/json")
+          B=https://api.cloudflare.com/client/v4
+          P() { curl "${A[@]}" -X PATCH "$B/zones/$ZONE/settings/$1" -d "$2" | jq -c '{ok:.success, value:.result.value, err:.errors}'; }
+          GET() { curl "${A[@]}" "$B/zones/$ZONE/settings/$1" | jq -c '.result.value'; }
+          probe() { curl -s -o /tmp/b -w '%{http_code}' "$1"; }
+
+          echo "### 0) 关 Bot Fight Mode（先排除 403 来自它）"
+          curl "${A[@]}" -X PATCH "$B/zones/$ZONE/bot_management" -d '{"fight_mode":false}' | jq -c '{ok:.success, fight_mode:.result.fight_mode, err:.errors}'
+          sleep 25
+          echo "### 1) 控制组：关 Bot Fight 后 runner 访问"
+          echo "apex=$(probe https://zhaoyatao.com/) pages=$(probe https://html-d9h.pages.dev/)"
+          echo "body 前 120 字: $(head -c 120 /tmp/b)"
+
+          echo "### 2) SSL flexible -> strict"
+          P ssl '{"value":"strict"}'
+          sleep 30
+          S1=$(probe https://zhaoyatao.com/); S2=$(probe https://zhaoyatao.com/linux_notes)
+          echo "apex=/  $S1 ; /linux_notes  $S2"
+          if [ "$S1" != "200" ] || [ "$S2" != "200" ]; then
+            echo "!! strict 后仍异常，回滚 flexible 并停止后续写操作"
+            echo "响应头:"; curl -sI https://zhaoyatao.com/ | head -8
+            echo "body: $(head -c 200 /tmp/b)"
+            P ssl '{"value":"flexible"}'
+            exit 0
+          fi
+
+          echo "### 3) min_tls 1.0 -> 1.2"
+          P min_tls_version '{"value":"1.2"}'
+          echo "### 4) HSTS 开启 180d includeSubDomains 不 preload"
+          P security_header '{"value":{"strict_transport_security":{"enabled":true,"max_age":15552000,"include_subdomains":true,"preload":false,"nosniff":false}}}'
+          echo "### 5) DMARC 删掉 p=none 那条"
+          curl "${A[@]}" -X DELETE "$B/zones/$ZONE/dns_records/$DROP" | jq -c '{ok:.success, err:.errors}'
+          curl "${A[@]}" "$B/zones/$ZONE/dns_records?type=TXT&name=_dmarc.zhaoyatao.com" | jq -c '.result[]|{name,content}'
+          echo "### 6) www -> apex 301"
+          cat > /tmp/redir.json <<'JSON'
+          {"rules":[{"enabled":true,"description":"www to apex 301","expression":"(http.host eq \"www.zhaoyatao.com\")","action":"redirect","action_parameters":{"from_value":{"status_code":301,"target_url":{"expression":"concat(\"https://zhaoyatao.com\", http.request.uri.path)"},"preserve_query_string":true}}}]}
+          JSON
+          curl "${A[@]}" -X PUT "$B/zones/$ZONE/rulesets/$REDIR" -d @/tmp/redir.json | jq -c '{ok:.success, rules:[.result.rules[]?|{action,expression,code:.action_parameters.from_value.status_code}], err:.errors}'
+          echo "### 7) 回读"
+          echo "ssl=$(GET ssl) min_tls=$(GET min_tls_version)"
+          echo "hsts=$(GET security_header)"
+          curl "${A[@]}" "$B/zones/$ZONE/bot_management" | jq -c '{fight_mode:.result.fight_mode}'
+          sleep 20
+          echo "--- www 根 ---"; curl -sI https://www.zhaoyatao.com/ | grep -iE '^(HTTP|location)'
+          echo "--- www 带路径+query ---"; curl -sI "https://www.zhaoyatao.com/search?q=docker" | grep -iE '^location'
+          echo "--- apex ---"; curl -sI https://zhaoyatao.com/ | grep -iE '^(HTTP|strict-transport)'
