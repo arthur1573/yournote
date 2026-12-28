@@ -1,0 +1,26 @@
+name: cf-tk3
+on:
+  push:
+    branches: [cf-probe]
+jobs:
+  off:
+    runs-on: ubuntu-latest
+    steps:
+      - name: bot-off-put
+        env:
+          KEY: ${{ secrets.GLOBALAPIKEY }}
+          EMAIL: zhaoyataorun@outlook.com
+          ZONE: 7118bd394a2a0f148522d82962a17425
+        run: |
+          set -uo pipefail
+          A=(-sS -H "X-Auth-Email: $EMAIL" -H "X-Auth-Key: $KEY" -H "Content-Type: application/json")
+          B=https://api.cloudflare.com/client/v4
+          echo "### 当前"
+          curl "${A[@]}" "$B/zones/$ZONE/bot_management" | jq -c '{fight_mode:.result.fight_mode}'
+          echo "### PUT fight_mode=false"
+          curl "${A[@]}" -X PUT "$B/zones/$ZONE/bot_management" -d '{"fight_mode":false}' | jq -c '{ok:.success, fight_mode:.result.fight_mode, err:.errors}'
+          echo "### 回读"
+          curl "${A[@]}" "$B/zones/$ZONE/bot_management" | jq -c '{fight_mode:.result.fight_mode, auto:.result.auto_mitigation_enabled}'
+          echo "### 浏览器 UA 访问复核"
+          UA="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36"
+          echo "apex=$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" https://zhaoyatao.com/) curl默认UA=$(curl -s -o /dev/null -w '%{http_code}' https://zhaoyatao.com/)"
