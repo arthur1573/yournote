@@ -1878,7 +1878,49 @@ fun SettingsScreen(
                             }
                         )
                     }
-                    var lastAutoLogLinkState by remember { mutableStateOf(settingsManager.lastAutoLogLink) }
+                    // In-app browser for the private auto-uploaded logs. The list
+                    // and entries are fetched with the existing notes session, so
+                    // no private GitHub web link has to be opened in an external browser.
+                    var autoLogs by remember { mutableStateOf<List<GitHubNotes.AutoLogEntry>>(emptyList()) }
+                    var autoLogsLoading by remember { mutableStateOf(false) }
+                    var autoLogListVisible by remember { mutableStateOf(false) }
+                    var autoLogViewerVisible by remember { mutableStateOf(false) }
+                    var autoLogContent by remember { mutableStateOf<String?>(null) }
+                    var autoLogFileName by remember { mutableStateOf<String?>(null) }
+                    var autoLogNotice by remember { mutableStateOf<String?>(null) }
+                    val autoLogScope = rememberCoroutineScope()
+                    fun loadAutoLogs() {
+                        val sess = GitHubAuth.notesSession(context)
+                        if (sess == null) {
+                            autoLogNotice = strings.autoLogLoadFailed
+                            autoLogs = emptyList()
+                            autoLogListVisible = true
+                            return
+                        }
+                        autoLogsLoading = true
+                        val install = InstallId.get(context)
+                        val list = runCatching {
+                            GitHubNotes.listAutoLogs(sess.token, sess.login, install)
+                        }.getOrDefault(emptyList())
+                        autoLogsLoading = false
+                        autoLogs = list.sortedByDescending { it.name }
+                        autoLogNotice = if (autoLogs.isEmpty()) strings.autoLogEmpty else null
+                        autoLogListVisible = true
+                    }
+                    fun openAutoLog(entry: GitHubNotes.AutoLogEntry) {
+                        val sess = GitHubAuth.notesSession(context) ?: return
+                        autoLogScope.launch {
+                            val content =
+                                GitHubNotes.readRemoteFile(sess.token, sess.login, entry.path).second
+                            if (content != null) {
+                                autoLogContent = content
+                                autoLogFileName = entry.name
+                                autoLogViewerVisible = true
+                            } else {
+                                Toast.makeText(context, strings.autoLogLoadFailed, Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                     SettingsRow(
                         title = strings.autoUploadLogs,
@@ -1897,16 +1939,25 @@ fun SettingsScreen(
                         )
                     }
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
-                    UploadLinkRow(
+                    SettingsRow(
                         title = strings.autoUploadLastLink,
-                        link = lastAutoLogLinkState,
-                        emptyText = strings.noUploadYet,
-                        hint = strings.tapToCopy,
-                        copyText = strings.copyLink,
+                        subtitle = strings.autoUploadLogsDesc,
                         textColor = textColor,
-                        subtextColor = subtextColor,
-                        primary = primary
-                    )
+                        subtextColor = subtextColor
+                    ) {
+                        TextButton(
+                            enabled = !autoLogsLoading,
+                            onClick = {
+                                DebugLog.action("settings.auto-log-view")
+                                autoLogScope.launch { loadAutoLogs() }
+                            }
+                        ) {
+                            Text(
+                                if (autoLogsLoading) strings.processing else strings.viewLog,
+                                color = primary
+                            )
+                        }
+                    }
                     HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
                     var uploading by remember { mutableStateOf(false) }
                     var showUploadConfirm by remember { mutableStateOf(false) }
@@ -1943,11 +1994,76 @@ fun SettingsScreen(
                     LaunchedEffect(Unit) {
                         while (true) {
                             lastLogInfo = lastLogInfo ?: DebugLog.lastSavedName
-                            lastAutoLogLinkState = lastAutoLogLinkState ?: settingsManager.lastAutoLogLink
                             kotlinx.coroutines.delay(3000)
                         }
                     }
                     val scope = rememberCoroutineScope()
+                    if (autoLogListVisible) {
+                        AlertDialog(
+                            onDismissRequest = { autoLogListVisible = false },
+                            title = { Text(strings.autoUploadLastLink) },
+                            text = {
+                                Column(
+                                    modifier = Modifier
+                                        .heightIn(max = 420.dp)
+                                        .verticalScroll(rememberScrollState())
+                                ) {
+                                    if (autoLogsLoading) {
+                                        Text(
+                                            strings.processing,
+                                            color = subtextColor,
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    } else if (autoLogs.isEmpty()) {
+                                        Text(
+                                            autoLogNotice ?: strings.noUploadYet,
+                                            color = subtextColor,
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    } else {
+                                        autoLogs.forEach { entry ->
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable { openAutoLog(entry) }
+                                                    .padding(vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    entry.name,
+                                                    color = textColor,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                Icon(
+                                                    Icons.Filled.KeyboardArrowRight,
+                                                    contentDescription = null,
+                                                    tint = subtextColor
+                                                )
+                                            }
+                                            HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                                        }
+                                    }
+                                }
+                            },
+                            confirmButton = {
+                                TextButton(onClick = { autoLogListVisible = false }) { Text(strings.close) }
+                            }
+                        )
+                    }
+                    if (autoLogViewerVisible) {
+                        ReadOnlyLogDialog(
+                            content = autoLogContent ?: "",
+                            fileName = autoLogFileName,
+                            onDismiss = { autoLogViewerVisible = false },
+                            strings = strings,
+                            textColor = textColor,
+                            subtextColor = subtextColor,
+                            cardBg = cardBg
+                        )
+                    }
                     // In-app read-only log viewer (note-style, never editable,
                     // never shown in the note list).
                     if (showLogViewer) {
