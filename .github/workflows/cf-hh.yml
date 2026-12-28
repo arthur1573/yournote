@@ -1,0 +1,31 @@
+name: cf-pages-htmlhandling
+on:
+  push:
+    branches: [cf-probe]
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: inspect + patch
+        env:
+          KEY: ${{ secrets.GLOBALAPIKEY }}
+        run: |
+          set -e
+          AID=c3cb522015549eba0158360d36da472d
+          H1="X-Auth-Email: zhaoyataorun@outlook.com"
+          H2="X-Auth-Key: $KEY"
+          B=https://api.cloudflare.com/client/v4
+          echo "=== BEFORE ==="
+          curl -s -H "$H1" -H "$H2" "$B/accounts/$AID/pages/projects/html" \
+            | python3 -c "import json,sys;d=json.load(sys.stdin);r=d.get('result',{});dc=r.get('deployment_configs',{});print('success',d.get('success'));print('prod keys',sorted(dc.get('production',{}).keys()));print('html_handling(prod)',dc.get('production',{}).get('html_handling'));print('html_handling(preview)',dc.get('preview',{}).get('html_handling'))"
+          echo "=== PATCH ==="
+          curl -s -X PATCH -H "$H1" -H "$H2" -H "Content-Type: application/json" \
+            -d '{"deployment_configs":{"production":{"html_handling":"none"},"preview":{"html_handling":"none"}}}' \
+            "$B/accounts/$AID/pages/projects/html" \
+            | python3 -c "import json,sys;d=json.load(sys.stdin);print('success',d.get('success'));print('errors',d.get('errors'));r=d.get('result') or {};dc=r.get('deployment_configs',{});print('now',dc.get('production',{}).get('html_handling'),dc.get('preview',{}).get('html_handling'))"
+          echo "=== PURGE ==="
+          ZID=7118bd394a2a0f148522d82962a17425
+          curl -s -X POST -H "$H1" -H "$H2" -H "Content-Type: application/json" \
+            -d '{"purge_everything":true}' "$B/zones/$ZID/purge_cache" \
+            | python3 -c "import json,sys;d=json.load(sys.stdin);print('purge success',d.get('success'),d.get('errors'))"
