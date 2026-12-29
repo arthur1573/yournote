@@ -283,6 +283,24 @@ internal fun blocksToContent(blocks: List<Block>): String = blocks.joinToString(
     }
 }
 
+/** Plain-text serialization for copy-all / TXT / PDF export: each block is one
+ *  entry, joined with "\n". Empty blocks are kept as empty strings, so blank
+ *  lines and consecutive blanks survive instead of being collapsed away. */
+internal fun plainTextContent(blocks: List<Block>): String = blocks.map { b ->
+    when (b) {
+        is Block.Text -> {
+            val body = b.value.text
+            when (b.todoDone) {
+                null -> body
+                true -> TODO_DONE_PREFIX + body
+                false -> TODO_OPEN_PREFIX + body
+            }
+        }
+        is Block.Image -> "[img:${b.fileName}]"
+        is Block.Audio -> "[录音:${AudioStore.formatDuration(b.durationSec)}]"
+    }
+}.joinToString("\n")
+
 internal fun parseBlocks(rawContent: String): List<Block> {
     // Guard: a malformed imported note must not crash the editor.
     // Raised to 2M chars for long-form imported books (32-chapter guide ~= 480k chars

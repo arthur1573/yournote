@@ -54,4 +54,30 @@ class BlankLineRoundTripTest {
         }
         assertEquals(body, blocksToContent(blocks))
     }
+
+    // ---- 纯文本导出（复制全部 / TXT / PDF）空行保留 ----
+
+    @Test
+    fun `plain text keeps one blank line between paragraphs`() {
+        val body = "第一段\n\n第二段"
+        assertEquals(body, plainTextContent(parseBlocks(body)))
+    }
+
+    @Test
+    fun `plain text keeps two consecutive blank lines`() {
+        val body = "第一段\n\n\n第二段"
+        assertEquals(body, plainTextContent(parseBlocks(body)))
+    }
+
+    @Test
+    fun `plain text keeps leading and trailing blank lines`() {
+        val body = "\n\n正文段落\n\n"
+        assertEquals(body, plainTextContent(parseBlocks(body)))
+    }
+
+    @Test
+    fun `plain text keeps a blank line between bullet items`() {
+        val body = "- 列表一\n\n- 列表二"
+        assertEquals(body, plainTextContent(parseBlocks(body)))
+    }
 }

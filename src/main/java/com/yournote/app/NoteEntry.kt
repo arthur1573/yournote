@@ -904,21 +904,10 @@ fun NoteEntryScreen(
 
     fun buildContent(): String = blocksToContent(blocks)
 
-    /** Plain text variant (formatting markers stripped) for PDF export. */
-    fun buildPlainContent(): String = blocks.joinToString("") { b ->
-        when (b) {
-            is Block.Text -> {
-                val body = b.value.text
-                when (b.todoDone) {
-                    null -> body
-                    true -> TODO_DONE_PREFIX + body
-                    false -> TODO_OPEN_PREFIX + body
-                }
-            }
-            is Block.Image -> "[img:${b.fileName}]"
-            is Block.Audio -> "[录音:${AudioStore.formatDuration(b.durationSec)}]"
-        }
-    }
+    /** Plain text variant (formatting markers stripped) for PDF export / copy-all.
+     *  Delegates to [plainTextContent]; empty blocks and consecutive blank lines
+     *  are preserved there instead of being collapsed away. */
+    fun buildPlainContent(): String = plainTextContent(blocks)
     /** Spoken variant for text-to-speech: strips rich-text markers and turns
      *  image / audio blocks into short spoken placeholders. */
     fun plainTextForTts(strings: Strings): String {
