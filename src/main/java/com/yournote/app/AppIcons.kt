@@ -72,6 +72,12 @@ object AppIcons {
         "M18.4,10.6C16.55,8.99 14.15,8 11.5,8c-4.65,0 -8.58,3.03 -9.96,7.22L3.9,16c1.05,-3.19 4.05,-5.5 7.6,-5.5 1.95,0 3.73,0.72 5.12,1.88L13,16h9V7l-3.6,3.6z"
     )
 
+    /** Two overlapping sheets: copy the whole note to the clipboard. */
+    val Copy = materialIcon(
+        "AppIcons.Copy",
+        "M16,1L4,1c-1.1,0 -1.99,0.9 -1.99,2L2,17h2L4,3h12L16,1zM19,5L8,5c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h11c1.1,0 2,-0.9 2,-2L21,7c0,-1.1 -0.9,-2 -2,-2zM19,21L8,21L8,7h11L19,21z"
+    )
+
     /** Analog clock face: insert date/time. */
     val Schedule = materialIcon(
         "AppIcons.Schedule",

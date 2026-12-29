@@ -1916,6 +1916,19 @@ fun NoteEntryScreen(
                                     }
                                 )
                                 DropdownMenuItem(
+                                    leadingIcon = { Icon(AppIcons.Copy, contentDescription = null) },
+                                    text = { Text(strings.copyAll) },
+                                    onClick = {
+                                        DebugLog.action("editor.menu.copy-all")
+                                        showEditorMenu = false
+                                        val text = buildTxtContent()
+                                        if (text.isNotBlank()) {
+                                            composeClipboard.setText(AnnotatedString(text))
+                                            Toast.makeText(context, strings.copyToast, Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                )
+                                DropdownMenuItem(
                                     leadingIcon = { Icon(AppIcons.Undo, contentDescription = null) },
                                     text = { Text(strings.undo) },
                                     enabled = undoStack.isNotEmpty(),
