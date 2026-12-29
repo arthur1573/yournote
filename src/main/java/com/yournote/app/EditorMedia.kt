@@ -342,6 +342,15 @@ internal fun ReadOnlyLogDialog(
     subtextColor: Color,
     cardBg: Color
 ) {
+    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+    val onCopyAll: () -> Unit = {
+        val text = content.trimEnd()
+        if (text.isNotEmpty()) {
+            clipboard.setText(AnnotatedString(text))
+            Toast.makeText(context, strings.copyToast, Toast.LENGTH_SHORT).show()
+        }
+    }
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             shape = RoundedCornerShape(16.dp),
@@ -359,7 +368,13 @@ internal fun ReadOnlyLogDialog(
                         color = textColor,
                         style = MaterialTheme.typography.titleMedium
                     )
-                    TextButton(onClick = onDismiss) { Text(strings.close, color = textColor) }
+                    Row(
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(onClick = onCopyAll) { Text(strings.copyAll, color = textColor) }
+                        TextButton(onClick = onDismiss) { Text(strings.close, color = textColor) }
+                    }
                 }
                 HorizontalDivider(color = subtextColor.copy(alpha = 0.3f))
                 Spacer(modifier = Modifier.height(8.dp))
