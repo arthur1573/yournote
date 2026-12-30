@@ -1,0 +1,83 @@
+name: gproxy worker
+
+# 把 tools/gproxy-worker 部署成 Cloudflare Worker（零服务器代理）。
+# 用本仓库已有的 CF_API_TOKEN 秘密，不需要额外凭证。
+on:
+  workflow_dispatch:
+  push:
+    branches: ['0.7', 'main']
+    paths:
+      - 'tools/gproxy-worker/worker.js'
+      - 'tools/gproxy-worker/wrangler.toml'
+      - '.github/workflows/worker-deploy.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gproxy-worker-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: c3cb522015549eba0158360d36da472d
+      # Worker 密码：优先取仓库变量 GPROXY_PASSWORD（Settings → Secrets and variables → Actions → Variables），
+      # 没设时用下面这个兜底值。换密码就改变量后重跑本工作流。
+      GPROXY_PASSWORD: ${{ vars.GPROXY_PASSWORD || 'P9D94bDJg39E5QmkQjVmchH4CRJCvUMb' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: 部署 Worker 并写入密码
+        working-directory: tools/gproxy-worker
+        run: |
+          rm -f "$GITHUB_WORKSPACE/deploy.log" "$GITHUB_WORKSPACE/.deploy_ok"
+          npm install -g wrangler@4 >/dev/null 2>&1
+          if { wrangler deploy && printf '%s' "$GPROXY_PASSWORD" | wrangler secret put PASSWORD; } > "$GITHUB_WORKSPACE/deploy.log" 2>&1; then
+            touch "$GITHUB_WORKSPACE/.deploy_ok"
+          fi
+          cat "$GITHUB_WORKSPACE/deploy.log"
+
+      - name: 取 workers.dev 子域
+        run: |
+          sub=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" \
+            | sed -n 's/.*"subdomain":"\([^"]*\)".*/\1/p')
+          echo "${sub:-}" > "$GITHUB_WORKSPACE/.subdomain"
+          echo "workers.dev 子域: ${sub:-（取不到）}"
+
+      - name: 回写部署状态到仓库
+        if: always()
+        run: |
+          ok=失败
+          [ -f "$GITHUB_WORKSPACE/.deploy_ok" ] && ok=成功
+          sub=""
+          [ -f "$GITHUB_WORKSPACE/.subdomain" ] && sub=$(cat "$GITHUB_WORKSPACE/.subdomain")
+          mkdir -p tools/gproxy-worker
+          {
+            echo "# gproxy worker 部署状态"
+            echo
+            echo "- 时间（UTC）：$(date -u '+%Y-%m-%d %H:%M:%S')"
+            echo "- 触发：${GITHUB_EVENT_NAME} @ ${GITHUB_SHA:0:7}"
+            echo "- 结果：${ok}"
+            echo "- workers.dev 子域：${sub:-未知}"
+            if [ -n "$sub" ]; then echo "- 客户端地址：wss://gproxy.${sub}.workers.dev/gp"; fi
+            echo
+            echo "## wrangler 输出（末尾 40 行）"
+            echo
+            echo '```'
+            tail -n 40 "$GITHUB_WORKSPACE/deploy.log" 2>/dev/null || echo "（无输出）"
+            echo '```'
+          } > tools/gproxy-worker/DEPLOY_STATUS.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add tools/gproxy-worker/DEPLOY_STATUS.md
+          git commit -m "ci: gproxy worker 部署状态 [skip ci]" || exit 0
+          git pull --rebase origin "${GITHUB_REF_NAME}" || true
+          git push origin "HEAD:${GITHUB_REF_NAME}" || true
