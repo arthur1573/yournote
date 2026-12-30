@@ -106,32 +106,45 @@ async function selfTest(env) {
     line("handshake_selftest", "失败: " + (e && e.message));
   }
 
-  // 3) connect() 出站：多目标
-  const targets = [
-    ["example.org", 80],
-    ["neverssl.com", 80],
-    ["github.com", 443],
-    ["www.wikipedia.org", 443],
-    ["1.1.1.1", 443],
-    ["93.184.216.34", 80],
-  ];
-  for (const [h, port] of targets) {
-    try {
-      const sock = connect({ hostname: h, port });
-      const w = sock.writable.getWriter();
-      const req = port === 80 ? `GET / HTTP/1.1\r\nHost: ${h}\r\nConnection: close\r\n\r\n` : "";
-      if (req) await w.write(textEnc.encode(req));
-      const r = sock.readable.getReader();
-      const got = await Promise.race([
-        r.read(),
-        new Promise((_, rej) => setTimeout(() => rej(new Error("5 秒无数据")), 5000)),
-      ]);
-      const head = got && got.value ? textDec.decode(got.value.slice(0, 30)).split("\r\n")[0] : "(已连上，无数据)";
-      line(`connect ${h}:${port}`, "ok: " + head);
-      try { w.close(); sock.close(); } catch (_) {}
-    } catch (e) {
-      line(`connect ${h}:${port}`, "失败: " + (e && e.message));
-    }
+  // 3) fetch 出站是否正常
+  try {
+    const r = await fetch("https://example.com/");
+    line("fetch example.com", "ok: " + r.status);
+  } catch (e) {
+    line("fetch example.com", "失败: " + (e && e.message));
+  }
+  try {
+    const r = await fetch("https://api.ipify.org");
+    line("egress_ip", (await r.text()).trim());
+  } catch (e) {
+    line("egress_ip", "失败: " + (e && e.message));
+  }
+  try {
+    const r = await fetch("https://cloudflare-dns.com/dns-query?name=github.com&type=A", {
+      headers: { accept: "application/dns-json" },
+    });
+    const j = await r.json();
+    line("doh github.com", ((j.Answer || []).map((a) => a.data).join(",")) || "(无)");
+  } catch (e) {
+    line("doh github.com", "失败: " + (e && e.message));
+  }
+
+  // 4) connect() 变体
+  try {
+    const sock = connect({ hostname: "example.com", port: 80, secureTransport: "off" });
+    await sock.opened;
+    line("connect+opened", "ok");
+    try { sock.close(); } catch (_) {}
+  } catch (e) {
+    line("connect+opened", "失败: " + (e && e.message));
+  }
+  try {
+    const sock = connect("93.184.216.34:80");
+    await sock.opened;
+    line("connect(ip literal)", "ok");
+    try { sock.close(); } catch (_) {}
+  } catch (e) {
+    line("connect(ip literal)", "失败: " + (e && e.message));
   }
 
   return out.join("\n") + "\n";
