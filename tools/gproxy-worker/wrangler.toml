@@ -2,7 +2,7 @@
 # 由 .github/workflows/worker-deploy.yml 部署；PASSWORD 走 secret，不写在这个文件里。
 name = "gproxy"
 main = "worker.js"
-compatibility_date = "2026-12-01"
+compatibility_date = "2024-09-23"
 
 [vars]
 PATH = "/gp"

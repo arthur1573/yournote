@@ -16,7 +16,7 @@ export default {
     const wantPath = (env.PATH || "/gp").trim() || "/gp";
 
     if (url.pathname === "/diag") {
-      return new Response(await selfTest(env), { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+      return new Response(await selfTest(env, request), { headers: { "Content-Type": "text/plain; charset=utf-8" } });
     }
     if (url.pathname !== wantPath) {
       return new Response("not found", { status: 404 });
@@ -65,10 +65,14 @@ async function toBytes(data) {
 }
 
 // 自检：不走 WebSocket，直接回报各环节是否可用（不含任何密钥内容）
-async function selfTest(env) {
+async function selfTest(env, request) {
   const out = [];
   const line = (k, v) => out.push(`${k}: ${v}`);
   const password = env.PASSWORD || "";
+  const cf = (request && request.cf) || {};
+  line("colo", cf.colo || "?");
+  line("country", cf.country || "?");
+  line("asn", cf.asn == null ? "?" : String(cf.asn));
   line("password_set", password ? `是（长度 ${password.length}）` : "否");
   line("path", env.PATH || "/gp");
   line("skew", env.SKEW_SEC || "300");

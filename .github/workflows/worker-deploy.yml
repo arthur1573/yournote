@@ -52,6 +52,15 @@ jobs:
           echo "${sub:-}" > "$GITHUB_WORKSPACE/.subdomain"
           echo "workers.dev 子域: ${sub:-（取不到）}"
 
+      - name: 部署后自检 /diag
+        run: |
+          sub=$(cat "$GITHUB_WORKSPACE/.subdomain" 2>/dev/null || true)
+          if [ -n "$sub" ]; then
+            curl -s --max-time 40 "https://gproxy.${sub}.workers.dev/diag" > "$GITHUB_WORKSPACE/diag.txt" || true
+          fi
+          echo "--- /diag ---"
+          cat "$GITHUB_WORKSPACE/diag.txt" 2>/dev/null || echo "（无输出）"
+
       - name: 回写部署状态到仓库
         if: always()
         run: |
@@ -68,6 +77,12 @@ jobs:
             echo "- 结果：${ok}"
             echo "- workers.dev 子域：${sub:-未知}"
             if [ -n "$sub" ]; then echo "- 客户端地址：wss://gproxy.${sub}.workers.dev/gp"; fi
+            echo
+            echo "## 部署后自检 /diag"
+            echo
+            echo '```'
+            cat "$GITHUB_WORKSPACE/diag.txt" 2>/dev/null || echo "（无输出）"
+            echo '```'
             echo
             echo "## wrangler 输出（末尾 40 行）"
             echo
