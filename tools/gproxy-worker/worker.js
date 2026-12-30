@@ -30,10 +30,20 @@ export default {
     const serverSide = pair[1];
     serverSide.accept();
 
-    handleSession(serverSide, env).catch(() => {
+    handleSession(serverSide, env).catch((err) => {
+      // 出错时先给客户端回一个状态 9 帧，附带 UTF-8 原因，方便定位
       try {
-        serverSide.close(1011, "error");
+        const data = textEnc.encode(String((err && err.message) || err));
+        const out = new Uint8Array(data.length + 1);
+        out[0] = 9;
+        out.set(data, 1);
+        serverSide.send(out);
       } catch (_) {}
+      setTimeout(() => {
+        try {
+          serverSide.close(1011, "error");
+        } catch (_) {}
+      }, 150);
     });
 
     return new Response(null, { status: 101, webSocket: clientSide });
