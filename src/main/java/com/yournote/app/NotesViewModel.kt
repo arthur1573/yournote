@@ -487,7 +487,8 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     /** Same as [addFeed] but keeps the failure reason so the UI can show it. */
     suspend fun addFeedResult(url: String): FeedAddResult = withContext(Dispatchers.IO) {
         try {
-            val parsed = FeedFetcher.fetch(url, getApplication())
+            val bearer = GitHubAuth.notesSession(getApplication())?.token
+            val parsed = FeedFetcher.fetch(url, getApplication(), bearer)
             val normalized = FeedFetcher.normalizeUrl(url)
             // Re-subscribing the same address must not create a second feed —
             // and must not re-import the same articles.
@@ -564,7 +565,8 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                     if (System.currentTimeMillis() >= deadline) return@async f to null
                     val outcome = withTimeoutOrNull(PER_FEED_TIMEOUT_MS) {
                         try {
-                            val parsed = FeedFetcher.fetch(f.url, getApplication())
+                            val bearer = GitHubAuth.notesSession(getApplication())?.token
+                            val parsed = FeedFetcher.fetch(f.url, getApplication(), bearer)
                             val n = FeedImport.importArticles(
                                 dao, feedDao, f, parsed.articles,
                                 encrypt = { encryptNote(it) },

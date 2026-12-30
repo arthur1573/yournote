@@ -60,4 +60,44 @@ export async function accessTokenFromRefresh(env, refreshToken) {
   return typeof data.access_token === "string" ? data.access_token : null;
 }
 
+// ── Admin gate ─────────────────────────────────────────────────
+// The relay holds the single mailbox's pre-seeded OAuth refresh token, so the
+// endpoint itself must not be public. Only a GitHub token belonging to the
+// configured admin login (env.ADMIN_GITHUB_LOGIN) is accepted; the device
+// passes its existing note-sync session token, no new secret is shipped.
+
+const GITHUB_USER_API = "https://api.github.com/user";
+
+async function githubLogin(token) {
+  const res = await fetch(GITHUB_USER_API, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/vnd.github+json",
+      "User-Agent": "yournote-gmail",
+    },
+  });
+  if (!res.ok) return "";
+  const data = await res.json().catch(() => ({}));
+  return typeof data.login === "string" ? data.login : "";
+}
+
+/**
+ * True only when env.ADMIN_GITHUB_LOGIN is set, a Bearer token (or ?token= /
+ * X-Admin-Token) is presented, and its GitHub /user login matches (case-
+ * insensitive). Fails closed: unset config, missing token, and a mismatched or
+ * unverifiable login all return false.
+ */
+export async function requireAdminGithub(request, env) {
+  const allowed = String(env.ADMIN_GITHUB_LOGIN || "").trim();
+  if (!allowed) return false;
+  const url = new URL(request.url);
+  let token = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!token) token = url.searchParams.get("token") || request.headers.get("X-Admin-Token") || "";
+  token = String(token || "").trim();
+  if (!token) return false;
+  const login = await githubLogin(token);
+  if (!login) return false;
+  return login.toLowerCase() === allowed.toLowerCase();
+}
+
 export { TOKEN_URL };

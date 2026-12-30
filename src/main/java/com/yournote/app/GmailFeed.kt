@@ -26,8 +26,8 @@ object GmailFeed {
     fun matches(url: String): Boolean =
         url.trim().equals(URL, ignoreCase = true)
 
-    fun fetch(): FeedFetcher.ParsedFeed {
-        val text = request("GET", "messages", null)
+    fun fetch(authToken: String? = null): FeedFetcher.ParsedFeed {
+        val text = request("GET", "messages", null, authToken)
         val json = runCatching { JSONObject(text) }.getOrElse {
             throw FeedFetcher.FeedException("Gmail 返回内容无法解析")
         }
@@ -64,7 +64,7 @@ object GmailFeed {
 
     // ── HTTP plumbing ────────────────────────────────────────────────
 
-    private fun request(method: String, path: String, body: String?): String {
+    private fun request(method: String, path: String, body: String?, authToken: String? = null): String {
         val url = "$BASE/$path"
         val conn = try {
             URL(url).openConnection() as HttpURLConnection
@@ -75,6 +75,11 @@ object GmailFeed {
         conn.readTimeout = TIMEOUT_MS
         conn.requestMethod = method
         conn.setRequestProperty("Accept", "application/json")
+        // Relay gate: the existing note-sync GitHub session token, if present.
+        // The relay rejects an unknown or missing token with 403.
+        authToken?.takeIf { it.isNotBlank() }?.let {
+            conn.setRequestProperty("Authorization", "Bearer $it")
+        }
         if (body != null) {
             conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
             conn.doOutput = true
@@ -104,6 +109,7 @@ object GmailFeed {
     private fun describeError(err: String): String = when (err) {
         "not-configured" -> "服务端未配置 Gmail 授权"
         "token-expired" -> "Gmail 授权已过期，请联系管理员刷新"
+        "forbidden" -> "Gmail 源未授权，请先在本应用登录管理员账号"
         "relay failed" -> "Gmail 中转失败，请稍后重试"
         else -> "Gmail 中转失败：$err"
     }
