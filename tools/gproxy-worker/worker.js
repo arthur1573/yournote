@@ -15,6 +15,9 @@ export default {
     const url = new URL(request.url);
     const wantPath = (env.PATH || "/gp").trim() || "/gp";
 
+    if (url.pathname === "/diag") {
+      return new Response(await selfTest(env), { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+    }
     if (url.pathname !== wantPath) {
       return new Response("not found", { status: 404 });
     }
@@ -30,10 +33,20 @@ export default {
     const serverSide = pair[1];
     serverSide.accept();
 
-    handleSession(serverSide, env).catch(() => {
+    handleSession(serverSide, env).catch((err) => {
+      const msg = String((err && err.message) || err);
       try {
-        serverSide.close(1011, "error");
+        const data = textEnc.encode(msg);
+        const out = new Uint8Array(data.length + 1);
+        out[0] = 9;
+        out.set(data, 1);
+        serverSide.send(out);
       } catch (_) {}
+      setTimeout(() => {
+        try {
+          serverSide.close(1011, msg.slice(0, 110));
+        } catch (_) {}
+      }, 200);
     });
 
     return new Response(null, { status: 101, webSocket: clientSide });
@@ -49,6 +62,77 @@ async function toBytes(data) {
   if (ArrayBuffer.isView(data)) return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
   if (typeof data.arrayBuffer === "function") return new Uint8Array(await data.arrayBuffer());
   return new Uint8Array(0);
+}
+
+// 自检：不走 WebSocket，直接回报各环节是否可用（不含任何密钥内容）
+async function selfTest(env) {
+  const out = [];
+  const line = (k, v) => out.push(`${k}: ${v}`);
+  const password = env.PASSWORD || "";
+  line("password_set", password ? `是（长度 ${password.length}）` : "否");
+  line("path", env.PATH || "/gp");
+  line("skew", env.SKEW_SEC || "300");
+
+  // 1) WebCrypto HMAC 往返
+  try {
+    const salt = textEnc.encode("0123456789abcdef0123456789abcdef");
+    const k1 = await hmacSign(textEnc.encode(password), salt);
+    const k2 = await hmacSign(k1, textEnc.encode("meta"));
+    line("hmac", `ok（${k2.length} 字节）`);
+  } catch (e) {
+    line("hmac", "失败: " + (e && e.message));
+  }
+
+  // 2) 自己构造握手包解析一遍，验证字节布局与校验逻辑
+  try {
+    const salt = crypto.getRandomValues(new Uint8Array(32));
+    const d = textEnc.encode("example.com");
+    const meta = new Uint8Array(2 + 2 + d.length + 2 + 8);
+    meta[0] = 1; meta[1] = 1; meta[2] = 3; meta[3] = d.length;
+    meta.set(d, 4);
+    const po = 4 + d.length;
+    meta[po] = 0; meta[po + 1] = 80;
+    const ts = Math.floor(Date.now() / 1000);
+    let v = ts;
+    for (let i = 7; i >= 0; i--) { meta[po + 2 + i] = v % 256; v = Math.floor(v / 256); }
+    const key = await hmacSign(textEnc.encode(password), salt);
+    const token = await hmacSign(key, meta);
+    const pack = new Uint8Array(32 + meta.length + 32);
+    pack.set(salt, 0); pack.set(meta, 32); pack.set(token, 32 + meta.length);
+    const hs = parseHandshake(pack);
+    const ok = hs.host === "example.com" && hs.port === 80 && hs.ts === ts && timingSafeEqual(token, hs.token);
+    line("handshake_selftest", ok ? "通过" : `失败（host=${hs.host} port=${hs.port}）`);
+  } catch (e) {
+    line("handshake_selftest", "失败: " + (e && e.message));
+  }
+
+  // 3) connect() 出站：80
+  try {
+    const sock = connect({ hostname: "example.com", port: 80 });
+    const w = sock.writable.getWriter();
+    await w.write(textEnc.encode("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n"));
+    const r = sock.readable.getReader();
+    const { value } = await r.read();
+    const head = value ? textDec.decode(value.slice(0, 40)) : "(空)";
+    line("connect_80", "ok: " + head.split("\r\n")[0]);
+    try { w.close(); sock.close(); } catch (_) {}
+  } catch (e) {
+    line("connect_80", "失败: " + (e && e.message));
+  }
+
+  // 4) connect() 出站：443
+  try {
+    const sock = connect({ hostname: "www.gstatic.com", port: 443 });
+    const r = sock.readable.getReader();
+    const t = new Promise((_, rej) => setTimeout(() => rej(new Error("读超时")), 5000));
+    const got = await Promise.race([r.read(), t]);
+    line("connect_443", got && got.value ? "ok（收到字节）" : "ok（无数据）");
+    try { sock.close(); } catch (_) {}
+  } catch (e) {
+    line("connect_443", "失败: " + (e && e.message));
+  }
+
+  return out.join("\n") + "\n";
 }
 
 async function handleSession(ws, env) {
