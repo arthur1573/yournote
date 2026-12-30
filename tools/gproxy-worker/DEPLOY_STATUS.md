@@ -1,7 +1,7 @@
 # gproxy worker 部署状态
 
-- 时间（UTC）：2026-12-30 02:54:08
-- 触发：push @ 6b263e5
+- 时间（UTC）：2026-12-30 02:57:50
+- 触发：push @ ecde2f3
 - 结果：成功
 - workers.dev 子域：未知
 
@@ -11,16 +11,16 @@
 
  ⛅️ wrangler 4.177.0
 ────────────────────
-Total Upload: 6.11 KiB / gzip: 2.26 KiB
+Total Upload: 9.46 KiB / gzip: 3.21 KiB
 Your Worker has access to the following bindings:
 Binding                   Resource                  
 env.PATH ("/gp")          Environment Variable      
 env.SKEW_SEC ("300")      Environment Variable      
 
-Uploaded gproxy (2.30 sec)
-Deployed gproxy triggers (0.94 sec)
+Uploaded gproxy (1.71 sec)
+Deployed gproxy triggers (0.48 sec)
   https://gproxy.zhaoyatao.workers.dev
-Current Version ID: e9e3197d-2a5c-4245-8503-7a1bc2dcc0b9
+Current Version ID: 737b6c14-1249-4a1f-b3a5-3db33cdd323a
 
 Cloudflare collects anonymous telemetry about your usage of Wrangler. Learn more at https://github.com/cloudflare/workers-sdk/tree/main/packages/wrangler/telemetry.md
 
