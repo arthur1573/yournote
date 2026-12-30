@@ -3,12 +3,13 @@
 //   GET /api/gmail/messages
 //     -> { articles: [ { title, link, summary, contentHtml } ] }
 //
-// The edge holds the Google client secret and the pre-seeded refresh token; the
-// app sends no credential. Only the most recent N messages are pulled, and
-// only metadata (From / Subject / Date / snippet) is returned. Verification
-// codes are detected on the device side by the app's own extractor.
+// The Google OAuth trio lives in the owner's private notes repository (Pages
+// secrets are only a fallback); the app sends no Google credential. Only the
+// most recent N messages are pulled, and only metadata (From / Subject / Date /
+// snippet) is returned. Verification codes are detected on the device side by
+// the app's own extractor.
 
-import { CORS, readGlobalRefresh, accessTokenFromRefresh, requireAdminGithub } from "./_lib.js";
+import { CORS, readCredentials, accessTokenFromRefresh, requireAdminGithub } from "./_lib.js";
 
 const GMAIL_BASE = "https://gmail.googleapis.com/gmail/v1/users/me";
 const MAX_MESSAGES = 20;
@@ -57,22 +58,24 @@ export async function onRequestGet(context) {
 
   // Gate behind the admin GitHub login: the relay exposes the owner's recent
   // mail metadata, so an unauthenticated request must get a 403, not a list.
-  if (!(await requireAdminGithub(request, env))) {
+  const gate = await requireAdminGithub(request, env);
+  if (!gate.ok) {
     return new Response(JSON.stringify({ articles: [], error: "forbidden" }), {
       status: 403,
       headers: { ...CORS, "Content-Type": "application/json; charset=utf-8" },
     });
   }
 
-  const refresh = await readGlobalRefresh(env);
-  if (!refresh) {
+  // Credential trio: private notes repository first, Pages secrets as fallback.
+  const creds = await readCredentials(env, gate.token, gate.login);
+  if (!creds) {
     return new Response(JSON.stringify({ articles: [], error: "not-configured" }), {
       status: 502,
       headers: { ...CORS, "Content-Type": "application/json; charset=utf-8" },
     });
   }
 
-  const access = await accessTokenFromRefresh(env, refresh);
+  const access = await accessTokenFromRefresh(creds);
   if (!access) {
     return new Response(JSON.stringify({ articles: [], error: "token-expired" }), {
       status: 502,

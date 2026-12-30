@@ -16,13 +16,13 @@ compatibility_date = "2025-01-01"
 #   wrangler pages secret put FEEDBACK_ADMIN_TOKEN --project-name yournote-apk
 # For `wrangler pages dev`, put it in .dev.vars (git-ignored).
 #
-# GMAIL_CLIENT_ID / GMAIL_CLIENT_SECRET / GMAIL_REFRESH_TOKEN back the read-only
-# Gmail relay (/api/gmail/messages). Injected by the same CI step from the
-# GMAIL_OAUTH_CLIENT_ID / GMAIL_OAUTH_CLIENT_SECRET / GMAIL_OAUTH_REFRESH_TOKEN
-# repository secrets. The refresh token may alternatively live in R2 under
-# gmail/global/refresh.json (readGlobalRefresh falls back to that key).
-# The relay is gated by ADMIN_GITHUB_LOGIN: only a GitHub token whose /user
-# login matches that value may read the mailbox metadata; others get 403.
+# The Gmail relay (/api/gmail/messages) reads its OAuth trio from the owner's
+# private notes repository (`yournote-notes`, secrets/gmail.json), fetched with
+# the admin session GitHub token. GMAIL_CLIENT_ID / GMAIL_CLIENT_SECRET /
+# GMAIL_REFRESH_TOKEN are only a migration-period fallback, injected by the same
+# CI step from the GMAIL_OAUTH_* repository secrets. The relay is gated by
+# ADMIN_GITHUB_LOGIN: only a GitHub token whose /user login matches that value
+# may read the mailbox metadata; others get 403.
 
 [[r2_buckets]]
 binding = "YOURNOTE_LOGS"
