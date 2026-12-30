@@ -487,7 +487,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     /** Same as [addFeed] but keeps the failure reason so the UI can show it. */
     suspend fun addFeedResult(url: String): FeedAddResult = withContext(Dispatchers.IO) {
         try {
-            val parsed = FeedFetcher.fetch(url)
+            val parsed = FeedFetcher.fetch(url, getApplication())
             val normalized = FeedFetcher.normalizeUrl(url)
             // Re-subscribing the same address must not create a second feed —
             // and must not re-import the same articles.
@@ -530,6 +530,29 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         feedDao.delete(feed)
     }
 
+    /**
+     * Keep the built-in Gmail feed row aligned with the local on/off switch.
+     * The relay holds the pre-seeded OAuth token; the app does no interactive
+     * authorization. When the switch is off the preset row and its ledger are
+     * removed so a refresh stops touching Gmail.
+     */
+    suspend fun setGmailEnabled(enabled: Boolean) =
+        withContext(Dispatchers.IO) {
+            val prefs = SettingsManager(getApplication())
+            prefs.gmailEnabled = enabled
+            val existing = feedDao.findByUrl(GmailFeed.URL)
+            if (enabled) {
+                if (existing == null) {
+                    feedDao.insert(Feed(url = GmailFeed.URL, title = GmailFeed.TITLE))
+                } else if (existing.title != GmailFeed.TITLE) {
+                    feedDao.insert(existing.copy(title = GmailFeed.TITLE))
+                }
+            } else if (existing != null) {
+                feedDao.deleteItems(existing.id)
+                feedDao.delete(existing)
+            }
+        }
+
     /** Fetch every subscribed feed and add only articles not seen before. */
     suspend fun refreshAllFeeds(): FeedRefreshResult = coroutineScope {
         val feeds = feedDao.getAllOnce()
@@ -541,7 +564,7 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                     if (System.currentTimeMillis() >= deadline) return@async f to null
                     val outcome = withTimeoutOrNull(PER_FEED_TIMEOUT_MS) {
                         try {
-                            val parsed = FeedFetcher.fetch(f.url)
+                            val parsed = FeedFetcher.fetch(f.url, getApplication())
                             val n = FeedImport.importArticles(
                                 dao, feedDao, f, parsed.articles,
                                 encrypt = { encryptNote(it) },

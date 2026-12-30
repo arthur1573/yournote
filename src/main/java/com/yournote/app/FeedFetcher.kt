@@ -80,12 +80,15 @@ object FeedFetcher {
 
     // ── Fetch ──────────────────────────────────────────────────────
 
-    fun fetch(rawUrl: String): ParsedFeed {
+    fun fetch(rawUrl: String, context: android.content.Context? = null): ParsedFeed {
         val normalized = normalizeUrl(rawUrl)
         // Built-in HTML columns (wsy, wyl) publish no RSS; route each to its
         // own relay scraper instead of the XML/RSS parser below.
         if (ShiyeFeed.matches(normalized)) return ShiyeFeed.fetch()
         if (WylFeed.matches(normalized)) return WylFeed.fetch()
+        if (GmailFeed.matches(normalized)) {
+            return GmailFeed.fetch()
+        }
         val body = request(normalized)
 
         val parsed = tryParse(body.text)

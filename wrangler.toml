@@ -15,6 +15,12 @@ compatibility_date = "2025-01-01"
 # CI step from the FEEDBACK_ADMIN_TOKEN repository secret. To set it by hand:
 #   wrangler pages secret put FEEDBACK_ADMIN_TOKEN --project-name yournote-apk
 # For `wrangler pages dev`, put it in .dev.vars (git-ignored).
+#
+# GMAIL_CLIENT_ID / GMAIL_CLIENT_SECRET / GMAIL_REFRESH_TOKEN back the read-only
+# Gmail relay (/api/gmail/messages). Injected by the same CI step from the
+# GMAIL_OAUTH_CLIENT_ID / GMAIL_OAUTH_CLIENT_SECRET / GMAIL_OAUTH_REFRESH_TOKEN
+# repository secrets. The refresh token may alternatively live in R2 under
+# gmail/global/refresh.json (readGlobalRefresh falls back to that key).
 
 [[r2_buckets]]
 binding = "YOURNOTE_LOGS"

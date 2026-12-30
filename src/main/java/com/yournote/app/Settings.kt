@@ -134,6 +134,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -289,6 +290,11 @@ fun SettingsScreen(
     var autoImportGuide by remember { mutableStateOf(ImportSources.isAutoImportEnabled(context)) }
     var confirmDeleteImportId by remember { mutableStateOf<String?>(null) }
     var deletingImport by remember { mutableStateOf(false) }
+    // Gmail inbox feed: the relay holds the pre-seeded token; this switch only
+    // toggles the local feed row. No credentials or interactive auth on-device.
+    var gmailEnabled by remember { mutableStateOf(settingsManager.gmailEnabled) }
+    var gmailBusy by remember { mutableStateOf(false) }
+    var gmailMsg by remember { mutableStateOf<String?>(null) }
     // Import sync: which source is currently re-pulling its upstream content.
     var syncingSourceId by remember { mutableStateOf<String?>(null) }
     val feeds by viewModel.feeds.collectAsStateWithLifecycle()
@@ -1083,6 +1089,52 @@ fun SettingsScreen(
                                     }
                                 }
                             )
+                        }
+                    }
+                }
+            }
+            // Gmail inbox feed: the relay holds the pre-seeded token; this switch
+            // only toggles the local feed row, no interactive auth on-device.
+            item {
+                SettingsSectionCard(title = strings.gmailSection, cardBg = cardBg, textColor = textColor) {
+                    SettingsRow(
+                        title = strings.gmailEnabled,
+                        subtitle = strings.gmailDesc,
+                        textColor = textColor,
+                        subtextColor = subtextColor
+                    ) {
+                        Switch(
+                            checked = gmailEnabled,
+                            onCheckedChange = { enable ->
+                                gmailBusy = true
+                                gmailMsg = null
+                                scope.launch {
+                                    runCatching { viewModel.setGmailEnabled(enable) }
+                                    gmailEnabled = enable
+                                    gmailBusy = false
+                                }
+                            },
+                            modifier = Modifier.testTag("switch_gmail")
+                        )
+                    }
+                    HorizontalDivider(color = subtextColor.copy(alpha = 0.2f))
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(
+                                enabled = !gmailBusy && gmailEnabled,
+                                onClick = {
+                                    gmailBusy = true
+                                    gmailMsg = null
+                                    scope.launch {
+                                        viewModel.refreshAllFeeds()
+                                        gmailBusy = false
+                                        gmailMsg = strings.gmailSynced
+                                    }
+                                }
+                            ) { Text(strings.gmailSyncNow, fontSize = 12.sp) }
+                        }
+                        gmailMsg?.let {
+                            Text(it, fontSize = 11.sp, color = subtextColor)
                         }
                     }
                 }

@@ -584,6 +584,11 @@ class Strings {
     var reminderFallbackTitle: String = ""
     var reminderContentTap: String = ""
     var toastNotificationPermDenied: String = ""
+    var gmailSection: String = ""
+    var gmailEnabled: String = ""
+    var gmailDesc: String = ""
+    var gmailSynced: String = ""
+    var gmailSyncNow: String = ""
 }
 
 val EnglishStrings = Strings().apply {
@@ -1144,6 +1149,11 @@ val EnglishStrings = Strings().apply {
     reminderFallbackTitle = "Note reminder"
     reminderContentTap = "Tap to open note"
     toastNotificationPermDenied = "Notification permission denied; reminders won't work"
+    gmailSection = "Gmail inbox"
+    gmailEnabled = "Sync Gmail inbox"
+    gmailDesc = "Import recent inbox messages as notes and detect verification codes."
+    gmailSynced = "Sync finished"
+    gmailSyncNow = "Sync now"
 }
 
 val ChineseStrings = Strings().apply {
@@ -1698,6 +1708,11 @@ val ChineseStrings = Strings().apply {
     reminderFallbackTitle = "笔记提醒"
     reminderContentTap = "点击打开笔记"
     toastNotificationPermDenied = "通知权限被关闭，无法提醒"
+    gmailSection = "Gmail 收信"
+    gmailEnabled = "同步 Gmail 收件箱"
+    gmailDesc = "把最近邮件同步为笔记条目，并识别其中的验证码。"
+    gmailSynced = "同步完成"
+    gmailSyncNow = "立即同步"
 }
 
 /** Resolves the active strings from the stored setting; "system" follows the device locale. */

@@ -271,6 +271,9 @@ jobs:
           GITHUB_CLIENT_ID: ${{ secrets.OAUTH_GITHUB_CLIENT_ID }}
           GITHUB_CLIENT_SECRET: ${{ secrets.OAUTH_GITHUB_CLIENT_SECRET }}
           ADMIN_GITHUB_LOGIN: ${{ secrets.OAUTH_ADMIN_LOGIN }}
+          GMAIL_CLIENT_ID: ${{ secrets.GMAIL_OAUTH_CLIENT_ID }}
+          GMAIL_CLIENT_SECRET: ${{ secrets.GMAIL_OAUTH_CLIENT_SECRET }}
+          GMAIL_REFRESH_TOKEN: ${{ secrets.GMAIL_OAUTH_REFRESH_TOKEN }}
         run: |
           set -euo pipefail
           if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
@@ -312,6 +315,27 @@ jobs:
             echo "Pages secret ADMIN_GITHUB_LOGIN synced"
           else
             echo "::warning::OAUTH_ADMIN_LOGIN repo secret is not set; console GitHub login will deny all"
+          fi
+          # Google OAuth for the Gmail read-only relay. A pre-seeded refresh
+          # token plus the desktop OAuth client id/secret live on the edge; the
+          # app holds no credential. Missing these makes /api/gmail/messages
+          # return not-configured / token-expired.
+          if [ -n "${GMAIL_CLIENT_ID:-}" ] && [ -n "${GMAIL_CLIENT_SECRET:-}" ]; then
+            for p in $PROJECTS; do
+              printf '%s' "$GMAIL_CLIENT_ID" | wrangler pages secret put GMAIL_CLIENT_ID --project-name "$p"
+              printf '%s' "$GMAIL_CLIENT_SECRET" | wrangler pages secret put GMAIL_CLIENT_SECRET --project-name "$p"
+            done
+            echo "Pages secrets GMAIL_CLIENT_ID / GMAIL_CLIENT_SECRET synced"
+          else
+            echo "::warning::Gmail OAuth client secrets missing; Gmail relay will stay on gmail-oauth-not-configured"
+          fi
+          if [ -n "${GMAIL_REFRESH_TOKEN:-}" ]; then
+            for p in $PROJECTS; do
+              printf '%s' "$GMAIL_REFRESH_TOKEN" | wrangler pages secret put GMAIL_REFRESH_TOKEN --project-name "$p"
+            done
+            echo "Pages secret GMAIL_REFRESH_TOKEN synced"
+          else
+            echo "::warning::GMAIL_OAUTH_REFRESH_TOKEN missing; Gmail relay will return not-configured"
           fi
 
       - name: Guard against committed secrets

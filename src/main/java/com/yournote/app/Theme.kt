@@ -375,6 +375,12 @@ class SettingsManager(context: Context) {
         get() = prefs.getString("last_auto_log_link", null)
         set(value) = prefs.edit().putString("last_auto_log_link", value).apply()
 
+    // Gmail inbox feed: the relay holds the pre-seeded refresh token; only this
+    // on/off switch is stored locally. Off by default.
+    var gmailEnabled: Boolean
+        get() = prefs.getBoolean("gmail_enabled", false)
+        set(value) = prefs.edit().putBoolean("gmail_enabled", value).apply()
+
     // Optional biometric app lock: when enabled the app shows a fingerprint /
     // face unlock screen at launch (Settings -> App lock).
     var appLockEnabled: Boolean
