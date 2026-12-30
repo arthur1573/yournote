@@ -106,30 +106,32 @@ async function selfTest(env) {
     line("handshake_selftest", "失败: " + (e && e.message));
   }
 
-  // 3) connect() 出站：80
-  try {
-    const sock = connect({ hostname: "example.com", port: 80 });
-    const w = sock.writable.getWriter();
-    await w.write(textEnc.encode("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n"));
-    const r = sock.readable.getReader();
-    const { value } = await r.read();
-    const head = value ? textDec.decode(value.slice(0, 40)) : "(空)";
-    line("connect_80", "ok: " + head.split("\r\n")[0]);
-    try { w.close(); sock.close(); } catch (_) {}
-  } catch (e) {
-    line("connect_80", "失败: " + (e && e.message));
-  }
-
-  // 4) connect() 出站：443
-  try {
-    const sock = connect({ hostname: "www.gstatic.com", port: 443 });
-    const r = sock.readable.getReader();
-    const t = new Promise((_, rej) => setTimeout(() => rej(new Error("读超时")), 5000));
-    const got = await Promise.race([r.read(), t]);
-    line("connect_443", got && got.value ? "ok（收到字节）" : "ok（无数据）");
-    try { sock.close(); } catch (_) {}
-  } catch (e) {
-    line("connect_443", "失败: " + (e && e.message));
+  // 3) connect() 出站：多目标
+  const targets = [
+    ["example.org", 80],
+    ["neverssl.com", 80],
+    ["github.com", 443],
+    ["www.wikipedia.org", 443],
+    ["1.1.1.1", 443],
+    ["93.184.216.34", 80],
+  ];
+  for (const [h, port] of targets) {
+    try {
+      const sock = connect({ hostname: h, port });
+      const w = sock.writable.getWriter();
+      const req = port === 80 ? `GET / HTTP/1.1\r\nHost: ${h}\r\nConnection: close\r\n\r\n` : "";
+      if (req) await w.write(textEnc.encode(req));
+      const r = sock.readable.getReader();
+      const got = await Promise.race([
+        r.read(),
+        new Promise((_, rej) => setTimeout(() => rej(new Error("5 秒无数据")), 5000)),
+      ]);
+      const head = got && got.value ? textDec.decode(got.value.slice(0, 30)).split("\r\n")[0] : "(已连上，无数据)";
+      line(`connect ${h}:${port}`, "ok: " + head);
+      try { w.close(); sock.close(); } catch (_) {}
+    } catch (e) {
+      line(`connect ${h}:${port}`, "失败: " + (e && e.message));
+    }
   }
 
   return out.join("\n") + "\n";
