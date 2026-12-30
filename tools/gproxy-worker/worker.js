@@ -30,25 +30,26 @@ export default {
     const serverSide = pair[1];
     serverSide.accept();
 
-    handleSession(serverSide, env).catch((err) => {
-      // 出错时先给客户端回一个状态 9 帧，附带 UTF-8 原因，方便定位
+    handleSession(serverSide, env).catch(() => {
       try {
-        const data = textEnc.encode(String((err && err.message) || err));
-        const out = new Uint8Array(data.length + 1);
-        out[0] = 9;
-        out.set(data, 1);
-        serverSide.send(out);
+        serverSide.close(1011, "error");
       } catch (_) {}
-      setTimeout(() => {
-        try {
-          serverSide.close(1011, "error");
-        } catch (_) {}
-      }, 150);
     });
 
     return new Response(null, { status: 101, webSocket: clientSide });
   },
 };
+
+// Workers 里二进制帧可能以 ArrayBuffer / TypedArray / Blob 形态到达，也可能被当成字符串，
+// 这里统一归一成 Uint8Array，避免 new Uint8Array("...") 静默变成空数组。
+async function toBytes(data) {
+  if (data == null) return new Uint8Array(0);
+  if (typeof data === "string") return textEnc.encode(data);
+  if (data instanceof ArrayBuffer) return new Uint8Array(data);
+  if (ArrayBuffer.isView(data)) return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+  if (typeof data.arrayBuffer === "function") return new Uint8Array(await data.arrayBuffer());
+  return new Uint8Array(0);
+}
 
 async function handleSession(ws, env) {
   const password = env.PASSWORD || "";
@@ -57,8 +58,11 @@ async function handleSession(ws, env) {
 
   // 第一帧就是完整握手包
   const first = await readFirstMessage(ws, 10000);
+  const raw = await toBytes(first);
+  if (raw.length === 0) throw new Error(`第一帧为空（类型 ${Object.prototype.toString.call(first)}）`);
+  if (raw.length < 77) throw new Error(`握手包太短：收到 ${raw.length} 字节（类型 ${Object.prototype.toString.call(first)}）`);
 
-  const hs = parseHandshake(new Uint8Array(first));
+  const hs = parseHandshake(raw);
 
   if (Math.abs(Date.now() / 1000 - hs.ts) > skew) throw new Error("时间戳超窗口");
 
@@ -85,8 +89,8 @@ async function handleSession(ws, env) {
 
   // WebSocket → TCP，串行化写入避免乱序
   let chain = Promise.resolve();
-  ws.addEventListener("message", (e) => {
-    const data = typeof e.data === "string" ? textEnc.encode(e.data) : new Uint8Array(e.data);
+  ws.addEventListener("message", async (e) => {
+    const data = await toBytes(e.data);
     chain = chain.then(() => writer.write(data)).catch(() => {});
   });
   ws.addEventListener("close", () => {
