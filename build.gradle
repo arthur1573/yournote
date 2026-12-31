@@ -11,34 +11,20 @@ if (keystorePropertiesFile.exists()) {
     keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
 }
 
-// versionCode lives in version.txt at the repo root and is bumped by CI after
-// a build is deployed. Counting commits made the number jump by two or three
-// per release (docs and `ci:` commits count too), so the file is the single
-// source of truth; the git count stays only as a fallback for a fresh clone
-// that somehow lacks the file.
+// versionCode 唯一来源是仓库根目录 version.txt，由 CI 发版成功后自增回写，
+// 人工不手改；不再用 git 提交数兜底（docs/ci 提交会让号跳变），文件缺失或
+// 内容非整数时回落 1。
 //
-// Both values are providers, not plain function calls: the configuration cache
-// snapshots whatever runs during configuration, so a raw file read or a
-// `git` subprocess would freeze the first build's answer and keep stamping the
-// same versionCode forever. Providers register the reads as build inputs,
-// which lets Gradle re-run configuration when version.txt actually changes.
-def versionCodeFromFile = providers
-    .fileContents(layout.projectDirectory.file('version.txt'))
-    .asText
-    .map { it.trim() }
-    .map { String v -> v.isInteger() ? v.toInteger() : null }
-
-def versionCodeFromGit = providers
-    .exec {
-        commandLine 'git', 'rev-list', '--count', 'HEAD'
-        ignoreExitValue = true
-    }
-    .standardOutput
-    .asText
-    .map { it.trim() }
+// 用 rootProject.layout.projectDirectory 定位 version.txt：写成 layout.projectDirectory
+// 会在 app 模块目录下找，报 "provider has no value"。
+// 两者都是 provider 而非裸读：配置缓存会快照配置期执行的结果，裸文件读或
+// git 子进程会把首次构建的 versionCode 冻结住；provider 把读取注册为构建
+// 输入，version.txt 真正变化时 Gradle 会重跑配置。
+def versionCodeValue = providers
+    .fileContents(rootProject.layout.projectDirectory.file('version.txt'))
+    .asText.map { it.trim() }
     .map { String v -> v.isInteger() ? v.toInteger() : 1 }
-
-def versionCodeValue = versionCodeFromFile.orElse(versionCodeFromGit)
+    .orElse(1)
 
 // versionName follows the current git branch (e.g. 0.2) for the config cache.
 def currentBranch = providers
