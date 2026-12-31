@@ -579,7 +579,11 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                             n
                         } catch (ce: kotlinx.coroutines.CancellationException) {
                             throw ce
-                        } catch (_: Exception) {
+                        } catch (e: Exception) {
+                            DebugLog.log(
+                                "feed",
+                                "refresh failed ${f.title.ifBlank { f.url }}: ${e.message ?: e.javaClass.simpleName}"
+                            )
                             -1 // source-level failure; counted below, refresh continues
                         }
                     }
