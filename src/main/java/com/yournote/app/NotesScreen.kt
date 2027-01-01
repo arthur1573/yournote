@@ -88,7 +88,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.List
@@ -881,7 +880,7 @@ fun NotesScreen(
                                         "sync",
                                         "sha-mismatch uuid=${n.uuid.take(8)} " +
                                             "local=${local.take(7)} remote=${remote.take(7)} " +
-                                            "conflict=${n.conflict} pinned=${n.pinned} hidden=${n.hidden} " +
+                                            "pinned=${n.pinned} hidden=${n.hidden} " +
                                             "tagsLen=${n.tags.length} indentsLen=${n.indents.length} " +
                                             "bodyLen=${n.content.length} trailLf=${trailLf(n.content)} " +
                                             "updatedAt=${n.updatedAt % 100000}"
@@ -1778,33 +1777,6 @@ fun NoteCard(
                                 Spacer(modifier = Modifier.width(3.dp))
                                 Text(
                                     strings.notSynced,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-                    if (note.conflict) {
-                        Spacer(modifier = Modifier.width(6.dp))
-                        val conflictColor = Color(0xFFC62828)
-                        Surface(
-                            color = conflictColor.copy(alpha = 0.12f),
-                            shape = RoundedCornerShape(50),
-                            contentColor = conflictColor
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    Icons.Filled.Warning,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(11.dp),
-                                    tint = conflictColor.copy(alpha = 0.85f)
-                                )
-                                Spacer(modifier = Modifier.width(3.dp))
-                                Text(
-                                    strings.notesConflict,
                                     style = MaterialTheme.typography.labelSmall,
                                     maxLines = 1
                                 )

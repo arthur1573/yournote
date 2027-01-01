@@ -58,13 +58,12 @@ data class Note(
     // Imported multi-chapter sources use this so the table of contents stays
     // the single entry point while every chapter lives in its own note.
     val hidden: Boolean = false,
-    // Sync conflict: two devices edited the same note before the last sync.
-    // The winning copy keeps [conflict] = true with [conflictOf] empty; the
-    // retained losing version is a separate local-only copy whose [conflictOf]
-    // points back at the winner's uuid. The user reviews both, then drops the
-    // copy.
+    // Legacy two-version conflict state. The feature is removed: diverging
+    // copies are resolved by last-writer-wins, so these columns are retained
+    // for DB/schema/old-mirror
+    // compatibility but always carry their empty defaults. Do not read or write
+    // them for new logic.
     val conflict: Boolean = false,
-    // uuid of the winning note this conflict copy belongs to; empty for the
-    // winner itself and for ordinary notes.
+    @Suppress("unused")
     val conflictOf: String = ""
 )

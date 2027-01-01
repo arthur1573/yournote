@@ -97,77 +97,59 @@ class GitHubNotesMergeTest {
     }
 
     @Test
-    fun `two-device conflict keeps winner and retaining losing copy`() {
-        val local = note("u-1", "周报", "本地写的第一段内容", 1000, id = 1)
-        val remote = note("u-1", "周报", "远端改的另一段内容", 2000)
-        val merged = GitHubNotes.merge(listOf(local), listOf(remote))
-
-        assertEquals(1, merged.toLocal.size)
-        val winner = merged.toLocal.first()
-        assertTrue(winner.conflict)
-        assertEquals("", winner.conflictOf)
-        assertEquals(2000, winner.updatedAt)
-
-        assertEquals(1, merged.conflicts.size)
-        val copy = merged.conflicts.first()
-        assertTrue(copy.conflict)
-        assertEquals("u-1", copy.conflictOf)
-        assertTrue(copy.uuid != "u-1")
-        assertTrue(copy.title.endsWith("（冲突副本）"))
-        assertEquals("本地写的第一段内容", copy.content)
-    }
-
-    @Test
-    fun `identical copies do not raise a conflict`() {
+    fun `identical copies keep the local row, no retained copy`() {
         val local = note("u-1", "周报", "相同正文", 1000, id = 1)
         val remote = note("u-1", "周报", "相同正文", 2000)
         val merged = GitHubNotes.merge(listOf(local), listOf(remote))
-        assertTrue(merged.conflicts.isEmpty())
+        // Same length + same body: the local row is kept, nothing is folded away.
+        assertTrue(merged.toLocal.isEmpty())
+        assertTrue(merged.drop.isEmpty())
+        assertEquals(1, merged.upload.size)
     }
 
     @Test
-    fun `subset body is not a conflict and keeps the longer local copy`() {
+    fun `subset body keeps the longer local copy`() {
         val local = note("u-1", "胡萝卜文集3", "段落一正文。段落二正文。段落三正文。", 1000, id = 1)
         val remote = note("u-1", "胡萝卜文集3", "段落一正文。", 2000)
         val merged = GitHubNotes.merge(listOf(local), listOf(remote))
-        assertTrue(merged.conflicts.isEmpty())
         val kept = merged.upload.first { it.uuid == "u-1" }
         assertTrue(kept.content.contains("段落三正文"))
     }
 
     @Test
-    fun `subset body is not a conflict and keeps the longer remote copy`() {
+    fun `subset body keeps the longer remote copy`() {
         val local = note("u-1", "周刊", "导语一句。", 1000, id = 1)
         val remote = note("u-1", "周刊", "导语一句。正文第二段。", 2000)
         val merged = GitHubNotes.merge(listOf(local), listOf(remote))
-        assertTrue(merged.conflicts.isEmpty())
         assertTrue(merged.toLocal.first().content.contains("正文第二段"))
     }
 
     @Test
-    fun `local empty shell overwritten by remote does not raise a conflict`() {
+    fun `local empty shell overwritten by remote`() {
         val local = note("u-1", "周报", "", 1000, id = 1)
         val remote = note("u-1", "周报", "远端正文", 2000)
         val merged = GitHubNotes.merge(listOf(local), listOf(remote))
-        assertTrue(merged.conflicts.isEmpty())
+        assertTrue(merged.toLocal.first().content.contains("远端正文"))
     }
 
     @Test
-    fun `same-source refresh on both sides follows LWW without a conflict copy`() {
+    fun `same-source refresh on both sides follows LWW`() {
         val local = note("u-1", "周刊", "Source: wyl\n\n旧稿导语", 1000, id = 1)
         val remote = note("u-1", "周刊", "Source: wyl\n\n新稿更长的导语", 2000)
         val merged = GitHubNotes.merge(listOf(local), listOf(remote))
-        assertTrue("same-source refresh must not retain a losing copy", merged.conflicts.isEmpty())
         assertEquals(2000, merged.toLocal.first().updatedAt)
     }
 
     @Test
-    fun `hand-edited side still conflicts with a fresh import`() {
+    fun `genuinely divergent copies resolve by LWW, no retained copy`() {
         val local = note("u-1", "周刊", "用户自己改的一段正文", 1000, id = 1)
         val remote = note("u-1", "周刊", "Source: wyl\n\n新稿导语", 2000)
         val merged = GitHubNotes.merge(listOf(local), listOf(remote))
-        assertEquals(1, merged.conflicts.size)
-        assertTrue(merged.toLocal.first().conflict)
+        // No conflict copy is kept: the newer side wins and the older side is
+        // overwritten, consistent with last-writer-wins.
+        assertEquals(1, merged.toLocal.size)
+        assertFalse(merged.toLocal.first().conflict)
+        assertTrue(merged.drop.isEmpty())
     }
 
     @Test

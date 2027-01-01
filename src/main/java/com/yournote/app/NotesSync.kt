@@ -90,10 +90,8 @@ object NotesSync {
             val encryptOn = E2eeManager.isEnabled(context)
             // Versioned one-time repair: runs stale-state rules once per install
             // (or once more when HEAL_VERSION is bumped), then records the
-            // version. The sync fallback below still covers a losing copy that
-            // another device dropped after this install's last heal.
+            // version.
             SelfHeal.runIfNeeded(context, dao, encryptOn)
-            local = resolveStaleConflicts(dao, local, encryptOn)
             onProgress(SyncProgress(Stage.PULL, 0, 0))
             val fetched = GitHubNotes.fetch(
                 session.token,
@@ -126,23 +124,7 @@ object NotesSync {
                 storedDone++
                 onProgress(SyncProgress(Stage.MERGE, storedDone, merged.toLocal.size))
             }
-            // Retained losing copies of two-device conflicts are stored locally
-            // only; the push lane filters them out so they never ride the mirror
-            // back down. They stay visible in the list until the user drops the
-            // copy after reviewing the winner.
-            for (copy in merged.conflicts) {
-                val stored = if (encryptOn) copy.copy(
-                    title = E2eeManager.encryptText(copy.title),
-                    content = E2eeManager.encryptText(copy.content)
-                ) else copy
-                runCatching { dao.insertNote(stored) }.onFailure {
-                    DebugLog.log("sync", "conflict copy store failed: ${it.javaClass.simpleName}")
-                }
-            }
-            if (merged.conflicts.isNotEmpty()) {
-                DebugLog.event("sync", "conflict copies retained=${merged.conflicts.size}")
-            }
-            diagnoseLocalOnly(local, fetched, merged.conflicts)
+            diagnoseLocalOnly(local, fetched)
             // Fold away duplicate copies this device already holds: the kept row
             // survives, the older random-uuid copy goes to the trash instead of
             // being pushed back to the mirror.
@@ -191,8 +173,7 @@ object NotesSync {
                     "remote=${fetched.size} ms=${System.currentTimeMillis() - started}"
             )
             onProgress(SyncProgress(Stage.DONE, 0, 0))
-            val doneMessage = strings.notesSyncDone(pushed.changed, merged.toLocal.size) +
-                if (merged.conflicts.isEmpty()) "" else " · " + strings.notesConflictCopies(merged.conflicts.size)
+            val doneMessage = strings.notesSyncDone(pushed.changed, merged.toLocal.size)
             Outcome(
                 true,
                 doneMessage,
@@ -259,87 +240,30 @@ object NotesSync {
     }
 
     /**
-     * Clear stale conflict winners. A winner keeps [Note.conflict] = true only
-     * while its losing copy is still under review; once every active copy is
-     * gone (dropped or purged), the marker must reset, otherwise it rides the
-     * mirror back to the remote and the red conflict badge sticks forever.
-     * Trashed copies do not count: a copy already in the trash has been set
-     * aside. Returns the local list with resolved winners replaced.
-     *
-     * This is the sync-time fallback: the startup pass in [SelfHeal] covers a
-     * one-shot cleanup of rows left behind by an earlier build, while here a
-     * winner whose copy was dropped on another device can only be detected once
-     * this sync sees the fresher local state. The stale-winner rule itself lives
-     * in [SelfHeal.findStaleWinners] so both paths cannot drift apart.
-     */
-    private suspend fun resolveStaleConflicts(
-        dao: NoteDao,
-        local: List<Note>,
-        encryptOn: Boolean
-    ): List<Note> {
-        val stale = SelfHeal.findStaleWinners(local)
-        var resolved = 0
-        val out = local.map { n ->
-            if (n in stale) {
-                val fixed = n.copy(conflict = false, conflictOf = "")
-                val stored = if (encryptOn) fixed.copy(
-                    title = E2eeManager.encryptText(fixed.title),
-                    content = E2eeManager.encryptText(fixed.content)
-                ) else fixed
-                dao.updateNote(stored)
-                resolved++
-                fixed
-            } else n
-        }
-        if (resolved > 0) DebugLog.event("sync", "stale conflict winners resolved=$resolved")
-        return out
-    }
-
-    /**
      * Diagnostic snapshot of rows that do not line up with the mirror. Writes
      * only the 8-char uuid stem, boolean flags and lengths — never the title,
      * body or token, so the log stays shareable without leaking note content.
      */
     private fun diagnoseLocalOnly(
         local: List<Note>,
-        remote: List<Note>,
-        conflicts: List<Note>
+        remote: List<Note>
     ) {
         runCatching {
             val remoteByUuid = remote.associateBy { it.uuid }
             val localOnly = local.filter { it.uuid !in remoteByUuid.keys }
-            val copies = localOnly.filter { it.conflict && it.conflictOf.isNotBlank() }
             val trashed = localOnly.filter { it.deletedAt != null }
             val hidden = localOnly.filter { it.hidden }
             DebugLog.event(
                 "sync",
-                "local-only=${localOnly.size} copies=${copies.size} " +
+                "local-only=${localOnly.size} " +
                     "trashed=${trashed.size} hidden=${hidden.size}"
             )
             for (n in localOnly) {
                 DebugLog.event(
                     "sync",
-                    "local-only uuid=${n.uuid.take(8)} conflict=${n.conflict} " +
-                        "conflictOf=${n.conflictOf.takeIf { c -> c.isNotBlank() }?.take(8) ?: "-"} " +
+                    "local-only uuid=${n.uuid.take(8)} " +
                         "trashed=${n.deletedAt != null} hidden=${n.hidden} " +
                         "titleLen=${n.title.length} bodyLen=${n.content.length}"
-                )
-            }
-            // Flag drift: same uuid but the conflict marker disagrees across sides.
-            for (l in local) {
-                val r = remoteByUuid[l.uuid] ?: continue
-                if (l.conflict != r.conflict) {
-                    DebugLog.event(
-                        "sync",
-                        "conflict-flag uuid=${l.uuid.take(8)} local=${l.conflict} remote=${r.conflict}"
-                    )
-                }
-            }
-            for (c in conflicts) {
-                DebugLog.event(
-                    "sync",
-                    "conflict-copy uuid=${c.uuid.take(8)} winner=${c.conflictOf.take(8)} " +
-                        "titleLen=${c.title.length}"
                 )
             }
         }

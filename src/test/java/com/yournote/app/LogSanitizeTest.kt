@@ -13,7 +13,7 @@ class LogSanitizeTest {
 
     @Test
     fun noteBodyFirstLineIsRedacted() {
-        val line = "[sync] conflict-judge uuid=27a88cec lFirst=胡萝卜文集正文前二十四字 rFirst=另一篇正文开头 lInR=true"
+        val line = "[sync] local-only uuid=27a88cec lFirst=胡萝卜文集正文前二十四字 rFirst=另一篇正文开头 lInR=true"
         val out = DebugLog.sanitize(line)
         assertFalse(out.contains("胡萝卜文集正文前二十四字"))
         assertFalse(out.contains("另一篇正文开头"))

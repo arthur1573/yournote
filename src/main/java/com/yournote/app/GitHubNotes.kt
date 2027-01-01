@@ -99,10 +99,7 @@ object GitHubNotes {
     data class Merge(
         val upload: List<Note>,
         val toLocal: List<Note>,
-        val drop: List<Note> = emptyList(),
-        /** Retained losing copies of two-device conflicts; local-only, never
-         *  pushed to the mirror. The winner rides in [toLocal]/[upload]. */
-        val conflicts: List<Note> = emptyList()
+        val drop: List<Note> = emptyList()
     )
 
     /**
@@ -293,9 +290,9 @@ object GitHubNotes {
         notes: List<Note>,
         onProgress: ProgressCallback? = null
     ): Result {
-        // Conflict copies stay local-only; tombstones (soft-deleted notes) ride
-        // the mirror as deletion markers so other devices can follow the drop.
-        val batches = bucketBySize(notes.filter { !isConflictCopy(it) })
+        // Tombstones (soft-deleted notes) ride the mirror as deletion markers
+        // so other devices can follow the drop.
+        val batches = bucketBySize(notes)
         val files = LinkedHashMap<String, String>()
         var failure: Result? = null
         var changedTotal = 0
@@ -374,11 +371,9 @@ object GitHubNotes {
         val existing = if (tree == null) emptyMap() else treeFiles(token, repo, tree)
         val after = LinkedHashMap(existing)
 
-        // Tombstones are uploaded as deletion markers; conflict copies stay
-        // local-only and are never written to the mirror.
+        // Tombstones are uploaded as deletion markers.
         val desired = LinkedHashMap<String, String>()
         for (n in notesForRepo) {
-            if (isConflictCopy(n)) continue
             desired[pathFor(n)] = render(n)
         }
 
@@ -771,7 +766,6 @@ object GitHubNotes {
         val remoteUuids = remote.map { it.uuid }.toSet()
         val localByUuid = local.associateBy { it.uuid }.toMutableMap()
         val toLocal = mutableListOf<Note>()
-        val conflicts = mutableListOf<Note>()
         for (r in remote) {
             val l = localByUuid[r.uuid]
             val remoteTomb = r.deletedAt
@@ -787,7 +781,7 @@ object GitHubNotes {
                     // older than the local last edit; an edit after the drop
                     // revives the note instead of being buried.
                     if (remoteTomb >= l.updatedAt) {
-                        val marked = l.copy(deletedAt = remoteTomb, conflict = false, conflictOf = "")
+                        val marked = l.copy(deletedAt = remoteTomb)
                         localByUuid[r.uuid] = marked
                         toLocal += marked
                     } else {
@@ -805,52 +799,6 @@ object GitHubNotes {
             if (l == null) {
                 localByUuid[r.uuid] = r
                 toLocal += r
-            } else if (isConflict(l, r)) {
-                // Diagnosis only: record whether each side still carries the
-                // import header and whether the local body is a truncated subset
-                // of the remote one, so a misjudged conflict can be read off.
-                val lh = isImportedNote(l)
-                val rh = isImportedNote(r)
-                val lb = normBody(l.content)
-                val rb = normBody(r.content)
-                DebugLog.event(
-                    "sync",
-                    "conflict-judge uuid=${l.uuid.take(8)} " +
-                        "lHead=$lh rHead=$rh lTitle=${l.title.length} rTitle=${r.title.length} " +
-                        "lBody=${l.content.length} rBody=${r.content.length} " +
-                        "lFirst=${l.content.lineSequence().firstOrNull().orEmpty().take(24)} " +
-                        "rFirst=${r.content.lineSequence().firstOrNull().orEmpty().take(24)} " +
-                        "lInR=${rb.contains(lb)} rInL=${lb.contains(rb)}"
-                )
-                // Both sides hold a non-empty genuinely different copy. Rather
-                // than last-writer-wins overwriting one side silently, keep
-                // the newer copy as the winner and retain the losing version
-                // as a local-only conflict copy. The user reviews both, then
-                // drops the copy; the winner still rides the normal sync lane.
-                val winner: Note
-                val loser: Note
-                if (r.updatedAt > l.updatedAt || l.content.isBlank()) {
-                    winner = r
-                    loser = l
-                } else {
-                    winner = l
-                    loser = r
-                }
-                val winnerRow = winner.copy(
-                    id = l.id,
-                    conflict = true,
-                    conflictOf = ""
-                )
-                localByUuid[r.uuid] = winnerRow
-                toLocal += winnerRow
-                val copyUuid = StableIds.uuid("conflict:" + loser.uuid)
-                conflicts += loser.copy(
-                    id = 0,
-                    uuid = copyUuid,
-                    title = conflictCopyTitle(loser.title),
-                    conflict = true,
-                    conflictOf = winner.uuid
-                )
             } else {
                 val lb = normBody(l.content)
                 val rb = normBody(r.content)
@@ -873,12 +821,11 @@ object GitHubNotes {
         val merged = localByUuid.values.toMutableList()
         val drop = mutableListOf<Note>()
 
-        // Same fingerprint = same article, regardless of uuid. Conflict copies
-        // are retained losing versions and must not be folded into the winner.
+        // Same fingerprint = same article, regardless of uuid.
         val byFp = mutableMapOf<String, MutableList<Note>>()
         for (n in merged) {
             val fp = fingerprint(n)
-            if (fp.isBlank() || isConflictCopy(n)) continue
+            if (fp.isBlank()) continue
             byFp.getOrPut(fp) { mutableListOf() }.add(n)
         }
         for (group in byFp.values) {
@@ -894,7 +841,7 @@ object GitHubNotes {
 
         // Subset shells: a short guide stub whose body is fully contained in the
         // longer same-titled article is an outdated copy, not a separate note.
-        val byTitle = merged.filterNot { isConflictCopy(it) }.groupBy { normTitle(it.title) }
+        val byTitle = merged.groupBy { normTitle(it.title) }
         for (group in byTitle.values) {
             if (group.size < 2) continue
             val longest = group.maxByOrNull { normBody(it.content).length } ?: continue
@@ -911,36 +858,7 @@ object GitHubNotes {
                 }
             }
         }
-        return Merge(merged, toLocal, drop, conflicts)
-    }
-
-    /**
-     * A true two-device conflict: both sides hold a non-empty copy whose
-     * title and normalized body genuinely differ. Identical copies, a local
-     * empty shell, or a remote-only import are not conflicts and follow the
-     * ordinary LWW / import path.
-     *
-     * A same-source refresh is also not a conflict: when both sides still
-     * carry the import header, one device holds an earlier pull and the other a
-     * later pull of the same RSS/guide article. Last-writer-wins covers it, so
-     * no losing copy is retained. If either side lost the header the user
-     * edited that copy by hand, and the real difference still counts as a
-     * two-device conflict.
-     *
-     * A subset body is also not a conflict: with the same title, if one body
-     * fully contains the other non-empty copy, it is an earlier/truncated
-     * pull of the same article rather than a divergent edit; LWW keeps the
-     * longer copy.
-     */
-    private fun isConflict(l: Note, r: Note): Boolean {
-        if (l.content.isBlank() || r.content.isBlank()) return false
-        if (isImportedNote(l) && isImportedNote(r)) return false
-        if (normTitle(l.title) != normTitle(r.title)) return true
-        val lb = normBody(l.content)
-        val rb = normBody(r.content)
-        if (lb == rb) return false
-        if (isSubsetPair(lb, rb)) return false
-        return true
+        return Merge(merged, toLocal, drop)
     }
 
     /**
@@ -949,24 +867,6 @@ object GitHubNotes {
      */
     private fun isSubsetPair(lb: String, rb: String): Boolean =
         lb.isNotEmpty() && rb.isNotEmpty() && (lb.contains(rb) || rb.contains(lb))
-
-    /**
-     * A note still in its freshly imported shape: the body starts with the
-     * `Source: ` header written by [FeedImport.articleBody]. A hand-edit usually
-     * removes that header, the same signal the RSS backfill path uses to leave
-     * a user-edited note alone.
-     */
-    internal fun isImportedNote(n: Note): Boolean = n.content.startsWith("Source: ")
-
-    /** Suffix kept on the retained losing copy so it is recognizable in the list. */
-    private fun conflictCopyTitle(title: String): String {
-        val suffix = "（冲突副本）"
-        val clean = title.removeSuffix(suffix)
-        return if (clean.isBlank()) suffix else "$clean$suffix"
-    }
-
-    /** True for the retained losing copy (linked back to the winner). */
-    private fun isConflictCopy(n: Note): Boolean = n.conflict && n.conflictOf.isNotBlank()
 
     /**
      * A local-held note that only folds into a locally kept copy is the sole
@@ -1138,8 +1038,6 @@ object GitHubNotes {
         head.append("hidden: ").append(n.hidden).append('\n')
         head.append("tags: ").append(quote(n.tags)).append('\n')
         head.append("indents: ").append(quote(n.indents)).append('\n')
-        head.append("conflict: ").append(n.conflict).append('\n')
-        if (n.conflictOf.isNotBlank()) head.append("conflictOf: ").append(n.conflictOf).append('\n')
         if (n.deletedAt != null) head.append("deletedAt: ").append(n.deletedAt).append('\n')
         if (n.reminderAt != null) head.append("reminderAt: ").append(n.reminderAt).append('\n')
         head.append("---\n\n")
@@ -1178,8 +1076,6 @@ object GitHubNotes {
         var indents = ""
         var deletedAt: Long? = null
         var reminderAt: Long? = null
-        var conflict = false
-        var conflictOf = ""
         for (line in header.lineSequence()) {
             val idx = line.indexOf(':')
             if (idx <= 0) continue
@@ -1197,8 +1093,9 @@ object GitHubNotes {
                 "indents" -> indents = value
                 "deletedAt" -> deletedAt = value.toLongOrNull()
                 "reminderAt" -> reminderAt = value.toLongOrNull()
-                "conflict" -> conflict = value.toBoolean()
-                "conflictOf" -> conflictOf = value
+                // legacy "conflict" / "conflictOf" headers are ignored: the
+                // two-version conflict feature is removed; old mirrors keep them
+                // in the file but they are not loaded back.
             }
         }
         if (uuid.isBlank()) return null
@@ -1217,8 +1114,6 @@ object GitHubNotes {
             hidden = hidden,
             deletedAt = deletedAt,
             reminderAt = reminderAt,
-            conflict = conflict,
-            conflictOf = conflictOf,
         )
     }
 
