@@ -85,10 +85,6 @@ object FeedFetcher {
         context: android.content.Context? = null,
         bearerToken: String? = null
     ): ParsedFeed {
-        // Built-in pseudo-scheme sources (gmail://) must be routed before
-        // normalization: normalizeUrl only accepts http/https and would reject
-        // the gmail:// internal routing key before the Gmail branch is reached.
-        if (GmailFeed.matches(rawUrl)) return GmailFeed.fetch(bearerToken)
         val normalized = normalizeUrl(rawUrl)
         // Built-in HTML columns (wsy, wyl) publish no RSS; route each to its
         // own relay scraper instead of the XML/RSS parser below.

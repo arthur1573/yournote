@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [Note::class, NoteVersion::class, TemplateEntity::class, Feed::class, FeedItem::class],
-    version = 20,
+    version = 21,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -153,12 +153,25 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        // v20 -> v21: Gmail inbox feed was removed. Drop its preset subscription
+        // row and its article ledger; imported message notes are left untouched.
+        val MIGRATION_20_21 = object : Migration(20, 21) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "DELETE FROM feed_items WHERE feedId IN " +
+                        "(SELECT id FROM feeds WHERE url = 'gmail://inbox')"
+                )
+                db.execSQL("DELETE FROM feeds WHERE url = 'gmail://inbox'")
+            }
+        }
+
         /** Every registered upgrade step, in order. The schema test walks this
          *  list to catch a missing or mis-numbered migration before release. */
         val MIGRATIONS: List<Migration> = listOf(
             MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12,
             MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16,
-            MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20
+            MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20,
+            MIGRATION_20_21
         )
 
         fun getDatabase(context: Context): AppDatabase {

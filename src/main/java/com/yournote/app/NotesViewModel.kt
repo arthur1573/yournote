@@ -531,28 +531,6 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         feedDao.delete(feed)
     }
 
-    /**
-     * Keep the built-in Gmail feed row aligned with the local on/off switch.
-     * The relay holds the pre-seeded OAuth token; the app does no interactive
-     * authorization. When the switch is off the preset row and its ledger are
-     * removed so a refresh stops touching Gmail.
-     */
-    suspend fun setGmailEnabled(enabled: Boolean) =
-        withContext(Dispatchers.IO) {
-            val prefs = SettingsManager(getApplication())
-            prefs.gmailEnabled = enabled
-            val existing = feedDao.findByUrl(GmailFeed.URL)
-            if (enabled) {
-                if (existing == null) {
-                    feedDao.insert(Feed(url = GmailFeed.URL, title = GmailFeed.TITLE))
-                } else if (existing.title != GmailFeed.TITLE) {
-                    feedDao.insert(existing.copy(title = GmailFeed.TITLE))
-                }
-            } else if (existing != null) {
-                feedDao.deleteItems(existing.id)
-                feedDao.delete(existing)
-            }
-        }
 
     /** Fetch every subscribed feed and add only articles not seen before. */
     suspend fun refreshAllFeeds(): FeedRefreshResult = coroutineScope {

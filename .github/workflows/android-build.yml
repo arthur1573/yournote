@@ -21,8 +21,6 @@ concurrency:
 
 permissions:
   contents: write
-  actions: write
-  packages: read
 
 # 容器基础镜像是 ubuntu:24.04，默认 shell 是 sh(dash)，不支持 pipefail；
 # 统一用 bash 保证所有 run 步骤行为一致。
@@ -33,8 +31,10 @@ defaults:
 jobs:
   build-and-release:
     runs-on: ubuntu-latest
-    # 预构建的依赖环境镜像（JDK 21 + Android SDK + Gradle 依赖缓存 + wrangler），
+    # 预构建的依赖环境镜像（JDK 21 + Android SDK + Gradle 依赖缓存），
     # 由 .github/workflows/build-env.yml 构建推送，冷启动即复用全部依赖缓存。
+    # Cloudflare 分发不在本仓库做：本仓库不存任何 CF 凭证，站点 / 函数 / R2
+    # 由部署仓的 deploy-site 工作流用其自带的 CF_API 发布。
     container:
       image: ghcr.io/arthur1573/yournote/build-env:0.3
 
@@ -121,8 +121,8 @@ jobs:
         run: |
           set -o pipefail
           chmod +x ./gradlew
-          # Robolectric downloads its jars mid-run, and Maven Central answers the
-          # shared CI IPs with 429 Too Many Requests (run 46222221418 died that
+          # Robolectric downloads its jars mid-run, and Maven Central answers
+          # the shared CI IPs with 429 Too Many Requests (run 46222221418 died that
           # way after three 15s retries all hit the same throttle). Retry only
           # network-shaped failures, with real backoff, so a genuine test
           # assertion still fails fast instead of burning six minutes.
@@ -263,232 +263,14 @@ jobs:
           print("release ok, id", release_id)
           PY
 
-      - name: Sync Pages secrets
-        if: github.event_name != 'pull_request'
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
-          FEEDBACK_ADMIN_TOKEN: ${{ secrets.FEEDBACK_ADMIN_TOKEN }}
-          GITHUB_CLIENT_ID: ${{ secrets.OAUTH_GITHUB_CLIENT_ID }}
-          GITHUB_CLIENT_SECRET: ${{ secrets.OAUTH_GITHUB_CLIENT_SECRET }}
-          ADMIN_GITHUB_LOGIN: ${{ secrets.OAUTH_ADMIN_LOGIN }}
-          GMAIL_CLIENT_ID: ${{ secrets.GMAIL_OAUTH_CLIENT_ID }}
-          GMAIL_CLIENT_SECRET: ${{ secrets.GMAIL_OAUTH_CLIENT_SECRET }}
-          GMAIL_REFRESH_TOKEN: ${{ secrets.GMAIL_OAUTH_REFRESH_TOKEN }}
-        run: |
-          set -euo pipefail
-          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
-            echo "::warning::CF_API_TOKEN 未配置，跳过这一步（配置仓库 Secret 后重跑即可）"
-            exit 0
-          fi
-          # Secrets only live on the primary Pages project yournote-apk. The
-          # former backup project `yournote` (yournote-4v0.pages.dev) is no
-          # longer deployed from this workflow.
-          PROJECTS="yournote-apk"
-          # wrangler.toml no longer carries the admin token: it is a Pages
-          # secret now, so the repo can be opened without leaking it. Skipping
-          # is intentional when the repo secret is absent (fresh forks).
-          if [ -z "${FEEDBACK_ADMIN_TOKEN:-}" ]; then
-            echo "::warning::FEEDBACK_ADMIN_TOKEN repo secret is not set; feedback endpoints will return 401"
-          else
-            for p in $PROJECTS; do
-              printf '%s' "$FEEDBACK_ADMIN_TOKEN" | wrangler pages secret put FEEDBACK_ADMIN_TOKEN --project-name "$p"
-            done
-            echo "Pages secret FEEDBACK_ADMIN_TOKEN synced"
-          fi
-          # GitHub OAuth for the feedback console. /api/admin/oauth/start
-          # redirects to ?werr=config until both of these exist on Pages, so the
-          # login button is dead in production without them.
-          if [ -n "${GITHUB_CLIENT_ID:-}" ] && [ -n "${GITHUB_CLIENT_SECRET:-}" ]; then
-            for p in $PROJECTS; do
-              printf '%s' "$GITHUB_CLIENT_ID" | wrangler pages secret put GITHUB_CLIENT_ID --project-name "$p"
-              printf '%s' "$GITHUB_CLIENT_SECRET" | wrangler pages secret put GITHUB_CLIENT_SECRET --project-name "$p"
-            done
-            echo "Pages secrets GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET synced"
-          else
-            echo "::warning::OAuth secrets missing; console login will stay on ?werr=config"
-          fi
-          # Single allowed GitHub login for the console. Unset/empty denies every login.
-          if [ -n "${ADMIN_GITHUB_LOGIN:-}" ]; then
-            for p in $PROJECTS; do
-              printf '%s' "$ADMIN_GITHUB_LOGIN" | wrangler pages secret put ADMIN_GITHUB_LOGIN --project-name "$p"
-            done
-            echo "Pages secret ADMIN_GITHUB_LOGIN synced"
-          else
-            echo "::warning::OAUTH_ADMIN_LOGIN repo secret is not set; console GitHub login will deny all"
-          fi
-          # Google OAuth for the Gmail read-only relay. A pre-seeded refresh
-          # token plus the desktop OAuth client id/secret live on the edge; the
-          # app holds no credential. Missing these makes /api/gmail/messages
-          # return not-configured / token-expired.
-          if [ -n "${GMAIL_CLIENT_ID:-}" ] && [ -n "${GMAIL_CLIENT_SECRET:-}" ]; then
-            for p in $PROJECTS; do
-              printf '%s' "$GMAIL_CLIENT_ID" | wrangler pages secret put GMAIL_CLIENT_ID --project-name "$p"
-              printf '%s' "$GMAIL_CLIENT_SECRET" | wrangler pages secret put GMAIL_CLIENT_SECRET --project-name "$p"
-            done
-            echo "Pages secrets GMAIL_CLIENT_ID / GMAIL_CLIENT_SECRET synced"
-          else
-            echo "::warning::Gmail OAuth client secrets missing; Gmail relay will stay on gmail-oauth-not-configured"
-          fi
-          if [ -n "${GMAIL_REFRESH_TOKEN:-}" ]; then
-            for p in $PROJECTS; do
-              printf '%s' "$GMAIL_REFRESH_TOKEN" | wrangler pages secret put GMAIL_REFRESH_TOKEN --project-name "$p"
-            done
-            echo "Pages secret GMAIL_REFRESH_TOKEN synced"
-          else
-            echo "::warning::GMAIL_OAUTH_REFRESH_TOKEN missing; Gmail relay will return not-configured"
-          fi
-
-      - name: Guard against committed secrets
-        run: |
-          set -euo pipefail
-          # Cheap tripwire for the one thing that has bitten this repo before:
-          # a bearer token pasted straight into a tracked config file.
-          if grep -nE '(TOKEN|SECRET|PASSWORD)\s*=\s*"[^"$]{16,}"' wrangler.toml; then
-            echo "::error::wrangler.toml contains a plaintext secret; move it to a Pages secret"
-            exit 1
-          fi
-
-      # Primary project `yournote-apk` (clean <yournote-apk>.pages.dev
-      # subdomain). It serves the APK static files, the download page,
-      # version.json, the life-guide chapters, the full Function set (download
-      # handlers, RSS relays, inbox/feedback/log backend, GitHub sign-in relay)
-      # and binds both R2 buckets. The former backup project is no longer deployed.
-      - name: Deploy download distribution to yournote-apk project
-        if: github.event_name != 'pull_request'
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
-        run: |
-          set -euo pipefail
-          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
-            echo "::warning::CF_API_TOKEN 未配置，跳过 yournote-apk 项目部署"
-            exit 0
-          fi
-          VERSION=$(git rev-parse --abbrev-ref HEAD)
-          SHORTSHA=$(git rev-parse --short=7 HEAD)
-          mkdir -p cf-apk/functions/api
-          cp build/outputs/apk/release/yournote-release.apk "cf-apk/yournote-${VERSION}.apk"
-          cp build/outputs/apk/release/yournote-release.apk "cf-apk/yournote-${VERSION}-${SHORTSHA}.apk"
-          cp build/outputs/apk/release/yournote-release.apk "cf-apk/yournote-latest.apk"
-          # No-cache rules: fixed-name APK, the download page and the book.
-          printf '/yournote-latest.apk\n  Cache-Control: no-store, no-cache, must-revalidate\n' > cf-apk/_headers
-          printf '/index.html\n  Cache-Control: no-cache\n' >> cf-apk/_headers
-          printf '/book/*\n  Cache-Control: no-cache\n' >> cf-apk/_headers
-          python3 tools/gen_book_manifest.py content/book
-          cp -r content/book cf-apk/book
-          VC=$(cat version.txt)
-          APK_SIZE=$(stat -c%s build/outputs/apk/release/yournote-release.apk)
-          APK_SHA=$(sha256sum build/outputs/apk/release/yournote-release.apk | cut -d' ' -f1)
-          printf '{"versionCode":%s,"versionName":"%s","sha":"%s","apk":"yournote-%s-%s.apk","size":%s,"sha256":"%s","time":"%s"}\n' \
-            "$VC" "${VERSION}" "${SHORTSHA}" "${VERSION}" "${SHORTSHA}" \
-            "$APK_SIZE" "$APK_SHA" \
-            "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > cf-apk/version.json
-          cp site/index.html cf-apk/index.html
-          # Public feedback board: anonymous list of public feedback items.
-          if [ -f site/board.html ]; then cp site/board.html cf-apk/board.html; fi
-          # The feedback/admin console lives on the primary project too. Its
-          # calls are relative /api/... paths, so they follow the origin.
-          if [ -f ops-9m4k7.html ]; then cp ops-9m4k7.html cf-apk/ops-9m4k7.html; fi
-          # Full function set ships here: download handlers, RSS relays, the
-          # inbox/feedback/log backend and the GitHub sign-in relay. This
-          # project binds both R2 buckets.
-          cp -r functions cf-apk/functions/
-          # Idempotent: create the project once; wrangler reuses it afterwards.
-          wrangler pages project create yournote-apk --production-branch main 2>/dev/null \
-            && echo "yournote-apk project created" || echo "yournote-apk project exists or skipped"
-          wrangler pages deploy cf-apk --project-name yournote-apk --branch main --commit-dirty=true
-
-      - name: Update README download link to current version
-        if: github.event_name != 'pull_request'
-        # The guard below reads CLOUDFLARE_API_TOKEN, so this step has to map
-        # the secret itself — without the env it tripped on every run and the
-        # README kept pointing at an older, already replaced APK name.
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
-        run: |
-          set -euo pipefail
-          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
-            echo "::warning::CF_API_TOKEN 未配置，跳过 README 链接更新（否则会指向尚未部署的文件名）"
-            exit 0
-          fi
-          VERSION=$(git rev-parse --abbrev-ref HEAD)
-          export VERSION
-          git config user.name "github-actions"
-          git config user.email "github-actions@users.noreply.github.com"
-
-          # The branch can move while this run is in flight (follow-up commits
-          # are pushed from the dev box), and a plain push then dies with
-          # "fetch first". Rewrite the links on top of the newest branch and
-          # retry instead of leaving the run red.
-          apply_and_push() {
-            # Pin the hash-named Pages link to the commit this run built.
-            # A retry resets HEAD onto the newest branch tip, and deriving the
-            # short sha from HEAD then points at an APK that was never deployed.
-            bash scripts/sync_readme.sh "$VERSION" "${GITHUB_SHA:0:7}" 
-            git add README.md README_EN.md
-            git commit -m "docs: update download link to v${VERSION} [skip ci]" || true
-            git push origin HEAD:${GITHUB_REF_NAME}
-          }
-
-          for attempt in 1 2 3; do
-            if apply_and_push; then
-              exit 0
-            fi
-            echo "::warning::push rejected (attempt ${attempt}), rebasing onto the newest ${GITHUB_REF_NAME}"
-            git fetch origin "${GITHUB_REF_NAME}"
-            git reset --hard "origin/${GITHUB_REF_NAME}"
-          done
-          echo "::error::README link push rejected after 3 attempts"
-
-      - name: Refresh star history snapshot
-        if: github.event_name != 'pull_request'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
-        run: |
-          set -euo pipefail
-          python3 tools/sync_star_snapshot.py
-          # Publish the chart to the public R2 bucket so the README image loads
-          # from the CF host instead of raw.githubusercontent.com, which is
-          # blocked/unstable on some networks. Done before the git-change check
-          # so a fresh copy lands on R2 even when the snapshot did not change.
-          if [ -n "${CLOUDFLARE_API_TOKEN:-}" ]; then
-            wrangler r2 object put yournote-apk/star-history.svg --file docs/star-history.svg --content-type "image/svg+xml" --remote
-          else
-            echo "::warning::CF_API_TOKEN 未配置，跳过 SVG 上传 R2"
-          fi
-          git config user.name "github-actions"
-          git config user.email "github-actions@users.noreply.github.com"
-          git add docs/stars.csv docs/star-history.svg
-          if git diff --cached --quiet; then
-            echo "no star snapshot change"
-            exit 0
-          fi
-          for attempt in 1 2 3; do
-            git commit -m "docs: refresh star history snapshot [skip ci]" || true
-            if git push origin HEAD:${GITHUB_REF_NAME}; then
-              echo "star snapshot committed"
-              exit 0
-            fi
-            echo "::warning::snapshot push rejected (attempt ${attempt}), rebasing onto newest branch"
-            git fetch origin "${GITHUB_REF_NAME}"
-            git reset --hard "origin/${GITHUB_REF_NAME}"
-            python3 tools/sync_star_snapshot.py
-            git add docs/stars.csv docs/star-history.svg
-          done
-          echo "::warning::snapshot push rejected after 3 attempts"
-
+      # version.txt 是 versionCode 的唯一来源。发布成功后自增并提交，下一次
+      # 构建拿到连续的下一个号；[skip ci] 阻止这次提交再触发一轮构建。
       - name: Reserve the next versionCode
         if: github.event_name != 'pull_request'
         run: |
           set -euo pipefail
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-          # version.txt is the single source of truth for versionCode: Gradle
-          # reads it, the APK carries it, version.json publishes it. Bumping it
-          # after a successful deploy keeps the number contiguous instead of
-          # letting docs/ci commits inflate it. [skip ci] stops the bump from
-          # starting another build.
           for attempt in 1 2 3; do
             NEXT=$(( $(cat version.txt) + 1 ))
             printf '%s\n' "$NEXT" > version.txt
@@ -505,32 +287,7 @@ jobs:
           echo "::error::version.txt bump push rejected after 3 attempts"
           exit 1
 
-      - name: Upload APK to Cloudflare R2 (backup link)
-        if: github.event_name != 'pull_request'
-        continue-on-error: true
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
-        run: |
-          set -euo pipefail
-          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
-            echo "::warning::CF_API_TOKEN 未配置，跳过这一步（配置仓库 Secret 后重跑即可）"
-            exit 0
-          fi
-          VERSION=$(git rev-parse --abbrev-ref HEAD)
-          wrangler r2 bucket create yournote-apk >/dev/null 2>&1 && echo "bucket created" || echo "bucket exists or create skipped"
-          wrangler r2 object put "yournote-apk/yournote-${VERSION}.apk" --file build/outputs/apk/release/yournote-release.apk --remote
-          # Same hashed name version.json advertises, so the app's third mirror
-          # (R2 public host + info.apk) resolves instead of 404ing. Read the
-          # name from version.json: it was written at deploy time, before the
-          # versionCode reserve commit advances HEAD, so using HEAD here would
-          # otherwise put the R2 hash object under a different SHA than the one
-          # version.json points at.
-          HASH_APK=$(python3 -c "import json;print(json.load(open('cf-apk/version.json'))['apk'])")
-          wrangler r2 object put "yournote-apk/${HASH_APK}" --file build/outputs/apk/release/yournote-release.apk --remote
-          # Fixed-name object: the stable R2 link always serves the newest APK.
-          wrangler r2 object put "yournote-apk/yournote-latest.apk" --file build/outputs/apk/release/yournote-release.apk --remote
-
-      # Same reason as above: save explicitly, while the workspace still exists.
+      # 缓存只在 miss 时保存：命中时重复上传只是白花时间。
       - name: Save Gradle build cache (only on cache miss)
         if: github.event_name != 'pull_request' && steps.gradle-build-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
@@ -538,9 +295,6 @@ jobs:
           path: /root/.gradle/caches/build-cache-1
           key: ${{ steps.gradle-build-cache.outputs.cache-primary-key }}
 
-      # The configuration cache only pays off if the entry (which embeds the
-      # task graph and its inputs) can be replayed on the next run. Save it
-      # here while the workspace still exists, instead of in the action's post.
       - name: Save Gradle configuration cache (only on cache miss)
         if: github.event_name != 'pull_request' && steps.config-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
@@ -559,103 +313,3 @@ jobs:
             /root/.m2/repository/org/robolectric
             /root/.gradle/caches/modules-2/files-2.1/org.robolectric
           key: ${{ steps.robolectric-cache.outputs.cache-primary-key }}
-
-      # CI health switch: after EVERY run (success or failure) publish a tiny
-      # status file — to R2 AND committed into the repository itself.
-      # Success -> "on" (green), failure -> "off" (red).
-      # Check it anytime at:
-      #   R2:      https://pub-a307354ef46d491a977537361a335951.r2.dev/ci-status.json
-      #   Repo:    ci-status.json in the repo root (this branch)
-      #   README:  shields.io badge
-      # 发版站内信：谓词写在 inbox/_all/ 前缀下，每次拉取都会合并进来，
-      # 服务端不需要知道任何一台设备。—— 装了 App 的人下次打开就能看到。
-      - name: Broadcast release note to all installs
-        if: success() && github.event_name != 'pull_request'
-        continue-on-error: true
-        env:
-          ADMIN_TOKEN: ${{ secrets.FEEDBACK_ADMIN_TOKEN }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
-        run: |
-          set -euo pipefail
-          # The number in the note must be the number on the APK, not a fresh
-          # commit count: the steps between the build and this one add docs/ci
-          # commits, so `git rev-list --count HEAD` here used to announce one
-          # or two versions ahead of the binary a user could actually install.
-          if [ -f cf-apk/version.json ]; then
-            CODE=$(python3 -c "import json;print(json.load(open('cf-apk/version.json'))['versionCode'])")
-          else
-            CODE=$(cat version.txt)
-          fi
-          NAME=$(git rev-parse --abbrev-ref HEAD)
-          BODY=$(git log -5 --pretty=format:'- %s' | grep -v '^- ci:' || true)
-          if [ -z "$BODY" ]; then BODY="- 常规改进与修复"; fi
-          MSG=$(mktemp)
-          python3 - "$NAME" "$CODE" "$BODY" "$MSG" <<'PY'
-          import json, sys, time
-          name, code, body, path = sys.argv[1:5]
-          text = f"v{name}（{code}）已发布\n\n{body}\n\n设置 → 检查更新；开了自动更新的，下次启动会自己下好并提示安装。"
-          payload = {"t": int(time.time() * 1000), "text": text, "from": "dev"}
-          open(path, "w", encoding="utf-8").write(json.dumps(payload, ensure_ascii=False))
-          PY
-          UUID=$(python3 -c "import uuid;print(uuid.uuid4())")
-          # Publishing a note is a storage write, not an admin action: go
-          # straight to R2 with the key layout /api/inbox already merges.
-          # That needs only CF_API_TOKEN — the Pages runtime secret never
-          # enters this path, so a stale or half-propagated secret cannot
-          # silently swallow a release note again.
-          if [ -n "${CLOUDFLARE_API_TOKEN:-}" ]; then
-            if wrangler r2 object put "yournote-logs/inbox/_all/$UUID.json" --file "$MSG" --remote; then
-              echo "broadcast ok (r2): inbox/_all/$UUID.json"
-              exit 0
-            fi
-            echo "::warning::R2 write failed, falling back to the broadcast API"
-          fi
-          if [ -n "${ADMIN_TOKEN:-}" ]; then
-            ENC=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1]))' "$ADMIN_TOKEN")
-            if curl -sS -o /tmp/bres -w '%{http_code}' --max-time 20 -X POST \
-                 "https://yournote-apk.pages.dev/api/inbox/broadcast?token=$ENC" \
-                 -H 'Content-Type: application/json' --data-binary "@$MSG" | grep -q '^200$'; then
-              echo "broadcast ok (api): $(cat /tmp/bres)"
-              exit 0
-            fi
-            echo "::warning::broadcast api refused: $(cat /tmp/bres 2>/dev/null)"
-          fi
-          echo "::warning::站内信未能发出（R2 与 API 均不可用）"
-
-      - name: Update CI status switch (R2 + repository)
-        if: always()
-        continue-on-error: true
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
-          JOB_STATUS: ${{ job.status }}
-        run: |
-          set -euo pipefail
-          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
-            echo "::warning::CF_API_TOKEN 未配置，跳过这一步（配置仓库 Secret 后重跑即可）"
-            exit 0
-          fi
-          python3 - "$JOB_STATUS" "${{ github.ref_name }}" "${{ github.sha }}" "${{ github.run_id }}" "${{ github.repository }}" <<'PY'
-          import json, os, sys
-          job, branch, sha, run_id, repo = sys.argv[1:6]
-          ok = job == "success"
-          data = {
-              "schemaVersion": 1,
-              "label": "CI",
-              "message": "on" if ok else "off",
-              "color": "brightgreen" if ok else "red",
-              "branch": branch,
-              "sha": sha[:7],
-              "time": os.popen("date -u +%Y-%m-%dT%H:%M:%SZ").read().strip(),
-              "runUrl": f"https://github.com/{repo}/actions/runs/{run_id}",
-          }
-          open("ci-status.json", "w").write(json.dumps(data))
-          PY
-          # 1) Public copy on R2 (badge + quick URL).
-          wrangler r2 object put yournote-apk/ci-status.json --file ci-status.json --remote
-          # 2) Copy committed into the repository so the switch is visible in
-          #    git history / clones too. [skip ci] stops an infinite loop.
-          git config user.name "github-actions"
-          git config user.email "github-actions@users.noreply.github.com"
-          git add ci-status.json
-          git commit -m "ci: status switch ${JOB_STATUS} [skip ci]" || echo "no change to commit"
-          git push origin HEAD:${GITHUB_REF_NAME}

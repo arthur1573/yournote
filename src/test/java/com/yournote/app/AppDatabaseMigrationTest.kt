@@ -19,7 +19,7 @@ import org.junit.Test
 class AppDatabaseMigrationTest {
 
     @Test
-    fun `migration chain is consecutive from 8 to 20`() {
+    fun `migration chain is consecutive from 8 to 21`() {
         val migrations = AppDatabase.MIGRATIONS
         assertTrue("at least one migration is registered", migrations.isNotEmpty())
 
@@ -39,7 +39,7 @@ class AppDatabaseMigrationTest {
         }
 
         // Keep this in sync with @Database(version = ...) in AppDatabase.kt.
-        assertEquals(20, migrations.last().endVersion)
+        assertEquals(21, migrations.last().endVersion)
     }
 
     @Test
